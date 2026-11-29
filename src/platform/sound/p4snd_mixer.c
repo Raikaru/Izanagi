@@ -1,0 +1,1230 @@
+/* Shared voice mixer, with SDL output or an explicitly offline console backend. */
+#include "p4snd.h"
+#include "p4snd_reverb.h"
+
+#include <math.h>
+#include <stdatomic.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#ifdef P4SND_HEADLESS
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+typedef CRITICAL_SECTION MixerMutex;
+static MixerMutex *mixer_mutex_create(void)
+{
+    static MixerMutex lock;
+    InitializeCriticalSection(&lock);
+    return &lock;
+}
+static void mixer_lock(MixerMutex *lock) { EnterCriticalSection(lock); }
+static int mixer_trylock(MixerMutex *lock) { return TryEnterCriticalSection(lock) != 0; }
+static void mixer_unlock(MixerMutex *lock) { LeaveCriticalSection(lock); }
+#else
+#include <pthread.h>
+typedef pthread_mutex_t MixerMutex;
+static MixerMutex *mixer_mutex_create(void)
+{
+    static MixerMutex lock;
+    pthread_mutexattr_t attributes;
+    if (pthread_mutexattr_init(&attributes)) abort();
+    if (pthread_mutexattr_settype(&attributes, PTHREAD_MUTEX_RECURSIVE) ||
+        pthread_mutex_init(&lock, &attributes)) abort();
+    pthread_mutexattr_destroy(&attributes);
+    return &lock;
+}
+static void mixer_lock(MixerMutex *lock) { pthread_mutex_lock(lock); }
+static int mixer_trylock(MixerMutex *lock) { return pthread_mutex_trylock(lock) == 0; }
+static void mixer_unlock(MixerMutex *lock) { pthread_mutex_unlock(lock); }
+#endif
+#else
+#include <SDL3/SDL.h>
+typedef SDL_Mutex MixerMutex;
+static MixerMutex *mixer_mutex_create(void) { return SDL_CreateMutex(); }
+static void mixer_lock(MixerMutex *lock) { SDL_LockMutex(lock); }
+static int mixer_trylock(MixerMutex *lock) { return SDL_TryLockMutex(lock); }
+static void mixer_unlock(MixerMutex *lock) { SDL_UnlockMutex(lock); }
+#endif
+
+#include "p4pc/os.h"
+#include "p4pc/profile_trace.h"
+
+/* The diagnostics clock. The SDL-free console target links no OS glue, so it reads the platform monotonic clock itself. */
+#ifdef P4SND_HEADLESS
+#ifdef _WIN32
+static uint64_t mixer_now_ns(void)
+{
+    LARGE_INTEGER frequency, counter;
+    QueryPerformanceFrequency(&frequency);
+    QueryPerformanceCounter(&counter);
+    return (uint64_t)(counter.QuadPart / frequency.QuadPart) * 1000000000ull +
+           (uint64_t)(counter.QuadPart % frequency.QuadPart) * 1000000000ull / (uint64_t)frequency.QuadPart;
+}
+#else
+#include <time.h>
+static uint64_t mixer_now_ns(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (uint64_t)t.tv_sec * 1000000000ull + (uint64_t)t.tv_nsec;
+}
+#endif
+#else
+#define mixer_now_ns p4_os_now_ns
+#endif
+
+#define MAX_VOICES 64
+#define RENDER_CHUNK 1024
+#define CHUNK_FRAMES 240
+#define MAX_HOOKS 4
+
+enum { KIND_FREE = 0, KIND_STREAM, KIND_SAMPLE, KIND_SOURCE };
+enum { ENV_OFF = 0, ENV_ATTACK, ENV_DECAY, ENV_SUSTAIN, ENV_RELEASE };
+
+struct P4SndVoice {
+    int kind;
+    int playing;
+    int category; /* P4SndCategory: whose volume scales this voice */
+    int nch;
+    double rate; /* source frames per second */
+    float target_l[P4SND_MAX_CH], target_r[P4SND_MAX_CH];
+    float cur_l[P4SND_MAX_CH], cur_r[P4SND_MAX_CH];
+
+    P4SndSourceRender source_render;
+    void *source_context;
+    /* stream: ring per channel; counters wrap at 2^32 */
+    int16_t *ring[P4SND_MAX_CH];
+    uint32_t cap;
+    _Atomic uint32_t wr; /* frames committed by the producer */
+    _Atomic uint32_t rd; /* frames consumed, published by the mixer */
+    _Atomic uint32_t delay; /* remaining output frames before stream consumption */
+    uint32_t rd_local;   /* mixer-private copy */
+    double frac;
+
+    /* sample */
+    const P4SndSample *smp;
+    uint32_t spos;
+    int done;
+    int env_state;
+    float env_level;
+    float env_atk, env_dec, env_sus, env_rel; /* per-output-frame increments / decay factors */
+    float env_sus_level;
+    float env_sus_dec; /* per-output-frame factor while sustaining (1 = hold) */
+    /* routing of a sample voice: its left output to the dry left bus and the reverb's left input, and so on */
+    float mix_dry_l, mix_dry_r, mix_wet_l, mix_wet_r;
+};
+
+static struct {
+    MixerMutex *lock;
+    P4SndVoice voices[MAX_VOICES];
+    float master;
+    float user_gain; /* the player's volume (settings), applied to the device stream only */
+    float category_gain[P4SND_CAT_COUNT]; /* per-category volume; exactly 1 leaves every sample as is */
+    int meter;        /* P4PC_AUDIO_METER: log each category's level once a second */
+    double meter_energy[P4SND_CAT_COUNT];
+    uint64_t meter_frames;
+    int offline;
+    int virtual_clock; /* tick-driven; live lockstep may also have a playback-only device */
+    unsigned long long virtual_frac; /* samples owed to the flips so far, in units of 1/60000 sample */
+    int opened;
+#ifndef P4SND_HEADLESS
+    SDL_AudioStream *stream;
+    SDL_Thread *pacer;
+    _Atomic int pacer_run;
+#endif
+    uint64_t frames_rendered;
+    void (*tick_hooks[MAX_HOOKS])(double seconds);
+    float scratch[RENDER_CHUNK * 2];
+    float wet[CHUNK_FRAMES * 2]; /* the reverb's input for the chunk being mixed */
+} g = { .master = 1.0f, .user_gain = 1.0f, .category_gain = {1.0f, 1.0f, 1.0f, 1.0f}, .meter = -1 };
+
+static void ensure_lock(void)
+{
+    if (g.lock == NULL) {
+        g.lock = mixer_mutex_create();
+    }
+}
+
+/* ------------------------------------------------------------------ diagnostics (p4snd.h, p4diag): counted on the audio thread, read by the game thread */
+
+enum { DIAG_EVENTS = 32 };
+
+static struct {
+    _Atomic uint64_t callbacks, late, slow, lock_waits, clipped, render_sum_ns;
+    _Atomic uint64_t render_max_ns, gap_max_ns, lock_max_ns; /* reset by every poll */
+    _Atomic int peak_milli;                                  /* reset by every poll */
+    uint64_t last_in_ns;                                     /* the audio thread's */
+    uint64_t period_ns;                                      /* the device buffer as a time; set before the device starts calling */
+    P4SndDiagEvent events[DIAG_EVENTS];
+    _Atomic uint32_t events_written;
+    uint32_t events_read;                                    /* the poller's */
+} dg;
+
+static void diag_max(_Atomic uint64_t *slot, uint64_t value)
+{
+    if (value > atomic_load_explicit(slot, memory_order_relaxed)) {
+        atomic_store_explicit(slot, value, memory_order_relaxed);
+    }
+}
+
+static void diag_event(int kind, uint64_t t_ns, uint64_t a_ns, uint64_t b_ns)
+{
+    const uint32_t w = atomic_load_explicit(&dg.events_written, memory_order_relaxed);
+    P4SndDiagEvent *e = &dg.events[w % DIAG_EVENTS];
+
+    e->t_ns = t_ns;
+    e->kind = kind;
+    e->a_us = (uint32_t)(a_ns / 1000u);
+    e->b_us = (uint32_t)(b_ns / 1000u);
+    atomic_store_explicit(&dg.events_written, w + 1u, memory_order_release);
+}
+
+/* One finished device callback: when it began and ended, and how many frames it produced. */
+static void diag_callback(uint64_t t_in, uint64_t t_out, int frames)
+{
+    const uint64_t render = t_out - t_in;
+    const uint64_t budget = (uint64_t)frames * 1000000000ull / P4SND_RATE;
+
+    atomic_fetch_add_explicit(&dg.callbacks, 1u, memory_order_relaxed);
+    atomic_fetch_add_explicit(&dg.render_sum_ns, render, memory_order_relaxed);
+    diag_max(&dg.render_max_ns, render);
+    if (dg.last_in_ns != 0) {
+        const uint64_t gap = t_in - dg.last_in_ns;
+
+        /* a gap of seconds is the app in the background (the device is paused), not an underrun */
+        if (gap < 2000000000ull) {
+            diag_max(&dg.gap_max_ns, gap);
+            if (dg.period_ns != 0 && gap > dg.period_ns * 7u / 4u) {
+                atomic_fetch_add_explicit(&dg.late, 1u, memory_order_relaxed);
+                diag_event(P4SND_DIAG_LATE, t_in, gap, dg.period_ns);
+            }
+        }
+    }
+    dg.last_in_ns = t_in;
+    if (budget != 0 && render >= budget * 8u / 10u) {
+        atomic_fetch_add_explicit(&dg.slow, 1u, memory_order_relaxed);
+        diag_event(P4SND_DIAG_SLOW, t_in, render, budget);
+    }
+}
+
+/* The mixer lock, timing only the waits: an uncontended lock costs one try. */
+static void diag_lock(void)
+{
+    if (!mixer_trylock(g.lock)) {
+        const uint64_t t0 = mixer_now_ns();
+        uint64_t waited;
+
+        mixer_lock(g.lock);
+        waited = mixer_now_ns() - t0;
+        if (waited >= 1000000ull) {
+            atomic_fetch_add_explicit(&dg.lock_waits, 1u, memory_order_relaxed);
+            diag_max(&dg.lock_max_ns, waited);
+            diag_event(P4SND_DIAG_LOCK, t0, waited, 0);
+        }
+    }
+}
+
+void p4snd_diag_poll(P4SndDiag *out)
+{
+    uint32_t r = dg.events_read;
+    const uint32_t w = atomic_load_explicit(&dg.events_written, memory_order_acquire);
+
+    memset(out, 0, sizeof *out);
+#ifdef P4SND_HEADLESS
+    out->device = 0;
+#else
+    out->device = g.stream != NULL && !g.virtual_clock;
+#endif
+    out->period_us = (uint32_t)(dg.period_ns / 1000u);
+    out->callbacks = atomic_load_explicit(&dg.callbacks, memory_order_relaxed);
+    out->late = atomic_load_explicit(&dg.late, memory_order_relaxed);
+    out->slow = atomic_load_explicit(&dg.slow, memory_order_relaxed);
+    out->lock_waits = atomic_load_explicit(&dg.lock_waits, memory_order_relaxed);
+    out->clipped_samples = atomic_load_explicit(&dg.clipped, memory_order_relaxed);
+    out->render_sum_ns = atomic_load_explicit(&dg.render_sum_ns, memory_order_relaxed);
+    out->render_max_ns = atomic_exchange_explicit(&dg.render_max_ns, 0, memory_order_relaxed);
+    out->gap_max_ns = atomic_exchange_explicit(&dg.gap_max_ns, 0, memory_order_relaxed);
+    out->lock_max_ns = atomic_exchange_explicit(&dg.lock_max_ns, 0, memory_order_relaxed);
+    out->peak = (float)atomic_exchange_explicit(&dg.peak_milli, 0, memory_order_relaxed) / 1000.0f;
+    if (w - r > DIAG_EVENTS) {
+        r = w - DIAG_EVENTS; /* the ones overwritten are gone; the counters above still hold them */
+    }
+    while (r != w && out->nevents < sizeof out->events / sizeof out->events[0]) {
+        out->events[out->nevents++] = dg.events[r % DIAG_EVENTS];
+        r++;
+    }
+    dg.events_read = r;
+}
+
+static void log_audio(const char *what)
+{
+    fprintf(stderr, "p4snd: %s\n", what);
+}
+
+/* ------------------------------------------------------------------ gains */
+
+void p4snd_cri_gains(int32_t vol_db10, int32_t pan, float *left, float *right)
+{
+    double amp;
+
+    if (vol_db10 > 0) {
+        vol_db10 = 0;
+    }
+    amp = vol_db10 <= -960 ? 0.0 : pow(10.0, (double)vol_db10 / 200.0);
+    if (pan < -15) {
+        pan = -15;
+    }
+    if (pan > 15) {
+        pan = 15;
+    }
+    /* balance law: both sides full at the centre, the far side falls linearly to 0 at +-15 */
+    *left = (float)(amp * (pan <= 0 ? 1.0 : (double)(15 - pan) / 15.0));
+    *right = (float)(amp * (pan >= 0 ? 1.0 : (double)(15 + pan) / 15.0));
+}
+
+/* ------------------------------------------------------------------ voices */
+
+static P4SndVoice *voice_alloc(int kind)
+{
+    int i;
+    P4SndVoice *v = NULL;
+    uint64_t trace_start = p4pc_prof_span_begin();
+
+    ensure_lock();
+    mixer_lock(g.lock);
+    for (i = 0; i < MAX_VOICES; i++) {
+        if (g.voices[i].kind == KIND_FREE) {
+            v = &g.voices[i];
+            memset(v, 0, sizeof(*v));
+            v->kind = kind;
+            v->category = kind == KIND_SAMPLE ? P4SND_CAT_EFFECTS : P4SND_CAT_MUSIC;
+            v->rate = P4SND_RATE;
+            v->mix_dry_l = v->mix_dry_r = 1.0f;
+            break;
+        }
+    }
+    mixer_unlock(g.lock);
+    p4pc_prof_span_end(trace_start, "audio.voice.allocate", kind, (uintptr_t)v, 0, NULL);
+    return v;
+}
+
+P4SndVoice *p4snd_stream_create(int nch, uint32_t ring_frames)
+{
+    P4SndVoice *v;
+    int ch;
+
+    if (nch < 1 || nch > P4SND_MAX_CH || ring_frames < 2) {
+        return NULL;
+    }
+    p4snd_open();
+    v = voice_alloc(KIND_STREAM);
+    if (v == NULL) {
+        log_audio("no free voice for a stream");
+        return NULL;
+    }
+    mixer_lock(g.lock);
+    v->nch = nch;
+    v->cap = ring_frames;
+    for (ch = 0; ch < nch; ch++) {
+        v->ring[ch] = (int16_t *)calloc(ring_frames, sizeof(int16_t));
+        if (v->ring[ch] == NULL) {
+            while (ch-- > 0) {
+                free(v->ring[ch]);
+            }
+            v->kind = KIND_FREE;
+            mixer_unlock(g.lock);
+            return NULL;
+        }
+    }
+    mixer_unlock(g.lock);
+    return v;
+}
+
+P4SndVoice *p4snd_sample_create(void)
+{
+    P4SndVoice *v;
+
+    p4snd_open();
+    v = voice_alloc(KIND_SAMPLE);
+    if (v != NULL) {
+        mixer_lock(g.lock);
+        v->nch = 1;
+        v->done = 1;
+        mixer_unlock(g.lock);
+    }
+    return v;
+}
+
+P4SndVoice *p4snd_source_create(P4SndSourceRender render, void *context)
+{
+    if (!render) return NULL;
+    p4snd_open();
+    P4SndVoice *v = voice_alloc(KIND_SOURCE);
+    if (v) {
+        mixer_lock(g.lock);
+        v->source_render = render;
+        v->source_context = context;
+        mixer_unlock(g.lock);
+    }
+    return v;
+}
+
+void p4snd_voice_destroy(P4SndVoice *v)
+{
+    int ch;
+
+    if (v == NULL) {
+        return;
+    }
+    uint64_t trace_start = p4pc_prof_span_begin();
+    mixer_lock(g.lock);
+    for (ch = 0; ch < P4SND_MAX_CH; ch++) {
+        free(v->ring[ch]);
+        v->ring[ch] = NULL;
+    }
+    v->playing = 0;
+    v->kind = KIND_FREE;
+    mixer_unlock(g.lock);
+    p4pc_prof_span_end(trace_start, "audio.voice.destroy", 0, 0, (uintptr_t)v, NULL);
+}
+
+void p4snd_voice_set_rate(P4SndVoice *v, double hz)
+{
+    if (v != NULL && hz >= 0.0) {
+        uint64_t trace_start = p4pc_prof_span_begin();
+        mixer_lock(g.lock);
+        v->rate = hz;
+        mixer_unlock(g.lock);
+        p4pc_prof_span_end(trace_start, "audio.voice.rate", 0, 0, (uintptr_t)v, NULL);
+    }
+}
+
+void p4snd_voice_set_gain(P4SndVoice *v, int ch, float left, float right)
+{
+    if (v != NULL && ch >= 0 && ch < P4SND_MAX_CH) {
+        uint64_t trace_start = p4pc_prof_span_begin();
+        mixer_lock(g.lock);
+        v->target_l[ch] = left;
+        v->target_r[ch] = right;
+        mixer_unlock(g.lock);
+        p4pc_prof_span_end(trace_start, "audio.voice.gain", ch, 0, (uintptr_t)v, NULL);
+    }
+}
+
+void p4snd_voice_play(P4SndVoice *v, int on)
+{
+    if (v != NULL) {
+        uint64_t trace_start = p4pc_prof_span_begin();
+        mixer_lock(g.lock);
+        v->playing = on != 0;
+        mixer_unlock(g.lock);
+        p4pc_prof_span_end(trace_start, "audio.voice.play", on, 0, (uintptr_t)v, NULL);
+    }
+}
+
+uint64_t p4snd_voices_play(P4SndVoice *const *voices, uint32_t count, int on)
+{
+    if (!voices) count = 0;
+    ensure_lock();
+    mixer_lock(g.lock);
+    for (uint32_t i = 0; i < count; ++i)
+        if (voices[i]) voices[i]->playing = on != 0;
+    uint64_t origin = g.frames_rendered;
+    mixer_unlock(g.lock);
+    return origin;
+}
+
+int p4snd_voice_playing(const P4SndVoice *v)
+{
+    return v != NULL && v->playing;
+}
+
+/* ------------------------------------------------------------------ stream ring */
+
+uint32_t p4snd_stream_data(const P4SndVoice *v)
+{
+    uint32_t wr = atomic_load_explicit((_Atomic uint32_t *)&v->wr, memory_order_acquire);
+    uint32_t rd = atomic_load_explicit((_Atomic uint32_t *)&v->rd, memory_order_acquire);
+
+    return wr - rd;
+}
+
+uint32_t p4snd_stream_room(const P4SndVoice *v)
+{
+    return v->cap - p4snd_stream_data(v);
+}
+
+void p4snd_stream_set_delay(P4SndVoice *v, uint32_t output_frames)
+{
+    if (!v) return;
+    mixer_lock(g.lock);
+    atomic_store_explicit(&v->delay, output_frames, memory_order_relaxed);
+    mixer_unlock(g.lock);
+}
+
+uint32_t p4snd_stream_delay(const P4SndVoice *v)
+{
+    return atomic_load_explicit((const _Atomic uint32_t *)&v->delay, memory_order_relaxed);
+}
+
+void p4snd_stream_write(P4SndVoice *v, int ch, uint32_t ahead, const int16_t *src, uint32_t n)
+{
+    uint32_t pos = atomic_load_explicit(&v->wr, memory_order_relaxed) + ahead;
+    uint32_t i;
+
+    if (ch < 0 || ch >= v->nch) {
+        return;
+    }
+    for (i = 0; i < n; i++) {
+        v->ring[ch][(pos + i) % v->cap] = src[i];
+    }
+}
+
+void p4snd_stream_commit(P4SndVoice *v, uint32_t n)
+{
+    atomic_fetch_add_explicit(&v->wr, n, memory_order_release);
+}
+
+void p4snd_stream_flush(P4SndVoice *v)
+{
+    uint64_t trace_start = p4pc_prof_span_begin();
+    mixer_lock(g.lock);
+    atomic_store(&v->rd, atomic_load(&v->wr));
+    v->rd_local = atomic_load(&v->wr);
+    v->frac = 0.0;
+    mixer_unlock(g.lock);
+    p4pc_prof_span_end(trace_start, "audio.stream.flush", 0, 0, (uintptr_t)v, NULL);
+}
+
+uint32_t p4snd_stream_discard(P4SndVoice *v, uint32_t n)
+{
+    uint32_t avail;
+
+    mixer_lock(g.lock);
+    avail = atomic_load(&v->wr) - v->rd_local;
+    if (n > avail) {
+        n = avail;
+    }
+    v->rd_local += n;
+    atomic_store(&v->rd, v->rd_local);
+    mixer_unlock(g.lock);
+    return n;
+}
+
+/* ------------------------------------------------------------------ sample voices */
+
+static float env_step(float seconds)
+{
+    /* per-output-frame linear step to cross 0..1 in `seconds` */
+    if (seconds <= 0.0005f) {
+        return 1.0f;
+    }
+    return 1.0f / (seconds * (float)P4SND_RATE);
+}
+
+static float env_decay(float seconds)
+{
+    /* exponential: reaches ~-60 dB (0.001) after `seconds` */
+    if (seconds <= 0.0005f) {
+        return 0.0f;
+    }
+    return powf(0.001f, 1.0f / (seconds * (float)P4SND_RATE));
+}
+
+void p4snd_sample_start(P4SndVoice *v, const P4SndSample *s, double rate_hz, const P4SndEnv *env)
+{
+    if (v == NULL || s == NULL || s->pcm == NULL || s->frames == 0) {
+        return;
+    }
+    mixer_lock(g.lock);
+    v->smp = s;
+    v->spos = 0;
+    v->frac = 0.0;
+    v->rate = rate_hz > 0.0 ? rate_hz : P4SND_RATE;
+    v->done = 0;
+    v->env_state = ENV_ATTACK;
+    v->env_level = 0.0f;
+    v->env_atk = env_step(env ? env->attack : 0.0f);
+    v->env_dec = env_decay(env ? env->decay : 0.0f);
+    v->env_sus_level = env ? env->sustain : 1.0f;
+    v->env_sus_dec = env && env->sustain_decay > 0.0005f ? env_decay(env->sustain_decay) : 1.0f;
+    v->env_rel = env_decay(env ? env->release : 0.0f);
+    v->playing = 1;
+    mixer_unlock(g.lock);
+}
+
+void p4snd_sample_release(P4SndVoice *v)
+{
+    if (v == NULL) {
+        return;
+    }
+    mixer_lock(g.lock);
+    if (v->env_state != ENV_OFF) {
+        v->env_state = ENV_RELEASE;
+    }
+    mixer_unlock(g.lock);
+}
+
+int p4snd_sample_done(const P4SndVoice *v)
+{
+    return v == NULL || v->done;
+}
+
+/* ------------------------------------------------------------------ mixing */
+
+static void mix_stream(P4SndVoice *v, float *out, int frames)
+{
+    const float volume = g.category_gain[v->category];
+    uint32_t wr = atomic_load_explicit(&v->wr, memory_order_acquire);
+    uint32_t rd = v->rd_local;
+    double frac = v->frac;
+    const double step = v->rate / (double)P4SND_RATE;
+    float l[P4SND_MAX_CH], r[P4SND_MAX_CH];
+    float dl[P4SND_MAX_CH], dr[P4SND_MAX_CH];
+    int ch;
+    int i;
+
+    for (ch = 0; ch < v->nch; ch++) {
+        l[ch] = v->cur_l[ch];
+        r[ch] = v->cur_r[ch];
+        dl[ch] = (v->target_l[ch] - l[ch]) / (float)frames;
+        dr[ch] = (v->target_r[ch] - r[ch]) / (float)frames;
+    }
+    for (i = 0; i < frames; i++) {
+        uint32_t avail = wr - rd;
+        float fl = 0.0f;
+        float fr = 0.0f;
+
+        if (avail >= 1) {
+            for (ch = 0; ch < v->nch; ch++) {
+                float a = (float)v->ring[ch][rd % v->cap];
+                float b = avail >= 2 ? (float)v->ring[ch][(rd + 1) % v->cap] : a;
+                float s = (a + (b - a) * (float)frac) * (1.0f / 32768.0f);
+
+                fl += s * l[ch];
+                fr += s * r[ch];
+            }
+            frac += step;
+            while (frac >= 1.0) {
+                frac -= 1.0;
+                rd++;
+            }
+        }
+        out[i * 2] += fl * volume;
+        out[i * 2 + 1] += fr * volume;
+        for (ch = 0; ch < v->nch; ch++) {
+            l[ch] += dl[ch];
+            r[ch] += dr[ch];
+        }
+    }
+    for (ch = 0; ch < v->nch; ch++) {
+        v->cur_l[ch] = v->target_l[ch];
+        v->cur_r[ch] = v->target_r[ch];
+    }
+    /* a consumed position past the writer (a fractional step at the very end) stays at wr */
+    if ((int32_t)(rd - wr) > 0) {
+        rd = wr;
+        frac = 0.0;
+    }
+    v->rd_local = rd;
+    v->frac = frac;
+    atomic_store_explicit(&v->rd, rd, memory_order_release);
+}
+
+static void mix_sample(P4SndVoice *v, float *out, int frames)
+{
+    const P4SndSample *s = v->smp;
+    const double step = v->rate / (double)P4SND_RATE;
+    const float volume = g.category_gain[v->category];
+    float l = v->cur_l[0];
+    float r = v->cur_r[0];
+    const float dl = (v->target_l[0] - l) / (float)frames;
+    const float dr = (v->target_r[0] - r) / (float)frames;
+    int i;
+
+    for (i = 0; i < frames; i++) {
+        float a;
+        float b;
+        float smp;
+        uint32_t next;
+
+        if (v->done) {
+            break;
+        }
+        switch (v->env_state) {
+        case ENV_ATTACK:
+            v->env_level += v->env_atk;
+            if (v->env_level >= 1.0f) {
+                v->env_level = 1.0f;
+                v->env_state = ENV_DECAY;
+            }
+            break;
+        case ENV_DECAY:
+            v->env_level *= v->env_dec;
+            if (v->env_level <= v->env_sus_level) {
+                v->env_level = v->env_sus_level;
+                v->env_state = ENV_SUSTAIN;
+            }
+            break;
+        case ENV_RELEASE:
+            v->env_level *= v->env_rel;
+            if (v->env_level < 0.0005f) {
+                v->done = 1;
+                v->playing = 0;
+                v->env_state = ENV_OFF;
+            }
+            break;
+        case ENV_SUSTAIN:
+            if (v->env_sus_dec < 1.0f) {
+                v->env_level *= v->env_sus_dec;
+                if (v->env_level < 0.0005f) {
+                    v->done = 1;
+                    v->playing = 0;
+                    v->env_state = ENV_OFF;
+                }
+            }
+            break;
+        default:
+            break;
+        }
+        if (v->done) {
+            break;
+        }
+        next = v->spos + 1;
+        if (next >= s->frames) {
+            next = s->has_loop ? s->loop_start : v->spos;
+        }
+        a = (float)s->pcm[v->spos];
+        b = (float)s->pcm[next];
+        smp = (a + (b - a) * (float)v->frac) * (1.0f / 32768.0f) * v->env_level * volume;
+        out[i * 2] += smp * l * v->mix_dry_l;
+        out[i * 2 + 1] += smp * r * v->mix_dry_r;
+        g.wet[i * 2] += smp * l * v->mix_wet_l;
+        g.wet[i * 2 + 1] += smp * r * v->mix_wet_r;
+        l += dl;
+        r += dr;
+        v->frac += step;
+        while (v->frac >= 1.0) {
+            v->frac -= 1.0;
+            v->spos++;
+            if (v->spos >= s->frames) {
+                if (s->has_loop) {
+                    v->spos = s->loop_start;
+                } else {
+                    v->done = 1;
+                    v->playing = 0;
+                    v->env_state = ENV_OFF;
+                    break;
+                }
+            }
+        }
+    }
+    v->cur_l[0] = v->target_l[0];
+    v->cur_r[0] = v->target_r[0];
+}
+
+static void mix_voice(P4SndVoice *v, float *out, int frames)
+{
+    if (v->kind == KIND_SOURCE) {
+        v->source_render(v->source_context, out, (uint32_t)frames, g.category_gain[v->category]);
+        return;
+    }
+    if (v->kind == KIND_STREAM) {
+        uint32_t delay = atomic_load_explicit(&v->delay, memory_order_relaxed);
+        if (delay) {
+            int skip = delay < (uint32_t)frames ? (int)delay : frames;
+            atomic_store_explicit(&v->delay, delay - (uint32_t)skip, memory_order_relaxed);
+            out += skip * 2;
+            frames -= skip;
+            if (!frames) return;
+        }
+        mix_stream(v, out, frames);
+    } else {
+        mix_sample(v, out, frames);
+    }
+}
+
+/* P4PC_AUDIO_METER=1 (tests): each voice mixes into a scratch chunk first so its
+ * category's energy can be summed; once a second of output the RMS level of each
+ * category is logged. Off, voices mix straight into the output as always. */
+static void mix_metered(P4SndVoice *v, float *out, int frames)
+{
+    float part[CHUNK_FRAMES * 2];
+    int i;
+
+    memset(part, 0, (size_t)frames * 2 * sizeof(float));
+    mix_voice(v, part, frames);
+    for (i = 0; i < frames * 2; i++) {
+        out[i] += part[i];
+        g.meter_energy[v->category] += (double)part[i] * (double)part[i];
+    }
+}
+
+static void meter_report(int frames)
+{
+    static const char *const names[P4SND_CAT_COUNT] = {"music", "effects", "voice", "movie"};
+    int c;
+
+    g.meter_frames += (uint64_t)frames;
+    if (g.meter_frames < P4SND_RATE) {
+        return;
+    }
+    fprintf(stderr, "p4snd: meter");
+    for (c = 0; c < P4SND_CAT_COUNT; c++) {
+        fprintf(stderr, " %s=%.4f", names[c], sqrt(g.meter_energy[c] / (double)(g.meter_frames * 2)));
+        g.meter_energy[c] = 0.0;
+    }
+    fprintf(stderr, "\n");
+    g.meter_frames = 0;
+}
+
+/* Mixes one chunk of at most CHUNK_FRAMES frames. */
+static void mix_chunk(float *out, int frames)
+{
+    int i;
+
+    uint64_t trace_start = p4pc_prof_span_begin();
+    uint64_t trace_locked;
+    diag_lock();
+    trace_locked = p4pc_prof_span_stop(trace_start);
+    memset(g.wet, 0, (size_t)frames * 2 * sizeof(float));
+    if (g.meter < 0) {
+        const char *meter = getenv("P4PC_AUDIO_METER");
+        g.meter = meter != NULL && meter[0] == '1';
+    }
+    for (i = 0; i < MAX_VOICES; i++) {
+        P4SndVoice *v = &g.voices[i];
+
+        if (v->kind == KIND_FREE || !v->playing) {
+            continue;
+        }
+        if (g.meter) {
+            mix_metered(v, out, frames);
+        } else {
+            mix_voice(v, out, frames);
+        }
+    }
+    if (g.meter) {
+        meter_report(frames);
+    }
+#ifndef P4SND_HEADLESS
+    if (!g.virtual_clock || g.stream != NULL)
+#endif
+    {
+        p4rev_process(g.wet, out, frames); /* only skip effects when virtual samples are discarded */
+    }
+    g.frames_rendered += (uint64_t)frames;
+    mixer_unlock(g.lock);
+    uint64_t trace_end = p4pc_prof_span_stop(trace_start);
+    p4pc_prof_span_record(trace_start, trace_locked, "audio.mix.lock", frames, 0, 0, NULL);
+    p4pc_prof_span_record(trace_start, trace_end, "audio.mix.chunk", frames, 0, 0, NULL);
+}
+
+void p4snd_add_tick_hook(void (*hook)(double seconds))
+{
+    int i;
+
+    ensure_lock();
+    mixer_lock(g.lock);
+    for (i = 0; i < MAX_HOOKS; i++) {
+        if (g.tick_hooks[i] == hook) {
+            break;
+        }
+        if (g.tick_hooks[i] == NULL) {
+            g.tick_hooks[i] = hook;
+            break;
+        }
+    }
+    mixer_unlock(g.lock);
+}
+
+uint32_t p4snd_stream_consumed(const P4SndVoice *v)
+{
+    return atomic_load_explicit((_Atomic uint32_t *)&v->rd, memory_order_acquire);
+}
+
+/* The output stage's limiter. A sum of voices past full scale used to be cut flat at +-1 (a hard clip: the buzz a small phone speaker makes worst of). Below the
+ * knee (0.9, -0.9 dBFS) the sample passes unchanged, bit for bit; above it the excess is bent through tanh into the last 10% of the range, so the output stays
+ * continuous with the same slope at the knee and never exceeds +-1. It has no state and no look-ahead: nothing pumps, and it costs nothing on a mix that stays under the knee. */
+#define P4SND_LIMIT_KNEE 0.9f
+
+float p4snd_soft_limit(float x)
+{
+    const float ax = x < 0.0f ? -x : x;
+    float y;
+
+    if (!(ax > P4SND_LIMIT_KNEE)) {
+        return x; /* under the knee (and a NaN, which the hard clamp never changed either) */
+    }
+    y = P4SND_LIMIT_KNEE + (1.0f - P4SND_LIMIT_KNEE) * tanhf((ax - P4SND_LIMIT_KNEE) / (1.0f - P4SND_LIMIT_KNEE));
+    if (y > 1.0f) {
+        y = 1.0f; /* tanhf rounds to exactly 1 for a large excess */
+    }
+    return x < 0.0f ? -y : y;
+}
+
+void p4snd_render(float *out, int frames)
+{
+    int i;
+    int n = frames * 2;
+    int done = 0;
+    uint64_t trace_start = p4pc_prof_span_begin();
+
+    ensure_lock();
+    memset(out, 0, (size_t)n * sizeof(float));
+    /* The hook (the SE sequencer) runs before each chunk, outside the mixer lock, so a note it
+     * starts is audible in that chunk: sequencer timing is exact to CHUNK_FRAMES (5 ms). */
+    while (done < frames) {
+        int c = frames - done > CHUNK_FRAMES ? CHUNK_FRAMES : frames - done;
+
+        for (i = 0; i < MAX_HOOKS && g.tick_hooks[i] != NULL; i++) {
+            uint64_t hook_start = p4pc_prof_span_begin();
+            g.tick_hooks[i]((double)c / (double)P4SND_RATE);
+            p4pc_prof_span_end(hook_start, "audio.tick", c, 0, (uintptr_t)g.tick_hooks[i], NULL);
+        }
+        mix_chunk(out + done * 2, c);
+        done += c;
+    }
+    {
+        unsigned clipped = 0;
+        float peak = 0.0f;
+
+        for (i = 0; i < n; i++) {
+            float x = out[i] * g.master;
+            const float ax = x < 0.0f ? -x : x;
+
+            if (ax > peak) {
+                peak = ax;
+            }
+            clipped += ax > 1.0f;
+            out[i] = p4snd_soft_limit(x);
+        }
+        if (clipped != 0) {
+            atomic_fetch_add_explicit(&dg.clipped, clipped, memory_order_relaxed);
+        }
+        if (peak > 0.0f) {
+            const int milli = peak < 1000.0f ? (int)(peak * 1000.0f) : 1000000;
+
+            if (milli > atomic_load_explicit(&dg.peak_milli, memory_order_relaxed)) {
+                atomic_store_explicit(&dg.peak_milli, milli, memory_order_relaxed);
+            }
+        }
+    }
+    p4pc_prof_span_end(trace_start, "audio.render", frames, 0, 0, NULL);
+}
+
+void p4snd_voice_set_mix(P4SndVoice *v, int dry_l, int dry_r, int wet_l, int wet_r)
+{
+    ensure_lock();
+    uint64_t trace_start = p4pc_prof_span_begin();
+    mixer_lock(g.lock);
+    v->mix_dry_l = dry_l ? 1.0f : 0.0f;
+    v->mix_dry_r = dry_r ? 1.0f : 0.0f;
+    v->mix_wet_l = wet_l ? 1.0f : 0.0f;
+    v->mix_wet_r = wet_r ? 1.0f : 0.0f;
+    mixer_unlock(g.lock);
+    p4pc_prof_span_end(trace_start, "audio.voice.mix", 0, 0, (uintptr_t)v, NULL);
+}
+
+void p4snd_reverb_setup(const int16_t regs[32], uint32_t size_bytes)
+{
+    ensure_lock();
+    uint64_t trace_start = p4pc_prof_span_begin();
+    mixer_lock(g.lock);
+    p4rev_setup(regs, size_bytes);
+    mixer_unlock(g.lock);
+    p4pc_prof_span_end(trace_start, "audio.reverb.setup", size_bytes, 0, 0, NULL);
+}
+
+void p4snd_reverb_enable(int on)
+{
+    ensure_lock();
+    uint64_t trace_start = p4pc_prof_span_begin();
+    mixer_lock(g.lock);
+    p4rev_enable(on);
+    mixer_unlock(g.lock);
+    p4pc_prof_span_end(trace_start, "audio.reverb.enable", on, 0, 0, NULL);
+}
+
+void p4snd_reverb_volume(int32_t evol_l, int32_t evol_r)
+{
+    ensure_lock();
+    uint64_t trace_start = p4pc_prof_span_begin();
+    mixer_lock(g.lock);
+    p4rev_volume(evol_l, evol_r);
+    mixer_unlock(g.lock);
+    p4pc_prof_span_end(trace_start, "audio.reverb.volume", 0, 0, 0, NULL);
+}
+
+void p4snd_set_master(float gain)
+{
+    g.master = gain;
+}
+
+void p4snd_set_user_volume(float gain)
+{
+    g.user_gain = gain < 0.0f ? 0.0f : (gain > 1.0f ? 1.0f : gain);
+#ifndef P4SND_HEADLESS
+    if (g.stream != NULL) {
+        SDL_SetAudioStreamGain(g.stream, g.user_gain);
+    }
+#endif
+}
+
+
+void p4snd_voice_set_category(P4SndVoice *v, int category)
+{
+    if (v == NULL || category < 0 || category >= P4SND_CAT_COUNT) {
+        return;
+    }
+    ensure_lock();
+    mixer_lock(g.lock);
+    v->category = category;
+    mixer_unlock(g.lock);
+}
+
+int p4snd_set_category_gain(int category, float gain)
+{
+    if (category < 0 || category >= P4SND_CAT_COUNT || !(gain >= 0.0f && gain <= 1.0f)) {
+        return -1;
+    }
+    ensure_lock();
+    mixer_lock(g.lock);
+    g.category_gain[category] = gain;
+    mixer_unlock(g.lock);
+    return 0;
+}
+
+float p4snd_category_gain(int category)
+{
+    return category >= 0 && category < P4SND_CAT_COUNT ? g.category_gain[category] : -1.0f;
+}
+
+uint64_t p4snd_frames_rendered(void)
+{
+    return g.frames_rendered;
+}
+
+uint64_t p4snd_frames_snapshot(void)
+{
+    ensure_lock();
+    mixer_lock(g.lock);
+    uint64_t frames = g.frames_rendered;
+    mixer_unlock(g.lock);
+    return frames;
+}
+
+/* ------------------------------------------------------------------ device */
+
+#ifndef P4SND_HEADLESS
+/* Paced practice play (p4snd_set_frame_driven): the device plays silence and the kernel renders
+ * each VBLANK period's audio through p4snd_virtual_tick, so voices and streams advance per game
+ * frame exactly as at 1x. */
+static _Atomic int frame_driven;
+static float paced_scratch[RENDER_CHUNK * 2];
+
+static void SDLCALL audio_cb(void *userdata, SDL_AudioStream *stream, int additional, int total)
+{
+    int frames = additional / (int)(sizeof(float) * 2);
+
+    (void)userdata;
+    (void)total;
+    if (atomic_load(&frame_driven)) {
+        static const float silence[RENDER_CHUNK * 2];
+
+        while (frames > 0) {
+            int n = frames > RENDER_CHUNK ? RENDER_CHUNK : frames;
+
+            SDL_PutAudioStreamData(stream, silence, n * (int)(sizeof(float) * 2));
+            frames -= n;
+        }
+        return;
+    }
+    {
+        const uint64_t t_in = mixer_now_ns();
+        const int wanted = frames;
+
+        while (frames > 0) {
+            int n = frames > RENDER_CHUNK ? RENDER_CHUNK : frames;
+
+            p4snd_render(g.scratch, n);
+            SDL_PutAudioStreamData(stream, g.scratch, n * (int)(sizeof(float) * 2));
+            frames -= n;
+        }
+        if (wanted > 0) {
+            diag_callback(t_in, mixer_now_ns(), wanted);
+        }
+    }
+}
+
+/* No device: keep time ourselves so stream producers see a draining ring. */
+static int SDLCALL pacer_main(void *arg)
+{
+    float buf[480 * 2];
+    uint64_t next = SDL_GetTicksNS();
+
+    (void)arg;
+    while (atomic_load(&g.pacer_run)) {
+        if (!atomic_load(&frame_driven)) p4snd_render(buf, 480);
+        next += (uint64_t)480 * 1000000000ull / P4SND_RATE;
+        {
+            uint64_t now = SDL_GetTicksNS();
+
+            if (next > now) {
+                SDL_DelayNS(next - now);
+            } else {
+                next = now;
+            }
+        }
+    }
+    return 0;
+}
+
+/* One VBLANK period's share of audio on a virtual-clock run, or in paced play: 48000 / (60000 / 1001) samples, the remainder
+ * carried. Paced play discards it (the output is muted). */
+void p4snd_virtual_tick(void)
+{
+    int frames;
+    const int paced = !g.virtual_clock && atomic_load(&frame_driven);
+
+    if (!g.virtual_clock && !paced) {
+        return;
+    }
+    g.virtual_frac += (unsigned long long)P4SND_RATE * 1001ull;
+    frames = (int)(g.virtual_frac / 60000ull);
+    g.virtual_frac %= 60000ull;
+    while (frames > 0) {
+        const int n = frames > RENDER_CHUNK ? RENDER_CHUNK : frames;
+
+        p4snd_render(paced ? paced_scratch : g.scratch, n);
+        if (g.stream != NULL && !paced)
+            SDL_PutAudioStreamData(g.stream, g.scratch, n * (int)(sizeof(float) * 2));
+        frames -= n;
+    }
+}
+
+void p4snd_set_frame_driven(int on)
+{
+    if (g.virtual_clock) {
+        return; /* a virtual-clock run is frame-driven already */
+    }
+    if (!on) {
+        g.virtual_frac = 0;
+    }
+    atomic_store(&frame_driven, on != 0);
+    fprintf(stderr, "p4snd: %s at %llu frames rendered\n", on ? "muted, rendering per VBLANK period" : "device plays in real time",
+            (unsigned long long)g.frames_rendered);
+}
+
+#endif
+void p4snd_use_offline(void)
+{
+    g.offline = 1;
+    g.opened = 1;
+    ensure_lock();
+}
+
+#ifndef P4SND_HEADLESS
+static int start_pacer(void)
+{
+    atomic_store(&g.pacer_run, 1);
+    g.pacer = SDL_CreateThread(pacer_main, "p4snd-pacer", NULL);
+    return g.pacer != NULL ? 0 : -1;
+}
+
+int p4snd_open(void)
+{
+    SDL_AudioSpec spec;
+
+    if (g.opened) {
+        return g.stream != NULL || g.offline ? 0 : -1;
+    }
+    g.opened = 1;
+    ensure_lock();
+    if (p4_os_virtual_clock()) {
+        /* A virtual-clock run (kernel_thread.c) must not see audio consumed in real time: the stream producers and the sequencers that
+         * run off the mixer's clock would make the game's frame at which things happen depend on the host's speed. */
+        g.offline = 1;
+        g.virtual_clock = 1;
+        const char *live = getenv("P4PC_LOCKSTEP_LIVE");
+        if (live == NULL || strcmp(live, "1") != 0) return 0;
+    }
+    if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+        fprintf(stderr, "p4snd: SDL audio init failed: %s; %s\n", SDL_GetError(),
+                g.virtual_clock ? "retaining virtual audio clock" : "pacing without a device");
+        if (!g.virtual_clock) start_pacer();
+        return -1;
+    }
+    spec.format = SDL_AUDIO_F32;
+    spec.channels = 2;
+    spec.freq = P4SND_RATE;
+    /* A live deterministic session feeds samples from virtual_tick. The SDL
+     * consumer must never render or advance game-visible voice/sequence time. */
+    g.stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, g.virtual_clock ? NULL : audio_cb, NULL);
+    if (g.stream == NULL) {
+        fprintf(stderr, "p4snd: no audio device (%s); %s\n", SDL_GetError(),
+                g.virtual_clock ? "retaining virtual audio clock" : "pacing without a device");
+        if (!g.virtual_clock) start_pacer();
+        return -1;
+    }
+    SDL_SetAudioStreamGain(g.stream, g.user_gain);
+    {
+        /* What the device really is, for a bug report: SDL converts our 48 kHz stereo float to it. The buffer is what the callback must fill each time. */
+        const SDL_AudioDeviceID id = SDL_GetAudioStreamDevice(g.stream);
+        SDL_AudioSpec device;
+        int buffer = 0;
+        const char *name = id != 0 ? SDL_GetAudioDeviceName(id) : NULL;
+
+        if (id != 0 && SDL_GetAudioDeviceFormat(id, &device, &buffer) && device.freq > 0 && buffer > 0) {
+            dg.period_ns = (uint64_t)buffer * 1000000000ull / (uint64_t)device.freq;
+            fprintf(stderr, "p4snd: output \"%s\" via %s: device %d Hz, %d ch, %s, buffer %d frames (%.1f ms); mixer %d Hz stereo float\n",
+                    name != NULL ? name : "?", SDL_GetCurrentAudioDriver() != NULL ? SDL_GetCurrentAudioDriver() : "?", device.freq, device.channels,
+                    SDL_GetAudioFormatName(device.format), buffer, (double)dg.period_ns / 1e6, P4SND_RATE);
+        } else {
+            fprintf(stderr, "p4snd: output \"%s\": the device format is not known (%s)\n", name != NULL ? name : "?", SDL_GetError());
+        }
+    }
+    SDL_ResumeAudioStreamDevice(g.stream);
+    return 0;
+}
+#else
+int p4snd_open(void)
+{
+    p4snd_use_offline();
+    return 0;
+}
+#endif
+
+void p4snd_shutdown(void)
+{
+    int i;
+
+#ifndef P4SND_HEADLESS
+    if (g.pacer != NULL) {
+        atomic_store(&g.pacer_run, 0);
+        SDL_WaitThread(g.pacer, NULL);
+        g.pacer = NULL;
+    }
+    if (g.stream != NULL) {
+        SDL_DestroyAudioStream(g.stream);
+        g.stream = NULL;
+    }
+#endif
+    if (g.lock != NULL) {
+        mixer_lock(g.lock);
+        for (i = 0; i < MAX_VOICES; i++) {
+            int ch;
+
+            for (ch = 0; ch < P4SND_MAX_CH; ch++) {
+                free(g.voices[i].ring[ch]);
+            }
+            memset(&g.voices[i], 0, sizeof(g.voices[i]));
+        }
+        mixer_unlock(g.lock);
+    }
+    g.opened = 0;
+    g.offline = 0;
+    g.virtual_clock = 0;
+}

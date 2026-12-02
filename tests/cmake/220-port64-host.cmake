@@ -2,6 +2,31 @@
 # in their owning areas; 290-port64-host-cases registers both ABIs after final
 # source-test policy. The original i386 targets remain the nightly reference.
 include("${CMAKE_SOURCE_DIR}/cmake/wine-tests.cmake")
+# The renderers whose port frames the *_nvidia64 gates and their *-nvidia-rtx4080 references are qualified for: P4PC_GATE_RENDERER takes this
+# '|'-separated list and a gate runs when the loaded GL_RENDERER equals one entry (src/render/p4gl_gl.c renderer_listed), else it skips (77).
+# 1. the reference GPU, the owner's RTX 4080 Laptop (native WGL, driver 610.88), which captured every reference;
+# 2. the Colab L4 (Linux, NVIDIA driver 580.82), for every gate whose L4 frame is byte-identical to the 4080's (evidence: the private renderer-gates notes,
+#    "Qualified renderers").
+# A renderer joins this list only with the same byte-for-byte evidence on the gate; any other GPU keeps skipping these gates.
+set(p4Renderer4080 "NVIDIA GeForce RTX 4080 Laptop GPU/PCIe/SSE2")
+set(p4QualifiedRenderers "${p4Renderer4080}|NVIDIA L4/PCIe/SSE2")
+# The gates the L4 is NOT qualified for: they name the 4080 alone (p4_gate_renderer), the L4 skips them and a reference for them is captured on the PC. All of
+# them still pass their limit on the L4; their L4 frame is a few pixels or 1 to 2 levels off the 4080's: the fog gates (fog_battle 328 pixels, one by 96 levels;
+# near_fog 1 pixel), widescreen_battle_16_9 (421 pixels since the RpMatFX dual-texture pass) and, since the GS fog stage runs in whole steps (p4gl_atomic.c), the
+# frames that carry fog or a vertex colour that the L4 rounds the other way on a few bytes. The 12 gates left (the title covers, the all-out/shuffle/cast-eyes
+# widescreen frames, velvet_windows_blurry, tv_world_enter) are byte-identical on both GPUs.
+set(p4FramesOnly4080
+  scene_port_fog_battle_nvidia64 scene_port_near_fog_nvidia64 widescreen_battle_16_9_nvidia64
+  widescreen_field_16_9_nvidia64 widescreen_dialogue_16_9_nvidia64 scene_port_tv_entrance_nvidia64 scene_port_riverbank_vignette_nvidia64
+  scene_port_rain_nvidia64 scene_port_arcana_rankup_sparkles_nvidia64 scene_port_shadow_haze_nvidia64 scene_port_field_nvidia64
+  scene_port_field_ctxloss_nvidia64 scene_port_sky_black_tint_nvidia64 scene_port_save_butterfly_glow_nvidia64)
+function(p4_gate_renderer name out)
+  if(name IN_LIST p4FramesOnly4080)
+    set(${out} "${p4Renderer4080}" PARENT_SCOPE)
+  else()
+    set(${out} "${p4QualifiedRenderers}" PARENT_SCOPE)
+  endif()
+endfunction()
 if(P4_PORT64_LINK AND P4_PORT64_OBJS)
   # The NVIDIA port frames since the shaders truncate a colour as the GS does on a rounding GPU (docs/renderer_port.md 10.6a); the
   # *-nvidia-rtx4080 frames, one step dark wherever the GS writes a whole step, stay pinned.
@@ -30,12 +55,22 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
     add_test(NAME scene_retail_field_fog64 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/scene_mad.sh" $<TARGET_FILE:p4pc_viewer64> "${CMAKE_BINARY_DIR}/64_field_fog.png" field:7:2 field 1.9 P4PC_DRAW_WINDOW=4)
     set_tests_properties(scene_retail_field_fog64 PROPERTIES SKIP_RETURN_CODE 77 LABELS "gl;scenes64;port64" TIMEOUT 600
       ENVIRONMENT "P4PC_REGION_MAD=340,120,400,200,1.2")
+    # The walls of the same frame carry the RpMatFX dual-texture pass (the shared wall-shadow texture over every wall, with the second UV set): without it
+    # the wall band (x 100..380, y 60..250) is 1.82% from the retail frame on the RTX 4080, with it 1.04%.
+    add_test(NAME scene_retail_field_wall64 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/scene_mad.sh" $<TARGET_FILE:p4pc_viewer64> "${CMAKE_BINARY_DIR}/64_field_wall.png" field:7:2 field 1.9 P4PC_DRAW_WINDOW=4)
+    set_tests_properties(scene_retail_field_wall64 PROPERTIES SKIP_RETURN_CODE 77 LABELS "gl;scenes64;port64" TIMEOUT 600
+      ENVIRONMENT "P4PC_REGION_MAD=100,60,380,250,1.4")
+    # The GS's fog stage and vertex colour are whole steps (p4gl_atomic.c): every lit 3D pixel of the retail frame was 2 to 3 of 255 too bright. The floor of
+    # the same frame (x 200..400, y 300..400) was 0.94% from it on the RTX 4080 (0.71% on llvmpipe) and is 0.52% now (0.37%).
+    add_test(NAME scene_retail_field_tone64 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/scene_mad.sh" $<TARGET_FILE:p4pc_viewer64> "${CMAKE_BINARY_DIR}/64_field_tone.png" field:7:2 field 1.9 P4PC_DRAW_WINDOW=4)
+    set_tests_properties(scene_retail_field_tone64 PROPERTIES SKIP_RETURN_CODE 77 LABELS "gl;scenes64;port64" TIMEOUT 600
+      ENVIRONMENT "P4PC_REGION_MAD=200,300,400,400,0.65")
     # Viewer gates need explicit twins; the registration prelude clones only p4pc.
     add_test(NAME scene_resolution_title108064 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/scene_mad.sh" $<TARGET_FILE:p4pc_viewer64>
       "${CMAKE_BINARY_DIR}/64_resolution_title1080.png" title p4-resolution-title1080 0.5
       P4PC_RESOLUTION=1920x1080 P4PC_TITLE_FRAME=400 P4PC_DRAW_WINDOW=4)
     add_test(NAME scene_resolution_field136664 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/scene_mad.sh" $<TARGET_FILE:p4pc_viewer64>
-      "${CMAKE_BINARY_DIR}/64_resolution_field1366.png" field:7:2 p4-resolution-field1366-sf 0.5
+      "${CMAKE_BINARY_DIR}/64_resolution_field1366.png" field:7:2 p4-resolution-field1366-sf-dual-ft 0.5
       P4PC_RESOLUTION=1366x768 P4PC_DRAW_WINDOW=4)
     include("${CMAKE_CURRENT_LIST_DIR}/private/scene-resolution-private.cmake" OPTIONAL)
     set_tests_properties(scene_resolution_title108064 scene_resolution_field136664
@@ -50,10 +85,11 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
       P4PC_WINDOW_W=1277 P4PC_WINDOW_H=954 P4PC_CAPTURE_WINDOW=1)
     set_tests_properties(scene_resolution_title1366_cells64 scene_resolution_title1277_cells64
       PROPERTIES SKIP_RETURN_CODE 77 LABELS "gl;port64" TIMEOUT 600 ENVIRONMENT "P4PC_TITLE_EDGES=1")
+    p4_gate_renderer(widescreen_field_16_9_nvidia64 gateRenderer)
     add_test(NAME widescreen_field_16_9_nvidia64 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/scene_mad.sh"
       $<TARGET_FILE:p4pc_viewer64> "${CMAKE_BINARY_DIR}/64_widescreen_field_16_9_nvidia.png"
-      field:7:2 port-wide-field-16-9-${nvidiaFrame}-sf 0.1 P4PC_ASPECT=16:9 P4PC_DRAW_WINDOW=4
-      "P4PC_GATE_RENDERER=NVIDIA GeForce RTX 4080 Laptop GPU/PCIe/SSE2")
+      field:7:2 port-wide-field-16-9-${nvidiaFrame}-sf-dual-ft 0.1 P4PC_ASPECT=16:9 P4PC_DRAW_WINDOW=4
+      "P4PC_GATE_RENDERER=${gateRenderer}")
     set_tests_properties(widescreen_field_16_9_nvidia64 PROPERTIES SKIP_RETURN_CODE 77 LABELS "gl;scenes64;widescreen;port64" TIMEOUT 600)
     foreach(wideRatio IN ITEMS 16-9 21-9)
       string(REPLACE "-" "_" wideName "${wideRatio}")
@@ -64,12 +100,13 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
         set(wideMode "16:9")
         set(wideWidth 1280)
       endif()
+      p4_gate_renderer(widescreen_title_cover_${wideName}_nvidia64 gateRenderer)
       add_test(NAME widescreen_title_cover_${wideName}_nvidia64 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/scene_mad.sh"
         $<TARGET_FILE:p4pc_viewer64> "${CMAKE_BINARY_DIR}/64_widescreen_title_cover_${wideName}_nvidia64.png"
         title port-wide-title-cover-${wideRatio}-${nvidiaFrame} 0.1
         P4PC_CONFIG=none P4PC_ASPECT=${wideMode} P4PC_WINDOW_W=${wideWidth} P4PC_WINDOW_H=720
         P4PC_RESOLUTION=scale:1 P4PC_PRESENT=blit P4PC_TITLE_FRAME=400 P4PC_VIRTUAL_CLOCK=1 P4PC_CAPTURE_WINDOW=1
-        "P4PC_GATE_RENDERER=NVIDIA GeForce RTX 4080 Laptop GPU/PCIe/SSE2")
+        "P4PC_GATE_RENDERER=${gateRenderer}")
       set_tests_properties(widescreen_title_cover_${wideName}_nvidia64 PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "gl;scenes64;widescreen;port64" TIMEOUT 600 ENVIRONMENT "P4PC_TITLE_EDGES=1")
     endforeach()
@@ -77,13 +114,21 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
   # Port frames are scoped to their qualified renderer, not compared across
   # software/hardware colour quantization with a looser limit.
   if(TARGET p4pc64)
+    p4_gate_renderer(widescreen_battle_16_9_nvidia64 gateRenderer)
     add_test(NAME widescreen_battle_16_9_nvidia64 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/battle_mad.sh"
-      $<TARGET_FILE:p4pc64> 532 port-wide-battle-16-9-${nvidiaFrame}-uv-sf 0 0.1
+      $<TARGET_FILE:p4pc64> 532 port-wide-battle-16-9-${nvidiaFrame}-uv-sf-tv-tf-gw-pp2 0 0.1
       "cross@360:2/150,start@500:2/300" P4PC_ASPECT=16:9
-      "P4PC_GATE_RENDERER=NVIDIA GeForce RTX 4080 Laptop GPU/PCIe/SSE2"
+      "P4PC_GATE_RENDERER=${gateRenderer}"
       P4PC_VIRTUAL_CLOCK=1 P4PC_CAPTURE_STATE=battle-menu,40,1,4000)
     set_tests_properties(widescreen_battle_16_9_nvidia64 PROPERTIES SKIP_RETURN_CODE 77 LABELS "gl;scenes64;widescreen;port64" TIMEOUT 600)
     include("${CMAKE_CURRENT_LIST_DIR}/private/scene-dialogue-private.cmake" OPTIONAL)
+    if(TEST widescreen_dialogue_16_9_nvidia64)
+      # Conversation busts hang from the screen edge in the wide picture (-bu) and event cameras are framed as PCSX2's widescreen
+      # patch frames them (-fv): the pinned 4080 witness moved twice (issue #12). The later entry overrides the reference the
+      # private file names. -em: the RpMatFX environment-map pass draws the Velvet Room shelf glasses (issue #19).
+      set_property(TEST widescreen_dialogue_16_9_nvidia64 APPEND PROPERTY ENVIRONMENT
+        "P4PC_EVENT_REF=port-wide-dialogue-16-9-${nvidiaFrame}-pt-sf-ft-bu-fv-em")
+    endif()
     foreach(wideRatio IN ITEMS 16-9 21-9)
       string(REPLACE "-" "_" wideName "${wideRatio}")
       string(REPLACE "-" ":" wideAspect "${wideRatio}")
@@ -91,32 +136,71 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
         set(wideVariant full)
         # The DATE-aware reference excludes the unmasked battle-floor reflection.
         set(wideRef port-wide-shuffle-full-date-${wideRatio})
-        set(wideRefTag -uv-sf)
+        set(wideRefTag -uv-sf-dual-ft)
         if(wideScene STREQUAL "allout")
           set(wideVariant masked)
           set(wideRef port-wide-allout-masked-${wideRatio})
-          set(wideRefTag -uv)
+          set(wideRefTag -uv-ft)
+        endif()
+        p4_gate_renderer(widescreen_${wideScene}_${wideVariant}_${wideName}_nvidia64 gateRenderer)
+        if(wideScene STREQUAL "shuffle")
+          # The Shuffle Time bars are open past the 4:3 canvas (issue #12): the pinned 4080 witness moved.
+          string(APPEND wideRefTag -ob)
         endif()
         add_test(NAME widescreen_${wideScene}_${wideVariant}_${wideName}_nvidia64 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/widescreen_saved_gate.sh"
           $<TARGET_FILE:p4pc64> ${wideScene} ${wideAspect} ${wideRef}-${nvidiaFrame}${wideRefTag})
         set_tests_properties(widescreen_${wideScene}_${wideVariant}_${wideName}_nvidia64 PROPERTIES
           SKIP_RETURN_CODE 77 LABELS "gl;scenes64;widescreen;port64" TIMEOUT 900
-          ENVIRONMENT "P4PC_GATE_RENDERER=NVIDIA GeForce RTX 4080 Laptop GPU/PCIe/SSE2")
+          ENVIRONMENT "P4PC_GATE_RENDERER=${gateRenderer}")
       endforeach()
       foreach(wideCutin IN ITEMS allout-intro cast-eyes)
         string(REPLACE "-" "_" wideCutinName "${wideCutin}")
         set(wideCutinRef port-wide-${wideCutin}-${wideRatio})
+        set(wideCutinTag -uv-ft)
         if(wideCutin STREQUAL "cast-eyes")
           set(wideCutinRef port-wide-cast-eyes-date-${wideRatio})
+          # -rl: the frame after the atomic cache rebuilds geometry an effect rewrites every frame (the cast-eyes light streaks)
+          set(wideCutinTag -uv-ft-rl-pp2) # -pp2: the party portraits at Golden's size, low enough for the COMMAND spin circle
         endif()
+        p4_gate_renderer(widescreen_${wideCutinName}_${wideName}_nvidia64 gateRenderer)
         add_test(NAME widescreen_${wideCutinName}_${wideName}_nvidia64 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/widescreen_saved_gate.sh"
-          $<TARGET_FILE:p4pc64> ${wideCutin} ${wideAspect} ${wideCutinRef}-${nvidiaFrame}-uv)
+          $<TARGET_FILE:p4pc64> ${wideCutin} ${wideAspect} ${wideCutinRef}-${nvidiaFrame}${wideCutinTag})
         set_tests_properties(widescreen_${wideCutinName}_${wideName}_nvidia64 PROPERTIES
           SKIP_RETURN_CODE 77 LABELS "gl;scenes64;widescreen;port64" TIMEOUT 900
-          ENVIRONMENT "P4PC_GATE_RENDERER=NVIDIA GeForce RTX 4080 Laptop GPU/PCIe/SSE2")
+          ENVIRONMENT "P4PC_GATE_RENDERER=${gateRenderer}")
       endforeach()
     endforeach()
+    # Full-screen effects that one producer draws with ordinary 4:3 interface (issue #12): statistics on the retained
+    # window capture's side margins, no reference image, so any renderer may judge them (widescreen_effect_gate.sh).
+    foreach(wideEffect IN ITEMS forecast card-screen tv-tunnel battle-frame calendar)
+      string(REPLACE "-" "_" wideEffectName "${wideEffect}")
+      add_test(NAME widescreen_effect_${wideEffectName}_16_9_64 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/widescreen_effect_gate.sh"
+        $<TARGET_FILE:p4pc64> ${wideEffect} 16:9)
+      set_tests_properties(widescreen_effect_${wideEffectName}_16_9_64 PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "gl;scenes64;widescreen;port64" TIMEOUT 900)
+    endforeach()
+    # The event-scene camera (video.cutscene_fov): the field of view an event camera gets in the wide picture, judged from the
+    # run's own log (no picture compared): PCSX2's widescreen zoom at 16:9, the same width at 21:9 and 32:9, untouched for `wide`.
+    foreach(sceneFov IN ITEMS 16:9 21:9 32:9 wide)
+      string(REPLACE ":" "_" sceneFovName "${sceneFov}")
+      add_test(NAME widescreen_scene_fov_${sceneFovName}_64 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/widescreen_scene_fov_gate.sh"
+        $<TARGET_FILE:p4pc64> ${sceneFov})
+      set_tests_properties(widescreen_scene_fov_${sceneFovName}_64 PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "gl;scenes64;widescreen;port64" TIMEOUT 900)
+    endforeach()
+    # The battle TV frame is one frame, not stretched to the target: the same check at 21:9 (the frame stays centred there).
+    add_test(NAME widescreen_effect_battle_frame_21_9_64 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/widescreen_effect_gate.sh"
+      $<TARGET_FILE:p4pc64> battle-frame 21:9)
+    set_tests_properties(widescreen_effect_battle_frame_21_9_64 PROPERTIES
+      SKIP_RETURN_CODE 77 LABELS "gl;scenes64;widescreen;port64" TIMEOUT 900)
   endif()
+
+  # The field rain's columns against the wide view (widescreen audit): guest RAM of the rainy 04/16 street, no picture judged (widescreen_rain_gate.sh).
+  foreach(wideRain IN ITEMS 4:3 16:9 21:9)
+    string(REPLACE ":" "_" wideRainName "${wideRain}")
+    add_test(NAME widescreen_rain_${wideRainName}_64 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/widescreen_rain_gate.sh" $<TARGET_FILE:p4pc64> ${wideRain})
+    set_tests_properties(widescreen_rain_${wideRainName}_64 PROPERTIES SKIP_RETURN_CODE 77 LABELS "gl;scenes64;widescreen;port64" TIMEOUT 900)
+  endforeach()
 
   # Historical retail frames retain their independent bounds. These tighter
   # port witnesses catch regressions hidden by animation/retail residuals,
@@ -128,9 +212,13 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
     if(timeout GREATER 1200)
       list(APPEND frameLabels slow)
     endif()
+    set(frameRenderer "${portFrameRenderer}")
+    if(name IN_LIST p4FramesOnly4080)
+      set(frameRenderer "${p4Renderer4080}")
+    endif()
     set_tests_properties(${name} PROPERTIES SKIP_RETURN_CODE 77
       LABELS "${frameLabels}" TIMEOUT ${timeout}
-      ENVIRONMENT "P4PC_VIRTUAL_CLOCK=1;P4PC_ASPECT=4:3;P4PC_RESOLUTION=scale:1;P4PC_GATE_RENDERER=${portFrameRenderer};P4PC_SAVE_DIR=${CMAKE_BINARY_DIR}/save/${name};${ARGN}")
+      ENVIRONMENT "P4PC_VIRTUAL_CLOCK=1;P4PC_ASPECT=4:3;P4PC_RESOLUTION=scale:1;P4PC_GATE_RENDERER=${frameRenderer};P4PC_SAVE_DIR=${CMAKE_BINARY_DIR}/save/${name};${ARGN}")
   endfunction()
 
   include("${CMAKE_CURRENT_LIST_DIR}/private/scene-event-definition-private.cmake" OPTIONAL)
@@ -140,10 +228,13 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
   function(p4_port_viewer_frame name mode reference)
     set(frameTest scene_port_${name}_${portFrameBackend}64)
     set(refSuffix "")
-    if(reference STREQUAL "sky-black-tint" OR reference STREQUAL "save-butterfly-glow")
-      set(refSuffix -uv-sf)
+    if(reference STREQUAL "sky-black-tint")
+      set(refSuffix -uv-sf-dual-ft)
+    elseif(reference STREQUAL "save-butterfly-glow")
+      # The location-name banner text is clipped by the Z-only mask quads (no longer drawn past the banner box); -zm.
+      set(refSuffix -uv-sf-dual-ft-zm)
     elseif(reference STREQUAL "field")
-      set(refSuffix -sf)
+      set(refSuffix -sf-dual-ft)
     endif()
     add_test(NAME ${frameTest} COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/scene_mad.sh"
       $<TARGET_FILE:p4pc_viewer64> "${CMAKE_BINARY_DIR}/${frameTest}.png"
@@ -153,7 +244,7 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
 
   # The NVIDIA tests cover the retired llvmpipe-qualified port-frame scenes.
   set(portFrameBackend nvidia)
-  set(portFrameRenderer "NVIDIA GeForce RTX 4080 Laptop GPU/PCIe/SSE2")
+  set(portFrameRenderer "${p4QualifiedRenderers}")
   set(portFrameRef ${nvidiaFrame})
   if(TARGET p4pc64)
     set(frameTest scene_port_fog_battle_${portFrameBackend}64)
@@ -163,7 +254,7 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
     p4_port_frame_properties(${frameTest} 300)
     set(frameTest scene_port_tv_entrance_${portFrameBackend}64)
     add_test(NAME ${frameTest} COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/systems_gate.sh"
-      $<TARGET_FILE:p4pc64> entrance 0.05 port-scene-tv-entrance-${portFrameRef}-uv-sf)
+      $<TARGET_FILE:p4pc64> entrance 0.05 port-scene-tv-entrance-${portFrameRef}-uv-sf-ft)
     p4_port_frame_properties(${frameTest} 1200)
     include("${CMAKE_CURRENT_LIST_DIR}/private/scene-event-calls-private.cmake" OPTIONAL)
   endif()
@@ -265,6 +356,8 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
     get_target_property(opts ${exe} COMPILE_OPTIONS)
     get_target_property(linkopts ${exe} LINK_OPTIONS)
     get_target_property(libs ${exe} LINK_LIBRARIES)
+    get_target_property(no_guest_injection ${exe} P4PC_HEADLESS_NO_GUEST_INJECTION)
+    get_target_property(self_contained ${exe} P4_HOST64_SELF_CONTAINED)
     if(P4_APPLE AND linkopts)
       # ld64's spelling of section garbage collection (GNU ld's --wrap has none: p4_host64_tests does not clone those tests on macOS)
       list(TRANSFORM linkopts REPLACE "^(LINKER:|-Wl,)--gc-sections$" "-Wl,-dead_strip")
@@ -329,7 +422,8 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
         list(APPEND src64 "${s}")
       endif()
     endforeach()
-    if(NOT mirror)
+    # Boundary fixtures own their guest predicates and need no VM/OS injection.
+    if(NOT mirror AND NOT no_guest_injection AND NOT self_contained)
       foreach(extra "${CMAKE_SOURCE_DIR}/src/platform/guest.c" "${os_src}")
         if(NOT extra IN_LIST src64)
           list(APPEND src64 "${extra}")
@@ -386,7 +480,17 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
     target_link_libraries(${exe}${suffix} ${libs64})
     if(suffix STREQUAL "64w")
       target_include_directories(${exe}${suffix} SYSTEM PRIVATE "${P4_WIN64_PREFIX}/include")
-      target_link_libraries(${exe}${suffix} -Wl,-Bstatic winpthread -Wl,-Bdynamic kernel32 user32)
+      target_link_libraries(${exe}${suffix} -Wl,-Bstatic winpthread -Wl,-Bdynamic kernel32)
+      if(NOT no_guest_injection)
+        target_link_libraries(${exe}${suffix} user32)
+      else()
+        set(import_guard "${CMAKE_SOURCE_DIR}/cmake/check-headless-imports.cmake")
+        add_custom_command(TARGET ${exe}${suffix} POST_BUILD
+          COMMAND "${CMAKE_COMMAND}" "-DOBJDUMP=${P4W_OBJDUMP}" "-DNM=${P4W_NM}"
+            "-DBINARY=$<TARGET_FILE:${exe}${suffix}>" -P "${import_guard}"
+          VERBATIM COMMENT "Checking headless Windows audio imports")
+        set_property(TARGET ${exe}${suffix} APPEND PROPERTY LINK_DEPENDS "${import_guard}")
+      endif()
       set_target_properties(${exe}${suffix} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${P4W_OUT}" SUFFIX ".exe")
       add_dependencies(${exe}${suffix} p4pc64w_dlls)
     endif()

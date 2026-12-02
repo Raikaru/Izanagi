@@ -19,12 +19,15 @@ static int cache_fixture(char **argv)
     char hash[65],key[65],again[65],reason[192];
     p4_content_digest(bytes,sizeof bytes,hash);
     P4GoldenCacheIdentityEntry sources[]={{"P4G.exe",hash},{"synthetic.spr",hash}};
-    P4GoldenCacheIdentityEntry versions[]={{"golden-native-atlas","spr0-tmx-dds-bc1237@3"},{"purpose","golden-atlas-images@1"}};
+    P4GoldenCacheIdentityEntry versions[]={{"golden-native-atlas","spr0-tmx-dds-bc1237@4"},{"purpose","golden-atlas-images@1"}};
     P4GoldenCacheIdentity id={sources,2,versions,2};
     P4GoldenCachePaths paths={argv[2],argv[3],argv[4],NULL};
     assert(p4_golden_icons_cache_build(P4_GAME_MODE_PS2,&paths,&id,bytes,sizeof bytes,key,reason,sizeof reason));
     assert(!p4_golden_icons_cache_build(P4_GAME_MODE_GOLDEN,&paths,&id,bytes,sizeof bytes,key,reason,sizeof reason));
-    static const int indices[]={-1,0x33,0x34,0x35,0x36,0x37,0x38,0x39,0x3b,0x3c,0x3d,0x3e,0x3f,0x40,0x41,0x4c,0x4d,0x4f,0x50,0x51,0x52,0x53,0x54,0x6c,0x251,0x252,0x253};
+    static const int indices[]={-1,0x33,0x34,0x35,0x36,0x37,0x38,0x39,0x3b,0x3c,0x3d,0x3e,0x3f,0x40,0x41,0x4c,0x4d,0x4f,0x50,0x51,0x52,0x53,0x54,
+        0x55,0x56,0x57,0x58,0x59,0x5a,0x5b,0x5c,0x5d,0x5e,0x5f,0x60,0x61,0x62,0x63,
+        0x64,0x65,0x66,0x67,0x68,0x69,0x6a,0x6b,0x6c,0x251,0x252,0x253};
+    _Static_assert(sizeof indices/sizeof *indices==P4_GOLDEN_ICON_COUNT,"complete cached icon set");
     P4GoldenCacheTable tables[P4_GOLDEN_ICON_COUNT]={0}; char names[P4_GOLDEN_ICON_COUNT][32];
     for(unsigned i=0;i<P4_GOLDEN_ICON_COUNT;++i) {
         if(!i) strcpy(names[i],"atlas/000-none");

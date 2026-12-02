@@ -27,6 +27,30 @@ int main(void)
     HubCatalog *catalog = catalogs[catalogDepth - 1];
     CHECK(catalog->enabled.count == 2 && catalog->order.count == 2);
     CHECK(!strcmp(catalog->order.ids[0], "mod.low") && !strcmp(catalog->order.ids[1], "mod.high"));
+    /* A refused folder is named by its folder and says why: file, line and reason (it used to read "INVALID MOD 3"). */
+    int badKey = 0, noManifest = 0;
+    for (size_t i = 0; i < catalog->count; ++i) {
+        P4SettingsPageRow bad = {0};
+        if (catalog->items[i].valid) continue;
+        CHECK(hub_row(NULL, (int)i, &bad) == 0 && !strcmp(bad.value, "INVALID"));
+        if (strstr(bad.label, "bad-key")) {
+            CHECK(!strcmp(bad.label, "INVALID MOD bad-key"));
+            CHECK(strstr(bad.help, "mod.ini line 3") && strstr(bad.help, "Unknown metadata key"));
+            ++badKey;
+        } else if (strstr(bad.label, "no-manifest")) {
+            CHECK(!strcmp(bad.label, "INVALID MOD no-manifest"));
+            CHECK(strstr(bad.help, "Refused: mod.ini:"));
+            ++noManifest;
+        }
+        CHECK(!strstr(bad.label, "INVALID MOD 1") && !strstr(bad.label, "INVALID MOD 2"));
+        pending.catalog = catalog->serial; pending.index = i;
+        CHECK(installation_opened(NULL) == 0);
+        CHECK(installation_row(NULL, 0, &bad) == 0 && !strstr(bad.label, "INVALID METADATA") &&
+              (strstr(bad.label, "bad-key") || strstr(bad.label, "no-manifest")));
+        CHECK(installation_row(NULL, 1, &bad) == 0 && !strcmp(bad.label, "INVALID MANIFEST") && strstr(bad.help, "Refused: mod.ini"));
+        installation_closed(NULL);
+    }
+    CHECK(badKey == 1 && noManifest == 1);
     CHECK(select_id("mod.high") == 0);
     P4SettingsPageRow row = {0};
     CHECK(installation_row(NULL, 2, &row) == 0 && row.checked && !(row.flags & P4_SETTINGS_PAGE_DISABLED));

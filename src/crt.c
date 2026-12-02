@@ -89,6 +89,14 @@ static void ee_add_mismatch(uint32_t a, uint32_t b) {
 }
 
 void p4pc_kernel_pre_init(void) {
+#if defined(P4_GUEST64)
+    {
+        /* the cache of indirect-call answers (src/platform/guest.c); P4PC_FN_CACHE=0 keeps the table lookups on every call */
+        const char *fnc = getenv("P4PC_FN_CACHE");
+
+        p4_fn_cache_enable(!(fnc != NULL && fnc[0] == '0'));
+    }
+#endif
     /* Game code runs with the EE's rounding (include/p4pc/hostmath.h). */
     if (p4pc_fpu_ee_mode()) {
 #if defined(__aarch64__)

@@ -30,4 +30,7 @@ const P4GoldenModeAdapters *p4_golden_mode_registered(void);
  * publisher must transfer its resources to their real session owners. */
 int p4_golden_mode_boot_prepare(P4GameMode mode, P4GameTablesDefinitionBuilder *builder,
                                  const P4GoldenModeAdapters *adapters, char *reason, size_t capacity);
+/* 1 when the named required capability has a registered adapter after boot_prepare; 0 for a gated capability
+ * that is still unimplemented (its consumers refuse per item) and for unknown names. */
+int p4_golden_mode_capability_available(const char *name);
 #endif

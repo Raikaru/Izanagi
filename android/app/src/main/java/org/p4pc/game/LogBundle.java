@@ -27,14 +27,15 @@ final class LogBundle {
 
     private LogBundle() {}
 
-    /** The settings file's text without the values of keys that hold a path (the disc image, a folder), which are a user's own. */
+    /** The settings file's text without the values of keys that hold a path (the disc image, a folder) or a private key (the Golden HCA key), which are a user's own. */
     static String filterSettings(String text) {
         final StringBuilder out = new StringBuilder();
         for (String line : text.split("\r?\n", -1)) {
             final int eq = line.indexOf('=');
             final String key = (eq > 0 ? line.substring(0, eq) : line).trim().toLowerCase(Locale.US);
             if (eq > 0 && !key.startsWith("#") && !key.startsWith(";")
-                    && (key.contains("iso") || key.contains("install") || key.contains("dir") || key.contains("path") || key.contains("root"))) {
+                    && (key.contains("iso") || key.contains("install") || key.contains("dir") || key.contains("path") || key.contains("root")
+                            || key.contains("hca_key") || key.contains("secret") || key.contains("token"))) {
                 out.append(key).append(" = (not exported)\n");
             } else {
                 out.append(line).append('\n');

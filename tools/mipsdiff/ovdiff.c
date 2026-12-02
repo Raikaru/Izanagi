@@ -804,6 +804,25 @@ static uint32_t synthetic_word(uint32_t value) {
     return value >= 0x04000000u && value < 0x10000000u ? 0 : value;
 }
 
+/* A pointer argument of 0 beside an integer argument that is a guest RAM address: a native that adds them (arg0 + arg1, the
+ * rewritten mirror's u8 * arithmetic) computes the HOST address NULL + a guest address on x86_64, which the 64-bit guest model has
+ * no meaning for (on i386 it is the guest address). Where that host address falls is a property of the harness executable's own
+ * layout (ovdiff64 is linked at 0x400000, so its .data/.bss cover the host range of the guest RAM band: the native then reads and
+ * writes the harness's own statics, and which statics move with the image size). Such a case is skipped by its shape, never by
+ * what the host address happens to hold; the SIGSEGV check in test_function stays for the other NULL + guest sums. */
+#ifdef P4_GUEST64
+static int null_plus_guest_input(const char *args, const uint32_t *slot) {
+    size_t n = strlen(args);
+    if (n > 8) n = 8;
+    for (size_t i = 0; i < n; i++) {
+        if (args[i] != 'p' || slot[i] != 0) continue;
+        for (size_t j = 0; j < n; j++)
+            if (j != i && !strchr("pfdq", args[j]) && slot[j] >= RAM_LO && slot[j] < RAM_HI) return 1;
+    }
+    return 0;
+}
+#endif
+
 static int synthetic_word_selftest(void) {
     static const struct { uint32_t in, out; } cases[] = {
         {0, 0}, {ARENA, ARENA}, {0x03ffffffu, 0x03ffffffu},
@@ -812,6 +831,17 @@ static int synthetic_word_selftest(void) {
     };
     for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i)
         if (synthetic_word(cases[i].in) != cases[i].out) return 1;
+#ifdef P4_GUEST64
+    /* func_003bcbe0 case 36 (pi: a0 = 0, a1 = 0x1c0040c) is the observed regression: skipped whichever harness static the host address hits. */
+    static const struct { const char *args; uint32_t slot[3]; int skip; } shapes[] = {
+        {"pi", {0, ARENA + 0x40c, 0}, 1}, {"pi", {0, RAM_LO, 0}, 1}, {"pi", {0, RAM_HI - 4, 0}, 1}, {"pii", {0, 7, ARENA}, 1},
+        {"ipi", {ARENA, 0, RAM_LO}, 1},
+        {"pi", {0, RAM_LO - 4, 0}, 0}, {"pi", {0, RAM_HI, 0}, 0}, {"pi", {0, 0x10, 0}, 0}, {"pi", {0, 0, 0}, 0},
+        {"pi", {ARENA, ARENA + 0x40c, 0}, 0}, {"pp", {0, ARENA, 0}, 0}, {"pf", {0, ARENA, 0}, 0}, {"i", {ARENA, 0, 0}, 0}, {"", {0, 0, 0}, 0}
+    };
+    for (size_t i = 0; i < sizeof shapes / sizeof shapes[0]; ++i)
+        if (null_plus_guest_input(shapes[i].args, shapes[i].slot) != shapes[i].skip) return 2 + (int)i;
+#endif
     return 0;
 }
 
@@ -1652,6 +1682,13 @@ static void test_function(const Sig *s, unsigned ncases, unsigned only_case, Rep
             if (ntimeout >= 3) { snprintf(rep->invalid_why, sizeof rep->invalid_why, "hangs (3 timeouts)"); break; }
             continue;
         }
+#ifdef P4_GUEST64
+        if (null_plus_guest_input(s->args, cs.slot)) {
+            snprintf(rep->invalid_why, sizeof rep->invalid_why, "NULL + a guest address (a pointer argument 0 beside an integer argument in guest RAM)");
+            rep->nfault++;
+            continue;
+        }
+#endif
         run_native(s, &cs, &B, nat, NULL);
 #ifdef P4_GUEST64
         /* A native that dereferenced a number below 4 GB outside the game's RAM built a host pointer on NULL (NULL + a guest address): the model

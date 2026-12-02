@@ -10,6 +10,10 @@ from the commit, so the id says so. Resolution order:
   3. P4PC_CHECK_SHA  what a CI container is told (its source tree has no .git): the commit, clean
   4. unknown
 
+The release version (p4_build_version, used by the update check) is the newest `vX.Y.Z` tag reachable from HEAD (`git describe --tags --abbrev=0`), else
+P4PC_BUILD_VERSION (an explicit `vX.Y.Z` from a packaging script, which wins), else empty. It is the release this build is at or after: a build made
+after v0.1.5 and before v0.1.6 says v0.1.5.
+
 Usage: build_id.py --source <tree> [--out <file>]. With --out the file is rewritten only when its content changes (so only that
 translation unit rebuilds when the commit does). Also `--print-id` for the id alone.
 """
@@ -59,7 +63,21 @@ def resolve(source):
     return None, False
 
 
-def render(commit, dirty):
+VERSION = re.compile(r"^v\d{1,5}\.\d{1,5}\.\d{1,5}$")
+
+
+def version(source):
+    """The release version this tree is at or after ("v0.1.5"), or "" when it is not known."""
+    explicit = os.environ.get("P4PC_BUILD_VERSION", "").strip()
+    if VERSION.match(explicit):
+        return explicit
+    tag = git(source, "describe", "--tags", "--abbrev=0", "--match", "v[0-9]*")
+    if tag and VERSION.match(tag.strip()):
+        return tag.strip()
+    return ""
+
+
+def render(commit, dirty, release=""):
     if commit is None:
         text, full, flag = "unknown", "unknown", 0
     else:
@@ -70,6 +88,7 @@ def render(commit, dirty):
         f'const char *p4_build_id(void) {{ return "{text}"; }}\n'
         f'const char *p4_build_commit(void) {{ return "{full}"; }}\n'
         f"int p4_build_dirty(void) {{ return {flag}; }}\n"
+        f'const char *p4_build_version(void) {{ return "{release}"; }}\n'
     )
 
 
@@ -80,7 +99,7 @@ def main():
     parser.add_argument("--print-id", action="store_true")
     args = parser.parse_args()
     commit, dirty = resolve(args.source)
-    text = render(commit, dirty)
+    text = render(commit, dirty, version(args.source))
     if args.print_id:
         print("unknown" if commit is None else commit[:12] + ("-dirty" if dirty else ""))
         return 0

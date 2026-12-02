@@ -51,9 +51,25 @@ Header10: magic bytes`TLP0`,u32 frame-entry count+4,u32 flags+8,u32 preserved+C.
 
 Native total duration=sum(holdMinusOne+1).383D30: one entry selects index0. Otherwise flags bit0 loops the requested integer index modulo total duration; without it, an index>=total selects the last entry. Scan cumulative durations: select an entry when `index<=accumulated+holdMinusOne`; then accumulate holdMinusOne+1 if not selected. The endpoint comparison is inclusive. Flags bit2 selects output mode2 rather than1. Output texture width/height come from the real texture;33B160's applicable texture flag halves both. Selection does not itself advance the caller's clock.
 
-All23 measured identity headers use flags1A,1B or1F; entry preserved words+8/+C arezero. HoldMinusOne values observed:0,1,2,3,4,5,12,20,27,50,100,496. Twenty-two identities consume the complete adjunct span. One valid payload, `data.cpk::skill/17D.pac::17D.BED` bank0 slot2 part50, declares1984 decimal bytes, of which the header/two entries/textures consume1328, leaving656 preserved bytes. Accept the bounded declared prefix and retain this trailer; do not reject it or guess another active frame. Trailer semantics remain OPEN.
+All23 measured identity headers use flags1A,1B or1F; entry preserved words+8/+C arezero. HoldMinusOne values observed:0,1,2,3,4,5,12,20,27,50,100,496. Twenty-two identities consume the complete adjunct span. One valid payload, `data.cpk::skill/17D.pac::17D.BED` bank0 slot2 part50, declares1984 decimal bytes, of which the header/two entries/textures consume1328, leaving656 preserved bytes. Accept the bounded declared prefix and retain this trailer; do not reject it or guess another active frame. Its counted-decoder disposition is resolved below.
 
 Each texture is passed with its **entry-declared size** to the external content lookup below; if no external request is obtained, the native constructor uses the embedded texture loader. Native TLP resource uses a refcount and per-entry external-request/texture slots. Shared immutable TLP backing does not imply shared playback clocks. Destroy/cancel outstanding request references and release textures before freeing the owner. Do not free a request-backed buffer while its image upload/consumer still borrows it.
+
+### 17D retained suffix: no third active image
+
+The containing BED SHA-256 is `37a47c0d3e83b1561d11495c0950637fc9f37b2e7e14d103ac14a12fadfe8312`; the TLP starts at BED offset8540, has7C0 bytes and SHA-256 `2f6d30247d22708e022686521e9e870092a76dba62fa6fc2778cfd432e14e72c`. Its header is `544c5030020000001b00000000000000`: exactly two entries, not three. The counted texture spans are:
+
+| Entry | TLP-relative offset | Bytes | SHA-256 |
+|---|---:|---:|---|
+| 0 | 30 | 280 | `8d2e7727e255753b8d4a10e89720a6f6d95412112e6b679476e7024a3e50864a` |
+| 1 | 2B0 | 280 | `d8ac89912df7279107a66070063a72aa7e012d83288b19a35692ff29cf039033` |
+
+Both TMX headers' own file-size words equal280. The remaining `[530,7C0)` consists of10 zero bytes followed by an exact byte-for-byte copy of entry1 at540. Here10 is hexadecimal: sixteen zero bytes. Complete suffix SHA-256 is `859f8e1f6e375217c664ca8e8f90accccc8794ee8ca851b0df64d24689a7b0d9`.
+
+NSO383960 copies only the10-byte header and the count-bounded10-byte directory entries into its owner; it allocates exactly two image/request slots,hashing each entry-declared payload before requesting or loading its texture. It does not retain a pointer to the suffix.383D30 selects only those counted slots;383C30 releases only them and their request array. The embedded images' own sizes also stop before the suffix. Consequently the portable decoder must preserve the suffix as uninterpreted archival bytes if retaining wire identity, but must **not** create a third texture/frame/request or extend duration from it. Why an exporter wrote the duplicate is unknown; that historical authoring question does not leave counted playback ambiguous.
+
+Bounded inspection command: `<python> <scratch>/GoldenRE-M8f-evidence/tlp_tail.py`, with the README-mapped Steam root supplied by `P4PC_GOLDEN_STEAM`; observed exit0,1.07 seconds. Reader SHA-256 `3fb0b79f58da15cc920bb0fd3408223ab9fffb2adae1de25dc120cdca57c30cc`; `tlp-tail.json` SHA-256 `ec31ff11fbeacd98d1aed516143e9de5f8a54686f238fe30c54aa9acbfbf2ffd`. This is source/data analysis,not an executed-game witness.
+
 
 ## HFLC global registry: four installed variants
 
@@ -68,7 +84,25 @@ The ordinary graphics initialization loads `FILELIST_hash.hflc` through the acti
 
 HeaderC: magic`HFLC`,u32 version0,u32 entryCount. Starting+C, read256 sequential buckets, each u32 recordCount followed by that many18-byte records. Each record: raw16-byte MD5 digest+0,preserved u32+10(index padding, observedzero),u32 nameIndex+14. After all buckets, read entryCount name records of220 bytes: char firstName[104],char secondName[104],raw16-byte digest+208,preserved u32+218,u32 originalPayloadBytes+21C. Names are bounded NUL-terminated byte strings; retain indices and wire ordering.
 
-All4 selected files passed complete sequential bounds/end-size checks: sum(bucketCounts)==entryCount and namesEnd==fileSize. Digest first byte agrees with bucket number except for an observed **all24-byte-zero record in bucket250**. It is a real empty slot, not permission to allow arbitrary invalid buckets/indices. Preserve it in wire order; it cannot match a bucket250 query. Index0 is otherwise valid and must not be globally suppressed.
+All4 selected files passed complete sequential bounds/end-size checks: sum(bucketCounts)==entryCount and namesEnd==fileSize. A supported record is either an ordinary record whose digest first byte agrees with the bucket,whose preserved word iszero and whose nameIndex is in range,or a **complete24-byte-zero blank slot in any bucket**. Test all24 bytes,not only the digest. Preserve every record/count/order,including blank slots; do not remove a slot or suppress nameIndex0 globally. The earlier bucket250-only wording was an over-specific description of the neutral/en/k copies,not a format restriction.
+
+### Exact localized blank-slot clarification
+
+Each installed registry has one bucket/digest-prefix mismatch,and all four are the identical24 zero bytes (SHA-256`9d908ecfb6b256def8b49a7c504e6c889c4b0e41fe6ce3e01863dd7b61a20aa0`). Offsets below identify the **start of the complete24-byte record**,not a bucket header or name-record offset. Slots/indices are zero-based; counts decimal,offsets hex:
+
+| Registry CPK | Record offset | Bucket(decimal) | Slot in bucket(decimal) | Global record(decimal) | nameIndex |
+|---|---:|---:|---:|---:|---:|
+| data.cpk |3C7E8|250|34|10282|0|
+| data_c.cpk |1F88C|127|35|5360|0|
+| data_e.cpk |3F260|250|30|10735|0|
+| data_k.cpk |3E2E8|250|32|10570|0|
+
+In particular,the hash-pinned data_c registry at1F88C is not corrupt and must not be rejected merely because its bucket is127. Do not whitelist these four offsets or two bucket numbers: the general blank-slot rule above is the decoder contract. Nonzero malformed records do not become valid through this rule; all bounds,preserved-word and ordinary-record index/digest checks remain.
+
+Native32A080 selects a bucket from the query's first MD5 byte,then visits each stored record in original order. Its leading-zero-adjusted strcmp and name-index range check are described below; it does not impose a special bucket250 blank-record test. A blank record in the four observed nonzero buckets cannot equal a query selected for that bucket. Preserve it anyway: a hypothetical bucket0 query with two leading zero digest bytes has different string-comparison behavior,and dropping blank rows or treating index0 as always absent would not reproduce the native algorithm.
+
+Bounded explanation used the existing registry metadata to locate this record,then extracted only the hash-pinned registries needed to inspect their mismatch rows. It did **not** rerun the implementer's reported failing decoder. Reader `<python> <scratch>/GoldenRE-M8f-evidence/hflc_slots.py` SHA-256`8f62910cb568f6f18a7fbbd863f33cdf4663825ac81583c808e99648b4a904b6`; `hflc-slots.json` SHA-256`8755d485be468a7c2651c2a8cbcccf5e8f07bbbb4b926d70ac3c5d8ac5507772`; exit0,18.07 seconds. The four registry file hashes above are unchanged. This corrects the spec's validation rule; it does not weaken inventory/hash gates or claim a production/runtime pass.
+
 
 ### Exact lookup and the surprising comparison
 
@@ -94,5 +128,5 @@ Portable owner contract: retain the selected registry generation for lookups; re
 
 - P2A group/paired playback consumer edge branches are parser-proven but not exercised by any of the43 measured identities; this page does not invent their draw-composition semantics.
 - Frame+14's universal semantic name and every geometry consumer's interpretation remain tied to the primitive draw schema, not guessed from the float type.
-- TLP17D's656-byte preserved trailer remains uninterpreted.
+- The17D TLP suffix has a resolved counted-decoder disposition above; only its historical exporter rationale remains unknown. It is not an additional active frame.
 - A complete per-locale resolver/renderer qualification matrix and asynchronous image lifetime witnesses belong to implementation acceptance. Static binding mechanism and R_BLOCK target are established; no runtime claim is made.

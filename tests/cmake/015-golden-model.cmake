@@ -10,6 +10,11 @@ target_include_directories(golden_model_test PRIVATE "${CMAKE_SOURCE_DIR}/includ
 target_link_libraries(golden_model_test m)
 add_test(NAME golden_model COMMAND golden_model_test)
 set_tests_properties(golden_model PROPERTIES TIMEOUT 30)
+add_executable(golden_field_objects_native_test golden_field_objects_native_test.c "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_field_objects.c")
+target_include_directories(golden_field_objects_native_test PRIVATE "${CMAKE_SOURCE_DIR}/include")
+target_link_libraries(golden_field_objects_native_test m)
+add_test(NAME golden_field_objects_native COMMAND golden_field_objects_native_test)
+set_tests_properties(golden_field_objects_native PROPERTIES TIMEOUT 30)
 add_executable(golden_motion_test golden_motion_test.c ${P4_GOLDEN_MODEL_SOURCES})
 target_include_directories(golden_motion_test PRIVATE "${CMAKE_SOURCE_DIR}/include")
 target_link_libraries(golden_motion_test m)
@@ -31,3 +36,15 @@ target_link_libraries(golden_model_registration_test m ${P4_SDL3_LIB} ${P4_FFMPE
 p4_ps2_exe(golden_model_registration_test)
 add_test(NAME golden_model_ps2 COMMAND golden_model_registration_test)
 set_tests_properties(golden_model_ps2 PROPERTIES TIMEOUT 30 ENVIRONMENT "P4PC_MODE=ps2")
+
+add_executable(golden_model_game_test golden_model_game_test.c
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_model_game.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_field_objects.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_resource_selectors.c"
+  ${P4_GUEST_TEST_SRC})
+target_include_directories(golden_model_game_test PRIVATE "${CMAKE_SOURCE_DIR}/include")
+target_compile_definitions(golden_model_game_test PRIVATE ${P4_PORT_DEFINES})
+target_link_libraries(golden_model_game_test m)
+p4_ps2_exe(golden_model_game_test)
+add_test(NAME golden_model_game COMMAND golden_model_game_test)
+set_tests_properties(golden_model_game PROPERTIES TIMEOUT 30)

@@ -1,4 +1,4 @@
-# Golden native messages and fonts (M8b)
+# Golden native messages and fonts (M8b/M9)
 
 ## Sources and licence
 
@@ -42,6 +42,11 @@ byte is the group/index selector, and remaining words are preserved arguments.
 An argument containing zero or a command-looking byte is never scanned as text.
 English printable ASCII retains its scalar. Extended pairs retain their
 encoded value and glyph index; they are not guessed as Shift-JIS or UTF-8.
+Low trails `0x40`–`0x7E` are retained as part of the encoded pair; `0x7F`
+and bytes below `0x40` are invalid trails. Higher trails remain accepted.
+The native glyph index uses the committed `J(c)` constructor formula. The
+name-entry producer's separate PS2 fallback translation is not inferred
+from that index.
 Runtime substitutions, timers, choices and other control execution belong to
 M9, not this format module. Unsupported presentation must refuse explicitly,
 never silently drop dynamic text or invent a replacement.
@@ -73,8 +78,8 @@ The parsers are CPU-only borrowed views, with no mode, filesystem, guest writes,
 registration or global cache. Rendering is a separate Golden-mode-only RGBA
 seam: PS2 mode returns before touching input or output. It consumes the parsed
 font's own glyphs and metrics. Existing PS2 RAW/message validation and renderer
-paths are unchanged. No host pointer enters a guest word. R8 and consumer P8
-remain refused pending M9.
+paths are unchanged in PS2 mode. No host pointer enters a guest word. M9 adds
+native manager preflight and explicit execution/font/window refusals below.
 
 The static witness selects pages containing only the default-style envelope
 `F2 05 FF FF`, `F1 41`, and the completed-page fence `F1 21`. Its callback
@@ -89,3 +94,102 @@ arguments, glyph indices, tree traversal and rendering isolation. Local Steam
 qualification checks inventory hashes and writes only aggregate metadata and
 owner-local images. Counts, viewed witness hashes and exact-SHA proof receipts
 are recorded in the milestone report outside the repository.
+
+## M9 help boundary and decode equality
+
+`p4_golden_message_help_dialog` implements owner decision D6(a): an index
+at or beyond the actual bank's dialog count is a successful no-draw.
+The caller's dialog view is untouched in that case. In particular, a
+608-dialog skill-help bank never reads record 608 or borrows another
+description for IDs 608–623. The default help consumer maps port skill IDs
+back to native IDs before this count boundary; expanded authored PS2 help
+does not intercept Golden mode.
+
+`tests/golden_message_equality_test.py` independently decodes the on-disk
+directory, speakers, page fences, glyphs and complete control arguments.
+Its canonical decoded SHA-256 is compared with the native CLI for every
+hash-verified inventory-visible BMD/MSG occurrence. Synthetic messages cover
+both record kinds, directory/page aliases, speaker names, zero-page records,
+all 256 control selectors and all 15 encoded lengths. This is decode
+equality, not a claim that every control has a specified runtime meaning.
+
+`tools/golden_mode/text_consumers.py` inventories direct text entrypoint
+callers in the active generated production mirror and native platform
+sources, excluding declarations, comments and string literals. Its JSON
+and complete Markdown coverage table
+record each consumer's native route or named refusal. Unknown controls
+and unbound consumers remain refused; a static page rendering is never
+counted as native runtime consumer coverage.
+
+## M9 execution admission
+
+The authoritative execution evidence is committed
+`specs/re/bmd-control-codes.md` and its JSON companion through
+`0bc083eef93add71d2c72298ff66289466daa100`. Its 54 measured variants
+include the controls additionally found in embedded BF messages.
+F2 02 and F2 05 are proved no-op bodies; the Switch-derived F2 2E spillover
+returns zero and ignores its declared pair. All retain the encoded advance.
+Six null-slot selectors use the owner-authorized bounded disposition: report
+`pending:BMD-<group>-<code>-native-null-slot`, increment a per-preflight
+diagnostic count and skip their complete encoded length. This is not a
+claim that a native null call returns normally. Truncated controls still fail.
+The other eleven Switch-derived spillover targets retain their separate
+lookahead and service dependencies; no lookahead is consumed or guessed.
+Other unresolved rows retain `pending:BMD-<group>-<four-uppercase-hex-code>`.
+An unlisted selector has the same exact-code refusal plus
+`unspecified-control`; absence is not admission. Biased operand decoding is
+separately bounded and tested for all 65,536 input byte pairs.
+
+Manager bind/layout, immediate/queued/paired drawing, measurement, direct
+builders, current-row rebuilds, name/selection binding and run-command
+entrypoints preflight the selected native message before legacy
+interpretation or list allocation. All pages and the selected speaker are
+checked before execution. The refusal logs the consumer, message ID,
+page, exact control and OPEN dependencies. Current-row consumers resolve
+their borrowed dialog pointer through the native directory; aliased rows
+use the first directory ID when no original index is carried.
+Guest-fixed MSG1 pointers are decoded as bounded u32 guest addresses,
+never host pointers or copied PS2 text.
+
+Control-free selections still refuse `pending:BMD-Q0-native-window`.
+Control-free nonempty messages and raw names/strings refuse
+`pending:BMD-T0-native-font-binding`: Golden's 64×64 cells cannot use
+the PS2 32×32/0x200-byte glyph cache. Direct glyph creation/acquisition,
+script dispatch and raw font builders also enforce that boundary.
+Valid zero-page records and D6 out-of-bank help are genuine no-draws;
+they do not erase a nonempty message or fabricate rendering success.
+These explicit OPEN boundaries are not a claim of playable Golden text.
+
+The native presentation specification imported from
+`4b0880c196fea670df7b27438c5a2200d8359be4` explicitly leaves both aggregate
+gates OPEN. Its Q0 style/input/choice and T0 assets/codepoints/locale
+metrics/wrap/name/draw/clock completion checklist is authoritative.
+High-bit speaker IDs identify window-owned substitution slots, not
+auxiliary speaker-table indices; their unresolved producer/lifetime uses
+the named T0 refusal instead of dereferencing a guessed string.
+
+Direct item/count and category-help wrappers have no admitted native bank/
+selector binding yet. They refuse Q0 before authored PS2 descriptions or
+legacy flag-indexed/six-category selection, rather than guessing a bank
+from Golden flags. `UINT32_MAX` in that diagnostic denotes an unbound
+message, not an item ID relabelled as a BMD record.
+
+The required core capability `expanded entity names and descriptions`
+remains unregistered while these runtime bindings are OPEN. This is the
+named startup refusal for unadmitted Golden text families, including
+Golden-only consumers not supplied by the PS2 UI. Manager preflight does
+not claim that a new quiz/save/menu UI or renderer has been implemented.
+
+`tools/golden_mode/message_usage.py` performs the owner-local usage
+census, checking the inventory SHA for every input and native/reference
+decode equality for every standalone or embedded message bank. It
+follows bounded BF section 3, CHNK descendants and packed AICALC BF
+blocks, retaining locale, file, message/selection/speaker ID and counts.
+Zero-use OPEN rows remain refusals. The receipt contains metadata only,
+not game text or control arguments.
+
+Executable witnesses extract the actual spliced default-help wrapper and
+native skill/item detours, rather than pinning their source bodies. They
+exercise all 624 mapped skill IDs and the actual count/no-draw boundary,
+and prove Golden shared/expanded item help bypasses authored PS2 streams
+while the PS2 path retains its original stream and queue behaviour.

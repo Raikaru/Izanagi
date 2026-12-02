@@ -1,5 +1,6 @@
 /* See p4diag.h and docs/platform/diagnostics.md. */
 #include "p4diag.h"
+#include "p4latency.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -74,6 +75,7 @@ static struct {
     int display_done;
     /* audio, from the mixer's polls */
     uint64_t audio_callbacks_seen, audio_late, audio_slow, audio_locks, audio_clipped, audio_render_ns;
+    uint64_t audio_stream_gaps, audio_stream_gap_frames, audio_stream_gap_max_ns;
     uint64_t audio_window_callbacks;
     uint64_t audio_render_max_ns, audio_gap_max_ns, audio_lock_max_ns;
     float audio_peak, audio_peak_total;
@@ -702,8 +704,8 @@ static void print_system(void)
 
 static void print_settings(void)
 {
-    static const char *const keys[] = {"video.fullscreen", "video.width", "video.height", "video.resolution", "video.fit", "video.aspect", "video.movie_fit",
-                                       "video.present", "video.vsync", "audio.volume", "input.deadzone", "input.touch_scroll", "game.mode"};
+    static const char *const keys[] = {"video.fullscreen", "video.width", "video.height", "video.resolution", "video.fit", "video.aspect", "video.movie_fit", "video.feedback", "video.dynamic",
+                                       "video.present", "video.vsync", "audio.volume", "audio.latency", "input.deadzone", "input.touch_scroll", "game.mode"};
     char line[600], value[160];
     size_t o = 0, i;
     const P4CfgVideo *video;
@@ -969,6 +971,9 @@ static void poll_audio(uint64_t now)
     D.audio_locks = a.lock_waits;
     D.audio_clipped = a.clipped_samples;
     D.audio_render_ns = a.render_sum_ns;
+    D.audio_stream_gaps = a.stream_gaps;
+    D.audio_stream_gap_frames = a.stream_gap_frames;
+    if (a.stream_gap_max_ns > D.audio_stream_gap_max_ns) D.audio_stream_gap_max_ns = a.stream_gap_max_ns;
     D.audio_callbacks_seen = a.callbacks;
     if (a.render_max_ns > D.audio_render_max_ns) D.audio_render_max_ns = a.render_max_ns;
     if (a.gap_max_ns > D.audio_gap_max_ns) D.audio_gap_max_ns = a.gap_max_ns;
@@ -990,6 +995,9 @@ static void poll_audio(uint64_t now)
         if (e->kind == P4SND_DIAG_LATE) {
             say("audio underrun? t=%.1fs area=\"%s\": the device callback came %.1f ms after the last one (device buffer %.1f ms)", seconds(e->t_ns), area,
                 (double)e->a_us / 1000.0, (double)e->b_us / 1000.0);
+        } else if (e->kind == P4SND_DIAG_STARVE) {
+            say("audio stream gap t=%.1fs area=\"%s\": a sound stream (category %u) ran dry for %.1f ms and then had data again", seconds(e->t_ns), area,
+                (unsigned)e->b_us, (double)e->a_us / 1000.0);
         } else if (e->kind == P4SND_DIAG_SLOW) {
             say("audio slow render t=%.1fs area=\"%s\": the callback took %.1f ms to make %.1f ms of audio", seconds(e->t_ns), area, (double)e->a_us / 1000.0,
                 (double)e->b_us / 1000.0);
@@ -1008,14 +1016,25 @@ static void print_audio_window(uint64_t now)
         return;
     }
     say("audio t=%.0fs callbacks=%llu(+%llu) late=%llu slow=%llu lock-waits=%llu clipped=%llu peak=%.2f render-avg=%.2fms render-max=%.2fms gap-max=%.1fms "
-        "device-buffer=%.1fms",
+        "device-buffer=%.1fms stream-gaps=%llu stream-gap-max=%.1fms",
         seconds(now), (unsigned long long)D.audio_callbacks_seen, (unsigned long long)(D.audio_callbacks_seen - D.audio_window_callbacks),
         (unsigned long long)D.audio_late, (unsigned long long)D.audio_slow, (unsigned long long)D.audio_locks, (unsigned long long)D.audio_clipped,
         (double)D.audio_peak, D.audio_callbacks_seen != 0 ? (double)D.audio_render_ns / (double)D.audio_callbacks_seen / 1e6 : 0.0,
-        (double)D.audio_render_max_ns / 1e6, (double)D.audio_gap_max_ns / 1e6, (double)D.audio_period_us / 1000.0);
+        (double)D.audio_render_max_ns / 1e6, (double)D.audio_gap_max_ns / 1e6, (double)D.audio_period_us / 1000.0, (unsigned long long)D.audio_stream_gaps,
+        (double)D.audio_stream_gap_max_ns / 1e6);
     D.audio_window_callbacks = D.audio_callbacks_seen;
-    D.audio_render_max_ns = D.audio_gap_max_ns = D.audio_lock_max_ns = 0;
+    D.audio_render_max_ns = D.audio_gap_max_ns = D.audio_lock_max_ns = D.audio_stream_gap_max_ns = 0;
     D.audio_peak = 0.0f;
+}
+
+/* The latency trace's line (P4PC_LATENCY_TRACE, src/platform/diag/p4latency.c): the window's with every perf window, the run's at exit. */
+static void print_latency(int whole_run)
+{
+    char line[1024];
+
+    if (p4lat_enabled() && p4lat_format(line, sizeof line, whole_run, 1) > 0) {
+        say("%s", line);
+    }
 }
 
 static void on_frame(unsigned flip)
@@ -1050,6 +1069,7 @@ static void on_frame(unsigned flip)
             if (now - D.window_start_ns >= (uint64_t)WINDOW_NS) {
                 flush_window(now);
                 print_audio_window(now);
+                print_latency(0);
             }
         }
     }
@@ -1135,11 +1155,14 @@ void p4diag_shutdown(void)
         print_stats_line(label, &order[i]->stats, "");
     }
     if (D.audio_device) {
-        say("audio summary: callbacks=%llu late=%llu slow-renders=%llu lock-waits=%llu clipped-samples=%llu peak=%.2f render-avg=%.2fms device-buffer=%.1fms",
+        say("audio summary: callbacks=%llu late=%llu slow-renders=%llu lock-waits=%llu clipped-samples=%llu peak=%.2f render-avg=%.2fms device-buffer=%.1fms stream-gaps=%llu "
+            "(%.0f ms of silence in all)",
             (unsigned long long)D.audio_callbacks_seen, (unsigned long long)D.audio_late, (unsigned long long)D.audio_slow, (unsigned long long)D.audio_locks,
             (unsigned long long)D.audio_clipped, (double)D.audio_peak_total,
-            D.audio_callbacks_seen != 0 ? (double)D.audio_render_ns / (double)D.audio_callbacks_seen / 1e6 : 0.0, (double)D.audio_period_us / 1000.0);
+            D.audio_callbacks_seen != 0 ? (double)D.audio_render_ns / (double)D.audio_callbacks_seen / 1e6 : 0.0, (double)D.audio_period_us / 1000.0,
+            (unsigned long long)D.audio_stream_gaps, (double)D.audio_stream_gap_frames * 1000.0 / 48000.0);
     }
+    print_latency(1);
     fputs(P4_LOG_CLEAN_EXIT "\n", stderr);
     fflush(stderr);
 }
@@ -1150,6 +1173,9 @@ void p4diag_startup(const char *executable)
         return;
     }
     D.started = 1;
+    if (p4lat_enabled()) {
+        p4lat_diag_attach(); /* the trace's summaries come with the perf windows and the exit summary */
+    }
     D.start_ns = D.window_start_ns = p4_os_now_ns();
     print_header(executable);
     p4pc_frame_hook = on_frame;

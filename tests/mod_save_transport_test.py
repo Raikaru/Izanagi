@@ -111,6 +111,20 @@ class NativeSaveTransport(unittest.TestCase):
         self.assertFalse((self.slot / ".p4mods").exists())
         self.assert_no_journal()
 
+    def test_declined_overwrite_does_not_wedge_the_next_card_check(self):
+        self.run_case("declined-save")
+        self.assertEqual(self.raw.read_bytes()[100], 7)
+        self.assert_no_journal()
+
+    def test_declined_overwrite_with_staged_mods_does_not_wedge_the_next_card_check(self):
+        self.run_case("declined-tagged")
+        self.assertEqual(self.raw.read_bytes()[100], 7)
+        self.assert_no_journal()
+
+    def test_read_during_a_save_under_way_still_receives_busy(self):
+        self.run_case("in-flight-busy")
+        self.assert_no_journal()
+
     def test_actual_cached_process_use_survives_new_game_without_test_custody(self):
         self.run_case("history-reset")
         data = (self.slot / ".p4mods").read_bytes()

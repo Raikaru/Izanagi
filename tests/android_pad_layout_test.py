@@ -20,6 +20,21 @@ class PadLayoutTest(unittest.TestCase):
                             str(root / "tests/PadLayoutTest.java")], check=True)
             subprocess.run([java, "-cp", directory, "org.p4pc.game.PadLayoutTest"], check=True)
 
+    def test_saved_layout_is_in_place_before_the_first_draw(self):
+        """The player's saved layout is read from p4pc.ini and given to the pad when it is made, before it is attached (the game thread
+        hands the same string over a second or more later; the default layout must never be what the first frames show)."""
+        root = Path(__file__).resolve().parent.parent
+        game = root / "android/app/src/main/java/org/p4pc/game"
+        activity = (game / "P4Activity.java").read_text(encoding="utf-8")
+        create = activity[activity.index("protected void onCreate"):activity.index("dispatchTouchEvent")]
+        make, attach = create.index("new PadOverlay(this,"), create.index("addView(pad)")
+        self.assertIn("savedPadLayout()", create[make:attach])
+        self.assertLess(make, attach)
+        self.assertNotIn("loadCustomization", create[attach:create.index("padedit")], "a late load is the flash of the default layout")
+        overlay = (game / "PadOverlay.java").read_text(encoding="utf-8")
+        ctor = overlay[overlay.index("PadOverlay(Context c, String saved)"):overlay.index("static boolean hasGamepad")]
+        self.assertIn("custom = PadCustomization.parse(saved)", ctor)
+
     def test_log_bundle(self):
         """The zip of the launcher's "Export logs": its entries, the path-free settings, a cut long log."""
         javac, java = shutil.which("javac"), shutil.which("java")
@@ -31,6 +46,59 @@ class PadLayoutTest(unittest.TestCase):
                             str(root / "android/app/src/main/java/org/p4pc/game/LogBundle.java"),
                             str(root / "tests/LogBundleTest.java")], check=True)
             subprocess.run([java, "-cp", directory, "org.p4pc.game.LogBundleTest"], check=True)
+
+    def test_update_check(self):
+        """The launcher's update check: versions, the release JSON, the once-a-day schedule, the opt-out, a cancel; with a fake transport."""
+        javac, java = shutil.which("javac"), shutil.which("java")
+        if not javac or not java:
+            self.skipTest("JDK unavailable")
+        root = Path(__file__).resolve().parent.parent
+        with tempfile.TemporaryDirectory() as directory:
+            subprocess.run([javac, "-d", directory,
+                            str(root / "android/app/src/main/java/org/p4pc/game/UpdateCheck.java"),
+                            str(root / "tests/UpdateCheckTest.java")], check=True)
+            subprocess.run([java, "-cp", directory, "org.p4pc.game.UpdateCheckTest"], check=True)
+
+    def test_launcher_notices_are_not_dialogs(self):
+        """The crash report and the update line are banners in the launcher: no AlertDialog; only the update check opens a connection."""
+        root = Path(__file__).resolve().parent.parent
+        game = root / "android/app/src/main/java/org/p4pc/game"
+        launcher = (game / "P4Launcher.java").read_text(encoding="utf-8")
+        self.assertNotIn("AlertDialog", launcher)
+        self.assertIn("UpdateCheck", launcher)
+        self.assertIn("Save crash report", launcher)
+        self.assertIn("Check for updates once a day", launcher)
+        users = sorted(p.name for p in game.glob("*.java") if "HttpURLConnection" in p.read_text(encoding="utf-8"))
+        self.assertEqual(users, ["UpdateCheck.java"], "the update check is the only code that opens a connection")
+        manifest = (root / "android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+        self.assertEqual(manifest.count("android.permission.INTERNET"), 1)
+
+    def test_mod_import(self):
+        """The launcher's mod import and the APK's bundled mods: archive safety, mod lookup, assets copy, p4pc.ini lines."""
+        javac, java = shutil.which("javac"), shutil.which("java")
+        if not javac or not java:
+            self.skipTest("JDK unavailable")
+        root = Path(__file__).resolve().parent.parent
+        game = root / "android/app/src/main/java/org/p4pc/game"
+        with tempfile.TemporaryDirectory() as directory:
+            subprocess.run([javac, "-d", directory, str(game / "ModArchive.java"), str(game / "BundledMods.java"),
+                            str(game / "ModConfig.java"), str(root / "tests/ModImportTest.java")], check=True)
+            subprocess.run([java, "-cp", directory, "org.p4pc.game.ModImportTest"], check=True)
+
+    def test_apk_assets_carry_the_bundled_mods(self):
+        """The Android build stages the committed mods/ tree as assets, and the activity hands the unpacked folder to the game."""
+        root = Path(__file__).resolve().parent.parent
+        script = (root / "tools/android_ci_run.sh").read_text(encoding="utf-8")
+        self.assertIn('cp -R "$src/mods/." "$assets/mods/"', script)
+        self.assertIn("package-assets", (root / "android/app/build.gradle").read_text(encoding="utf-8"))
+        activity = (root / "android/app/src/main/java/org/p4pc/game/P4Activity.java").read_text(encoding="utf-8")
+        self.assertIn('nativeSetEnv("P4PC_BUNDLED_MOD_DIR"', activity)
+        self.assertLess(activity.index('"P4PC_BUNDLED_MOD_DIR"'), activity.index("final Bundle extras"),
+                        "a test launch's own env extras must still be able to replace it")
+        manifest = (root / "android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+        self.assertIn(".P4ModsActivity", manifest)
+        self.assertTrue(sorted(p.name for p in (root / "mods").iterdir() if (p / "mod.ini").is_file()),
+                        "the repository carries mods to ship")
 
 
 if __name__ == "__main__":

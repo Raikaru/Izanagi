@@ -137,7 +137,8 @@ static int golden_wide_fixture(void)
     p4_game_table_input_destroy(effect); p4_game_table_input_destroy(skill);
     return 0;
 }
-/* R9: NONE is an explicit Golden-source passive sentinel, never a new leaf.
+/* R9: NONE is an explicit Golden-source sentinel (passives, and the Golden-only actives the install ships without
+ * an element), never a new leaf.
  * Exercise the real semantic seal, including the old non-Golden refusal. */
 static void passive_none_fixture(void)
 {
@@ -185,6 +186,9 @@ static void passive_none_fixture(void)
                 P4GameSkillDefinition definition;
                 assert(!p4_game_skills_definition_find(skills, 600, &definition));
                 assert(!definition.active && !definition.metadata && definition.authored->element_id == UINT32_MAX);
+            } else if (golden && variant == 2) {
+                /* A source-backed Golden-only ACTIVE without an element (SKILL0 FF) is admitted like the passives. */
+                assert(!result);
             } else assert(result == P4_TABLE_NOT_FOUND);
             p4_game_skills_destroy(skills);
         }

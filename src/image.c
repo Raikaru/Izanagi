@@ -12,10 +12,13 @@
 
 #include "p4pc/guest.h"
 #include "p4pc/image.h"
+#include "p4pc/golden_debug.h"
+#include "p4pc/game_mode.h"
 #include "p4pc/os.h"
 #include "p4pc/tables.h"
 
 static int image_loaded;
+static int elf_forbidden;
 int p4pc_image_loaded(void) { return image_loaded; }
 
 static void fail(const char *what) {
@@ -36,18 +39,22 @@ static void fail_why(const char *what, const char *why) {
 
 #ifdef P4_GUEST64
 /* 64-bit host (docs/port64.md): guest RAM is the one block p4_guest_init allocates anywhere, and the EE register page is one of its windows. */
-static void map_ram(void) {
-    if (p4_guest_init() != 0) fail("allocate the guest block");
+static int map_ram(const char **why) {
+    int status = p4_guest_init();
+    if (status != 0) {
+        *why = "native guest-block reservation failed";
+        return status;
+    }
     fprintf(stderr, "p4pc: guest block 0x%08x bytes at %p\n", (unsigned)P4_GUEST_SIZE, (void *)p4_guest_base);
+    return 0;
 }
 
 static void map_ee_regs(void) {}
 #else
-static void map_ram(void) {
-    const char *why = NULL;
-    if (p4_os_map_fixed(RAM_LO, RAM_HI - RAM_LO, &why) != 0)
-        fail_why("map PS2 RAM 0x00100000..0x02000000", why);
+static int map_ram(const char **why) {
+    if (p4_os_map_fixed(RAM_LO, RAM_HI - RAM_LO, why) != 0) return -1;
     fprintf(stderr, "p4pc: mapped PS2 RAM 0x%08x..0x%08x\n", (unsigned)RAM_LO, (unsigned)RAM_HI);
+    return 0;
 }
 
 /* The EE register page at 0x10000000 (timers, DMAC, IPU, VIF, INTC). The port has
@@ -162,9 +169,28 @@ static void capture_image_ranges(FILE *fp, const elf32_ehdr *eh,
     image_range_count = count;
 }
 
+int p4pc_load_composed_image(p4pc_image_compose_t compose) {
+    char reason[256];
+    elf_forbidden = 1; /* irreversible, including a refused composition */
+    image_range_count = 0;
+    image_loaded = 0;
+    if (!compose) return -1;
+    const char *map_why = NULL;
+    if (map_ram(&map_why) != 0) fail_why("map guest RAM", map_why);
+    map_ee_regs();
+    if (compose(P4_G2H(RAM_LO), RAM_LO, RAM_HI - RAM_LO, reason, sizeof reason)) {
+        fprintf(stderr, "p4pc: golden_composed refuses boot: %s\n", reason);
+        return -1;
+    }
+    image_loaded = 1;
+    fprintf(stderr, "p4pc: image provider=golden_composed (no PS2 ELF)\n");
+    return 0;
+}
+
 /* Loads every PT_LOAD segment at its link address inside the mapped RAM.
  * The mapping supplies zeroed bss. */
 uint32_t p4pc_load_image(const char *path) {
+    if (elf_forbidden) fail_why("open PS2 ELF", "forbidden after golden_composed selection");
     image_range_count = 0;
     image_loaded = 0;
     FILE *fp = p4_os_fopen_rb(path);
@@ -177,7 +203,8 @@ uint32_t p4pc_load_image(const char *path) {
         fprintf(stderr, "p4pc: %s is not a little-endian MIPS32 ELF\n", path);
         exit(2);
     }
-    map_ram();
+    const char *map_why = NULL;
+    if (map_ram(&map_why) != 0) fail_why("map guest RAM", map_why);
     map_ee_regs();
 
     /* The loader already owns the process-wide image_ranges; retain its bounded
@@ -216,22 +243,41 @@ uint32_t p4pc_load_image(const char *path) {
  * retail address to the native or trap that stands for it: every compiled retail entry point (p4pc_native_table), and the
  * target of each function word in the image (p4pc_patch_table, keyed by the word's current value). */
 size_t p4pc_apply_patches(void) {
+    const P4GoldenDebugPolicy *deny = NULL;
+    size_t applied = 0;
+    char reason[256];
+    if (p4_game_mode() != P4_GAME_MODE_PS2) {
+        p4_golden_debug_require_entry(0, 0, 0);
+        deny = p4_golden_debug_policy();
+    }
 #ifdef P4_GUEST64
     for (size_t i = 0; i < p4pc_native_count; i++)
         p4_fn_register_sig(p4pc_native_table[i].addr, p4pc_native_table[i].fn, p4pc_native_table[i].sig);
     for (size_t i = 0; i < p4pc_alias_count; i++) p4_fn_alias(p4pc_alias_table[i].addr, p4pc_alias_table[i].fn);
     for (size_t i = 0; i < p4pc_hostfn_count; i++) p4_fn_h2g_sig(p4pc_hostfn_table[i].fn, p4pc_hostfn_table[i].sig);
     for (size_t i = 0; i < p4pc_patch_count; i++) {
+        if (deny) {
+            int omit = p4_golden_debug_omit_fixup(deny, p4pc_patch_table[i].addr, 4, reason, sizeof reason);
+            if (omit < 0) fail_why("Golden pointer fixup plan", reason);
+            if (omit) continue; /* Never form a target or read the excluded word. */
+        }
         uint32_t value = *(const uint32_t *)p4_g2h(p4pc_patch_table[i].addr);
         p4_fn_register_sig(value, p4pc_patch_table[i].target, p4pc_patch_table[i].sig);
+        ++applied;
     }
-    return p4pc_patch_count;
+    return applied;
 #else
     for (size_t i = 0; i < p4pc_patch_count; i++) {
+        if (deny) {
+            int omit = p4_golden_debug_omit_fixup(deny, p4pc_patch_table[i].addr, 4, reason, sizeof reason);
+            if (omit < 0) fail_why("Golden pointer fixup plan", reason);
+            if (omit) continue; /* The shared PS2 table is not the Golden plan. */
+        }
         uint32_t *word = (uint32_t *)(uintptr_t)p4pc_patch_table[i].addr;
         *word = (uint32_t)(uintptr_t)p4pc_patch_table[i].target;
+        ++applied;
     }
-    return p4pc_patch_count;
+    return applied;
 #endif
 }
 
@@ -267,6 +313,9 @@ int (*p4pc_trap_hook)(const char *name, uint32_t ps2_addr, const uint32_t args[4
 int p4pc_trap_args(const char *name, uint32_t ps2_addr, void *caller, const uint32_t args[4]) {
     unsigned i = 0;
     int first = 1;
+    p4_golden_debug_require_entry(ps2_addr,
+        ps2_addr == 0x001029a0u ? 0x005dcc20u : 0,
+        args ? args[0] : UINT32_MAX);
     if (p4pc_trap_hook) return p4pc_trap_hook(name, ps2_addr, args);
     total_traps++;
     while (i < n_traps && strcmp(trap_log[i].name, name) != 0) i++;

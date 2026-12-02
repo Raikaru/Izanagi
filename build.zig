@@ -33,7 +33,7 @@ const unported = [_][]const u8{
     "hardware GPU custody and qualifying end-to-end gates are not implemented in zig build",
     "API base (2a4420df) registrations not yet mirrored: the new tests/cmake fragments (012-capabilities, 013-game-data/-inventory/-party, 015-battle-*, 017-mod-calendar, 019-game-data-edit, 185-*-witness) and the changed ones (000, 010, 013-*, 016, 100, 160, 180, 192, 210, 220, 240, 250, 253, 258, 290)",
     "tools/mods: lua_semantic_subscription<sfx> and mod_hook_cost's emulated-performance environment are not mirrored",
-    "Golden (404a7116): mod_golden_station, mod_scene_position, mod_scene_status and mod_calendar_hold registrations require cross-profile verification",
+    "Golden (404a7116): mod_scene_position, mod_scene_status and mod_calendar_hold registrations require cross-profile verification",
 };
 
 pub fn build(b: *std.Build) void {

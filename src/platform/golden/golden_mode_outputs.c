@@ -126,8 +126,11 @@ int p4_golden_mode_outputs_prepare(P4GoldenModeOutputs *out, const P4GoldenDomai
     P4GoldenSpan personas[] = {persona->spans[0], {p->persona[0].data,p->persona[0].size},
         {p->persona[1].data,p->persona[1].size}, persona->spans[3],
         {p->persona[2].data,p->persona[2].size}, persona->spans[5]};
+    /* MSG2 is the retail enemy-name prefix (the enemy seal needs exactly 336 rows); the Golden-only names are
+     * declared through decl/text. */
     P4GoldenSpan names[] = {msg->spans[0], {p->skill_names.data,p->skill_names.size},
-        {p->enemy_names.data,p->enemy_names.size}, {p->persona_names.data,p->persona_names.size}, msg->spans[4]};
+        {p->enemy_names.data,P4_ENEMY_RETAIL_ROWS * P4_ENEMY_NAME_SIZE},
+        {p->persona_names.data,p->persona_names.size}, msg->spans[4]};
     P4GoldenSpan encounters[5];
     for (unsigned i = 0; i < 5; ++i) encounters[i] = (P4GoldenSpan){p->encounter[i].data,p->encounter[i].size};
     if (set_packed(&built,0,P4_TABLE_INPUT_SKILL,skill,2) || set_packed(&built,1,P4_TABLE_INPUT_UNIT,enemy,3) ||
@@ -199,13 +202,16 @@ int p4_golden_mode_outputs_prepare(P4GoldenModeOutputs *out, const P4GoldenDomai
     const P4GoldenExtraTable *model = &extra->tables[P4_GOLDEN_EXTRA_MODEL];
     if (model->span_count) {
         /* Keep MODEL0 one contiguous raw block, not eleven projected rows.
-         * The native packed loader supplies its actual guest backing. */
+         * The native packed loader supplies its actual guest backing. The enemy bank (MODEL1) is installed as the
+         * retail prefix only, like UNIT and AICALC8: the Golden-only rows travel as decl/enemy-model and are
+         * appended by the enemy registry (the seal and the packed scan both require exactly the retail rows). */
         if (model->span_count != 3 || !model->spans[0].bytes ||
             model->spans[0].size != 11u * 382u || !model->spans[1].bytes ||
             model->spans[1].size != (size_t)map->shape.enemies * 232u ||
-            !model->spans[2].bytes || model->spans[2].size != 256u * 88u ||
-            set_packed(&built,11,P4_TABLE_INPUT_MODEL,model->spans,3))
-            goto invalid_built;
+            !model->spans[2].bytes || model->spans[2].size != 256u * 88u) goto invalid_built;
+        P4GoldenSpan model_spans[3] = {model->spans[0], {model->spans[1].bytes, P4_ENEMY_RETAIL_ROWS * 232u},
+                                       model->spans[2]};
+        if (set_packed(&built,11,P4_TABLE_INPUT_MODEL,model_spans,3)) goto invalid_built;
     }
     if (p->skill_golden.bytes) {
         if (p->skill_golden.size != (size_t)map->shape.active_skills * 44u ||

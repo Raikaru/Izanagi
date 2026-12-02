@@ -122,6 +122,12 @@ static void check_literal_ledger(void)
         assert(!strcmp(r->decision, "OPEN-retain") || !strcmp(r->decision, "D10c") ||
                !strcmp(r->decision, "pending-seam") || !strcmp(r->decision, "bound"));
         if (!strcmp(r->decision, "OPEN-retain")) { assert(r->proof_path[0]); ++open; }
+        if (!strcmp(r->decision, "pending-seam")) {
+            char refusal[2048];
+            assert(strstr(r->runtime_status, "pending:"));
+            assert(p4_golden_image_literal_admit(r, refusal, sizeof refusal) == -1);
+            assert(strstr(refusal, r->name) && strstr(refusal, r->runtime_status));
+        }
         bytes += r->size;
     }
     assert(bytes == 249428);
@@ -250,7 +256,7 @@ int main(int argc,char **argv)
         assert(!p4_golden_domain_map_build(&map,&shape,reason,sizeof reason));
         assert(!p4_golden_load(&source,directory,reason,sizeof reason));
         assert(!p4_golden_extra_load(&extra_source,directory,reason,sizeof reason));
-        assert(!p4_golden_mode_identity_load(&identity,&a,directory,&source,&extra_source,&map,reason,sizeof reason));
+        assert(!p4_golden_mode_identity_load(&identity,&a,directory,&source,&extra_source,&map,NULL,reason,sizeof reason));
     } else {
         synthetic(&a);
         const P4GoldenModeIdentitySource s={"fixture::fusion","bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"};
@@ -268,7 +274,12 @@ int main(int argc,char **argv)
     P4GoldenCachePaths paths={pref,steam?directory:install,program,NULL};
     assert(!p4_golden_image_encode(&a,image,&recipes,&index));
     check_literal_ledger();
-    assert(!p4_golden_image_literal_prepare(reason, sizeof reason));
+    assert(p4_golden_image_literal_prepare(reason, sizeof reason));
+    assert(strstr(reason, "pending:"));
+    /* A supplier that serves the pending-seam bytes (the debug-only diagnostic PS2 fill) lifts only that refusal;
+     * the ledger totals are still enforced. */
+    assert(!p4_golden_image_literal_prepare_ex(1, reason, sizeof reason));
+    assert(p4_golden_image_literal_prepare_ex(0, reason, sizeof reason) && strstr(reason, "pending:"));
     static uint8_t banks[P4_TABLE_INPUT_COUNT][176];
     static const unsigned blocks[]={1,2,3,5,6,5,1,3,11};
     P4GoldenCacheTable tables[P4_TABLE_INPUT_COUNT+P4_GOLDEN_IMAGE_EXTRA_COUNT];

@@ -4,7 +4,7 @@ This batch admits **`00762ca0`:1 PROVEN /8 PS2 B**, runtime **pending-seam**. Th
 
 ## Not a diagnostic
 
-`%s %s` constructs the active two-part player display name. PS2 `10d560` clears18/18/36B buffers, copies the two18B stored name fields and formats the output. PS2 `10e710` performs the same cache rebuild after restoring save sections; its GP alias resolves to `762ca0`. The nearby `extract data ID` trace is a different object and remains OPEN: proving the name-cache tail does not prove the entire Golden save-section parser or logging removal.
+`%s %s` constructs the active two-part player display name. PS2 `10d560` clears18/18/36B buffers, copies the two18B stored name fields and formats the output. PS2 `10e710` performs the same cache rebuild after restoring save sections; its GP alias resolves to `762ca0`. The nearby `extract data ID` trace is a different object: this name-cache-tail proof alone does not prove logging removal. The later [full save-reader pairing](l1-cohort-3A1-save-trace.md) independently proves that specific trace's retirement while preserving the real parser/checksum/errors and this active name continuation.
 
 Independent ordinary Steam `19e5d0` and NSO `111850` preserve the same name-buffer/field protocol, adding locale-dependent argument ordering and encoding updates. Steam `19e8f0` and NSO `111ab0` also format the two profile fields at+c/+1e into a caller buffer. These are structural operand/buffer/continuation anchors, not a generic-format spelling vote. Both old literal users have explicit `required_seams`; post-restore and native/inlined cache copies remain active.
 

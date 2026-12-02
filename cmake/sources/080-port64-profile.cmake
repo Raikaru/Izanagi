@@ -181,7 +181,7 @@ if(P4_PORT64 AND NOT P4_WIN32 AND ((CMAKE_SYSTEM_NAME STREQUAL "Linux" AND (CMAK
       add_custom_command(OUTPUT "${obj}"
         COMMAND ${P4_PORT64_ENV} "${P4_PYTHON}" -W ignore "${CMAKE_SOURCE_DIR}/tools/port64/unit64.py" build --gen "${P4_GEN}" --root "${CMAKE_SOURCE_DIR}"
                 --decomp "${P4_DECOMP}" --unit "${rel}" --abi "${P4_G64}/abi.json" --out "${obj}" --clang "${CMAKE_C_COMPILER}" --check --opt "${P4_PORT64_OPT}"
-                ${P4_PORT64_LAUNCHER} ${P4_AUTO_INIT_ARGS}
+                ${P4_PORT64_LAUNCHER} ${P4_AUTO_INIT_ARGS} ${P4_STACK_SCAN_ARGS}
         DEPENDS "${P4_GEN}/decomp/${rel}" "${P4_G64}/abi.json" ${P4_PORT64_TOOLS} ${P4_DECOMP_SYMBOL_FILES} DEPFILE "${obj}.d" JOB_POOL port64 VERBATIM)
       list(APPEND P4_PORT64_OBJS "${obj}")
     endforeach()
@@ -231,7 +231,7 @@ if(P4_PORT64 AND NOT P4_WIN32 AND ((CMAKE_SYSTEM_NAME STREQUAL "Linux" AND (CMAK
             COMMAND "${CMAKE_COMMAND}" -E env "P4_PORT64_TARGET=--target=x86_64-w64-mingw32"
                     "${P4_PYTHON}" -W ignore "${CMAKE_SOURCE_DIR}/tools/port64/unit64.py" build --gen "${P4_GEN}" --root "${CMAKE_SOURCE_DIR}"
                     --decomp "${P4_DECOMP}" --unit "${rel}" --abi "${P4_G64}/abi.json" --out "${obj}" --clang "${CMAKE_C_COMPILER}" --check --opt "${P4_PORT64W_OPT}"
-                    ${P4_PORT64W_LAUNCHER} ${P4_AUTO_INIT_ARGS}
+                    ${P4_PORT64W_LAUNCHER} ${P4_AUTO_INIT_ARGS} ${P4_STACK_SCAN_ARGS}
             DEPENDS "${P4_GEN}/decomp/${rel}" "${P4_G64}/abi.json" ${P4_PORT64_TOOLS} ${P4_DECOMP_SYMBOL_FILES} DEPFILE "${obj}.d" JOB_POOL port64 VERBATIM)
           list(APPEND P4_PORT64W_OBJS "${obj}")
         endforeach()

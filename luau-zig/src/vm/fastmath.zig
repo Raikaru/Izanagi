@@ -260,6 +260,12 @@ test "numeric fastcalls and fallback preserve arguments" {
     try std.testing.expectEqual(@as(f64, -1), o.nvalue(&output[0]));
 }
 
+fn opaque_f64(value: f64) f64 {
+    var v = value;
+    std.mem.doNotOptimizeAway(&v);
+    return v;
+}
+
 test "every numeric builtin succeeds and guard failure is inert" {
     const ids = [_]u8{ 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 46, 47, 48, 55, 56, 59, 64, 89, 91, 92, 93 };
     var state: o.State = undefined;
@@ -275,13 +281,19 @@ test "every numeric builtin succeeds and guard failure is inert" {
             const expected = id == 93;
             try std.testing.expectEqual(@as(c_int, @intFromBool(expected)), output[0].value.b);
         } else {
+            // The expected values are the same library functions on arguments the compiler cannot see: with constant arguments LLVM
+            // folds them in the compiler's own process, whose libm differs by one ulp from the one the test links on some hosts (Intel
+            // macOS under Rosetta: sin(4)), and the builtin is only required to equal the function it calls at run time.
+            const half = opaque_f64(0.5);
+            const two = opaque_f64(2);
+            const four = opaque_f64(4);
             const expected: f64 = switch (id) {
                 2, 7, 12, 14, 18, 20, 37, 47, 48 => switch (id) { 14 => 0.5, 47 => 1, else => 4 },
-                3 => c.acos(0.5), 4 => c.asin(0.5), 5 => c.atan2(4, 2), 6 => c.atan(4),
-                8 => c.cosh(4), 9 => c.cos(4), 10 => 4.0 / (3.14159265358979323846 / 180.0),
-                11 => c.exp(4), 13 => 0, 15 => 16, 16 => c.log10(4), 17 => c.log2(4),
+                3 => c.acos(half), 4 => c.asin(half), 5 => c.atan2(four, two), 6 => c.atan(four),
+                8 => c.cosh(four), 9 => c.cos(four), 10 => 4.0 / (3.14159265358979323846 / 180.0),
+                11 => c.exp(four), 13 => 0, 15 => 16, 16 => c.log10(four), 17 => c.log2(four),
                 19 => 2, 21 => 16, 22 => 4 * (3.14159265358979323846 / 180.0),
-                23 => c.sinh(4), 24 => c.sin(4), 25 => 2, 26 => c.tanh(4), 27 => c.tan(4),
+                23 => c.sinh(four), 24 => c.sin(four), 25 => 2, 26 => c.tanh(four), 27 => c.tan(four),
                 28, 38, 39 => 1, 29 => 0, 30 => 4294967291, 31 => 7, 32 => 5,
                 34, 59 => 1, 35, 36 => 16, 46 => 3, 55 => 29, 56 => 2,
                 64 => 67108864, 89 => -2, else => unreachable,

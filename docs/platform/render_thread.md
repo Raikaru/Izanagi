@@ -45,8 +45,8 @@ game thread does, because the driver's rounding and the scene gates' pixels foll
 ## Switches
 
 - `P4PC_RENDER_THREAD=0` never installs the recorders; the code path is the unthreaded one.
-  `=1` forces it. Unset: on for player runs on Windows, Linux and Android (not for test and
-  harness runs, and not on macOS and iOS, where it has not been tried).
+  `=1` forces it. Unset: on for player runs on Windows, Linux, macOS and Android (not for test and
+  harness runs, and not on iOS, where there is no device to try it on).
 - `P4PC_RENDER_THREAD_DEPTH=1..4` allows more frames in flight (more latency, more slack).
 - `P4PC_RENDER_THREAD_STATS=1` prints, every 1000 frames, the records, bytes and round trips
   per frame, the time the game thread waited for the fence, for round trips and for chunks,
@@ -57,6 +57,8 @@ game thread does, because the driver's rounding and the scene gates' pixels foll
   from a buffer).
 - `P4PC_RT_DUMP_FRAME=<n>` prints every record of the n-th finished frame
   (`rtdump <call> <first four argument words>`), for finding which calls a scene makes.
+- The optional GPU frame timer (`p4gl_rt_gpu_timer_enable`, used by the dynamic resolution of `video_presentation.md`) stamps a GPU timestamp when the thread starts the first
+  chunk of a frame and one before the swap, and publishes the difference of the oldest pair that has come back (results are polled, never waited for; six frames in flight).
 - `P4PC_RT_MERGE=0` turns off the merging of immediate-mode draw runs (below).
 - The diagnostics that call the driver from the game thread (`P4PC_GPU_TRACE`,
   `P4PC_GL_HITCH_TRACE`, `P4PC_GLSTATS`, `P4PC_GLERR`, `P4PC_GLFINISH`) switch it off.
@@ -76,7 +78,11 @@ draw of an alpha-test pair) expects. `P4PC_RENDER_THREAD_STATS=1` adds a line wi
 `render_thread_test` drives the stream against a fake driver with no window: order, the
 thread each call runs on, owned copies of every payload, round trips, the shadow, the name
 pool and the frame fence. `gl_cache_rt` and `render_smoke_rt` run the existing GL tests with
-the thread on.
+the thread on. `gles_context_smoke_rt` runs the GL context smoke with it (needs no game data):
+the context goes to the thread, the triangle is drawn through it, thirty frames (with a texture
+and a buffer uploaded in each; `P4PC_SMOKE_RT_FRAMES` for more) are swapped by it behind the
+frame fence, and the context is replaced as after a loss and drawn on again. The macOS CI runs it
+(the `port64` label) on ANGLE's Metal back end, which is why the thread is on by default there.
 
 ## Measured
 
@@ -95,5 +101,10 @@ With the thread on, a North Shopping frame records about 6500 commands (810 KB),
 render thread is busy 8.1 ms of each 33 ms (1.0 ms of it in the swap) and the game thread
 waits for it less than 0.01 ms per frame. A forced context loss and a real pause and resume
 (home key, task back to the front) leave the game running with the thread on.
+
+The window's surface is not made again at the moment the app resumes: the resume event and the system's new surface arrive on different threads, in either order. A context
+bound at the event, before the new surface existed, was bound to nothing, and every swap after it failed quietly under a running game (a black picture after a phone call).
+The render thread therefore keeps a bind wanted from a failed swap or the resume event until a make-current has left a drawable bound (`src/render/p4gl_surface.h`,
+`tests/surface_rebind_test.c`), and the log says when it waited (`the window has no surface yet`) and when it bound (`the context is bound to the window's new surface`).
 
 The nightly run repeats the 64-bit scene gates with `P4PC_RENDER_THREAD=1`.

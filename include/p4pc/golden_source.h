@@ -1,8 +1,7 @@
 /* Read-only reader for the player's own Persona 4 Golden (Steam, x64) install.
  *
- * The Golden mechanics mod (mods/p4pc.golden, docs/modding/golden.md) derives
- * its battle tables at run time from the player's copy; no Golden byte is
- * shipped, cached or written anywhere. This header has two layers:
+ * Golden mode (docs/golden_mode/README.md) derives its tables at run time from
+ * the player's copy; no Golden byte is shipped. This header has two layers:
  *
  *  - Format readers over caller-owned buffers: CRI @UTF tables, CRILAYLA,
  *    the CPK table of contents, Golden's sequential .bin container and the
@@ -10,7 +9,7 @@
  *    table of contents) and never trust a length they have not bounded.
  *  - The install reader: locate the install, read init_free.bin from
  *    data_e.cpk, check every battle table against the supported build's
- *    SHA-256 set and expose the spans translated to the PS2 layouts.
+ *    SHA-256 set and expose the table spans.
  *
  * Nothing here touches guest memory. */
 #ifndef P4PC_GOLDEN_SOURCE_H
@@ -49,6 +48,8 @@ int p4_golden_utf_open(P4GoldenUtf *utf, uint8_t *packet, size_t size);
 /* Numeric cell (any integer width) of a named column. 0, or -1 when the
  * column is absent, not an integer, or the row is out of range. */
 int p4_golden_utf_u64(const P4GoldenUtf *utf, uint32_t row, const char *column, uint64_t *out);
+/* A typed IEEE754 float32 cell; preserves cache/sentinel bits. */
+int p4_golden_utf_f32(const P4GoldenUtf *utf, uint32_t row, const char *column, float *out);
 /* String cell; *out points into the table. NULL-valued columns give "". */
 int p4_golden_utf_str(const P4GoldenUtf *utf, uint32_t row, const char *column, const char **out);
 

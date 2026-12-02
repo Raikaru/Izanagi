@@ -109,7 +109,7 @@ The version numbers alone do not determine parameter size. The census records di
 
 For kind1, NSO36BB70/3794C0/366090 call the resource-path helper32A080. A successful path can be rewritten at `.EPL` or `.BED`, prefixed `tex2`, queried through398750, and used in preference to embedded texture state if available; a failed lookup returns to embedded handling. The [binding contract](m8f-texture-bindings.md) now specifies raw MD5/HFLC lookup, exact path construction and owners. Locale/cache/async runtime qualification remains O08; filename-stem guessing is not the source mechanism. DDS decode support alone is not proof these streams bind correctly.
 
-For model kind26, NSO361D70 copies68 primary bytes and feeds its kind3 adjunct to361BD0. Kind32 copiesA4 primary bytes, creates drawable mode4 and sets real animation/model callback state; preserving only a static GMO draw is not full support. Kind27 copies68 primary bytes, skips70 before loading the inline model image, then instantiates/clones adjunct EPL per anchor count returned by38ABB0, not automatically bone count. The [model/helper/drawable contract](m8f-model-helper-drawable.md) specifies these fields, clocks, phases, projection and clone ownership; the [dependency census](m8f-model-adjunct-census.md) pins2507 logical model spans. M8c-1 and M8c-2 are required together.
+For model kind26,NSO361D70 copies68 primary bytes and feeds adjunct3 to361BD0. Kind32 copiesA4 primary bytes,creates drawable mode4 and real animation/model callbacks; a static GMO draw is insufficient. Kind27 copies68 bytes,loads inline model at70 and clones adjunct EPL per helper count38ABB0. The [model contract](m8f-model-helper-drawable.md) specifies fields/clocks/projection/clone ownership; [affine adapter](m8f-affine-math.md) specifies source math. The core-root model annex pins2507 spans; [AMD closure](m8f-amd-census.md) adds121 for2628 total/554 identities. M8c-1 and M8c-2 are required together.
 
 ## Primitive families observed
 
@@ -140,6 +140,9 @@ The [grammar annex](m8f-effect-grammar.md) is the exhaustive measured kind/versi
 
 Kinds8,11,14,17,19,20 also occur in **version200 tool samples**; their Switch constructor table entries resolve to the generic365E40 null constructor and365E50 empty handlers. This is observed upstream table state, not permission to pretend to render them. Mark unsupported/editor-only until O06 resolves reachability and intended semantics. No other measured family is silently grouped with particles. Table slots0,3,6,18,22,24,25 are unobserved; null-table membership is not positive format support.
 
+The [paired-dispatch continuation](m8f-primitive-dispatch.md) now independently identifies Steam's live34-row bank in ordinary .xpdata,its507090 consumer,and every corresponding constructor/update/draw. It also identifies the separate copied-filter subtype6 allzero row in both images and its sole measured B_CAMRA0 tool descriptor. Do not confuse that subtype6 with generic primitive kind6 or reinterpret its missing update as a supported renderer.
+
+
 ### Emitter facts cross-checked with PS2 semantics
 
 For ordinary particles, NSO36BB70 computes capacity from primary s32 emissionDuration at20 (or lifetime atB8 when duration==0) times emissionRate at24, capped at300. These exact offsets agree with PS2 `WaveSpawnParameters` and `ParticleCreateFromSource`. Trail capacity in PolygonTrack is capped100, ObjectParticle100 and DistortParticle100, but their parameter headers differ: never use the particle header globally.
@@ -156,7 +159,7 @@ The only `.PB` is `data.cpk::system/tool/effect/hlp/TEST.PB`,900 bytes. Header w
 
 A decoder can implement all framing above without either Golden binary. It must return a typed graph containing both banks/slot fields, EPL root/part state, sharing references, EP version/kind/subtype, parameter spans and typed adjunct spans, together with logical-path/offset diagnostics. Preserve raw uninterpreted state without claiming semantic support. Decode success and rendering support are separate statuses.
 
-This is **not yet a complete binary-independent primitive renderer specification**: remaining primitive geometry/filter and blend/depth/postprocess operations, historical layout qualification, P2A paired composition, the preserved TLP17D trailer, AMD model-attached effect payloads and exact unit/camera/render facade binding remain O03/O04/O06. Ordinary behavior1..11 distributions, trail equations, model/helper/drawable primary fields, BattleOnly subtype primary layouts and R_BLOCK helper-driven lighting are source-specified in the addenda. PS2 source is reusable context, not proof of identical Golden fields/backend/pointer widths. Do not remove M8f's runtime refusal on the basis of this census.
+This is **not yet a complete binary-independent primitive renderer specification**: remaining primitive/filter and blend/depth/postprocess operations,historical layout qualification,P2A paired composition/universal frame14,EDGE shader binding and some BattleOnly unit/camera-action facades remain O03/O04/O06. Ordinary behavior1..11,trails,model/helper/drawable primaries,affine/helper/camera math,AMD effect wire/lifetimes,both installed ADDMOT compositions and R_BLOCK lighting are source-specified;17D's TLP suffix is proved inactive. Generic z0 image preference has the explicit protected-source O05 boundary. Never remove the runtime refusal on census/decode framing alone.
 
 ## Reused, independently proven behavior-bank contract
 

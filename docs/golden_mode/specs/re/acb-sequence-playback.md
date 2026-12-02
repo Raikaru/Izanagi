@@ -24,8 +24,9 @@ Source identities:
   inside `.shared` (RVA0x1000, size0x885600, file offset0x600).
 - Switch `main.nso` SHA256
   `854c7a1e33de1619abf009fa7f32b8c012960d685c8bf1bf99a92a6a4d0bda1c`.
-  NSO VAs use base0x7100000000. Extracted earlier from the authorized update.
-- Install root `C:/Program Files (x86)/Steam/steamapps/common/Persona 4 Golden`.
+  NSO VAs use base0x7100000000. Extracted earlier from the authorized update;
+  retained at `<scratch>/romwright-p4g-switch/`.
+- Install root `<steam-install>`.
   Inventory SHA256
   `150454e1b60d50ccdd58346b6da4e18e363860bf49bb22a679db379dee3771f8`.
   Each of630 ACB payloads was extracted through its inventory container chain,
@@ -133,11 +134,12 @@ not identical to sequence's for7/8; do not invent a shared universal enum.
 For Type3/4 in this install every active track has BE16 weight100. A zero-track
 container returns before selection, even if `TrackValues` contains a leftover
 weight. Type3/4 start one track, **not** every wave in all alternatives.
-Type4 stores the chosen track position in the cue-sheet selection work state,
-not in the immutable authored bytes. State persists across starts through the
-row's work-area lookup/update path; retain previous choice at row/sheet scope,
-not one global last-wave variable. Exact reset on unload/reload and concurrent
-starts is OPEN (refuse fidelity claims for those boundaries).
+Type4 stores the chosen track position in the loaded cue-sheet row's mutable
+work storage, not an independent previous choice for each invocation. If the
+port keeps authored input immutable, retain that work separately with the same
+row/storage identity. Start/server selection is serialized by the core mutex
+proved below. Initial/reset state across load, buffer reuse or unload/reload,
+and concurrent player construction remain A1 OPEN.
 
 Threshold details matter: the default NSO RNG is an inclusive integer interval
 callback, not a floating-point draw. Default callback table0x7100873020's fourth
@@ -351,13 +353,15 @@ borrow an unrelated wave. Resource/voice-limit failure is not evidence of a
 successful audible cue; report the appropriate refused/failed start.
 
 **Duration policy for the existing port (not a retail rounding claim).**
-GoldenM8d2 reports the existing CLI bounds each finite wave as
-`ceil(NumSamples*48000/SamplingRate)` output frames, with the existing mixer
-resampling at source_rate/48000. Retain that convention for finite fixed-rate
-48kHz group witnesses with integer-millisecond starts, no unresolved envelopes,
-rate modulation or repeats. Integer milliseconds map exactly to48 frames.
-For that qualified profile the output bound is the maximum over all selected
-note occurrences of `start_ms*48 + ceil(NumSamples*48000/SamplingRate)`.
+For a finite, non-looping HCA leaf with no external repeat or seek and
+Waveform.NumSamples at least its codec-valid source-frame count, use
+`H = blocks*1024 - encoder_delay -
+encoder_padding`, not Waveform.NumSamples, as the source bound. For other
+already-qualified codecs retain their established source bound. With source
+bound `N`, the existing port's fixed-rate48kHz convention is
+`ceil(N*48000/SamplingRate)` output frames. Integer milliseconds map exactly
+to48 frames. For that qualified profile the group bound is the maximum over
+selected note occurrences of `start_ms*48 + ceil(N*48000/SamplingRate)`.
 Preserve intervening silence, don't sum simultaneous durations, don't count
 unselected random alternatives, and wait for queued mixer frames to drain
 before reporting done. If a zero-sample child is scheduled after silence,
@@ -366,11 +370,31 @@ retain its scheduled start when computing the bound. Empty graph bounds0.
 This port convention makes timed multi-wave WAV witnesses deterministic
 without asserting Atom's exact fractional-sample rounding. CueTable.Length is
 metadata, **not a proved hard cutoff or substitute for graph completion**.
-Do not truncate at it, add codec guard samples, or use the maximum file length
-instead of waveform NumSamples. Retail fractional start conversion, rate/pitch
+Do not truncate at it or add codec guard samples. Retail fractional start conversion, rate/pitch
 modulation, release tails, loop-stop release and repeat override interactions
 remain OPEN. Refuse their unsupported variants rather than labeling this
 qualified duration formula universal.
+
+**Non-looping HCA EOF (paired static code).** Steam `0x6B35E4` and Switch
+`0x710041BA70` parse the HCA header and set the decoder's output window from
+the HCA block count, encoder delay and padding. Switch `0x7100421580`,
+`0x7100421670`, and `0x71004219E0` show the getter, output-window state and
+remaining-frame exhaustion; the output callback reports only produced frames.
+The paired Steam instructions `0x6B37C5..0x6B37E8` set the corresponding
+non-loop window, and `0x6B38DE..0x6B38F8` accumulate returned frames. For
+the no-seek, no-loop case, decoding therefore ends at H; a larger ACB
+Waveform.NumSamples is not a request to loop or synthesize additional silence.
+This is a decoder/source bound, not a claim about reverb tails or exact retail
+resampling and completion clocks. Explicit waveform/codec loops, external
+repeat, seeking, shorter ACB metadata and malformed HCA are outside this
+particular proof.
+
+Measured example: `bc001_cff` cue0 waveform0 has LoopFlag1, NumSamples30808,
+mono24000Hz; its HCA has17 blocks, delay128, padding61 and no loop chunk:
+`H=17*1024-128-61=17219`. Thus the qualified port source end is17219 frames
+(34438 output frames at48kHz before any effect tail), not30808 or61616.
+The ACB and HCA metadata were measured from the Steam install; no audio was
+decoded or game executed to establish this static policy.
 
 ## Install-wide census
 
@@ -508,9 +532,9 @@ it must not advertise all3,631 cues as reproduced just because traversal works.
 
 | ID | OPEN item | Required disposition/evidence to close |
 |---|---|---|
-|A1|Default RNG algorithm, seed expansion and two-stream ownership resolved below; concurrent mutable selector-work arbitration remains OPEN|Use the paired recurrence and preserve draw order; do not substitute independent per-cue RNGs or claim deterministic concurrent interleavings|
+|A1|Default RNG, two-stream ownership and Start/server core-mutex serialization resolved below; selector load/reuse/reset and concurrent constructor/global-seed ordering remain OPEN|Preserve runtime row identity and execution/draw order; do not invent per-cue RNGs, reset values, OS fairness or deterministic concurrent interleavings|
 |A2|Closed for the measured install: active Types0/3/4 and empty selectors covered; other types and zero-weight programs absent|Explicit unsupported-type/selector refusal outside that measured profile, not invented semantics for unused types|
-|A3|Resolved paired scalar/bus/envelope folding and all measured local time-AISAC graph types below; dynamic category limit/steal arbitration remains OPEN|Use ordered per-context folding and the measured graph laws; arbitrary external/controller combinations are outside the qualified install profile|
+|A3|Scalar/bus/envelope folding, measured time-AISACs, normal ACB-start priority/tie assembly and mode129=0 rank/FIFO admission resolved; linked/external category policy and outer multi-category failure handling remain OPEN|Use the qualified input/queue laws below; do not claim complete external/live-override or linked-category policy|
 |A4|Closed for the three requested DSP gaps: full common210-byte spatial law, authored non-neutral32 filtering and registered BUS1 Reverb/BUS2 Bandpass→Biquad including post-pan links; see the final DSP follow-ups|Preserve exact coefficients/defaults,43 RNG gates, render-chunk interpolation and tails; proof policy is nso-body + steam-dispatch-pair, never protected Steam decoding|
 |A5|External repeat override, wave-loop stop/release and finite repeat counts remain OPEN; action tracks positively absent|Don't equate command79 with repeats or event0 with note-off; explicit unsupported policy where not already specified by the existing single-wave seam|
 |A6|Retail fractional start/resampling, modulated clock conversion and exact combined voice-tail completion remain OPEN; registered Reverb ended-block clock and envelope release minimum resolved above/below|Qualified integer-ms fixed-rate port formula is allowed, not a universal retail rounding or tail claim|
@@ -617,6 +641,37 @@ string-index equality across different tables. The paired merge instructions
 multiply send scalars; they do not let a child's unity write override a
 parent's zero. Relative-offset send fields (not authored by111 here) have a
 separate flag and are not interchangeable with these gains.
+
+**Sparse named sends at a fresh ASR voice** (`proof: nso-body +
+steam-dispatch-pair`). Do not require each context to contain all eight bus
+names. First fold the actual named entries across all contributing contexts;
+absence in one context preserves an entry from another. On fresh ASR voice
+setup, the backend clears its send slots, then installs the resolved named
+entries; an unlisted bus has **no route**, not an implicit unity send. This
+does not authorize ignoring extra player/category/external send contexts or
+retained effects tails. In particular, don't apply the no-route rule to a bus
+that another context actually supplies.
+
+The Switch voice updater `0x71003DDB5C` enumerates the merged named list and
+calls the bus reset/set interfaces at `0x71003B39C8`/`0x71003B39C0`.
+For the ASR backend, the vtable returned by `0x71003BD03C` has RELATIVE
+relocations at `0x7100872CF8`/`0x7100872CF0` to `0x71003BE110`/
+`0x71003BE10C`; these tail-dispatch to `0x7100407918`/`0x71004078D4`.
+The former clears all IDs to `0xFF` at `0x710040A4BC`, and the latter inserts
+or updates a named ID and gain at `0x710040AA70`. The mixer
+`0x710040A4EC` skips `0xFF` slots. Steam `0x63DC8E..0x63DE85` performs the
+corresponding list comparison, reset and set calls; `0x629914`/`0x629BB4`
+dispatch through matching vtable offsets `0xD8`/`0xD0`.
+
+The measured118 `pending:A3-routing: incomplete explicit bus family`
+refusals span118 Steam-install sheets. Each affected cue has one sequence,
+one track and one synth context: sequence contains only named `MasterOut`
+send10000/10000; track and synth contain no111 entries. Consequently, with
+no extra send-contributing contexts and a fresh ASR voice, the effective
+named routes are MasterOut1 and BUS1..BUS7 absent/no-route. Their other
+commands, category admission, filters, envelope, selection, effects tails and
+all other existing eligibility checks still apply; this is not a cue-ID
+exception or a general all-sparse-sends-are-dry rule.
 
 Envelope fields are not gain products or time sums: for a non-player context,
 the first explicit field in the ordered fold wins; a later ordinary context
@@ -1655,15 +1710,14 @@ handle by the same rule. Playback construction also retains+0x248 for
 server-side work. Keep the two streams separate and preserve call order,
 including probability43 draws even when its authored value is100.
 
-The recurrence and callback dispatch do not lock or atomically update the
-four-word state. Type4 also writes mutable sheet control-work state
-(NSO0x3F1D38 writes its BE16 previous-choice field), rather than keeping
-an independent previous choice for every cue invocation. The precise
-outer concurrent-selection arbitration remains A1 OPEN; this evidence
-does not license either racing shared state or inventing a deterministic
-cross-thread order. A serialized witness with supplied seeds can now
-exercise the exact default recurrence without claiming that remaining
-concurrency proof.
+The recurrence and callback dispatch do not themselves lock or atomically
+update the four-word state. Type4 writes mutable sheet control-work state:
+NSO0x3F1D38 writes the synth's BE16 previous-choice field; sequence
+0x3F25E0 writes its corresponding field. The core lock proved below serializes
+the normal Start/server construction paths, not arbitrary direct RNG use or
+concurrent player creation. Preserve those entrypoint boundaries rather than
+either racing shared state or inventing a deterministic cross-thread order.
+Selector load/reuse/reset remains A1 OPEN.
 
 ## Installed local time-AISACs: clock, graph laws and inheritance
 
@@ -1735,8 +1789,10 @@ The permitted interpolation bodies take the linear branch for this
 present-curve case; do not introduce an exponential or spline curve.
 
 For ordered points(x[i], y[i]), first decode y with the table's divisor.
-At or before x[0], return y[0]; at or after the last x, return its y.
-Between adjacent points return, with float32 operations in this order:
+First test `t <= x[0]` and return y[0]. Otherwise scan forward in encoded
+order for the first subsequent control `x[k] >= t`; if none, return the
+final y. Between the preceding point and that point, return with
+float32 operations in this order:
 
 ```
 dy = y[i+1] - y[i]
@@ -1786,3 +1842,430 @@ global controllers, parameter-task proxies and other graph types are
 absent from these37 references; they require separate support/refusal,
 not substitution with the measured Type1/15 laws. Category limit/steal
 arbitration remains the non-graph part of A3 OPEN.
+
+### Category controller absence is not cue-limit absence
+
+Both hashed ACFs have an empty ReactTable. Across their29 CategoryTable
+rows, every Aisacs blob is empty, NumAisacControlMaps is0 and ParameterPallet
+is0xFFFF. Thus no authored category reactive/ducking graph or category
+AISAC/pallet needs to be synthesized for this install. This positive
+absence is separate from ordinary category volume and the track-local
+time-AISACs above.
+
+However both ACFs contain a1048-byte, initially all-zero CueLimitWorkTable,
+NumCueLimitListWorks13 and NumCueLimitNodeWorks26. The13 original categories
+have command73's BE16 limit/index pairs; the packed-only volume-control
+categories13..15 do not. Both declare LinkedCueCategoryLimitFlag0; the
+packed ACF additionally declares LinkedCueSheetLimitFlag1, while the
+loose ACF omits that column. The work bytes are runtime storage, not a
+proof that limiting is disabled, and this section does not invent the
+missing-column default. Exact dynamic admission/eviction and external
+category-change policy remain A3 OPEN. Runtime category play-count code
+0x71003E4444 is not itself sufficient proof of that policy: it also
+supports reactive-controller notifications, whose authored inputs are
+absent here.
+
+## Schema appendix: exact owning columns for local time-AISAC
+
+The machine-readable companion is
+[`acb-time-aisac-schema.json`](acb-time-aisac-schema.json). It is committed
+schema metadata, source hashes and cardinalities, not a dependency on a
+private research JSON. It contains no audio or complete authored graph
+point arrays. Field names below are case-sensitive. Ordinals and offsets
+are zero-based; row offsets are byte offsets, not naturally aligned C
+members. All multibyte integers and float encodings are big-endian.
+
+### Ownership, storage flags and row cardinality
+
+Read the single root `Header` row, then its **data columns** `TrackTable`,
+`AisacTable` and `GraphTable`. These contain separate @UTF packets, whose
+internal table-name strings are respectively `Track`, `Aisac` and `Graph`.
+The Header column names are the owning keys; do not search for a nested
+table-name string `AisacTable` or `GraphTable`.
+
+All measured columns in the tables below use per-row storage. The full
+descriptor byte combines high-nibble storage0x50 with the low-nibble kind:
+
+| Full flags | Kind | @UTF value |
+|---|---|---|
+|0x50|0|uint8|
+|0x52|2|uint16|
+|0x53|3|int16|
+|0x58|8|IEEE754 float32|
+|0x5B|11|two BE uint32s: payload offset, payload length|
+
+For kind11 the offset is relative to **that same packet's data section**,
+not the file, its parent Header, another table's data section or the start
+of a row. The descriptor value itself occupies8 row bytes; its payload
+element type is a separate matter specified below. Do not use an observed
+constant value to infer constant-storage0x30 or zero-storage0x10: even
+Type1 and RandomRange0 are physically per-row in these sheets.
+
+These three sheets are exactly the nonempty-local-AISAC set from the
+630-ACB census. The other627 do not require an invented controller row.
+
+| Asset within data.cpk | Version | Track rows/stride | Nonempty LocalAisacs rows | Aisac rows/stride | Graph rows/stride |
+|---|---|---|---|---|---|
+|skill/0A5.pac::0A5.acb|0x01350000|2/12|1|1/33|1/34|
+|sound/adx2/bgm/snd00_bgm.acb|0x01400000|912/42|34|34/43|35/34|
+|sound/adx2/bgm_en/snd00_bgm.acb|0x01400000|193/42|2|2/43|2/34|
+
+Source SHA256s, in that order:
+
+```
+20567ef59f4e01eeb4a40cd7713588eb67639d868acc32ca0c9c655b40270e57
+55dc9632f03e8f4724d786d038bd5387c5e24087601574a5a65fac8e6cda0485
+fffe2b854470d4194f9d23800e5ebcc6ade421cfd1188e02cc1cd618de5bdfcd
+```
+
+In each Header row, `AisacTable` is column10 at row+47, `GraphTable` is
+column11 at+55 and `TrackTable` is column16 at+95; each has flags0x5B.
+Header row stride is379 in skill/0A5 and415 in the two BGM sheets.
+Use the packet's encoded row stride, not a sum of every declared column:
+these Headers also declare trailing fields beyond that encoded stride.
+All columns named in this appendix fit their actual rows. This does
+not authorize arbitrary missing modern fields or guessed extra bytes.
+
+### Track to controller, controller to graph
+
+`TrackTable.LocalAisacs` is column2, row+4, flags0x5B. It is **not a
+count**. Its payload is a BE uint16 array of **AisacTable row ordinals**.
+In these three sheets every nonempty payload has length2 and therefore
+references one controller. Empty payloads have length0. The local count
+is payload_length/2; `GlobalAisacNumRefs` is not its count.
+
+The owning controller packet is Header.AisacTable, internal name `Aisac`.
+Its first ten columns and row offsets are common to both measured layouts:
+
+| Ordinal | Exact column | Row offset | Flags | Interpretation |
+|---|---|---|---|---|
+|0|Id|0|0x53|Signed16 metadata ID; all measured values0, **not** row identity|
+|1|Type|2|0x50|uint8; all37 values1, selecting this time-controlled controller class|
+|2|ControlId|3|0x52|uint16; old ID2000 or modern ordinal-domain0..33|
+|3|RandomRange|5|0x58|float32; all37 values0, so no random control perturbation|
+|4|AutoModulationIndex|9|0x52|uint16; all0xFFFF, no auto-modulation reference|
+|5|GraphIndexes|11|0x5B|Payload: BE uint16 GraphTable row ordinals, in evaluation order|
+|6|DefaultControlFlag|19|0x50|uint8; all0, no injected default control|
+|7|DefaultControl|20|0x58|float32; all0, not a graph output or disabling flag|
+|8|GraphBitFlag|24|0x50|uint8; all0 despite nonempty graph lists; do not use as graph-presence predicate|
+|9|GraphTypeIndexes|25|0x5B|Payload: one uint8 dispatch selector for each GraphIndexes element|
+
+Only the Version0x01400000 layout has the following extra columns:
+
+| Ordinal | Exact column | Row offset | Flags | Interpretation |
+|---|---|---|---|---|
+|10|ControlType|33|0x50|uint8; all36 values2, time-control domain|
+|11|Guid|34|0x5B|Payload length16; metadata, not16 inline row bytes|
+|12|PreviewWork|42|0x50|uint8 work value; not another graph, gain or timing parameter|
+
+The Version0x01350000 row has10 columns and stride33: `ControlType`,
+`Guid` and `PreviewWork` are **absent**, not zero fields occupying extra
+row bytes. Normalize only this measured legacy time-controller form as
+specified above: Type1/ControlId2000 becomes0x20000 by adding0x1F830.
+For the modern form use `ControlId | (ControlType << 16)`, yielding
+0x20000..0x20021 in the34-controller BGM table and0x20000..0x20001 in
+bgm_en. `Type`, `ControlType` and `Graph.Type` are three different fields.
+Never fill an absent ControlType with a universal assumed default.
+
+`GraphIndexes` length is2*N. `GraphTypeIndexes` length isN. For36
+controllers N=1; for one controller N=2. All38 dispatch bytes are0,
+meaning the standard graph-data path, not no graph and not Graph.Type0.
+Every BE16 GraphIndexes element must be in range of the owning sheet's
+GraphTable. There is no guarantee that a controller row ordinal equals
+its graph ordinal, or that controller and graph table lengths match.
+Do not join either table by its `Id` field.
+
+### Graph columns and their mapping to the playback laws
+
+The owning packet is Header.GraphTable, internal name `Graph`; every
+measured row has6 columns and stride34:
+
+| Ordinal | Exact column | Row offset | Flags | Payload/value meaning |
+|---|---|---|---|---|
+|0|Type|0|0x52|uint16 target kind:1 gain,15 pan/spatial angle|
+|1|Controls|2|0x5B|Payload: BE float32 event-clock milliseconds, one per point|
+|2|Destinations|10|0x5B|Payload: BE **signed16** values, one per point|
+|3|Curve|18|0x5B|Payload: BE uint16 values100, one per point; present-curve linear branch|
+|4|ControlWorkArea|26|0x58|float32 cache of the evaluated control, not an authored point|
+|5|DestinationWorkArea|30|0x58|float32 cached result, not the initial audible parameter|
+
+With P=Controls.payload_length/4, require P>=1, Destinations length2*P
+and Curve length2*P for this measured profile. The P histogram is
+1:2 rows,2:27,3:5,4:4. Blob element types do **not** follow the blob's
+own @UTF kind11: Controls is not an integer array, and Destinations
+is not an array of @UTF uint16 values.
+
+For Graph.Type1 decode destination signed16/10000 and multiply runtime
+gain slot0; for Type15 decode signed16/10 degrees and add to angle slot5.
+Use the time-control clock, interpolation, per-source scalar/graph fold,
+envelope/channel routing and bus laws already specified. RandomRange0,
+DefaultControlFlag0 and GraphBitFlag0 do not disable those operations.
+The all-zero dispatch bytes do not permit skipping Type15.
+
+Controls are nondecreasing, **not necessarily strictly increasing**:
+one measured gain graph has two coincident controls. Preserve encoded
+order. The first `t<=x[0]` test has precedence over the end test; otherwise
+find the first later point at or above t, or use the final destination.
+Do not divide by a zero-width segment, reorder/deduplicate points or
+reject that measured graph. A synthetic two-point example with x=[10,10],
+y=[0.25,0.75] returns0.25 at t=10 and0.75 at any t>10. The callback is
+a discontinuous step here, not an infinite interpolation slope.
+
+Column ownership and conversion are grounded by NSO readers
+0x71003F3464(controller) and0x71003F37B4(graph), point interpreter
+0x71003F83E4 and graph evaluation0x71003F8508. The paired Steam graph
+evaluation0x668404 calls controller reader0x677A3C and graph reader
+0x67B1C8, then interpolation0x66AD70; its graph-application path is
+0x638DEC. All cited Steam code is in the authorized `.shared` image.
+No `.arch` body was followed to construct this schema.
+
+## Category cue-limit admission: paired rank/FIFO law
+
+The ordinary category-admission algorithm is now resolved for the measured
+mode129=0 profile. This narrows A3; it does not close all caller policy,
+priority initialization, linked-cue handling or stop/release timing.
+
+| Path | Steam.shared RVA | NSO VA |
+|---|---|---|
+| Append explicit categories to a playback and admit them in order |0x6151DC–0x615376|0x71003C4508|
+| Category index→limiter context |0x61E53C–0x61E562|0x71003E56BC|
+| Generic category rank/queue admission |0x61E568–0x61E8B9|0x71003E56E8|
+| Eviction dispatch |call0x66FE04 from0x61E691|0x71003FC548 body|
+
+These are ordinary authorized Steam `.shared` instructions; the
+0x61E53C wrapper was absent from the coarse function index, so its
+known call entry and explicit bounded span were used, not a fabricated
+function boundary. No protected target was followed.
+
+Both ACFs supply13 category limit lists and26 nodes. Their command73
+records contain BE16 capacity/work-index pairs; capacities sum26 and
+work indices cover0..12. A limiter member is a **playback context**,
+not one waveform reference or one track. This admission helper does
+not multiply category occupancy by a Type0 graph's voice count.
+
+Command129 is a single byte copied to limiter-info+0x12
+(NSO0x71003FB554–0x71003FB560). Registration tests that byte==1 when
+setting category runtime+0x8C (0x71003E4D64). The13 packed limiter
+categories author0; its other3 categories and all loose categories omit
+it, leaving the zero-initialized temporary unchanged. Thus this install
+does not enable the helper's
+optional spatial-distance tie comparison. Do not synthesize such a
+comparison merely because a cue has spatial parameters.
+
+For the following rule, P is the resolved **signed32** playback word
+at+8; T is the new playback's byte+4, interpreted as nonzero. Their
+normal ACB-start assembly is proved in the final priority-input section.
+P is not command34's voice-priority byte. Command80's second byte is
+an unsigned additive contribution; its first byte assigns T. External/
+live-override and linked-category caller policies remain A3 OPEN.
+
+Each limiter maintains an active FIFO and a free-node FIFO:
+
+1. The wrapper refuses if the category manager is absent. For a registered
+   category, a null configured free-list pointer succeeds without a
+   reservation. Measured enabled categories have positive capacities.
+   Steam also explicitly bypasses capacity0.
+2. If a free node exists, take its head and append the new playback
+   at the active tail.
+3. Otherwise scan the active list from its head. Select the first
+   member with minimum signed P. Update the candidate only for a
+   **strictly smaller** P: equal-priority members keep the earliest
+   FIFO candidate. No RNG draw participates.
+4. Reject if P_new<P_victim. If equal, reject iff T_new!=0.
+   If P_new>P_victim, admit regardless of that tie byte.
+5. On admission, evict that victim with native reason0x2F, obtain the
+   released node, then append the new playback at the active tail.
+   A new context already marked at byte+0xED does not enter the
+   active list: its node returns to the free tail.
+
+Therefore with T_new=0, equal-priority overflow replaces the oldest
+minimum-priority member; with T_new!=0 it refuses that new start.
+A higher-priority member cannot be selected while a lower-priority
+member is still in the same active list. Do not substitute newest-first
+stealing or count the category's reactive playing-count fields as this
+queue's occupancy.
+
+Eviction0x71003FC548 requests the victim's stop, marks it cancelled,
+and removes its membership from **all** assigned category lists through
+0x71003E5A30 (or the installed alternate-category-manager path). Its
+category reservation can therefore be reused before an assertion that
+every audio/release/DSP tail has drained. This proves membership and
+admission order, not instantaneous destruction of audible state; A5/A6
+retain that distinction.
+
+The paired explicit-category binding loop appends categories in its
+encoded order and returns failure immediately if an admission fails.
+That helper is not an all-categories transactional preflight. Its
+outer failure cleanup, linked-category suppression and externally
+requested category changes remain A3 OPEN; do not infer a rollback or
+resurrection policy from this helper alone. The optional nonzero129
+distance-ranking law is outside the measured authored category profile.
+
+### Authored clock controls: positive absence, not universal rounding
+
+The complete command census contains2,979 opcode2005 payloads, all0;
+all3,209 authored opcode90 payloads are100 (unit clock multiplier);
+all2,587 authored opcode71 payloads are zero base/range. Thus these
+streams do not author a nonzero fine wait, clock-speed modulation or
+randomized start delay. This does **not** prove the backend's exact
+sample-start rounding, resampling/pitch duration, caller clock
+overrides or combined voice/tail completion. Those parts of A6 remain
+OPEN, rather than incorrectly treating an unmeasured fractional-wait
+program as an install dependency.
+
+## Runtime selector arbitration: paired core lock, qualified scope
+
+`proof: nso-body + steam-dispatch-pair`. This closes the former blanket
+Start/server concurrency gap; it does not define an OS scheduling policy.
+
+| Operation | Steam `.shared` RVA | NSO VA |
+|---|---|---|
+| Locked public start wrapper | 0x610E00–0x610F0D, calls internal0x615D64 | 0x71003C3B80, calls internal0x3C3BE0 |
+| Core acquire/depth increment | 0x60C6F0–0x60C70A | 0x71003E16E8 |
+| Core depth decrement/release | 0x60CB0C–0x60CB1D | 0x71003E1714 |
+| Server processing | 0x60CC74–0x60CDCF | 0x71003E13EC |
+| Pending playback processing inside that lock | 0x651590 | 0x71003D3104 |
+
+Steam acquire loads the mutex pointer at RVA0xBEA938, calls0x6B0D58,
+then increments depth word0xBEA92C. Release decrements that same word,
+loads the same mutex pointer and tail-jumps0x6B0DDC. The public wrapper
+acquires before its internal start and releases after storing the result/
+player+0x250 state. The server independently uses that **same** mutex and
+depth word around0x663640→0x621C54→0x651590→0x60FE94→0x64CE1C.
+Its four render subpasses and later update phases also acquire/release it.
+The first chain pairs NSO0x3E35E4→0x3E4B44→0x3D3104→0x3C36EC→0x3E19C0.
+
+NSO initialization0x3E0F08 stores the mutex created by0x41C2D0 in
+global0x711D228BC8;0x3E16E8/0x3E1714 use that pointer and depth
+word0x711D228C88. Creation aligns its supplied storage, clears four
+64-bit words and calls `nn::os::InitializeMutex(storage,true,0)`.
+The boolean is true: this mutex supports recursive acquisition. Resolve
+these imports from ELF symbol/relocation records, not Ghidra's incorrect
+automatic names:
+
+| Actual imported symbol | PLT VA | GOT offset |
+|---|---|---|
+| `nn::os::InitializeMutex(nn::os::MutexType*,bool,int)` | 0x7100531150 | 0x87FAB8 |
+| `nn::os::LockMutex(nn::os::MutexType*)` | 0x71005311F0 | 0x87FB08 |
+| `nn::os::UnlockMutex(nn::os::MutexType*)` | 0x7100531210 | 0x87FB18 |
+
+The range0x5311FC/0x53121C seen in decompiler warnings is the final
+indirect branch **inside** the PLT stub, not another function entry.
+The acquire/release helpers0x41C320/0x41C330 dispatch to the actual
+PLT entries above. The registered source callback0x3C6504 also enters
+and exits the core lock. Recursive acquisition is therefore not a
+license to release the outer server lock during a nested callback.
+
+The internal start registers the source through0x3FE41C, which resolves
+the cue and calls0x3FC848; that path dispatches its selecting containers.
+The server's0x3D3104 invokes lifecycle/graph construction0x3D4B6C,
+including0x3FF69C sequence creation; nested0x3FCA34 dispatches sequence
+and synth creation. Thus shared previous-choice updates and the relevant
+RNG draws on these paths occur in execution order under the core mutex.
+Do not allocate independent row history per playback, update it after
+unlocking, or replace this with an unsynchronized atomic RNG alone.
+The mutex does **not** prove FIFO/fair lock acquisition, a cue-ID order,
+one draw per start, or a reproducible ordering of independently submitted
+threads. Deferred graph construction still follows its actual server/
+queue execution order, not an invented sorting of public start calls.
+Keep the previously proved ordinary/Atom-worker stream distinction.
+
+### Loaded row identity versus serialized initial work
+
+Sequence reader0x71003F21EC reads the BE16 field at column12's row
+offset into parsed record+0x3C. Writer0x71003F25E0 writes its BE16
+value back to `utf.row_data + row*utf.row_stride + column_offset[12]`.
+This is shared **underlying loaded row storage**, not an invocation ID,
+waveform ID or a global last-wave variable keyed only by filename.
+Two handles aliasing the same storage cannot be assumed independent.
+
+Static inspection of every installed Type3/4 sequence row finds:
+
+| Sheet | Sequence rows | Type | NumTracks | Serialized ControlWorkArea1 and2 |
+|---|---|---|---|---|
+| bgm/snd00_bgm | 649,650 | 3 | 2,2 | Each equals its own row ordinal |
+| bgm/snd00_bgm | 670,726 | 4 | 3,5 | Each equals its own row ordinal |
+| bgm_en/snd00_bgm | 649,650,670,726 | 3,3,4,4 | 0,0,0,0 | Each equals its own row ordinal |
+| comse/snd04_comse | 118 | 3 | 2 | 118 |
+| comse/snd04_comse | 115,119,122,124,126 | 4 | 4,2,2,3,3 | Each equals its own row ordinal |
+
+There are14 serialized rows,10 active and4 empty. These encoded values
+are neither all zero nor all0xFFFF. They do not by themselves prove the
+post-load initialization/reset policy; do not silently use them as a
+proved initial previous-choice contract. Every active encoded work value
+is outside that row's track-index range. The empty rows still return
+before selection/RNG as specified earlier.
+
+Player constructor0x71003C2A70 directly creates/reseeds its two RNG
+handles from the global accessor without entering0x3E16E8 on that path;
+the paired Steam seed calls remain0x60F39F–0x60F3E1. Therefore the
+Start/server lock proof does not establish arbitrary concurrent
+constructor/reseed ordering, nor any reload/buffer-reuse reset law.
+Those narrower A1 items remain explicitly OPEN.
+
+Retained static receipt `GoldenRE-notes/acb/selector-state-probe.json`,
+SHA256`cfe0c2a9f52db9e3541acf33a2424497588cd16a49c70979253eb146168c9f2b`,
+records the14 rows and the three real imported symbols; its assertions
+do not upgrade any of the explicit reset/constructor limitations.
+
+## Category priority inputs: normal ACB-start assembly
+
+`proof: nso-body + steam-dispatch-pair`. The queue inputs P/T are now
+resolved for the normal ACB-start path, not left as unexplained arguments.
+
+Native playback allocator0x71003DEABC initializes word+8 to0 and the
+two bytes at+4/+5 to0. Source factory0x71003FC848 adds the result of
+0x3C57A0 to that playback word+8 **before** graph dispatch0x3FCA34.
+The getter reads the player's32-bit field at+0x238. The constructor
+0x3C2A70 clears its work area, so that base is0 for an otherwise
+untouched new player. Do not invent a cue-ID-derived priority.
+
+With a non-null playback graph context, the parameter interpreter
+resolves its root playback through context+0x50. Its control-byte
+pointer is root+4 and additive-priority pointer is root+8:
+Steam[0x6594DF,0x65955A); NSO[0x71003F9FFC,0x71003FA01C).
+Opcode80 then performs, in encoded execution order:
+
+```
+T = payload[0]                       // uint8 assignment, not OR
+P_bits = (P_bits + payload[1]) mod 2^32 // payload[1] is uint8
+P_for_ranking = signed32(P_bits)
+```
+
+The exact case bodies are Steam0x65A4CD–0x65A4F0 and
+NSO0x71003FACAC–0x71003FACD8. Steam uses MOVZX for the second
+byte; NSO uses LDRB and a32-bit ADD/STR. Therefore `00ff` means
+T=0 and **+255**, not -1, an unset marker or a clamped gain.
+`0000` assigns T=0 but does **not** reset the accumulated P.
+Several executions accumulate; the latest first byte wins. These
+are shared playback fields, not per-voice scalar gain or a local
+parameter value inherited through multiplication.
+
+The preceding source-factory pair is Steam0x66D438, which calls
+0x66D4A0; the latter is a protected JMP to0x31963BD0, recorded
+**unfollowed**. The NSO factory body supplies the base-addition law.
+No protected Steam bytes were decoded to obtain it.
+
+The complete installed program census contains only these opcode80
+payloads: SeqCommandTable `0000`:2,873 and `00ff`:336; no track or
+synth command table contains80. Thus all3,209 authored executions
+assign T=0, and the authored additions are0 or255. This is a
+**program-occurrence** census, not a promise of one execution per
+cue: follow the actual selected construction/event path and never
+add priorities from unselected alternatives. For an untouched player
+the normal authored tie rule is consequently the queue's T=0 rule:
+equal-priority overflow can replace its oldest minimum-priority
+member. Dynamic external changes remain outside this qualified claim.
+
+Bind0x3C4508 occurs after source registration/factory processing in
+0x3C3BE0. Admission therefore sees the priority/control fields already
+assembled by that path. The queue scans the current signed playback
+word; it is not a separate permanently cached voice priority or an
+instruction to reorder the active FIFO. This closes normal input
+assembly only: external live overrides, alternate/linked category
+managers and outer all-category failure/cleanup remain A3 OPEN.
+
+Retained paired case receipt `GoldenRE-notes/acb/priority-inputs.json`,
+SHA256`2bed77620f94aea36a18c67cc0d472d1b533256c5936295f9e7ceab8a2fa4a6d`,
+is accompanied by the3,209-program census assertion and8 synthetic
+fold cases, including unsigned255, last-write T and signed32 wrap.

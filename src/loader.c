@@ -13,12 +13,18 @@
 #include "p4pc/battle_sim.h"
 #include "p4pc/os.h"
 #include "p4pc/package_boot.h"
-#include "p4pc/golden_producer.h"
 #include "p4pc/game_mode.h"
 #include "p4pc/game_table_boot.h"
 #include "platform/golden/golden_mode_sources.h"
 #include "platform/diag/p4diag.h"
+#include "platform/diag/p4latency.h"
+#include "platform/config/support_page.h"
 #include "platform/golden/golden_cpk_vfs.h"
+#include "platform/golden/golden_bgm.h"
+#include "platform/golden/golden_watchdog.h"
+#include "p4pc/golden_composed.h"
+#include "p4pc/vfs_source.h"
+#include "p4pc/golden_resources.h"
 #include "p4pc/mod_bindings.h"
 #include "platform/mods/failure_native.h"
 #include "p4pc/content.h"
@@ -115,6 +121,15 @@ int main(int argc, char **argv) {
         fprintf(stderr, "p4pc: Golden C03 protection requires a supported 64-bit runtime\n");
         return 1;
 #endif
+        if (vfs_source_forbid_disc()) {
+            fprintf(stderr, "p4pc: Golden mode refuses an already prepared PS2 disc source\n");
+            return 1;
+        }
+        char reason[128];
+        if (p4_golden_voice_load(reason, sizeof reason)) {
+            fprintf(stderr, "p4pc: Golden configuration refused: %s\n", reason);
+            return 1;
+        }
         if (p4_golden_mode_sources_register()) {
             fprintf(stderr, "p4pc: could not register Golden table sources\n");
             return 1;
@@ -132,7 +147,7 @@ int main(int argc, char **argv) {
     /* Started with no arguments, as a player does: the disc is the player's own (asked for once), and the executable is read from it. */
     char elf[1100];
 
-    if (argc <= 1) {
+    if (mode != P4_GAME_MODE_GOLDEN && argc <= 1) {
         p4iso_player_log();
         fprintf(stderr, "p4pc: build %s\n", p4_build_id()); /* first line of p4pc.log */
         if (p4iso_prepare(elf, sizeof elf) != 0) {
@@ -155,11 +170,14 @@ int main(int argc, char **argv) {
             return 1;
         optional = 0;
     }
+    p4lat_install(); /* P4PC_LATENCY_TRACE: the pad-to-blank latency trace (before the first frame) */
     p4diag_startup(path); /* the log's header: build, system, settings, mods, the disc check (player runs only) */
     p4pc_trap_configure();
 
-    uint32_t entry = p4pc_load_image(path);
+    uint32_t entry = 0;
     if (mode == P4_GAME_MODE_GOLDEN) {
+        path = "golden_composed";
+        if (p4pc_load_composed_image(p4_golden_composed_image)) return 1;
 #ifdef P4_GUEST64
         if (p4_c03_guard_start() ||
             p4_mod_save_transport_fence(p4_c03_guard_tainted) || p4_c03_guard_install_report()) {
@@ -170,6 +188,8 @@ int main(int argc, char **argv) {
         fprintf(stderr, "p4pc: Golden C03 protection requires a supported 64-bit runtime\n");
         return 1;
 #endif
+    } else {
+        entry = p4pc_load_image(path);
     }
     size_t patched = p4pc_apply_patches();
     fprintf(stderr, "p4pc: patched %zu function pointers\n", patched);
@@ -177,7 +197,7 @@ int main(int argc, char **argv) {
         fprintf(stderr, "p4pc: entering game (PS2 entry 0x%08x)\n", (unsigned)entry);
 
     p4_mod_save_native_init();
-    if (optional && (p4_mod_game_bindings_init() != 0 || p4_golden_producer_register() != 0 || p4_package_boot_install() != 0 ||
+    if (optional && (p4_mod_game_bindings_init() != 0 || p4_package_boot_install() != 0 ||
                      p4_mods_init() != 0 || p4_packs_init() != 0 ||
                      p4_package_registry_publish() != 0)) {
         /* The first selector may already be staged when the second fails. */
@@ -190,23 +210,33 @@ int main(int argc, char **argv) {
             !p4_mod_native_startup_refused("Optional packages could not be prepared. No replacement files/native work or mod code were exposed. Starting without optional packages."))
             return 1;
     }
-    if (mode == P4_GAME_MODE_GOLDEN && !p4_game_tables_boot_golden_ready()) {
-        if (optional) p4_package_registry_retire();
-        fprintf(stderr, "p4pc: Golden mode requires all tables from one published verified Golden cache; refusing PS2 fallback\n");
-        return 1;
+    if (mode == P4_GAME_MODE_GOLDEN) {
+        char reason[256];
+        if (p4_golden_composed_finish(reason, sizeof reason)) {
+            if (optional) p4_package_registry_retire();
+            fprintf(stderr, "p4pc: Golden image publication refused: %s; refusing PS2 fallback\n", reason);
+            return 1;
+        }
     }
+    if (mode == P4_GAME_MODE_GOLDEN) p4_golden_cpk_vfs_set_bf_presence(p4_golden_vm_native_bf_present, NULL);
+    if (mode == P4_GAME_MODE_GOLDEN) p4_golden_cpk_vfs_set_bgm_builder(p4_golden_bgm_track_to_adx);
     if (mode == P4_GAME_MODE_GOLDEN && p4_golden_cpk_vfs_start()) {
         fprintf(stderr, "p4pc: cannot mount the verified Golden archives\n");
         return 1;
     }
-    if (mode == P4_GAME_MODE_GOLDEN)
-        fprintf(stderr, "p4pc: entering game (PS2 entry 0x%08x)\n", (unsigned)entry);
+    if (mode == P4_GAME_MODE_GOLDEN) {
+        fprintf(stderr, "p4pc: entering game (image provider=golden_composed)\n");
+        (void)p4_golden_watchdog_start();
+        if (p4_golden_diag_ps2_active())
+            fprintf(stderr, "p4pc: run_mode=golden-diagnostic-ps2-fill reference_eligible=false; NOT Golden evidence\n");
+    }
     if (!sim || cohort) p4_package_boot_admission_complete();
     if (!sim && p4_content_init() != 0) return 1;
     if (p4_mod_witness_enabled())
         fprintf(stderr, "p4pc: run_mode=mod-witness mod_witness=true reference_eligible=false; NOT a retail reference\n");
 
     p4save_import_settings_init();
+    p4support_init(); /* a player run: the SUPPORT page (crash report, update check); nothing for a gate */
     char *game_argv[] = { (char *)path, NULL };
     p4pc_start(1, game_argv);
     if (sim) return 0;

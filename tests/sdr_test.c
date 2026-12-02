@@ -121,6 +121,27 @@ static double render_rms(int ms)
     return n ? sqrt(sum / (double)n) : 0.0;
 }
 
+/* Renders `ms` milliseconds and returns the largest sample. */
+static double render_peak(int ms)
+{
+    static float buf[STEP * 2];
+    double peak = 0.0;
+    int frames = ms * 48;
+    int done;
+
+    for (done = 0; done < frames; done += STEP) {
+        int i;
+
+        p4snd_render(buf, STEP);
+        for (i = 0; i < STEP * 2; i++) {
+            const double a = buf[i] < 0.0f ? -(double)buf[i] : (double)buf[i];
+
+            peak = a > peak ? a : peak;
+        }
+    }
+    return peak;
+}
+
 /* ------------------------------------------------------------------ synthetic bank */
 
 static void chunk_head(uint8_t *p, const char type[4], uint32_t size)
@@ -370,13 +391,12 @@ static uint32_t make_bd_square(uint8_t *bd)
     return 64;
 }
 
-/* Brings up the synthetic bank with the given bank data and sequence events and starts the sequence. */
-static int start_events(const uint8_t *bd, uint32_t bd_size, const uint8_t *ev, uint32_t evlen, int32_t *handles)
+/* Brings up a bank (header, samples, sequences) and starts sequence `seq` of set `set`; returns the play handle. */
+static int start_bank(const uint8_t *hd, uint32_t hd_size, const uint8_t *bd, uint32_t bd_size, const uint8_t *sq, uint32_t sq_size, int set,
+                      int seq, int32_t *handles)
 {
-    uint8_t hd[0x100], sq[0x100];
-    uint32_t hd_size = make_hd(hd, 64);
-    uint32_t sq_size = make_sq_ev(sq, ev, evlen);
     int32_t spu, hd_iop, sq_iop, tmp, bank, inst, sqd, player;
+    uint32_t done;
 
     p4sdr_reset();
     func_00430e28();
@@ -385,12 +405,20 @@ static int start_events(const uint8_t *bd, uint32_t bd_size, const uint8_t *ev, 
     hd_iop = func_00429d10(0, hd_size, 0);
     sq_iop = func_00429d10(0, sq_size, 0);
     tmp = func_00429d10(0, 0x1000, 0);
-    if (!hd_iop || !sq_iop || !tmp || upload(hd, hd_size, hd_iop) == 0 || upload(sq, sq_size, sq_iop) == 0 ||
-        upload(bd, bd_size, tmp) == 0) {
+    if (!hd_iop || !sq_iop || !tmp || upload(hd, hd_size, hd_iop) == 0 || upload(sq, sq_size, sq_iop) == 0) {
         fail("event test setup");
         return -1;
     }
-    voice_transfer(tmp, spu, bd_size);
+    for (done = 0; done < bd_size;) {
+        const uint32_t n = bd_size - done > 0x1000 ? 0x1000 : bd_size - done;
+
+        if (upload(bd + done, n, tmp) == 0) {
+            fail("event test samples");
+            return -1;
+        }
+        voice_transfer(tmp, spu + (int32_t)done, n);
+        done += n;
+    }
     bank = func_0043c230(3, -1, hd_iop, (int32_t)hd_size, spu, (int32_t)bd_size);
     inst = func_0043c230(5, -1, bank, 0, 0, 0);
     sqd = func_0043c3b0(0, -1, sq_iop, (int32_t)sq_size);
@@ -403,7 +431,17 @@ static int start_events(const uint8_t *bd, uint32_t bd_size, const uint8_t *ev, 
     handles[1] = sqd;
     handles[2] = inst;
     handles[3] = bank;
-    return func_0043c518(player, 0, 10, 0, 0);
+    return func_0043c518(player, 0, 10, set, seq);
+}
+
+/* The synthetic bank with the given sequence events, started. */
+static int start_events(const uint8_t *bd, uint32_t bd_size, const uint8_t *ev, uint32_t evlen, int32_t *handles)
+{
+    uint8_t hd[0x100], sq[0x100];
+    uint32_t hd_size = make_hd(hd, 64);
+    uint32_t sq_size = make_sq_ev(sq, ev, evlen);
+
+    return start_bank(hd, hd_size, bd, bd_size, sq, sq_size, 0, 0, handles);
 }
 
 static void stop_events(const int32_t *handles)
@@ -448,7 +486,7 @@ static void test_loop(void)
         0x00, 0xc0, 0x7f,                         /* loop start marker */
         0x00, 0x90, 0x00, 0x00, 0x7f,             /* note on, at event byte 3 (status at 4) */
         0x0a, 0xa0, 0x00, 0x00, 0x00,             /* 10 ms: note off */
-        0x14, 0xc0, 0x01, 0x05, 12, 0x00, 0x02,   /* 20 ms: loop end 5, to status byte 12 - 8 = 4, 2 repeats */
+        0x14, 0xc0, 0x01, 0x05, 20, 0x00, 0x02,   /* 20 ms: loop end 5, to status byte 20 - 0x10 = 4, 2 repeats */
         0x00, 0xff,
     };
     int32_t h[4];
@@ -475,6 +513,54 @@ static void test_loop(void)
     r = render_rms(30); /* 130..160 ms: no fourth note */
     if (r > 0.0005) {
         fail("loop: a fourth note sounds (the loop repeated too often)");
+    }
+    stop_events(h);
+}
+
+/* The disc's one loop (comse 0/10: the exp / stat counter) is a 0x7f marker at the head of the events, a loud note, a quiet one
+ * 40 ms later, and a loop end whose offset 17 is counted from the first byte of the 16-byte sequence header: event byte 1, the
+ * marker's status byte (MODSESQ adds the offset to the sequence's address). Each pass therefore starts with the loud note again.
+ * Counting the offset from the event size word (8 bytes before the events) landed on the note off instead, and every pass after
+ * the first played only the quiet note. Here: loud note at 0 and at 80 ms (one repeat), quiet notes at 40 and 120 ms. */
+static void test_loop_marker(void)
+{
+    uint8_t bd[64];
+    static const uint8_t ev[] = {
+        0x00, 0xc0, 0x7f,                         /* event byte 0: delta, 1: status (the loop target, 0x10 + 1 = 17), 2: marker */
+        0x00, 0x90, 0x00, 0x00, 0x7f,             /* 3..7: loud note on */
+        0x14, 0xa0, 0x00, 0x00, 0x00,             /* 8..12: 20 ms, note off */
+        0x14, 0x90, 0x00, 0x00, 0x0a,             /* 13..17: 20 ms, quiet note on */
+        0x14, 0xa0, 0x00, 0x00, 0x00,             /* 18..22: 20 ms, note off */
+        0x14, 0xc0, 0x01, 0x05, 17, 0x00, 0x01,   /* 23..29: 20 ms, loop end 5 to offset 17, 1 repeat */
+        0x00, 0xff,
+    };
+    int32_t h[4];
+    double first, second, quiet, after;
+
+    fprintf(stderr, "sdr_test: sequence loop back to a marker\n");
+    make_bd(bd);
+    if (start_events(bd, 64, ev, sizeof ev, h) < 0) {
+        return;
+    }
+    first = render_rms(15);   /* 0..15 ms: the loud note */
+    render_rms(25);           /* to 40 ms */
+    quiet = render_rms(15);   /* 40..55 ms: the quiet note */
+    render_rms(27);           /* to 82 ms */
+    second = render_rms(13);  /* 82..95 ms: the loud note again, from the marker */
+    render_rms(70);           /* to 165 ms: the second pass's quiet note, then the end */
+    after = render_rms(30);   /* 165..195 ms: no third pass */
+    fprintf(stderr, "sdr_test: loop rms %.4f %.4f %.4f %.5f\n", first, quiet, second, after);
+    if (first < 0.01) {
+        fail("loop marker: first loud note silent");
+    }
+    if (quiet < 0.0005 || quiet > first * 0.3) {
+        fail("loop marker: the quiet note is not much quieter than the loud one");
+    }
+    if (second < first * 0.7) {
+        fail("loop marker: the pass after the loop end does not start with the loud note");
+    }
+    if (after > 0.0005) {
+        fail("loop marker: a third pass sounds (one repeat was asked for)");
     }
     stop_events(h);
 }
@@ -691,6 +777,50 @@ static void test_tone_pitch(void)
     }
 }
 
+static uint8_t *read_disc(const char *path, uint32_t *size);
+
+/* The real counter sound (issue 21): comse sequence 0/10, the exp and stat count-up of the Velvet Room (and the battle result): a
+ * loud note, a quiet one 40 ms later, and a loop end back to the marker at 80 ms, 24 times. Every 80 ms pass must start with the loud
+ * note again; the 0.7 bound is far below the loud/quiet ratio of the notes, which the pre-fix code (only the quiet note after the
+ * first pass) fell to 0.1 of. */
+static void test_disc_counter(void)
+{
+    uint32_t hd_size, bd_size, sq_size;
+    uint8_t *hd = read_disc("spu/comse.hd", &hd_size);
+    uint8_t *bd = read_disc("spu/comse.bd", &bd_size);
+    uint8_t *sq = read_disc("spu/comse.sq", &sq_size);
+    int32_t h[4];
+    double loud[8], quiet[8];
+    int k;
+
+    fprintf(stderr, "sdr_test: disc counter comse 0/10\n");
+    if (hd == NULL || bd == NULL || sq == NULL) {
+        fail("spu/comse.* not found on the disc");
+    } else if (start_bank(hd, hd_size, bd, bd_size, sq, sq_size, 0, 10, h) >= 0) {
+        for (k = 0; k < 8; k++) {
+            loud[k] = render_peak(30);   /* k*80 .. +30 ms: the loud note's attack (the quiet one starts at +40) */
+            quiet[k] = render_peak(30);  /* +30 .. +60 ms: the quiet note's attack, the loud one's decay */
+            render_peak(20);             /* to +80 ms */
+        }
+        for (k = 0; k < 8; k++) {
+            fprintf(stderr, "sdr_test: pass %d loud %.4f quiet %.4f\n", k, loud[k], quiet[k]);
+        }
+        if (loud[0] < 0.02) {
+            fail("counter: the first loud note is silent");
+        }
+        for (k = 1; k < 8; k++) {
+            if (loud[k] < loud[0] * 0.7) {
+                fail("counter: a pass after the loop end does not start with the loud note");
+                break;
+            }
+        }
+        stop_events(h);
+    }
+    free(hd);
+    free(bd);
+    free(sq);
+}
+
 static uint8_t *read_disc(const char *path, uint32_t *size)
 {
     int fd = vfs_open(path, 0);
@@ -739,6 +869,7 @@ int main(int argc, char **argv)
     run_bank("synthetic bank", hd, hd_size, bd, bd_size, sq, sq_size, 1);
 
     test_loop();
+    test_loop_marker();
     test_ramp();
     test_reverb();
     test_tone_pitch();
@@ -757,6 +888,7 @@ int main(int argc, char **argv)
         uint8_t *d_sq = read_disc("spu/test.sq", &dsq);
 
         test_reverb_game();
+        test_disc_counter();
         if (d_hd == NULL || d_bd == NULL || d_sq == NULL) {
             fail("spu/test.* not found on the disc");
         } else {

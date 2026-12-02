@@ -19,7 +19,7 @@ add_test(NAME heap_guest_span COMMAND heap_guest_span_test)
 set_tests_properties(mod_memory_policy heap_guest_span PROPERTIES TIMEOUT 30)
 
 add_executable(image_guest_ranges_test image_guest_ranges_test.c
-  "${CMAKE_SOURCE_DIR}/src/image.c" ${P4_GUEST_TEST_SRC})
+  "${CMAKE_SOURCE_DIR}/src/image.c" ${P4_GUEST_TEST_SRC} ${P4_IMAGE_PS2_ADMISSION_SOURCES})
 target_include_directories(image_guest_ranges_test PRIVATE "${CMAKE_SOURCE_DIR}/include")
 target_compile_definitions(image_guest_ranges_test PRIVATE ${P4_PORT_DEFINES})
 target_link_libraries(image_guest_ranges_test m)
@@ -36,7 +36,7 @@ unset(_p4_image_ranges_runner)
 
 # Compile the loader into the fixture so its stdio boundary can simulate
 # interrupted and partial transfers without relying on a host-specific stream.
-add_executable(image_read_test image_read_test.c ${P4_GUEST_TEST_SRC})
+add_executable(image_read_test image_read_test.c ${P4_GUEST_TEST_SRC} ${P4_IMAGE_PS2_ADMISSION_SOURCES})
 target_include_directories(image_read_test PRIVATE "${CMAKE_SOURCE_DIR}/include")
 target_compile_definitions(image_read_test PRIVATE ${P4_PORT_DEFINES})
 target_link_libraries(image_read_test m)

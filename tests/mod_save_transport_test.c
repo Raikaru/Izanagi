@@ -203,6 +203,33 @@ int main(int argc,char **argv)
         CHECK(!p4_mod_save_transport_reset(error,sizeof error));CHECK(active==17);p4_mod_save_transport_reset_commit();CHECK(!active);
         CHECK(!p4_mod_save_unregister(registration));image[100]=7;
         start_save();finish_save();assert_raw();CHECK(!present(P4_MOD_SAVE_SIDECAR)&&!present(P4_MOD_SAVE_COMMIT));
+    }else if(!strcmp(mode,"declined-save")||!strcmp(mode,"declined-tagged")){
+        /* The player declines the overwrite prompt: the game already called the save begin, never writes a file, and the next
+         * visit's card check reads the 56-byte slot summaries. That read must complete, not return a bare busy (the game
+         * polls for a result that never comes, "Checking memory card" forever, issue #13). */
+        P4ModSaveRegistration *registration=NULL;
+        start_save();finish_save();
+        if(!strcmp(mode,"declined-tagged")){registration=install(1);active=17;}
+        image[100]=9;
+        p4_mc_mod_save_begin(0,0,image,sizeof image);
+        CHECK(p4_mod_save_transport_saving()&&!p4_mod_save_transport_in_flight());
+        for(unsigned pass=0;pass<2;pass++){
+            unsigned char summary[56]={0};char name[96];virtual_path(name,slot);
+            CHECK(finish(func_00431f28(0,name,summary,0,sizeof summary),5)==(int32_t)sizeof summary);
+            CHECK(!p4_mod_save_transport_saving());
+        }
+        /* the declined image never reached the card, and the card saves again */
+        image[100]=0;assert_raw();image[100]=7;
+        start_save();finish_save();image[100]=7;assert_raw();
+        if(registration)CHECK(!p4_mod_save_unregister(registration));
+    }else if(!strcmp(mode,"in-flight-busy")){
+        /* A save that already wrote its data file still refuses an unrelated read, untouched buffer included. */
+        start_save();
+        CHECK(p4_mod_save_transport_in_flight());
+        unsigned char summary[56]={0};char name[96];virtual_path(name,slot);
+        CHECK(func_00431f28(0,name,summary,0,sizeof summary)==(int32_t)0x81018010u&&!summary[0]);
+        CHECK(p4_mod_save_transport_saving());
+        finish_save();CHECK(!p4_mod_save_transport_saving());assert_raw();
     }else if(!strcmp(mode,"required-write")||!strcmp(mode,"optional-write")){
         int required=!strcmp(mode,"required-write");P4ModSaveRegistration *registration=install(required);active=17;
         if(!required){CHECK(!p4_mods_stage(argv[3],"save.dep")&&!p4_package_registry_publish());dependency=p4_packages_provider(0);CHECK(!p4_mod_save_touch(dependency));}

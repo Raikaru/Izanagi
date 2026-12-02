@@ -52,6 +52,8 @@ int p4gl_yuv_table_rows(const uint8_t *rgba, int32_t y0, int32_t rows) { (void)r
 int p4gl_yuv_table_done(void) { return -1; }
 #endif
 int p4gl_raster_set_yuv420(P4RwRaster *r, const uint8_t *const plane[3], const int32_t stride[3], int32_t w, int32_t h) { (void)r; (void)plane; (void)stride; (void)w; (void)h; return -1; }
+int p4gl_raster_set_yuv420_scaled(P4RwRaster *r, const uint8_t *const plane[3], const int32_t stride[3], int32_t w, int32_t h, int matrix, int full_range)
+{ (void)r; (void)plane; (void)stride; (void)w; (void)h; (void)matrix; (void)full_range; return -1; }
 void p4pc_movie_detile_rgb32(const uint8_t *src, int32_t mbw, int32_t mbh, uint8_t *dst, int32_t stride, int32_t w,
                              int32_t h);
 

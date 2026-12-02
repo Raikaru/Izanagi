@@ -19,6 +19,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 
 # clang flags (one argument) that have no meaning for Zig code: C language and warning switches, x87/SSE selection
 # (the CPU model below implies SSE2 on x86) and outline atomics. PIC/PIE are not here: they map to Zig's (PIC_FLAGS).
@@ -103,6 +104,29 @@ def write_if_changed(path, text):
     with open(tmp, "w", encoding="utf-8", newline="") as f:
         f.write(text)
     os.replace(tmp, path)
+
+
+def translate_c(command, cache_dir):
+    """The text `zig translate-c` prints, captured through a regular file and not a pipe.
+
+    On macOS 26 the pinned Zig hangs (a CPU-bound loop in libcopyfile's fcopyfile) when it copies the finished translation to a
+    pipe on its standard output, as subprocess.PIPE gives it: every Zig object that imports c_bindings then never finishes (the
+    public macOS jobs stalled for hours). A regular file as standard output works on every host.
+    """
+    os.makedirs(cache_dir, exist_ok=True)
+    fd, path = tempfile.mkstemp(prefix="translate-c.", suffix=".zig", dir=cache_dir)
+    try:
+        with os.fdopen(fd, "wb") as out:
+            result = subprocess.run(command, stdout=out)
+        if result.returncode != 0:
+            sys.exit(result.returncode)
+        with open(path, "rb") as f:
+            return f.read()
+    finally:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
 
 
 ZIG_IMPORT = re.compile(r'@import\(\s*"([^"]+\.zig)"\s*\)')
@@ -299,14 +323,12 @@ def main():
             translate += ["-I", d]
         for d in system_includes:
             translate += ["-isystem", d]
-        translated = subprocess.run(translate, stdout=subprocess.PIPE)
-        if translated.returncode != 0:
-            sys.exit(translated.returncode)
+        translated = translate_c(translate, known.cache_dir)
         # Run steps stage object outputs in random directories; those must not become DWARF source paths.
-        binding_dir = os.path.join(os.path.abspath(known.cache_dir), "c-bindings", hashlib.sha256(translated.stdout).hexdigest())
+        binding_dir = os.path.join(os.path.abspath(known.cache_dir), "c-bindings", hashlib.sha256(translated).hexdigest())
         os.makedirs(binding_dir, exist_ok=True)
         bindings = os.path.join(binding_dir, os.path.basename(known.obj) + ".c_bindings.zig")
-        write_if_changed(bindings, translated.stdout.decode("utf-8"))
+        write_if_changed(bindings, translated.decode("utf-8"))
         cmd += [*module, "--dep", "c_bindings", f"-M{root}={source}", *module, f"-Mc_bindings={bindings}"]
         header_deps = header_dependencies(header, includes_abs)
     else:

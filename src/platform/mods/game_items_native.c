@@ -2,6 +2,7 @@
 #include "p4pc/game_mode.h"
 #include "p4pc/golden_items.h"
 #include "p4pc/golden_items_native.h"
+#include "p4pc/golden_icons_native.h"
 #include "p4pc/game_items_ui.h"
 #include "p4pc/game_table_overlay.h"
 #include "p4pc/gmem.h"
@@ -393,6 +394,10 @@ static void draw_resource_icon(uint32_t token, float x, float y, float depth, ui
 }
 void p4_game_tables_items_native_draw_icon(uint32_t id, float x, float y, float depth, uint32_t rgba, float scale_y)
 {
+    if (p4_game_mode() == P4_GAME_MODE_GOLDEN) {
+        p4_golden_icon_native_item(id, x, y, depth, rgba, scale_y);
+        return;
+    }
     use_item(id);
     uint32_t token = p4_game_tables_items_ui_item(active_ui, id);
     if (!token) p4_game_tables_items_native_refuse(P4_TABLE_NOT_FOUND);
@@ -438,7 +443,9 @@ void p4_game_tables_items_native_queue_icon(uint32_t id, float x, float y, float
 {
     /* Validate the owned binding at enqueue as well as draw. Boot-only item
      * snapshots retain their resource pins until all native task queues drain. */
-    (void)view(id);
+    if (p4_game_mode() == P4_GAME_MODE_GOLDEN) {
+        if (id >= 2560) p4_game_tables_items_native_refuse(P4_TABLE_INVALID);
+    } else (void)view(id);
     uint8_t *node = PrimAllocQueueNode();
     if (!node) p4_game_tables_items_native_refuse(P4_TABLE_NOMEM);
     const uint32_t address = P4_H2G(node);

@@ -57,7 +57,7 @@ int main(void)
         CHECK(strcmp(out.extra[i-1].name,out.extra[i].name)<0);
     t=lookup(&out,"battle/ENCOUNT.TBL"); CHECK(t && p4_golden_tbl_spans(t->data,t->size,spans,8)==5);
     t=lookup(&out,"battle/MSG.TBL"); CHECK(t && p4_golden_tbl_spans(t->data,t->size,spans,8)==5);
-    CHECK(spans[1].size==624*23 && spans[2].size==368*21 && spans[3].size==256*21);
+    CHECK(spans[1].size==624*23 && spans[2].size==336*21 && spans[3].size==256*21);
     CHECK(lookup(&out,"decl/item-names")->data==item_names && lookup(&out,"decl/item-names")->size==sizeof item_names);
     t=lookup(&out,"init/itemtbl.bin"); CHECK(t && t->size==16+1536*68 && t->data[0]==0 && t->data[1]==6 && t->data[16]==4);
     t=lookup(&out,"decl/skill-aux"); CHECK(t && t->size==624 && t->data[0]==7);
@@ -84,7 +84,9 @@ int main(void)
     t = lookup(&out, "battle/MODEL.TBL");
     CHECK(t && p4_golden_tbl_spans(t->data,t->size,spans,8) == 3);
     CHECK(spans[0].size == sizeof model0 && !memcmp(spans[0].bytes, model0, sizeof model0));
-    CHECK(spans[1].size == sizeof model1 && spans[2].size == sizeof model2);
+    /* The enemy bank is the retail prefix only (the seal and the packed scan need exactly 336 rows); the whole
+     * Golden bank is published separately as decl/enemy-model by the R5 adapter. */
+    CHECK(spans[1].size == 336u * 232u && !memcmp(spans[1].bytes, model1, spans[1].size) && spans[2].size == sizeof model2);
     t = lookup(&out, "decl/skill-elements");
     CHECK(t && t->size == 624 * 4u && !memcmp(t->data + 623 * 4u, "\xff\xff\xff\xff", 4));
     CHECK(lookup(&out,"decl/skill-groups")->data[623] == 18);

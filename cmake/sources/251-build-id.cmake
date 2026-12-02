@@ -6,7 +6,7 @@ set(P4_BUILD_ID_C "${P4_GEN}/p4_build_id.c")
 execute_process(COMMAND "${P4_PYTHON}" "${CMAKE_SOURCE_DIR}/tools/build_id.py" --source "${CMAKE_SOURCE_DIR}" --out "${P4_BUILD_ID_C}"
   RESULT_VARIABLE _p4_build_id_rc OUTPUT_QUIET ERROR_QUIET)
 if(NOT _p4_build_id_rc EQUAL 0 OR NOT EXISTS "${P4_BUILD_ID_C}")
-  file(WRITE "${P4_BUILD_ID_C}" "#include \"p4pc/build_id.h\"\nconst char *p4_build_id(void) { return \"unknown\"; }\nconst char *p4_build_commit(void) { return \"unknown\"; }\nint p4_build_dirty(void) { return 0; }\n")
+  file(WRITE "${P4_BUILD_ID_C}" "#include \"p4pc/build_id.h\"\nconst char *p4_build_id(void) { return \"unknown\"; }\nconst char *p4_build_commit(void) { return \"unknown\"; }\nint p4_build_dirty(void) { return 0; }\nconst char *p4_build_version(void) { return \"\"; }\n")
 endif()
 execute_process(COMMAND git -C "${CMAKE_SOURCE_DIR}" rev-parse --absolute-git-dir OUTPUT_VARIABLE _p4_git_dir OUTPUT_STRIP_TRAILING_WHITESPACE
   RESULT_VARIABLE _p4_git_rc ERROR_QUIET)

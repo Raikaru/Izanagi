@@ -3,6 +3,7 @@
  * by source/use fixtures, live menu/battle/sidecar qualification is separate. */
 #include "p4pc/game_items.h"
 #include "p4pc/game_mode.h"
+#include "p4pc/golden_icons_native.h"
 #include "p4pc/game_items_ui.h"
 #include "p4pc/game_tables_native.h"
 #include "p4pc/game_table_overlay.h"
@@ -17,6 +18,13 @@ static P4GameMode item_mode = P4_GAME_MODE_PS2;
 P4GameMode p4_game_mode(void) { return item_mode; }
 const uint8_t *p4_golden_skill_raw(uint32_t id) { (void)id; abort(); }
 void datItemSetCount(int16_t id, int32_t count) { (void)id; (void)count; abort(); }
+/* This compilation/loader fixture never submits a Golden UI draw. */
+int p4_golden_icon_native_item(uint32_t id, float x, float y, float depth,
+                              uint32_t rgba, float scale_y)
+{
+    (void)id; (void)x; (void)y; (void)depth; (void)rgba; (void)scale_y;
+    abort();
+}
 static unsigned allocations, releases, live_arenas, rasters, destroyed;
 static unsigned prepared, icons_drawn;
 static unsigned item_uses, category_uses, text_uses;

@@ -40,7 +40,7 @@ final class LogBundleTest {
         put(dir, "p4pc-crash.log", "p4pc: CRASH signal 11\n");
         put(dir, "boot.unclean.log", ""); // empty: not exported
         put(dir, "saves.bin", "never");   // not a log
-        put(dir, "p4pc.ini", "# Disc image: iso = /x\n[game]\niso = /storage/emulated/0/Persona 4.iso\n[video]\nresolution = scale:2\n[golden]\ninstall = /home/u/Golden\n");
+        put(dir, "p4pc.ini", "# Disc image: iso = /x\n[game]\niso = /storage/emulated/0/Persona 4.iso\n[video]\nresolution = scale:2\n[golden]\ninstall = /home/u/Golden\nhca_key = 0xDEADBEEF\n");
 
         final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         final List<String> names = LogBundle.write(bytes, dir, "app: org.p4pc.game 0.2 (code 5)\ndevice: Test Phone\n", new File(dir, "p4pc.ini"), 1 << 20);
@@ -55,6 +55,7 @@ final class LogBundleTest {
         check(!ini.contains("/storage") && !ini.contains("/home/u") && ini.contains("iso = (not exported)") && ini.contains("install = (not exported)"),
                 "paths are left out: " + ini);
         check(ini.contains("# Disc image: iso = /x"), "a comment is not a key");
+        check(!ini.contains("DEADBEEF") && ini.contains("hca_key = (not exported)"), "the private Golden key is left out: " + ini);
 
         // a log longer than the limit keeps its end and says so
         final StringBuilder big = new StringBuilder();

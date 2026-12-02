@@ -49,11 +49,18 @@ static const char kImVertexSource[] =
     "layout(location = 7) in float aNextRecipZ;\n"
     "flat out vec4 vLine;\n"
     "flat out vec2 vLineBounds;\n"
+    "/* The diamond |dx| + |dy| = 1/2 is an exact tie in the GS's 12.4 coordinates, so the rule is decided in integer sixteenths: NVIDIA 621.40's\n"
+    " * compiler evaluated the float form (distance >= 0.5 with distance exactly 0.5) as false, which swapped a line's first and last pixel. */\n"
     "bool endpointExited(vec2 d, bool sx, bool positive) {\n"
-    "    float distance = abs(d.x) + abs(d.y);\n"
-    "    float major = sx ? d.x : d.y, minor = sx ? d.y : d.x;\n"
-    "    return distance >= 0.5 && (positive ? major > 0.0 : major < 0.0)\n"
-    "        && (distance > 0.5 || minor >= 0.0);\n"
+    "    ivec2 n = ivec2(floor(d * 16.0 + 0.5));\n"
+    "    int dist = abs(n.x) + abs(n.y);\n"
+    "    int major = sx ? n.x : n.y, minor = sx ? n.y : n.x;\n"
+    "    return dist >= 8 && (positive ? major > 0 : major < 0)\n"
+    "        && (dist > 8 || minor >= 0);\n"
+    "}\n"
+    "bool majorIsX(vec2 d) {\n"
+    "    ivec2 n = ivec2(floor(abs(d) * 16.0 + 0.5));\n"
+    "    return n.x >= n.y;\n"
     "}\n"
     "#endif\n"
     "uniform vec2 uViewport;\n"
@@ -72,7 +79,7 @@ static const char kImVertexSource[] =
     "    vec2 p0 = floor(aPos.xy * 16.0) / 16.0;\n"
     "    vec2 p1 = floor(aNextPos.xy * 16.0) / 16.0;\n"
     "    vec2 d = p1 - p0;\n"
-    "    bool sx = abs(d.x) >= abs(d.y);\n"
+    "    bool sx = majorIsX(d);\n"
     "    float majorDelta = sx ? d.x : d.y;\n"
     "    float start = sx ? p0.x : p0.y, dependent = sx ? p0.y : p0.x;\n"
     "    float slope = majorDelta != 0.0 ? (sx ? d.y : d.x) / majorDelta : 0.0;\n"
@@ -243,7 +250,16 @@ static const char kImFragmentSource[] =
     "    if(all(lessThanEqual(uCellNative,vec2(32768.0))) && all(lessThanEqual(uCellPhysical,vec2(32768.0)))) {\n"
     "        ivec2 size=ivec2(uCellPhysical), pixel=ivec2(gl_FragCoord.xy);\n"
     "        pixel.y=size.y-1-pixel.y;\n"
-    "        cell=vec2(((pixel*2+ivec2(1))*ivec2(uCellNative))/(size*2));\n"
+    "        /* floor((2*pixel+1)*native/(2*size)): an integer division per fragment is a long instruction sequence on a mobile GPU, so while the\n"
+    "         * numerator is exact in a float (below 2^24) the quotient is a float division corrected by its remainder (exact for these values) */\n"
+    "        vec2 numerator=vec2((pixel*2+ivec2(1))*ivec2(uCellNative)), denominator=vec2(size*2);\n"
+    "        if(all(lessThan(numerator,vec2(16000000.0)))) {\n"
+    "            vec2 quotient=floor(numerator/denominator);\n"
+    "            vec2 remainder=numerator-quotient*denominator;\n"
+    "            quotient-=vec2(lessThan(remainder,vec2(0.0)));\n"
+    "            quotient+=vec2(greaterThanEqual(remainder,denominator));\n"
+    "            cell=quotient;\n"
+    "        } else cell=vec2(((pixel*2+ivec2(1))*ivec2(uCellNative))/(size*2));\n"
     "    }\n"
     "    if(any(lessThan(cell,vCells.xy)) || any(greaterThanEqual(cell,vCells.zw))) discard;\n"
     "#ifdef P4_CANVAS_CLIP\n"
@@ -262,7 +278,9 @@ static const char kImFragmentSource[] =
     "        weights=cellWeights(samplePoint);\n"
     "    }\n"
     "    vec4 c=(vCellFlags&4)!=0 ? vColor0 : vColor0*weights.x+vColor1*weights.y+vColor2*weights.z+vColor3*weights.w;\n"
+    "#ifdef P4_CELL_FRAGDEPTH\n"
     "    gl_FragDepth=(vCellFlags&2)!=0 ? gl_FragCoord.z : dot(vDepth,weights);\n"
+    "#endif\n"
     "#else\n"
     "    vec4 c = vColor;\n"
     "#endif\n"
@@ -322,6 +340,209 @@ static const char kImFragmentSource[] =
     "    fragColor = c;\n"
     "}\n";
 
+/* Rect cells with the coverage in the geometry. The cell shader above tests, for every fragment, whether the cell of its pixel (floor((2p+1)*native/(2*size))) lies in
+ * the rectangle's cell range [c0, c1). That set of pixels is exactly the block [e(c0), e(c1)) with e(c) = ceil((2*c*size - native)/(2*native)) (a pixel centre p+0.5 is at
+ * or past the cell edge c*size/native), whatever the ratio of the target to the native cells, so the quad is drawn on those pixel edges (no tie, no bias) and no fragment
+ * has a coverage test or a cell index to compute to be accepted. The numerator is below 2^24 (the CPU checks), so e() is exact in a float: the quotient is corrected by
+ * its remainder as in the cell shader. The shader is cut to what a draw needs: P4_X_CONSTC (one colour for the rectangle: no colour weights), P4_X_TEX (textured),
+ * P4_X_CONT (frame and camera copies sample at the pixel, not the cell), P4_X_NOALPHA (no alpha test: nothing discards, so the GPU can reject by depth before it shades),
+ * P4_X_INT (the target is a whole multiple of the native cells: the cell of a pixel is floor(p/k)).
+ * Only rectangles of one depth are drawn this way (the depth is the vertex's, exact in hardware). */
+static const char kExactVertexSource[] =
+    "layout(location=0) in vec4 aRect;\n"
+    "layout(location=1) in vec4 aColor0;\n"
+    "#ifndef P4_X_CONSTC\n"
+    "layout(location=2) in vec4 aColor1;\n"
+    "layout(location=3) in vec4 aColor2;\n"
+    "layout(location=4) in vec4 aColor3;\n"
+    "#endif\n"
+    "#ifdef P4_X_TEX\n"
+    "layout(location=5) in vec3 aUVQ0;\n"
+    "layout(location=6) in vec3 aUVQ1;\n"
+    "layout(location=7) in vec3 aUVQ2;\n"
+    "layout(location=8) in vec3 aUVQ3;\n"
+    "#endif\n"
+    "layout(location=9) in vec4 aDepth;\n"
+    "layout(location=10) in float aCellFlags;\n"
+    "uniform vec2 uViewport;\n"
+    "uniform vec2 uCellPhysical;\n"
+    "uniform vec2 uCellNative;\n"
+    "uniform vec4 uCanvas;\n"
+    "flat out vec4 vColor0;\n"
+    "#ifndef P4_X_CONSTC\n"
+    "flat out vec4 vColor1, vColor2, vColor3;\n"
+    "#endif\n"
+    "#ifdef P4_X_TEX\n"
+    "flat out vec3 vUVQ0, vUVQ1, vUVQ2, vUVQ3;\n"
+    "#endif\n"
+    "#if !defined(P4_X_CONSTC) || defined(P4_X_TEX)\n"
+    "flat out vec4 vRect;\n"
+    "flat out vec2 vSize;\n"
+    "flat out float vDiag;\n"
+    "#endif\n"
+    "/* the physical pixel edge of cell edge c: ceil((2*c*size - native)/(2*native)), exact (numerator and products below 2^24) */\n"
+    "vec2 pixelEdge(vec2 c) {\n"
+    "    vec2 numerator=2.0*c*uCellPhysical-uCellNative, denominator=2.0*uCellNative;\n"
+    "    vec2 q=floor(numerator/denominator);\n"
+    "    vec2 r=numerator-q*denominator;\n"
+    "    q-=vec2(lessThan(r,vec2(0.0)));\n"
+    "    q+=vec2(greaterThanEqual(r,denominator));\n"
+    "    r=numerator-q*denominator;\n"
+    "    return q+vec2(greaterThan(r,vec2(0.0)));\n"
+    "}\n"
+    "void main() {\n"
+    "    vec4 cells;\n"
+    "    if(uCellNative==uViewport && uCanvas==vec4(1.0,1.0,0.0,0.0)) cells=ceil(aRect);\n"
+    "    else {\n"
+    "        vec4 edges=aRect+vec4(0.5);\n"
+    "#ifdef P4_TIE_BIAS\n"
+    "        edges-=vec4(1.0/128.0);\n"
+    "#endif\n"
+    "        edges=(edges/uViewport.xyxy-vec4(0.5))*uCanvas.xyxy+vec4(0.5)+uCanvas.zwzw*vec4(0.5,-0.5,0.5,-0.5);\n"
+    "        edges=edges*uCellNative.xyxy-vec4(0.5);\n"
+    "        cells=ceil(edges);\n"
+    "    }\n"
+    "    /* an edge far outside the target covers the same pixels as one just outside it, and keeps the arithmetic exact */\n"
+    "    cells=clamp(cells,vec4(-4.0),vec4(uCellNative+vec2(4.0),uCellNative+vec2(4.0)).xyxy*vec4(1.0));\n"
+    "    vec2 corner=vec2(float(gl_VertexID&1), float(gl_VertexID>>1));\n"
+    "    vec2 px=pixelEdge(mix(cells.xy, cells.zw, corner));\n"
+    "    vColor0=aColor0/255.0;\n"
+    "#ifndef P4_X_CONSTC\n"
+    "    vColor1=aColor1/255.0; vColor2=aColor2/255.0; vColor3=aColor3/255.0;\n"
+    "#endif\n"
+    "#ifdef P4_X_TEX\n"
+    "    vUVQ0=vec3(aUVQ0.xy*aUVQ0.z,aUVQ0.z); vUVQ1=vec3(aUVQ1.xy*aUVQ1.z,aUVQ1.z);\n"
+    "    vUVQ2=vec3(aUVQ2.xy*aUVQ2.z,aUVQ2.z); vUVQ3=vec3(aUVQ3.xy*aUVQ3.z,aUVQ3.z);\n"
+    "#endif\n"
+    "#if !defined(P4_X_CONSTC) || defined(P4_X_TEX)\n"
+    "    vRect=aRect;\n"
+    "    vSize=aRect.zw-aRect.xy;\n"
+    "    vDiag=float(int(aCellFlags)&1);\n"
+    "#endif\n"
+    "    float depth=(1.0-clamp(aDepth.x,0.0,65535.0)/65535.0)*0.999;\n"
+    "    gl_Position=vec4(px.x/uCellPhysical.x*2.0-1.0, 1.0-px.y/uCellPhysical.y*2.0, depth*2.0-1.0, 1.0);\n"
+    "}\n";
+
+static const char kExactFragmentSource[] =
+    "flat in vec4 vColor0;\n"
+    "#ifndef P4_X_CONSTC\n"
+    "flat in vec4 vColor1, vColor2, vColor3;\n"
+    "#endif\n"
+    "#ifdef P4_X_TEX\n"
+    "flat in vec3 vUVQ0, vUVQ1, vUVQ2, vUVQ3;\n"
+    "#endif\n"
+    "#if !defined(P4_X_CONSTC) || defined(P4_X_TEX)\n"
+    "flat in vec4 vRect;\n"
+    "flat in vec2 vSize;\n"
+    "flat in float vDiag;\n"
+    "vec4 cellWeights(vec2 p) {\n"
+    "    vec2 t=(p-vRect.xy)/vSize;\n"
+    "    if(vDiag!=0.0) {\n"
+    "        if(t.y<=t.x) return vec4(1.0-t.x,t.x-t.y,0.0,t.y);\n"
+    "        return vec4(1.0-t.y,0.0,t.y-t.x,t.x);\n"
+    "    }\n"
+    "    if(t.x+t.y<=1.0) return vec4(1.0-t.x-t.y,t.x,t.y,0.0);\n"
+    "    return vec4(0.0,1.0-t.y,1.0-t.x,t.x+t.y-1.0);\n"
+    "}\n"
+    "#endif\n"
+    "uniform vec2 uCellPhysical;\n"
+    "uniform vec2 uCellNative;\n"
+    "uniform vec2 uCellInvK;\n"
+    "uniform vec4 uCanvas;\n"
+    "uniform vec2 uViewport;\n"
+    "uniform vec2 uVirtualTextureSize;\n"
+    "uniform sampler2D uTexture;\n"
+    "uniform int uTextured;\n"
+    "uniform int uBorder;\n"
+    "#ifndef P4_X_NOALPHA\n"
+    "uniform int uAlphaFunc;\n"
+    "uniform float uAlphaRef;\n"
+    "uniform int uAlphaInvert;\n"
+    "bool alphaPasses(float a) {\n"
+    "    float t = p4GsAlpha(a);\n"
+    "    if (uAlphaFunc == 8) return false;\n"
+    "    if (uAlphaFunc == 2) return t < uAlphaRef;\n"
+    "    if (uAlphaFunc == 3) return t <= uAlphaRef;\n"
+    "    if (uAlphaFunc == 4) return t == uAlphaRef;\n"
+    "    if (uAlphaFunc == 5) return t >= uAlphaRef;\n"
+    "    if (uAlphaFunc == 6) return t > uAlphaRef;\n"
+    "    if (uAlphaFunc == 7) return t != uAlphaRef;\n"
+    "    return true;\n"
+    "}\n"
+    "#endif\n"
+    "out vec4 fragColor;\n"
+    "void main() {\n"
+    "#if !defined(P4_X_CONSTC) || (defined(P4_X_TEX) && !defined(P4_X_CONT))\n"
+    "#define P4_X_WEIGHTS\n"
+    "#endif\n"
+    "#if defined(P4_X_WEIGHTS) || defined(P4_X_CONT)\n"
+    "    vec2 physical=vec2(gl_FragCoord.x,uCellPhysical.y-gl_FragCoord.y);\n"
+    "    bool identity=uCanvas==vec4(1.0,1.0,0.0,0.0);\n"
+    "#endif\n"
+    "#ifdef P4_X_WEIGHTS\n"
+    "#ifdef P4_X_INT\n"
+    "    /* physical is a pixel centre (p+0.5), so the quotient is never near an integer: the cell is floor((p+0.5)/k) with any reciprocal of k */\n"
+    "    vec2 cell=floor(physical*uCellInvK);\n"
+    "#else\n"
+    "    vec2 cell;\n"
+    "    {\n"
+    "        /* floor((2*pixel+1)*native/(2*size)) as in the cell shader: a float division corrected by its remainder (the numerator is below 2^24) */\n"
+    "        vec2 numerator=(floor(physical)*2.0+vec2(1.0))*uCellNative, denominator=uCellPhysical*2.0;\n"
+    "        vec2 quotient=floor(numerator/denominator);\n"
+    "        vec2 remainder=numerator-quotient*denominator;\n"
+    "        quotient-=vec2(lessThan(remainder,vec2(0.0)));\n"
+    "        quotient+=vec2(greaterThanEqual(remainder,denominator));\n"
+    "        cell=quotient;\n"
+    "    }\n"
+    "#endif\n"
+    "    vec2 samplePoint=cell;\n"
+    "    if(!identity || uCellNative!=uViewport) {\n"
+    "        samplePoint=(cell+vec2(0.5))*uViewport/uCellNative;\n"
+    "        if(!identity) samplePoint=(samplePoint-uViewport*0.5-uCanvas.zw*vec2(1.0,-1.0)*uViewport*0.5)/uCanvas.xy+uViewport*0.5;\n"
+    "        samplePoint-=vec2(0.5);\n"
+    "    }\n"
+    "    vec4 weights=cellWeights(samplePoint);\n"
+    "#endif\n"
+    "#ifdef P4_X_CONSTC\n"
+    "    vec4 c=vColor0;\n"
+    "#else\n"
+    "    vec4 c=vColor0*weights.x+vColor1*weights.y+vColor2*weights.z+vColor3*weights.w;\n"
+    "#endif\n"
+    "#ifdef P4_X_TEX\n"
+    "    if (uTextured != 0) {\n"
+    "#ifdef P4_X_CONT\n"
+    "        vec2 p=physical*uViewport/uCellPhysical;\n"
+    "        if(!identity) p=(p-uViewport*0.5-uCanvas.zw*vec2(1.0,-1.0)*uViewport*0.5)/uCanvas.xy+uViewport*0.5;\n"
+    "        vec4 uvWeights=cellWeights(p-vec2(0.5));\n"
+    "#else\n"
+    "        vec4 uvWeights=weights;\n"
+    "#endif\n"
+    "        vec3 uvq=vUVQ0*uvWeights.x+vUVQ1*uvWeights.y+vUVQ2*uvWeights.z+vUVQ3*uvWeights.w;\n"
+    "        vec2 texels = uVirtualTextureSize.x > 0.0 ? uVirtualTextureSize : vec2(textureSize(uTexture, 0));\n"
+    "        uvq.xy += uvq.z / (texels * 64.0);\n"
+    "        vec4 tx;\n"
+    "        if (uBorder != 0) {\n"
+    "            tx = p4SampleBorder(uTexture, uvq.xy / uvq.z, uBorder);\n"
+    "        } else {\n"
+    "            tx = textureProj(uTexture, uvq);\n"
+    "        }\n"
+    "        if (uTextured == 2) {\n"
+    "            tx.a = 1.0;\n"
+    "        }\n"
+    "        c *= tx;\n"
+    "    }\n"
+    "#endif\n"
+    "#ifndef P4_X_NOALPHA\n"
+    "    if (uAlphaFunc != 0 && alphaPasses(c.a) == (uAlphaInvert != 0)) {\n"
+    "        discard;\n"
+    "    }\n"
+    "#endif\n"
+    "#ifdef P4_ROUND_BIAS\n"
+    "    c.rgb = p4GsTruncate(c.rgb);\n"
+    "#endif\n"
+    "    fragColor = c;\n"
+    "}\n";
+
 /* DATE and AA1-line variants share the material/alpha-test fragment path. Line
  * expansion is compiled out of ordinary draws, including their vertex fetches. */
 typedef struct ImProgram {
@@ -334,6 +555,7 @@ typedef struct ImProgram {
     GLint cellPhysical;
     GLint cellNative;
     GLint cellContinuousUV;
+    GLint cellInvK;
     GLint textured;
     GLint alphaFunc;
     GLint alphaRef;
@@ -345,7 +567,9 @@ typedef struct ImProgram {
     GLint lineABE;
 } ImProgram;
 
-static ImProgram sProgs[16];
+static ImProgram sProgs[96]; /* date | line << 1 | clip << 2 | rect cells << 3 | (cells with a varying depth) << 4; 32 + the exact-cell programs (select_program) */
+static int sXTex, sXCont, sXNoAlpha, sXInt; /* what the draw in hand needs of an exact-cell program: textured, sampled at the pixel, no alpha test */
+static int sXK[2];                   /* the whole multiple of native cells that the target is, for exact cells */
 static GLuint sProgram;
 static GLint sViewportLocation;
 static GLint sCanvasLocation;
@@ -355,6 +579,7 @@ static GLint sVirtualTextureSizeLocation;
 static GLint sCellPhysicalLocation;
 static GLint sCellNativeLocation;
 static GLint sCellContinuousUVLocation;
+static GLint sCellInvKLocation;
 static GLint sTexturedLocation;
 static GLint sAlphaFuncLocation;
 static GLint sAlphaRefLocation;
@@ -374,6 +599,7 @@ static GLuint sLineVao;
 static P4Sky2Vertex *sLineVertices;
 static size_t sLineCapacity;
 static int sReady;   /* set once the program and buffers exist */
+static int sPrewarmKey = -1; /* the presentation mode whose variants im2d_prewarm built (-1: none yet) */
 static int sFailed;  /* set after a failed setup; draws then fail without retrying */
 
 /* TL, TR, BL, BR retain the authored diagonal and attributes. One instanced
@@ -397,6 +623,93 @@ static uint32_t *sCellIndices;
 static size_t sCellCapacity, sCellRunCapacity, sCellIndexCapacity, sCellBase = SIZE_MAX;
 static uint32_t sCellCount, sCellRunCount, sCellIndexCount;
 static GLuint sCellVao, sCellVbo, sCellEbo;
+
+typedef struct ImTextureState {
+    int textured, border, continuous, nearest;
+    float virtualWidth, virtualHeight;
+} ImTextureState;
+
+/* The draw in hand, for deciding which rectangles can use exact cells (kinds 3 and 4 of a CellRun): the pixel and cell edges must be exact in a float, and a
+ * draw with a clipped canvas draws exactly only the rectangles that lie well inside the clip (the others keep the cell shader's per-fragment test). */
+static struct {
+    int ok, clip, textured, continuous, nearest;
+    double viewport[2], native[2], canvas[4], bounds[4], area; /* area: physical pixels per virtual pixel squared */
+} sCellCtx;
+/* P4PC_IM2D_CELLSTATS=1: what the rectangles of the cell draws are (counts and physical pixels, printed every 4000 cell draws): by run kind, and the classes
+ * a (one colour, untextured), b (one colour, NEAREST texture, planar coordinates), c (frame or camera copy, planar coordinates), d (the rest) */
+static unsigned long long sStatCount[16], sStatArea[16];
+static unsigned sStatDraws;
+static int sStatOn = -1;
+
+static void im2d_exact_context(int width, int height, int pw, int ph, int nw, int nh, const float canvas[4], const float bounds[4], int clip, const ImTextureState *texture)
+{
+    static int enabled = -1;
+
+    if (enabled < 0) {
+        enabled = p4gl_gl_feature("P4PC_IM2D_EXACT");
+    }
+    sCellCtx.ok = 0;
+    sXK[0] = sXK[1] = 0;
+    sXInt = 0;
+    sCellCtx.textured = texture->textured != 0;
+    sCellCtx.continuous = texture->continuous != 0;
+    sCellCtx.nearest = texture->nearest != 0;
+    sCellCtx.area = ((double)pw / (double)width) * ((double)ph / (double)height);
+    sCellCtx.viewport[0] = width; sCellCtx.viewport[1] = height;
+    /* the cell edges and pixel edges are exact in a float while 2 * (cells + 4) * pixels stays below 2^24 */
+    if (!enabled || nw <= 0 || nh <= 0 || 2.0 * ((double)nw + 4.0) * (double)pw >= 16000000.0 || 2.0 * ((double)nh + 4.0) * (double)ph >= 16000000.0) {
+        return;
+    }
+    sCellCtx.ok = 1;
+    if (pw % nw == 0 && ph % nh == 0 && pw / nw <= 64 && ph / nh <= 64) {
+        sXInt = 1;
+        sXK[0] = pw / nw;
+        sXK[1] = ph / nh;
+    }
+    sCellCtx.clip = clip;
+    sCellCtx.viewport[0] = width; sCellCtx.viewport[1] = height;
+    sCellCtx.native[0] = nw; sCellCtx.native[1] = nh;
+    for (int i = 0; i < 4; i++) {
+        sCellCtx.canvas[i] = canvas[i];
+        sCellCtx.bounds[i] = bounds[i];
+    }
+}
+
+static double ceil_d(double x)
+{
+    const long long i = (long long)x;
+
+    return (double)i + ((double)i < x ? 1.0 : 0.0);
+}
+
+/* Whether every cell of the rectangle, with one cell to spare on each side (the vertex shader's float arithmetic and the tie bias may move an edge by one), has its
+ * centre inside the canvas clip by a clear margin: then the clip test of the cell shader would discard nothing. */
+static int cell_inside_clip(const float b[4])
+{
+    const double margin = 1e-4;
+    const int identity = sCellCtx.canvas[0] == 1.0 && sCellCtx.canvas[1] == 1.0 && sCellCtx.canvas[2] == 0.0 && sCellCtx.canvas[3] == 0.0;
+    double c[4];
+
+    if (sCellCtx.native[0] == sCellCtx.viewport[0] && sCellCtx.native[1] == sCellCtx.viewport[1] && identity) {
+        for (int i = 0; i < 4; i++) c[i] = ceil_d(b[i]);
+    } else {
+        for (int i = 0; i < 4; i++) {
+            const int y = i & 1;
+            const double offset = y ? -0.5 * sCellCtx.canvas[3] : 0.5 * sCellCtx.canvas[2];
+            const double e = ((b[i] + 0.5) / sCellCtx.viewport[y] - 0.5) * sCellCtx.canvas[y] + 0.5 + offset;
+
+            c[i] = ceil_d(e * sCellCtx.native[y] - 0.5);
+        }
+    }
+    for (int i = 0; i < 2; i++) {
+        const double x = ((i ? c[2] : c[0] - 1.0) + 0.5) / sCellCtx.native[0] * 2.0 - 1.0;
+        const double y = 1.0 - ((i ? c[3] : c[1] - 1.0) + 0.5) / sCellCtx.native[1] * 2.0;
+
+        if (!(x >= sCellCtx.bounds[0] + margin && x < sCellCtx.bounds[2] - margin)) return 0;
+        if (!(y >= sCellCtx.bounds[1] + margin && y < sCellCtx.bounds[3] - margin)) return 0;
+    }
+    return 1;
+}
 
 static void cell_triangle(GLenum mode, const uint16_t *indices, uint32_t triangle, uint32_t out[3])
 {
@@ -487,6 +800,13 @@ static int cell_run(int cells, uint32_t first, uint32_t count)
     return 1;
 }
 
+/* The four corners (top left, top right, bottom left, bottom right) have texture coordinates that depend on x for u and on y for v alone, and one q. */
+static int cell_planar(const CellRect *r)
+{
+    return r->uvq[0][0] == r->uvq[2][0] && r->uvq[1][0] == r->uvq[3][0] && r->uvq[0][1] == r->uvq[1][1] && r->uvq[2][1] == r->uvq[3][1] &&
+           r->uvq[0][2] == r->uvq[1][2] && r->uvq[0][2] == r->uvq[2][2] && r->uvq[0][2] == r->uvq[3][2];
+}
+
 static int cell_append_rect(const P4Sky2Vertex *vertices, const CellCandidate *candidate)
 {
     CellRect *grown = cell_grow(sCells, &sCellCapacity, (size_t)sCellCount + 1, sizeof *grown);
@@ -510,7 +830,24 @@ static int cell_append_rect(const P4Sky2Vertex *vertices, const CellCandidate *c
         }
     }
     rect->flags = (float)flags;
-    if (!cell_run(1, sCellCount, 1)) return 0;
+    {
+        /* 1: one depth for the whole rectangle (the hardware depth is exact), 2: a depth that varies (the shader writes it); 3 and 4: one depth too, at a target that is a whole
+         * multiple of the native cells and (with a clipped canvas) inside the clip: the quad is the exact block of pixels, with one colour (3) or four (4) */
+        int kind = (flags & 2u) != 0 ? 1 : 2;
+
+        if (kind == 1 && sCellCtx.ok && (!sCellCtx.clip || cell_inside_clip(rect->bounds))) {
+            kind = (flags & 4u) != 0 ? 3 : 4;
+        }
+        if (!cell_run(kind, sCellCount, 1)) return 0;
+        if (sStatOn > 0) {
+            const double area = (double)(rect->bounds[2] - rect->bounds[0]) * (double)(rect->bounds[3] - rect->bounds[1]) * sCellCtx.area;
+            const int cc = (flags & 4u) != 0, planar = cell_planar(rect);
+            const int cls = kind == 2 ? 12 : !sCellCtx.textured ? (cc ? 8 : 11) : sCellCtx.continuous ? (planar ? 10 : 15) : (cc && planar && sCellCtx.nearest ? 9 : sCellCtx.nearest ? 13 : 14);
+
+            sStatCount[kind] += 1; sStatArea[kind] += (unsigned long long)area;
+            sStatCount[cls] += 1; sStatArea[cls] += (unsigned long long)area;
+        }
+    }
     sCellCount++;
     return 1;
 }
@@ -583,7 +920,8 @@ static void cell_bind(uint32_t first)
     }
 }
 
-static GLuint compile_stage(GLenum stage, const char *source, int features)
+/* The stage's source with the defines of its feature set in front, in memory the caller frees (NULL when there is none). */
+static char *stage_text(const char *source, int features, int fragDepth, int exact)
 {
     static const char *const defines[] = {
         "", "#define P4_AA_LINE\n", "#define P4_CANVAS_CLIP\n",
@@ -593,59 +931,74 @@ static GLuint compile_stage(GLenum stage, const char *source, int features)
         "#define P4_RECT_CELLS\n#define P4_CANVAS_CLIP\n#define P4_AA_LINE\n"
     };
     char *combined;
-    size_t length, prefixLength;
-    GLuint shader;
+    static const char kFragDepth[] = "#define P4_CELL_FRAGDEPTH\n";
+    static const char *const kExact[6] = {"#define P4_X_CONSTC\n", "#define P4_X_TEX\n", "#define P4_X_CONT\n", "#define P4_X_NOALPHA\n", "", "#define P4_X_INT\n"};
+    const size_t featureLength = strlen(defines[features]), depthLength = fragDepth ? sizeof kFragDepth - 1 : 0, length = strlen(source) + 1;
+    size_t exactLength = 0, at;
 
-    if (features == 0) {
-        return p4gl_gl_compile_shader(stage, source, "Im2D");
+    for (int i = 0; i < 6; i++) {
+        if ((exact & 16) && (exact & (1 << i))) exactLength += strlen(kExact[i]);
     }
-    prefixLength = strlen(defines[features]);
-    length = strlen(source) + 1;
-    combined = malloc(prefixLength + length);
+    combined = malloc(featureLength + depthLength + exactLength + length);
     if (combined == NULL) {
-        return 0;
+        return NULL;
     }
-    memcpy(combined, defines[features], prefixLength);
-    memcpy(combined + prefixLength, source, length);
-    shader = p4gl_gl_compile_shader(stage, combined, (features & 2) ? "Im2D clipped canvas" : "Im2D AA1 line");
-    free(combined);
-    return shader;
+    memcpy(combined, defines[features], featureLength);
+    if (fragDepth) memcpy(combined + featureLength, kFragDepth, depthLength);
+    at = featureLength + depthLength;
+    for (int i = 0; i < 6; i++) {
+        if ((exact & 16) && (exact & (1 << i))) {
+            const size_t n = strlen(kExact[i]);
+
+            memcpy(combined + at, kExact[i], n);
+            at += n;
+        }
+    }
+    memcpy(combined + at, source, length);
+    return combined;
 }
 
-static int link_program(GLuint vertexShader, GLuint fragmentShader, ImProgram *out)
+/* Builds (or loads from the binary cache) the program of these two stage texts and finds its uniforms. */
+static int link_program(const char *vertexText, const char *fragmentText, const char *what, ImProgram *out)
 {
-    GLint linked = GL_FALSE;
+    GLint destLocation;
 
-    out->program = p4gl_glCreateProgram();
-    p4gl_glAttachShader(out->program, vertexShader);
-    p4gl_glAttachShader(out->program, fragmentShader);
-    p4gl_glLinkProgram(out->program);
-    p4gl_glGetProgramiv(out->program, GL_LINK_STATUS, &linked);
-    if (linked != GL_TRUE) {
-        fprintf(stderr, "p4gl: Im2D program link failed\n");
+    out->program = p4gl_gl_build_program(vertexText, fragmentText, what);
+    if (out->program == 0) {
         return 0;
     }
-    out->viewport = p4gl_glGetUniformLocation(out->program, "uViewport");
-    out->canvas = p4gl_glGetUniformLocation(out->program, "uCanvas");
-    out->canvasClip = -1;
-    out->pixelDensity = p4gl_glGetUniformLocation(out->program, "uPixelDensity");
-    out->virtualTextureSize = p4gl_glGetUniformLocation(out->program, "uVirtualTextureSize");
-    out->cellPhysical = p4gl_glGetUniformLocation(out->program, "uCellPhysical");
-    out->cellNative = p4gl_glGetUniformLocation(out->program, "uCellNative");
-    out->cellContinuousUV = p4gl_glGetUniformLocation(out->program, "uCellContinuousUV");
-    out->textured = p4gl_glGetUniformLocation(out->program, "uTextured");
-    out->alphaFunc = p4gl_glGetUniformLocation(out->program, "uAlphaFunc");
-    out->alphaRef = p4gl_glGetUniformLocation(out->program, "uAlphaRef");
-    out->alphaInvert = p4gl_glGetUniformLocation(out->program, "uAlphaInvert");
-    out->sampler = p4gl_glGetUniformLocation(out->program, "uTexture");
-    out->date = p4gl_glGetUniformLocation(out->program, "uDate");
-    out->border = p4gl_glGetUniformLocation(out->program, "uBorder");
-    out->linePixelScale = p4gl_glGetUniformLocation(out->program, "uLinePixelScale");
-    out->lineABE = p4gl_glGetUniformLocation(out->program, "uLineABE");
+    {
+        /* all of the program's uniforms in one round trip to the render thread (each lookup waited for it: 18 waits per variant) */
+        static const char *const kNames[] = {"uViewport", "uCanvas", "uPixelDensity", "uVirtualTextureSize", "uCellPhysical", "uCellNative",
+                                             "uCellContinuousUV", "uTextured", "uAlphaFunc", "uAlphaRef", "uAlphaInvert", "uTexture", "uDate",
+                                             "uBorder", "uLinePixelScale", "uLineABE", "uDest", "uCanvasClip", "uCellInvK"};
+        GLint loc[sizeof kNames / sizeof kNames[0]];
+
+        p4gl_gl_uniform_locations(out->program, (int)(sizeof kNames / sizeof kNames[0]), kNames, loc);
+        out->viewport = loc[0];
+        out->canvas = loc[1];
+        out->pixelDensity = loc[2];
+        out->virtualTextureSize = loc[3];
+        out->cellPhysical = loc[4];
+        out->cellNative = loc[5];
+        out->cellContinuousUV = loc[6];
+        out->textured = loc[7];
+        out->alphaFunc = loc[8];
+        out->alphaRef = loc[9];
+        out->alphaInvert = loc[10];
+        out->sampler = loc[11];
+        out->date = loc[12];
+        out->border = loc[13];
+        out->linePixelScale = loc[14];
+        out->lineABE = loc[15];
+        out->canvasClip = loc[17];
+        out->cellInvK = loc[18];
+        destLocation = loc[16];
+    }
     p4gl_glUseProgram(out->program);
     p4gl_glUniform1i(out->sampler, 0);
     if (out->date >= 0) {
-        p4gl_glUniform1i(p4gl_glGetUniformLocation(out->program, "uDest"), 1);
+        p4gl_glUniform1i(destLocation, 1);
     }
     return 1;
 }
@@ -654,7 +1007,8 @@ static int build_variant_program(ImProgram *out, int date, int line, int clip, i
 
 static int select_program(int date, int line, int clip, int cells)
 {
-    ImProgram *p = &sProgs[(date != 0) | ((line != 0) << 1) | ((clip != 0) << 2) | ((cells != 0) << 3)];
+    ImProgram *p = cells >= 3 ? &sProgs[32 + (date != 0) + ((cells - 3) << 1) + (sXTex << 2) + (sXCont << 3) + (sXNoAlpha << 4) + (sXInt << 5)]
+                              : &sProgs[(date != 0) | ((line != 0) << 1) | ((clip != 0) << 2) | ((cells != 0) << 3) | ((cells == 2) << 4)];
     if ((clip || cells) && p->program == 0) {
         if (sFailed || !build_variant_program(p, date, line, clip, cells)) {
             sFailed = 1;
@@ -671,6 +1025,7 @@ static int select_program(int date, int line, int clip, int cells)
     sCellPhysicalLocation = p->cellPhysical;
     sCellNativeLocation = p->cellNative;
     sCellContinuousUVLocation = p->cellContinuousUV;
+    sCellInvKLocation = p->cellInvK;
     sTexturedLocation = p->textured;
     sAlphaFuncLocation = p->alphaFunc;
     sAlphaRefLocation = p->alphaRef;
@@ -685,7 +1040,7 @@ static int select_program(int date, int line, int clip, int cells)
 
 /* The fragment source with the destination alpha test added: the frame buffer's alpha MSB (GS alpha 0x80 is 1.0 here) must
  * equal DATM, read from a copy of the target on texture unit 1. */
-static char *date_fragment_source(void)
+static char *date_fragment_source(const char *base)
 {
     static const char kUniforms[] = "uniform int uTextured;\nuniform sampler2D uDest;\nuniform int uDate;\n";
     static const char kTest[] =
@@ -696,20 +1051,20 @@ static char *date_fragment_source(void)
         "        }\n"
         "    }\n"
         "    fragColor = c;\n";
-    const char *u = strstr(kImFragmentSource, "uniform int uTextured;\n");
-    const char *f = strstr(kImFragmentSource, "    fragColor = c;\n");
+    const char *u = strstr(base, "uniform int uTextured;\n");
+    const char *f = strstr(base, "    fragColor = c;\n");
     char *out;
     size_t n;
 
     if (u == NULL || f == NULL) {
         return NULL;
     }
-    n = strlen(kImFragmentSource) + sizeof kUniforms + sizeof kTest;
+    n = strlen(base) + sizeof kUniforms + sizeof kTest;
     out = malloc(n);
     if (out == NULL) {
         return NULL;
     }
-    snprintf(out, n, "%.*s%s%.*s%s", (int)(u - kImFragmentSource), kImFragmentSource, kUniforms,
+    snprintf(out, n, "%.*s%s%.*s%s", (int)(u - base), base, kUniforms,
              (int)(f - (u + strlen("uniform int uTextured;\n"))), u + strlen("uniform int uTextured;\n"), kTest);
     {
         /* the tail after the replaced statement */
@@ -723,32 +1078,71 @@ static char *date_fragment_source(void)
 /* Native programs stay unchanged; clipped/cell variants are compiled on demand. */
 static int build_variant_program(ImProgram *out, int date, int line, int clip, int cells)
 {
-    char *dateSource = date ? date_fragment_source() : NULL;
-    const int features = (line ? 1 : 0) | (clip ? 2 : 0) | (cells ? 4 : 0);
-    GLuint vertex, fragment;
+    char *dateSource = date ? date_fragment_source(cells >= 3 ? kExactFragmentSource : kImFragmentSource) : NULL;
+    const int features = cells >= 3 ? 0 : (line ? 1 : 0) | (clip ? 2 : 0) | (cells ? 4 : 0);
+    const int exact = cells >= 3 ? 16 | (cells == 3) | (sXTex << 1) | (sXCont << 2) | (sXNoAlpha << 3) | (sXInt << 5) : 0;
+    char *vertex, *fragment;
     int ok;
 
     if (date && dateSource == NULL) return 0;
-    vertex = compile_stage(GL_VERTEX_SHADER, cells ? kCellVertexSource : kImVertexSource, features);
-    fragment = compile_stage(GL_FRAGMENT_SHADER, date ? dateSource : kImFragmentSource, features);
+    vertex = stage_text(cells >= 3 ? kExactVertexSource : cells ? kCellVertexSource : kImVertexSource, features, 0, exact);
+    fragment = stage_text(date ? dateSource : cells >= 3 ? kExactFragmentSource : kImFragmentSource, features, cells == 2, exact);
     free(dateSource);
-    ok = vertex != 0 && fragment != 0 && link_program(vertex, fragment, out);
-    if (vertex != 0) p4gl_glDeleteShader(vertex);
-    if (fragment != 0) p4gl_glDeleteShader(fragment);
-    if (ok) {
-        out->canvasClip = p4gl_glGetUniformLocation(out->program, "uCanvasClip");
-    } else if (out->program != 0) {
+    ok = vertex != NULL && fragment != NULL &&
+         link_program(vertex, fragment, cells >= 3 ? "Im2D exact cells" : features == 0 ? "Im2D" : (features & 2) ? "Im2D clipped canvas" : "Im2D AA1 line", out);
+    free(vertex);
+    free(fragment);
+    if (!ok && out->program != 0) {
         p4gl_glDeleteProgram(out->program);
         out->program = 0;
     }
     return ok;
 }
 
+/* The clipped-canvas and rect-cell variants are what the UI draws in a widescreen or scaled presentation, and they used to be compiled the first time a draw needed one, in the
+ * middle of play (20 to 150 ms on a cold program cache, a driver call each on a binary cache hit, and the uniform lookups behind them). The presentation mode decides which
+ * can occur (a non-4:3 aspect: the clipped canvas; a target of other pixels than the native cells: rect cells), so the first draw in a mode builds them together, at boot,
+ * where nobody sees a hitch. P4PC_IM2D_PREWARM=0 leaves them lazy. */
+static void im2d_prewarm(int pw, int ph, int nw, int nh)
+{
+    static int sPrewarmOn = -1;
+    const int clipPossible = p4gl_aspect_width() != 1.0f;
+    const int cellsPossible = pw != nw || ph != nh;
+    const int key = clipPossible | (cellsPossible << 1);
+
+    if (key == sPrewarmKey) {
+        return;
+    }
+    sPrewarmKey = key;
+    if (sPrewarmOn < 0) {
+        sPrewarmOn = p4gl_gl_feature("P4PC_IM2D_PREWARM");
+    }
+    if (!sPrewarmOn || key == 0 || sFailed) {
+        return;
+    }
+    for (int date = 0; date < 2; date++) {
+        for (int cells = 0; cells <= (cellsPossible ? 2 : 0); cells++) {
+            for (int clip = 0; clip <= clipPossible; clip++) {
+                ImProgram *p = &sProgs[date | (clip << 2) | ((cells != 0) << 3) | ((cells == 2) << 4)];
+
+                if ((clip || cells) && p->program == 0) {
+                    build_variant_program(p, date, 0, clip, cells);
+                }
+            }
+        }
+        if (clipPossible) {
+            ImProgram *p = &sProgs[date | 2 | 4];
+
+            if (p->program == 0) {
+                build_variant_program(p, date, 1, 1, 0);
+            }
+        }
+    }
+}
+
 /* Builds the Im2D program and its VAO/VBO/EBO on first use. Needs the GL context current. */
 static int im2d_init(void)
 {
-    GLuint vertexShader;
-    GLuint fragmentShader;
     if (sReady) {
         return 1;
     }
@@ -756,40 +1150,11 @@ static int im2d_init(void)
         return 0;
     }
 
-    vertexShader = compile_stage(GL_VERTEX_SHADER, kImVertexSource, 0);
-    fragmentShader = compile_stage(GL_FRAGMENT_SHADER, kImFragmentSource, 0);
-    if (vertexShader == 0 || fragmentShader == 0) {
+    /* the four native programs: plain, destination-alpha test, AA1 line, both (sProgs is indexed by date | line << 1) */
+    if (!build_variant_program(&sProgs[0], 0, 0, 0, 0) || !build_variant_program(&sProgs[1], 1, 0, 0, 0) || !build_variant_program(&sProgs[2], 0, 1, 0, 0) ||
+        !build_variant_program(&sProgs[3], 1, 1, 0, 0)) {
         sFailed = 1;
         return 0;
-    }
-
-    if (!link_program(vertexShader, fragmentShader, &sProgs[0])) {
-        sFailed = 1;
-        return 0;
-    }
-    {
-        char *dateSource = date_fragment_source();
-        GLuint dateFragment = dateSource != NULL ? compile_stage(GL_FRAGMENT_SHADER, dateSource, 0) : 0;
-
-        free(dateSource);
-        if (dateFragment == 0 || !link_program(vertexShader, dateFragment, &sProgs[1])) {
-            sFailed = 1;
-            return 0;
-        }
-    }
-    {
-        char *dateSource = date_fragment_source();
-        GLuint lineVertex = compile_stage(GL_VERTEX_SHADER, kImVertexSource, 1);
-        GLuint lineFragment = compile_stage(GL_FRAGMENT_SHADER, kImFragmentSource, 1);
-        GLuint lineDate = dateSource != NULL ? compile_stage(GL_FRAGMENT_SHADER, dateSource, 1) : 0;
-
-        free(dateSource);
-        if (lineVertex == 0 || lineFragment == 0 || lineDate == 0 ||
-            !link_program(lineVertex, lineFragment, &sProgs[2]) ||
-            !link_program(lineVertex, lineDate, &sProgs[3])) {
-            sFailed = 1;
-            return 0;
-        }
     }
     select_program(0, 0, 0, 0);
 
@@ -975,10 +1340,6 @@ int p4gl_texture_bind(uint32_t rasterValue)
                                     p4gl_render_state(P4GL_RS_TEXTUREFILTER) | (u << 8) | (v << 12));
 }
 
-typedef struct ImTextureState {
-    int textured, border, continuous;
-    float virtualWidth, virtualHeight;
-} ImTextureState;
 
 /* Binds the raster that TEXTURERASTER names, with its addressing and filter. A zero raster
  * draws untextured. Returns 0 when the named raster has no GL texture yet. */
@@ -999,6 +1360,7 @@ static int im2d_prepare_texture(ImTextureState *out)
         out->virtualHeight = frame || camera ? (GLfloat)raster->height : 0;
         out->continuous = frame || camera;
         out->textured = frame && p4gl_sky_alpha_uses_source() ? 2 : 1;
+        out->nearest = !(frame || camera) && p4gl_render_state(P4GL_RS_TEXTUREFILTER) == 1u;
         out->border = p4gl_texture_border_mode();
     }
     return 1;
@@ -1068,9 +1430,12 @@ static int sModelFit;
 static int sMovieFit = -1;
 typedef struct P4LayoutScope {
     int layout, modelFit;
+    uint32_t key; /* the enclosing scope's ordering-table queue / node callback, for P4PC_LAYOUT_LOG */
 } P4LayoutScope;
 static P4LayoutScope sLayouts[64];
 static unsigned sLayoutDepth;
+static uint32_t sLayoutKey; /* retail address of the queue or node callback of the innermost scope (0: none) */
+static unsigned sLayoutCommand;
 
 float p4gl_layout_model_scale(void)
 {
@@ -1222,15 +1587,20 @@ void p4gl_layout_begin(uint32_t callback, unsigned command)
         fprintf(stderr, "p4gl: widescreen draw nesting exceeds ordering-table stack\n");
         abort();
     }
-    sLayouts[sLayoutDepth++] = (P4LayoutScope){sLayout, sModelFit};
+    sLayouts[sLayoutDepth++] = (P4LayoutScope){sLayout, sModelFit, sLayoutKey};
+    if (callback != 0) {
+        sLayoutKey = callback;
+        sLayoutCommand = command;
+    }
     if ((command >= 21 && command <= 27) ||
         (callback >= 0x00480000u && callback < 0x00500000u) ||
         callback == 0x001221a0u || /* shared flat/wipe/radial full-screen fade */
         callback == 0x00160680u || callback == 0x001607e0u) {
         sLayout = P4GL_LAYOUT_FILL;
-    } else if (callback == 0x00122a40u || callback == 0x002167f0u ||
-               callback == 0x00363540u || callback == 0x002aa450u) {
-        sLayout = P4GL_LAYOUT_RIGHT; /* date/weather, party portraits and loading corner */
+    } else if (callback == 0x002167f0u) {
+        sLayout = P4GL_LAYOUT_PARTY; /* battle party portraits: hung from the right edge at Persona 4 Golden's size and spacing */
+    } else if (callback == 0x00122a40u || callback == 0x00363540u || callback == 0x002aa450u) {
+        sLayout = P4GL_LAYOUT_RIGHT; /* date/weather and loading corner */
     } else if (callback >= 0x0020b1a0u && callback <= 0x0020b5b0u) {
         sLayout = P4GL_LAYOUT_LEFT; /* command wheel and its list/grid */
     }
@@ -1256,6 +1626,8 @@ void p4gl_layout_queue_begin(uint32_t queue)
     sHudPending = hud_active() && hud_queue_hidden(queue);
     p4gl_layout_begin(0, 0);
     if (p4gl_aspect_width() == 1.0f) return;
+    sLayoutKey = queue;
+    sLayoutCommand = 0;
     if (queue == 0x00794c30u) sCompactMap = 0;
     if (queue == 0x00794930u || queue == 0x007943c0u || queue == 0x00794960u)
         sLayout = P4GL_LAYOUT_FILL; /* all fog/noise strips and colour-filter grid cells */
@@ -1300,6 +1672,7 @@ void p4gl_layout_end(void)
     const P4LayoutScope *scope = &sLayouts[--sLayoutDepth];
     sLayout = scope->layout;
     sModelFit = scope->modelFit;
+    sLayoutKey = scope->key;
 }
 
 /* Every photograph/brightness pass, including the depth-10 transition copy,
@@ -1314,12 +1687,301 @@ void p4gl_title_photo_draw(float depth, uint32_t color, uint8_t alpha, int32_t e
     p4gl_layout_end();
 }
 
+/* Producers that draw a full-screen effect and ordinary 4:3 interface from one ordering-table callback cannot be told
+ * apart by their scope, so the widescreen mode looks at each draw. Every row was found with P4PC_LAYOUT_LOG on the screen
+ * a player reported (docs/platform/video_presentation.md "Widescreen layouts"). A row only applies where the scope's own
+ * layout is the unclipped default, never over an explicit queue/callback policy. */
+enum { RULE_ANY, RULE_NOISE_TILE, RULE_TOP_LEFT_SPRITE, RULE_BIG, RULE_BUST, RULE_SIDE, RULE_OVERHANG, RULE_TV_SET };
+#define OVER_CENTER 1u
+#define OVER_LEFT 2u
+static const struct { uint32_t first, last; int kind; int layout; unsigned over; } kElementRules[] = {
+    /* The tunnel of the TV entry (rotating nested frames over solid backdrops): its quads run past the 4:3 canvas, so the
+     * sides showed only the backdrop colour changing from frame to frame. */
+    {0x00268230u, 0x00268230u, RULE_ANY, P4GL_LAYOUT_FILL, OVER_CENTER},
+    /* The memory-card screen: yellow backdrop, big translucent circles and the sliding DATA list. */
+    {0x002a6650u, 0x002a6650u, RULE_ANY, P4GL_LAYOUT_OPEN, OVER_CENTER},
+    /* The weather-forecast window: its 6x5 grid of 126-pixel noise tiles (a 128x128 texture) covers the picture... */
+    {0x00283490u, 0x00283490u, RULE_NOISE_TILE, P4GL_LAYOUT_FILL, OVER_CENTER},
+    /* ...and its large ring sprite hangs from the top-left corner of the screen. */
+    {0x00283490u, 0x00283490u, RULE_TOP_LEFT_SPRITE, P4GL_LAYOUT_LEFT, OVER_CENTER},
+    /* The date-change calendar (and its weekday row): days slide in from, and run past, the screen edges; the extra width shows
+     * the next days instead of cutting them at the 4:3 canvas. */
+    {0x00263cb0u, 0x00263cb0u, RULE_ANY, P4GL_LAYOUT_OPEN, OVER_CENTER},
+    {0x00266690u, 0x00266690u, RULE_ANY, P4GL_LAYOUT_OPEN, OVER_CENTER},
+    /* Conversation busts (queue 0x00796460) are cut by the screen's own edge in the 4:3 game: they hang from the right (or left)
+     * edge of the screen, so the cut stays at the edge instead of in the middle of the picture. */
+    {0x00796460u, 0x00796460u, RULE_BUST, P4GL_LAYOUT_RIGHT, OVER_CENTER},
+    /* The battle command interface (callbacks 0020b1a0..0020b5b0, drawn at the left edge: command wheel, its list). The TV set is
+     * one frame, as in the retail frame and in Persona 4 Golden's 16:9 layout: its frame polygons, side bar and the 126-pixel static
+     * tiles at its corners are as wide as Golden's frame (TV: tv_warp, corner pieces unscaled) in the middle of the picture (moved left only as far as the party portraits, queue
+     * 002167f0, need to stay outside the frame; the 3D scene shows around it), and only the screen-wide fills and the help bar (a
+     * 4-vertex draw as wide as the screen) span the target. The wheel and its text stay at the left edge, over the frame's lower
+     * left corner. */
+    {0x0020b1a0u, 0x0020b5b0u, RULE_TV_SET, P4GL_LAYOUT_TV, OVER_LEFT},
+    {0x0020b1a0u, 0x0020b5b0u, RULE_NOISE_TILE, P4GL_LAYOUT_TV, OVER_LEFT},
+    /* The enemy analysis cut-in (callbacks 0021a7b0, 00219790): its panel hangs from the left edge of the screen and the diamond with the
+     * enemy from the right edge, where the 4:3 game cuts them; centred they were cut in the middle of the wide picture. */
+    {0x00219790u, 0x00219790u, RULE_SIDE, P4GL_LAYOUT_RIGHT, OVER_CENTER},
+    {0x0021a7b0u, 0x0021a7b0u, RULE_SIDE, P4GL_LAYOUT_RIGHT, OVER_CENTER},
+    /* The Persona stat / level-up screen (callbacks 00119e10, 0021fea0): its red wedge and the LEVEL UP lettering are 512-pixel quads whose
+     * right edge runs just past the 4:3 screen (x 643), so they ended in a vertical line at the canvas with the backdrop colour beyond;
+     * every wide quad that overhangs the right edge fills the target (the Persona art, which lies inside the screen, stays centred). */
+    {0x00119e10u, 0x00119e10u, RULE_OVERHANG, P4GL_LAYOUT_FILL, OVER_CENTER},
+    {0x0021fea0u, 0x0021fea0u, RULE_OVERHANG, P4GL_LAYOUT_FILL, OVER_CENTER},
+    /* The Shuffle Time cut-in's diagonal bars (00212270) and the shuffle card screen's black Decline/Start band (0038cd70) are cut by the screen
+     * edge in the 4:3 game: unclipped, their whole shape shows. */
+    {0x00212270u, 0x00212270u, RULE_ANY, P4GL_LAYOUT_OPEN, OVER_CENTER},
+    {0x0038cd70u, 0x0038cd70u, RULE_ANY, P4GL_LAYOUT_OPEN, OVER_CENTER},
+};
+
+int p4gl_layout_element(uint32_t key, int layout, int rasterWidth, int rasterHeight, const float box[4], int vertexCount)
+{
+    const float width = box[2] - box[0], height = box[3] - box[1];
+    const unsigned scope = layout == P4GL_LAYOUT_CENTER ? OVER_CENTER : layout == P4GL_LAYOUT_LEFT ? OVER_LEFT : 0u;
+
+    if (scope == 0u) return layout;
+    for (size_t i = 0; i < sizeof kElementRules / sizeof kElementRules[0]; i++) {
+        if (key < kElementRules[i].first || key > kElementRules[i].last || (kElementRules[i].over & scope) == 0u) continue;
+        switch (kElementRules[i].kind) {
+        case RULE_ANY:
+            return kElementRules[i].layout;
+        case RULE_NOISE_TILE:
+            if (vertexCount == 4 && rasterWidth == 128 && rasterHeight == 128 &&
+                width >= 120.0f && width <= 132.0f && height >= 120.0f && height <= 132.0f)
+                return kElementRules[i].layout;
+            break;
+        case RULE_TOP_LEFT_SPRITE:
+            if (vertexCount == 4 && rasterWidth >= 256 && rasterHeight >= 256 && width >= 60.0f && height >= 60.0f &&
+                (box[0] + box[2]) * 0.5f < 150.0f && (box[1] + box[3]) * 0.5f < 100.0f)
+                return kElementRules[i].layout;
+            break;
+        case RULE_BIG:
+            if (width >= 400.0f || height >= 300.0f) return kElementRules[i].layout;
+            break;
+        case RULE_TV_SET:
+            if (vertexCount == 4 && width >= 640.0f) return P4GL_LAYOUT_FILL;
+            if (width >= 400.0f || height >= 300.0f) return kElementRules[i].layout;
+            break;
+        case RULE_BUST:
+            if (width >= 400.0f) return (box[0] + box[2]) * 0.5f < 320.0f ? P4GL_LAYOUT_LEFT : kElementRules[i].layout;
+            break;
+        case RULE_OVERHANG:
+            if (width >= 500.0f && box[2] > 640.5f && box[0] > 0.0f) return kElementRules[i].layout;
+            break;
+        case RULE_SIDE:
+            if (width < 620.0f) return (box[0] + box[2]) * 0.5f < 320.0f ? P4GL_LAYOUT_LEFT : kElementRules[i].layout;
+            break;
+        }
+    }
+    return layout;
+}
+
+/* P4PC_LAYOUT_LOG=1: one line per distinct (scope, layout, clip, texture, size class) widescreen Im2D draw, with the
+ * ordering-table queue / node callback that drew it and its parents. Answers "which producer draws this piece of the
+ * screen, and where does the widescreen mode put it" without a debugger. Diagnostic only: nothing else reads it. */
+static int sLastLayout; /* the layout im2d_canvas settled on for the latest draw, element rules included */
+
+static __attribute__((noinline)) void layout_log(int layout, int clip, const P4Sky2Vertex *vertices, int32_t count, uint32_t raster)
+{
+    static long enabled = -1;
+    static uint64_t seen[1024];
+    float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+    uint64_t h;
+    unsigned slot, depth, shown = 0;
+    char chain[160] = "";
+    extern uint32_t p4pc_flip_count(void);
+    int every;
+
+    if (enabled < 0) {
+        const char *value = getenv("P4PC_LAYOUT_LOG");
+        enabled = 0;
+        if (value != NULL) {
+            for (enabled = 0; *value >= '0' && *value <= '9'; value++) enabled = enabled * 10 + (*value - '0');
+            if (enabled < 1) enabled = 1;
+        }
+    }
+    if (!enabled || count <= 0) return;
+    every = enabled > 1 && (long)p4pc_flip_count() == enabled; /* P4PC_LAYOUT_LOG=<flip>: every draw of that flip, undeduplicated */
+    if (enabled > 1 && !every && (long)p4pc_flip_count() > enabled) return;
+    for (int32_t i = 0; i < count; i++) {
+        if (vertices[i].x < x0) x0 = vertices[i].x;
+        if (vertices[i].x > x1) x1 = vertices[i].x;
+        if (vertices[i].y < y0) y0 = vertices[i].y;
+        if (vertices[i].y > y1) y1 = vertices[i].y;
+    }
+    h = ((uint64_t)sLayoutKey << 24) ^ ((uint64_t)sLayoutCommand << 16) ^ ((uint64_t)layout << 8) ^ ((uint64_t)clip << 4) ^
+        (raster != 0 ? 2u : 0u) ^ (x0 < 0.0f ? 1u : 0u) ^ (x1 > 640.0f ? 8u : 0u) ^ ((uint64_t)((x1 - x0) >= 639.0f) << 3);
+    h = h * 0x9E3779B97F4A7C15ull + 1u;
+    slot = (unsigned)(h >> 54) & 1023u;
+    if (!every) {
+        for (unsigned n = 0; n < 1024; n++, slot = (slot + 1u) & 1023u) {
+            if (seen[slot] == h) return;
+            if (seen[slot] == 0) break;
+        }
+        if (seen[slot] != 0) return; /* full: stop logging new combinations */
+        seen[slot] = h;
+    }
+    for (depth = sLayoutDepth; depth > 0 && shown < 4; depth--) {
+        if (sLayouts[depth - 1].key == 0) continue;
+        snprintf(chain + shown * 10, sizeof chain - shown * 10, " <%08x", (unsigned)sLayouts[depth - 1].key);
+        shown++;
+    }
+    {
+        extern uint32_t p4pc_flip_count(void);
+        static const char *const names[] = {"CENTER", "LEFT", "RIGHT", "FILL", "ZOOM", "OPEN", "TV", "PARTY"};
+        fprintf(stderr, "p4gl: layoutlog flip %u key %08x cmd %u%s layout %s clip %d %s bbox (%.0f,%.0f)-(%.0f,%.0f) x%d\n",
+                (unsigned)p4pc_flip_count(), (unsigned)sLayoutKey, sLayoutCommand, chain,
+                layout >= 0 && layout <= 7 ? names[layout] : "?", clip, raster != 0 ? "textured" : "solid",
+                (double)x0, (double)y0, (double)x1, (double)y1, (int)count);
+    }
+}
+
+/* P4PC_LAYOUT_FORCE=<hex key>=<LAYOUT>[,...] (diagnostic): draws whose innermost queue / callback (P4PC_LAYOUT_LOG's key) is listed use that
+ * layout instead of the scope's, to try a layout on a screen without rebuilding. Example: 0020b3a0=FILL,00263cb0=OPEN. */
+static int layout_name(const char *text)
+{
+    static const char *const names[] = {"CENTER", "LEFT", "RIGHT", "FILL", "ZOOM", "OPEN", "TV", "PARTY"};
+
+    for (int i = 0; i < 8; i++) {
+        int n = 0;
+
+        while (names[i][n] != 0 && text[n] == names[i][n]) n++;
+        if (names[i][n] == 0) return i;
+    }
+    return -1;
+}
+
+static __attribute__((noinline)) int layout_force(uint32_t key, int layout)
+{
+    static struct { uint32_t key; int layout; } rows[32];
+    static int count = -1;
+
+    if (count < 0) {
+        const char *text = getenv("P4PC_LAYOUT_FORCE");
+
+        count = 0;
+        while (text != NULL && *text != 0 && count < 32) {
+            uint32_t value = 0;
+            int digits = 0, found;
+
+            for (; (*text >= '0' && *text <= '9') || (*text >= 'a' && *text <= 'f') || (*text >= 'A' && *text <= 'F'); text++, digits++)
+                value = value * 16u + (uint32_t)(*text <= '9' ? *text - '0' : (*text | 32) - 'a' + 10);
+            if (digits == 0 || *text != '=') break;
+            found = layout_name(text + 1);
+            if (found < 0) break;
+            rows[count].key = value;
+            rows[count].layout = found;
+            count++;
+            while (*text != 0 && *text != ',' && *text != ';') text++;
+            while (*text == ',' || *text == ';') text++;
+        }
+    }
+    for (int i = 0; i < count; i++)
+        if (rows[i].key == key) return rows[i].layout;
+    return layout;
+}
+
+/* The battle TV set, in the 4:3 canvas (the frame polygons' extremes) and as Persona 4 Golden draws it. Golden's 3840x2160 16:9 battle
+ * frame measures 2830 pixels (73.7 % of the width, 1.310 times the height) between its outer side edges, 72..1985 pixels (3.3 %..91.9 %
+ * of the height) between its outer top and bottom: against the retail frame (canvas x 32..607, y 18..403) that is 54 canvas units wider
+ * and its top 4 canvas units higher. The straight edges lengthen by that and the corner pieces (and the side edges' slant, TV_CORNER canvas
+ * units from each end) keep their size. The bottom stays: the help bar starts 7 canvas units below the retail frame. */
+#define TV_LEFT 32.0f
+#define TV_RIGHT 607.0f
+#define TV_TOP 18.0f
+#define TV_BOTTOM 403.0f
+#define TV_CORNER 40.0f
+#define TV_GROW_X 27.0f /* per side: the frame is TV_GROW_X * 2 + 575 = 629 canvas units wide at every aspect (Golden: 1.310 x the height) */
+#define TV_GROW_TOP 4.0f
+#define TV_GROW_BOTTOM 0.0f
+/* The battle party portraits (queue 002167f0), laid out like Persona 4 Golden's at 16:9: hung from the right edge, 1.3 times the PS2 portrait's size,
+ * further down the screen (the COMMAND lettering of the active member spins on a circle around its portrait, and the whole circle stays on the
+ * screen at every aspect and in every slot), the members PARTY_PITCH apart. The retail portrait: HP/SP digits end at canvas x 582 (their quads at 586),
+ * the head's circle starts at x 497.5, a member's slot pitch is 85, and the COMMAND text's circle is centred on (535, 82) with radius 54, so it
+ * spans x 481..589 and y 28..136 of the first slot. Everything is mapped about the ring's top right corner. */
+#define PARTY_SCALE 1.3f
+#define PARTY_RETAIL_RIGHT 589.0f /* canvas x of the retail spin circle's right end */
+#define PARTY_RIGHT 636.0f        /* where it goes: 4 canvas units from the right edge of the screen (the digits then end 12.7 units from it) */
+#define PARTY_RETAIL_TOP 28.0f    /* canvas y of the retail spin circle's top */
+#define PARTY_TOP 6.0f            /* where it goes: 6 units below the top of the screen (the head outline starts at 28) */
+#define PARTY_RETAIL_PITCH 85.0f
+#define PARTY_PITCH 96.5f /* Golden: 102.7; the fourth member's spin circle then still ends above the bottom of the screen (6 + 108 * 1.3 + 3 * 96.5 = 436) */
+#define PARTY_RETAIL_FIRST_CENTRE 83.5f /* y centre of the retail first member's portrait: a draw's slot is its centre's distance from it over the pitch */
+/* The party portraits' circle left edge (x of the 4:3 canvas, retail), and the gap kept between them and the frame. */
+#define TV_PORTRAIT_LEFT 497.5f
+#define TV_GAP 8.0f
+/* Persona 4 Golden's 16:9 frame sits 10.5 % from the left (the centred frame of the same width is at 13.2 %): 22.6 canvas units left of centre. */
+#define TV_GOLDEN_SHIFT 22.6f
+
+static float party_x(float x) { return PARTY_RIGHT + PARTY_SCALE * (x - PARTY_RETAIL_RIGHT); }
+
+int p4gl_layout_party_slot(float y0, float y1)
+{
+    const float position = ((y0 + y1) * 0.5f - PARTY_RETAIL_FIRST_CENTRE) / PARTY_RETAIL_PITCH + 0.5f;
+
+    return position < 1.0f ? 0 : position >= 4.0f ? 3 : (int)position; /* (int) floors the positive values */
+}
+
+float p4gl_layout_party_y(int slot, float y)
+{
+    return PARTY_TOP + PARTY_SCALE * (y - PARTY_RETAIL_TOP - PARTY_RETAIL_PITCH * (float)slot) + PARTY_PITCH * (float)slot;
+}
+
+/* Maps canvas coordinate `v` of the TV frame: [lo, hi] grows by growLo below and growHi above; the `corner` units at each end move
+ * unscaled, the straight part between them stretches. */
+static float tv_warp(float v, float lo, float hi, float corner, float growLo, float growHi)
+{
+    const float a = lo + corner, b = hi - corner;
+
+    if (v <= a) return v - growLo;
+    if (v >= b) return v + growHi;
+    return v - growLo + (growLo + growHi) * (v - a) / (b - a);
+}
+
+static float tv_warp_x(float x) { return tv_warp(x, TV_LEFT, TV_RIGHT, TV_CORNER, TV_GROW_X, TV_GROW_X); }
+static float tv_warp_y(float y) { return tv_warp(y, TV_TOP, TV_BOTTOM, TV_CORNER, TV_GROW_TOP, TV_GROW_BOTTOM); }
+
+/* The horizontal scale and offset (in the canvas's -1..1 units) of a layout in a picture `ratio` times as wide as 4:3 (the CENTER,
+ * LEFT and RIGHT layouts keep the 4:3 scale; FILL is the whole target). */
+static void layout_transform(int layout, float ratio, float *sx, float *dx)
+{
+    *sx = layout != P4GL_LAYOUT_FILL && ratio > 1.0f ? 1.0f / ratio : 1.0f;
+    *dx = 0.0f;
+    if (layout == P4GL_LAYOUT_LEFT) *dx = *sx - 1.0f;
+    if (layout == P4GL_LAYOUT_RIGHT || layout == P4GL_LAYOUT_PARTY) *dx = 1.0f - *sx;
+    if (layout == P4GL_LAYOUT_TV) {
+        /* The battle TV frame is centred; it moves left (never right) as far as Persona 4 Golden moves it at 16:9 (10.5 % to 84.2 % of the
+         * width), and further if the party portraits (PARTY: Golden's size, hung from the right edge) would come within TV_GAP of it. A
+         * wider picture keeps it centred. In the retail frame the portraits sit inside the frame. */
+        const float unit = *sx / 320.0f; /* one canvas unit in the target's -1..1 width */
+        const float portraits = (party_x(TV_PORTRAIT_LEFT) / 320.0f - 1.0f) * *sx + (1.0f - *sx);
+        const float frame = ((TV_RIGHT + TV_GROW_X) / 320.0f - 1.0f) * *sx;
+        const float wide = ratio <= 4.0f / 3.0f ? (ratio - 1.0f) * 3.0f : 1.0f - (ratio - 4.0f / 3.0f) / (1.75f - 4.0f / 3.0f);
+        float shift = portraits - frame - TV_GAP * unit;
+        const float golden = -TV_GOLDEN_SHIFT * unit * (wide < 0.0f ? 0.0f : wide);
+
+        if (golden < shift) shift = golden;
+        if (shift < 0.0f) *dx = shift;
+    }
+}
+
+void p4gl_layout_span(int layout, float x0, float x1, float span[2])
+{
+    float sx, dx;
+
+    layout_transform(layout, p4gl_aspect_width(), &sx, &dx);
+    if (layout == P4GL_LAYOUT_TV) x0 = tv_warp_x(x0), x1 = tv_warp_x(x1);
+    if (layout == P4GL_LAYOUT_PARTY) x0 = party_x(x0), x1 = party_x(x1);
+    span[0] = ((x0 / 320.0f - 1.0f) * sx + dx + 1.0f) * 0.5f;
+    span[1] = ((x1 / 320.0f - 1.0f) * sx + dx + 1.0f) * 0.5f;
+}
+
 static int im2d_canvas(const P4Sky2Vertex *vertices, int32_t count, int width, int height,
                        float canvas[4], float bounds[4])
 {
     const float ratio = p4gl_aspect_width();
     float sx = 1.0f, sy = 1.0f, dx = 0.0f;
-    int layout = sLayout;
+    int layout = layout_force(sLayoutKey, sLayout);
     const uint32_t raster = p4gl_render_state(P4GL_RS_TEXTURERASTER);
     int clip = 0;
 
@@ -1356,6 +2018,18 @@ static int im2d_canvas(const P4Sky2Vertex *vertices, int32_t count, int width, i
             return 0; /* Crop at the full target, not at the centred UI canvas. */
         }
     }
+    if (ratio != 1.0f && width == 640 && height == 448 && (layout == P4GL_LAYOUT_CENTER || layout == P4GL_LAYOUT_LEFT) && !sModelFit && count > 0) {
+        float box[4] = {vertices[0].x, vertices[0].y, vertices[0].x, vertices[0].y};
+        const P4RwRaster *bound = raster != 0 ? (const P4RwRaster *)P4_G2H(raster) : NULL;
+
+        for (int32_t i = 1; i < count; i++) {
+            if (vertices[i].x < box[0]) box[0] = vertices[i].x;
+            if (vertices[i].y < box[1]) box[1] = vertices[i].y;
+            if (vertices[i].x > box[2]) box[2] = vertices[i].x;
+            if (vertices[i].y > box[3]) box[3] = vertices[i].y;
+        }
+        layout = p4gl_layout_element(sLayoutKey, layout, bound != NULL ? bound->width : 0, bound != NULL ? bound->height : 0, box, count);
+    }
     if (ratio != 1.0f && width == 640 && height == 448) {
         /* Frame reads are a complete target, even when split into strips or
          * displaced for feedback/bloom. An untextured 640-wide primitive is
@@ -1385,11 +2059,9 @@ static int im2d_canvas(const P4Sky2Vertex *vertices, int32_t count, int width, i
             }
         }
         if (layout != P4GL_LAYOUT_FILL) {
-            clip = 1;
-            sx = ratio > 1.0f ? 1.0f / ratio : 1.0f;
+            clip = layout != P4GL_LAYOUT_OPEN; /* OPEN keeps the 4:3 scale and centre but not its edges */
+            layout_transform(layout, ratio, &sx, &dx);
             sy = ratio < 1.0f ? ratio : 1.0f;
-            if (layout == P4GL_LAYOUT_LEFT) dx = sx - 1.0f;
-            if (layout == P4GL_LAYOUT_RIGHT) dx = 1.0f - sx;
         }
         if (raster == 0 && layout == P4GL_LAYOUT_FILL && !clip && sTargetOverrideW == 0) {
             const uint32_t nativeWidth = p4gl_aspect_native_width();
@@ -1404,6 +2076,7 @@ static int im2d_canvas(const P4Sky2Vertex *vertices, int32_t count, int width, i
             dx = solidOffset;
         }
     }
+    sLastLayout = layout;
     canvas[0] = sx; canvas[1] = sy; canvas[2] = dx; canvas[3] = 0;
     if (clip) {
         const float halfX = sx;
@@ -1412,6 +2085,57 @@ static int im2d_canvas(const P4Sky2Vertex *vertices, int32_t count, int width, i
         bounds[2] = dx + halfX; bounds[3] = halfY;
     }
     return clip;
+}
+
+/* The battle TV frame's vertices, moved by tv_warp_x / tv_warp_y (the layout's affine map then places them): the frame polygons, the side bar and the
+ * corner static tiles all go through the same map, so the static keeps filling the frame. Returns the warped copy (valid until the next call). */
+static const P4Sky2Vertex *tv_warp_vertices(const P4Sky2Vertex *vertices, int32_t count)
+{
+    static P4Sky2Vertex *copy;
+    static int32_t capacity;
+
+    if (count > capacity) {
+        P4Sky2Vertex *grown = (P4Sky2Vertex *)realloc(copy, (size_t)count * sizeof *copy);
+
+        if (grown == NULL) return vertices;
+        copy = grown;
+        capacity = count;
+    }
+    for (int32_t i = 0; i < count; i++) {
+        copy[i] = vertices[i];
+        copy[i].x = tv_warp_x(vertices[i].x);
+        copy[i].y = tv_warp_y(vertices[i].y);
+    }
+    return copy;
+}
+
+/* The party portraits' vertices of one draw, moved by party_x / p4gl_layout_party_y for the party slot the draw belongs to (a portrait's pieces -
+ * head, gauge bars, digits, the COMMAND arc - are separate draws that each lie within one slot's band). Returns the moved copy. */
+static const P4Sky2Vertex *party_warp_vertices(const P4Sky2Vertex *vertices, int32_t count)
+{
+    static P4Sky2Vertex *copy;
+    static int32_t capacity;
+    float top = vertices[0].y, bottom = top;
+    int slot;
+
+    if (count > capacity) {
+        P4Sky2Vertex *grown = (P4Sky2Vertex *)realloc(copy, (size_t)count * sizeof *copy);
+
+        if (grown == NULL) return vertices;
+        copy = grown;
+        capacity = count;
+    }
+    for (int32_t i = 1; i < count; i++) {
+        if (vertices[i].y < top) top = vertices[i].y;
+        if (vertices[i].y > bottom) bottom = vertices[i].y;
+    }
+    slot = p4gl_layout_party_slot(top, bottom);
+    for (int32_t i = 0; i < count; i++) {
+        copy[i] = vertices[i];
+        copy[i].x = party_x(vertices[i].x);
+        copy[i].y = p4gl_layout_party_y(slot, vertices[i].y);
+    }
+    return copy;
 }
 
 /* Prepares a draw with the destination alpha test: the frame buffer as it is, a copy of the current target on texture unit 1. */
@@ -1511,6 +2235,9 @@ static int im2d_material(int width, int height, int pw, int ph, int nw, int nh, 
     if (cells) {
         p4gl_glUniform2f(sCellPhysicalLocation, (GLfloat)pw, (GLfloat)ph);
         p4gl_glUniform2f(sCellNativeLocation, (GLfloat)nw, (GLfloat)nh);
+        if (cells >= 3 && sXInt) {
+            p4gl_glUniform2f(sCellInvKLocation, 1.0f / (GLfloat)sXK[0], 1.0f / (GLfloat)sXK[1]);
+        }
     } else {
         p4gl_glUniform2f(sPixelDensityLocation, (float)pw / width * canvas[0],
                         (float)ph / height * canvas[1]);
@@ -1530,6 +2257,15 @@ static int im2d_material(int width, int height, int pw, int ph, int nw, int nh, 
     p4gl_glUniform1f(sAlphaRefLocation, alphaRef);
     p4gl_glUniform1i(sAlphaInvertLocation, 0);
     return 1;
+}
+
+/* Whether every vertex has alpha 0 (the Z-only clip quads of the dungeon map: see the alpha test comment in im2d_draw). */
+static int im2d_alpha_all_zero(const P4Sky2Vertex *vertices, int32_t numVertices)
+{
+    for (int32_t i = 0; i < numVertices; i++) {
+        if (vertices[i].a >= 0.5f) return 0;
+    }
+    return numVertices > 0;
 }
 
 /* Alpha-test pass culling for UI draws (p4gl_passcull.h; the atomic draw does the same in p4gl_atomic.c). Under AFAIL = FB_ONLY / RGB_ONLY a draw is two draws: the
@@ -1590,7 +2326,7 @@ static int32_t im2d_draw(GLenum mode, const P4Sky2Vertex *vertices, int32_t numV
                          const uint16_t *indices, int32_t numIndices)
 {
     int width = 0, height = 0, pw, ph, nw, nh;
-    int fbOnly, cells = 0, ok = 1;
+    int fbOnly, ateOff, zWrite, cells = 0, ok = 1;
     int32_t fbFunc = 0;
     float fbRef = 0.0f;
     const int line = mode == GL_LINES || mode == GL_LINE_STRIP;
@@ -1602,6 +2338,7 @@ static int32_t im2d_draw(GLenum mode, const P4Sky2Vertex *vertices, int32_t numV
     int clip;
     ImTextureState texture;
     unsigned configured = 0, inverted = 0, cull;
+    int prepared = 0;
     int current = -1, single, materialDone = 0;
 
     /* The VBO and destination-alpha copy are refreshed by each actual draw. Nothing here
@@ -1618,7 +2355,7 @@ static int32_t im2d_draw(GLenum mode, const P4Sky2Vertex *vertices, int32_t numV
     im2d_gs_log(mode, vertices, numVertices);
     if (p4gl_gs_skip()) return 1;
     if (line && lineCount <= 0) return 1;
-    {
+    if (p4gl_drawlog_wanted()) { /* the box and colour are for the log only (p4gl_drawlog returns 1 at once for a draw it does not log) */
         float bb[4] = {1e9f, 1e9f, -1e9f, -1e9f}, color[4];
         for (int32_t i = 0; i < numVertices; i++) {
             if (vertices[i].x < bb[0]) bb[0] = vertices[i].x;
@@ -1631,14 +2368,36 @@ static int32_t im2d_draw(GLenum mode, const P4Sky2Vertex *vertices, int32_t numV
         if (!p4gl_drawlog("im2d", (int)mode, count, bb, color, NULL)) return 1;
     }
     clip = im2d_canvas(vertices, numVertices, width, height, canvas, bounds);
+    if (p4gl_aspect_width() != 1.0f) layout_log(sLastLayout, clip, vertices, numVertices, p4gl_render_state(P4GL_RS_TEXTURERASTER));
+    if (sLastLayout == P4GL_LAYOUT_TV && width == 640 && height == 448) { /* line draws too: the frame's outline strips */
+        vertices = tv_warp_vertices(vertices, numVertices);
+        uploadVertices = vertices;
+    }
+    if (sLastLayout == P4GL_LAYOUT_PARTY && width == 640 && height == 448) {
+        vertices = party_warp_vertices(vertices, numVertices);
+        uploadVertices = vertices;
+    }
     pw = width; ph = height;
     p4gl_target_pixel_size(&pw, &ph);
     nw = width; nh = height;
     if (!(sTargetOverrideW > 0 && sTargetOverrideH > 0) && width == 640 && height == 448)
         nw = (int)p4gl_aspect_native_width();
+    if (width == 640 && height == 448 && !(sTargetOverrideW > 0 && sTargetOverrideH > 0)) {
+        im2d_prewarm(pw, ph, nw, nh);
+    }
     if (!line && (pw != nw || ph != nh)) {
+        if (!im2d_prepare_texture(&texture)) return 0;
+        prepared = 1;
+        im2d_exact_context(width, height, pw, ph, nw, nh, canvas, bounds, clip, &texture);
         cells = cell_build(mode, vertices, indices, (uint32_t)count);
         if (cells < 0) return 0;
+        if (sStatOn < 0) sStatOn = p4gl_gl_opt_in("P4PC_IM2D_CELLSTATS");
+        if (cells && sStatOn && ++sStatDraws % 4000u == 0) {
+            fprintf(stderr, "p4gl: im2d cells (rects, Mpx): tri-runs %llu | kind1 %llu %.2f kind2 %llu %.2f kind3 %llu %.2f kind4 %llu %.2f | a %llu %.2f b? %llu %.2f c %llu %.2f d-flat %llu %.2f dv %llu %.2f d-nearest %llu %.2f d-linear %llu %.2f d-cont %llu %.2f\n",
+                    sStatCount[0], sStatCount[1], sStatArea[1] * 1e-6, sStatCount[2], sStatArea[2] * 1e-6, sStatCount[3], sStatArea[3] * 1e-6, sStatCount[4], sStatArea[4] * 1e-6,
+                    sStatCount[8], sStatArea[8] * 1e-6, sStatCount[9], sStatArea[9] * 1e-6, sStatCount[10], sStatArea[10] * 1e-6, sStatCount[11], sStatArea[11] * 1e-6,
+                    sStatCount[12], sStatArea[12] * 1e-6, sStatCount[13], sStatArea[13] * 1e-6, sStatCount[14], sStatArea[14] * 1e-6, sStatCount[15], sStatArea[15] * 1e-6);
+        }
     }
     if (line) {
         if (!im2d_line_layout(mode, &uploadVertices, &uploadCount, indices, numIndices)) return 0;
@@ -1661,19 +2420,30 @@ static int32_t im2d_draw(GLenum mode, const P4Sky2Vertex *vertices, int32_t numV
         p4gl_glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, sEbo);
         p4gl_glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)numIndices * sizeof(uint16_t), indices, GL_STREAM_DRAW);
     }
-    if (!im2d_prepare_texture(&texture)) return 0;
+    if (!prepared && !im2d_prepare_texture(&texture)) return 0;
     if (p4gl_sky_date()) p4gl_dest_alpha_snapshot(pw, ph);
     p4gl_sky_apply_blend();
-    fbOnly = p4gl_gs_alpha_color_fail(p4gl_sky_test_raw(), &fbFunc, &fbRef);
-    p4gl_depth_apply_values(p4gl_render_state_or(P4GL_RS_ZTESTENABLE, 1u) != 0u,
-                            !line && p4gl_render_state_or(P4GL_RS_ZWRITEENABLE, 1u) != 0u);
+    /* The dungeon map and the floor name are clipped by four untextured quads of alpha 0 around the box that write only Z: the tiles and letters drawn
+     * after them fail the depth test outside the box. The PCSX2 GS dumps show those quads (TEST_1 517fb / 1801 of the game) reaching the GS as 517fa /
+     * 51800, the alpha test off; with the game's own test (GEQUAL 0x80, AFAIL FB_ONLY, or NEVER) their alpha 0 would fail and write no Z, so nothing
+     * would be clipped. That holds only for a draw whose vertices all have alpha 0 and that writes every colour channel. Other untextured draws that
+     * write Z keep the game's test: the Compendium's description page lays a translucent panel (alpha 114 of 128: below AREF 0x7f, so AFAIL FB_ONLY
+     * writes its colour and no Z) over the whole page, and the text, boxes and model drawn after it must not fail the depth test against it; with the
+     * test off the panel wrote Z and hid the page. */
+    zWrite = !line && p4gl_render_state_or(P4GL_RS_ZWRITEENABLE, 1u) != 0u;
+    ateOff = !texture.textured && zWrite && p4gl_frame_mask_get() == 0u && im2d_alpha_all_zero(vertices, numVertices);
+    fbOnly = ateOff ? 0 : p4gl_gs_alpha_color_fail(p4gl_sky_test_raw(), &fbFunc, &fbRef);
+    p4gl_depth_apply_values(p4gl_render_state_or(P4GL_RS_ZTESTENABLE, 1u) != 0u, zWrite);
     p4gl_glDisable(GL_CULL_FACE);
     p4gl_frame_mask_apply();
     cull = fbOnly ? im2d_pass_cull(fbFunc, fbRef, line, cells, vertices, numVertices, indices, numIndices, &texture) : 0u;
     single = cull != 0u;
+    sXTex = texture.textured != 0;
+    sXCont = texture.textured != 0 && texture.continuous != 0;
+    sXNoAlpha = (single ? 0 : fbOnly ? fbFunc : p4gl_sky_alpha_func()) == 0; /* the alpha function of both passes (nothing discards: the program has no alpha test) */
     for (int pass = 0; pass < (fbOnly ? 2 : 1) && ok; pass++) {
-        const int alphaFunc = single ? 0 : fbOnly ? fbFunc : p4gl_sky_alpha_func();
-        const float alphaRef = single ? 0.0f : fbOnly ? fbRef : p4gl_sky_alpha_ref();
+        const int alphaFunc = single || ateOff ? 0 : fbOnly ? fbFunc : p4gl_sky_alpha_func();
+        const float alphaRef = single || ateOff ? 0.0f : fbOnly ? fbRef : p4gl_sky_alpha_ref();
         if (cull & (1u << pass)) continue; /* this draw covers no pixel */
         if (pass) {
             p4gl_glDepthMask(GL_FALSE);
@@ -1831,4 +2601,5 @@ void p4gl_im2d_context_lost(void)
     sCellCount = sCellRunCount = sCellIndexCount = 0;
     sCellBase = SIZE_MAX;
     sReady = sFailed = 0;
+    sPrewarmKey = -1;
 }

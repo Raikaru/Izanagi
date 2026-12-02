@@ -71,7 +71,8 @@ into a linear image (a detiling copy) for OpenGL; with decoding that was about 5
 - **GPU conversion** (`src/render/p4gl_yuv.c`). The Y, Cb and Cr planes (a third of the RGBA bytes) are uploaded as R8 textures and a
   fragment shader writes the raster's texture. Integer products, shifts and clamping reproduce the pinned FFmpeg7.1.1
   limited-range BT.601 converter: x86 truncates each signed-high16 product; native AArch64 SIMD uses signed-high15 products and a rounded
-  final shift. Android's dependency build disables assembler, so its distinct generic-C model folds
+  final shift. Android's dependency build (`ci/android/build_deps.sh`) enables FFmpeg's assembler on arm64-v8a (NEON, the AArch64 model above, as on
+  macOS arm64) and x86_64 (the x86 model); only the 32-bit Android ABIs, built without it, use a distinct generic-C model that folds
   [FFmpeg's table construction](https://raw.githubusercontent.com/FFmpeg/FFmpeg/n7.1.1/libswscale/yuv2rgb.c)
   into integer chroma offsets and a rounded luma lookup rather than using the NEON model or an idealized matrix.
   The shared literal is `p4gl_yuv_shader.h`; unqualified native CPU families retain the reference CPU converter.
@@ -116,3 +117,59 @@ It is not measured host time or a selectable loading delay.
 fatal, so a host decoder/library symbol cannot silently resolve to a game
 trap. `sfd_decode`, `mwply` and the movie-task witnesses retain their existing
 decode, status, frame/audio and caller-order checks.
+
+## 7. Golden's movies on Android: hardware decode and GPU scaling
+
+Golden's VP9 movies (`docs/golden_mode/movies.md`, "Hardware decode (Android)") go through `p4_golden_movie_next`, which now has two producers behind one interface:
+the phone's MediaCodec VP9 decoder and libavcodec. Everything this page lists for the player (frame numbers, first frame after 20 updates, the clock, status, the held
+pictures and their stamps) is produced the same way for both, because the hardware path returns the same `AVFrame` with the same display crop and the colour read
+from the VP9 header. The upload then scales the held picture to the movie's raster on the GPU (`p4gl_raster_set_yuv420_scaled`) instead of libswscale.
+
+Switches: `movie.hwdecode` / `P4PC_MOVIE_HWDECODE` (`auto`|`off`), `movie.hwverify` / `P4PC_MOVIE_HWVERIFY`, `movie.gpuscale` / `P4PC_MOVIE_GPUSCALE`, `movie.gpu` /
+`P4PC_MOVIE_GPU`, `P4PC_MOVIE_HWTRACE=1`.
+
+Checks: `golden_hwvideo` (every picture of the embedded synthetic streams, and of any IVF given with `--ivf`, byte for byte against libavcodec where a hardware decoder
+exists; the VP9 colour parser against libavcodec's colour on every platform), `golden_hwvideo_player` (the player against a stand-in decoder with injected faults: refusal,
+wrong picture, error, stall, early end, wrong index/size/layout, a decoder that holds more pictures than the player queues, a decoder with a tiny input queue; every case must end
+with libavcodec's pictures in order and the pictures already handed out intact), `movie_scale_gles` / `movie_scale_gl` (the GPU scaler's bound against libswscale).
+`golden_movie_bench MOVIE.usm [--convert]` plays a USM the way `mwply.c` does without an audio clock and prints dropped pictures, time per `p4_golden_movie_next` and per
+conversion, and CPU; `golden_hwvideo_test --bench N --ivf FILE` times the two decoders alone. Both are developer tools.
+
+### Measured on a Galaxy S20+ (SM-G986U1, Snapdragon 865, Android 13, `OMX.qcom.video.decoder.vp9`)
+
+Synthetic libvpx streams (no Golden data left the owner's PC): 1920x1088 and 1280x720, 3 and 2 Mbit/s, BT.709 limited (`hd1088`, `hd720`), and the PerfAudioAndroid pair
+(1920x1080 at 9 Mbit/s, 1280x720 at 4 Mbit/s: costlier to decode). The decoder outputs NV12 with `stride` = width, `slice-height` = height, no crop, and reports
+colour range 0 whatever the stream says.
+
+- **Bit-exact.** All pictures of every stream, byte for byte against libavcodec: the three embedded fixtures (200x120 included), 150 pictures of 1920x1088 and 1280x720,
+  and 150 of 1280x720 with alt-ref superframes.
+- **Decoding alone** (ms per picture, 1920x1088 / 1280x720): libavcodec with NEON, free cores 4.5 / 2.2, pinned to the 4 A55s (`taskset 0f`) 23.3 / 10.2; without assembler
+  (the build before the asm entry) 9.8 / 4.9 free; hardware 2.7-3.1 / 1.9-2.0 wall, 2.6 / 1.8 CPU of this process, of which 1.4-1.5 / 0.8 is the NV12 to I420 copy. On the
+  9 Mbit/s 1080p stream PerfAudioAndroid measured libavcodec at 50 ms on an A55 (single thread, as the game decodes).
+- **The player on 4 A55s** (`golden_movie_bench --convert`, 29.97 Hz, pictures delivered of 450, game thread busy; the conversion is libswscale to 640x448 RGBA):
+
+  | stream | hardware | libavcodec (asm) | libavcodec (no asm) |
+  |---|---|---|---|
+  | 1920x1088, 3 Mbit/s | 445 delivered, 5 dropped, 14 late updates, 82% busy | 194, 256 dropped, 99% | 21, 429 dropped |
+  | 1920x1080, 9 Mbit/s | 538, 2 dropped, 84% | 34, 506 dropped | 15, 525 dropped |
+  | 1280x720, 2 Mbit/s | 448, 2 dropped, 66% | 443, 7 dropped, 79% | 174, 276 dropped |
+
+  Per picture on an A55 with hardware decode: `p4_golden_movie_next` 4.5 ms (the first one 100-300 ms: codec start-up plus the first-picture check), libswscale conversion
+  25 ms. The conversion is what is left, hence the GPU scaler. On free cores all three hold 30 fps at 1920x1088 (hardware 57% busy against 53-72%), and the hardware
+  decoder's CPU is lower still (the conversion runs at a low clock when the thread sleeps more: 17 ms against 7 ms).
+- **Opening** a hardware decoder takes 80 ms (150 ms the first time in a process); closing about 30 ms.
+- **GPU scaler**: the bound is in "GPU scaling" (docs/golden_mode/movies.md). It moves the 25 ms conversion off the CPU; the CPU keeps the upload of the three planes.
+
+### What a budget Mali / PowerVR phone may do differently
+
+- Output formats: Exynos and MediaTek decoders commonly give NV12 (`21`) or I420 (`19`) with `stride`/`slice-height`; some give vendor tiled or compressed formats
+  (Samsung `0x7FC00002`-style, MediaTek block formats) or only `COLOR_FormatYUV420Flexible` (`0x7F420888`), which the byte-buffer interface cannot describe: those are
+  refused at the first picture and libavcodec plays. A new layout is one case in `p4_hwvp9_take`.
+- Slice height and stride: often 16- or 32-aligned (`1088` for 1080) with a crop rectangle: handled; an odd crop origin is refused.
+- Colour aspects: some codecs report standard/range 0, others BT.601 for a 709 stream (the S20+ says 601 for a stream tagged SMPTE 170M and 709 for 709, range always 0).
+  They are logged, not used.
+- Decoders that hold several pictures before the first output (the player grows its queue) or have few input buffers (a stall is given up after about 2 s and libavcodec takes over).
+- Start-up and `configure` on some decoders take hundreds of ms; the first-picture check adds one software decode of a key frame (larger on a Mali-class little core).
+- Only Android's own software VP9 decoder: refused by name (API 28+; before it the name is not known and such a decoder would be accepted, with no gain and no harm).
+- Minimum frame sizes (the S20+ accepted 200x120; others refuse below 128x128): a refusal is a fallback.
+- `low-latency` and `priority` are set on configuration; older codecs ignore them.

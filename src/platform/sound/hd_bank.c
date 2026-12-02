@@ -305,6 +305,7 @@ int p4sq_parse(const uint8_t *sq, uint32_t size, P4Sq *out)
             set->seqs[k].vol = sq[qo + 4];
             set->seqs[k].pan = sq[qo + 5];
             set->seqs[k].ticks_per_sec = (uint16_t)rd16(sq + qo + 6);
+            set->seqs[k].head = hsz;
             set->seqs[k].len = len;
             set->seqs[k].events = s.image + qo + hsz;
         }

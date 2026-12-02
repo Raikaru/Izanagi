@@ -33,4 +33,7 @@ def main():
 
 
 if __name__ == "__main__":
+    if sys.platform == "darwin":
+        print("SKIP: macOS has no 32-bit x86 (-m32) host build")
+        sys.exit(77)
     main()

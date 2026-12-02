@@ -329,12 +329,6 @@ Golden interception sidecar. Its exact admission, publication and resets
 are specified in [effect-target-state.md](effect-target-state.md); do not
 substitute reactionFlag E0 or message.blocked for either input.
 
-These two target inputs are not aliases: Golden17C binds native
-`targetBlock.specialHitFlag` at PS2+E4, while Golden184 is a result-scoped
-Golden interception sidecar. Its exact admission, publication and resets
-are specified in [effect-target-state.md](effect-target-state.md); do not
-substitute reactionFlag E0 or message.blocked for either input.
-
 | `x` | Any qualifying target | Target index | First delay | `0x800` target delay |
 | ---: | --- | ---: | ---: | ---: |
 | -12 | yes | 2 | 12 | 10 |
@@ -632,3 +626,6 @@ The [resource and native-helper addendum](effect-interception-resources.md)
 qualifies the R_BLOCK.BED loader/lifetime and the902/A02/506 projections shared
 with [M8f](m8f-battle-effects.md). In particular A02 is an immediate voice cue,
 not the native multi-step A03 voice packet or a unit text message.
+
+
+Import note: re-imported by the Golden battle resource closure step; an earlier Golden step had superseded this document in the specification tree.

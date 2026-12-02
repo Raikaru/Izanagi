@@ -6,12 +6,14 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <math.h>
 
 #include "p4gl.h"
 #include "p4pc/platform.h"
 #include "p4pc/capture_state.h"
 #include "p4pc/battle_live.h"
 #include "p4gl_gl.h"
+#include "../platform/config/p4cfg.h"
 #if defined(P4_MOD_GAME_BINDINGS) && defined(P4_MOD_LUAU)
 #include "p4pc/mod_services.h"
 #endif
@@ -24,6 +26,7 @@
 #define P4_CAMERA_PROJECTION 20   /* RwObjectHasFrame (including sync callback) is 20 bytes */
 #define P4_PROJECTION_PARALLEL 2u    /* RwCameraProjection rwPARALLEL; rwPERSPECTIVE is 1 */
 #define P4_CAMERA_VIEWWINDOW 104   /* RwCamera.viewWindow (RwV2d) */
+#define P4_CAMERA_VIEWOFFSET 120   /* RwCamera.viewOffset (RwV2d), after recipViewWindow at 112 */
 #define P4_CAMERA_NEAR 128         /* RwCamera.nearPlane */
 #define P4_CAMERA_FAR 132          /* RwCamera.farPlane */
 
@@ -73,6 +76,62 @@ float p4gl_aspect_width(void)
 uint32_t p4gl_aspect_native_width(void)
 {
     return sAspectNativeWidth;
+}
+
+/* P4PC_SCENE_FOV_LOG=1: one stderr line per change of an event camera's FOV (the widescreen scene-FOV gate reads them). */
+static __attribute__((noinline)) void scene_fov_log(float fov, float out, float aspect)
+{
+    static int enabled = -1;
+    static float lastIn, lastOut;
+    const char *value;
+
+    if (enabled < 0) {
+        value = getenv("P4PC_SCENE_FOV_LOG");
+        enabled = value != NULL && *value != '\0' && *value != '0';
+    }
+    if (!enabled || (fov == lastIn && out == lastOut)) return;
+    lastIn = fov;
+    lastOut = out;
+    fprintf(stderr, "p4gl: event camera fov %.4f -> %.4f (aspect %.4f)\n", fov, out, aspect);
+}
+
+/* The retail float libm cores that include/p4pc/libc_rename.h binds tanf and atanf to: a camera value the game reads must not
+ * come from the host's libm (tools/crt_guard.py). */
+extern float func_0044b868(float x); /* tanf */
+extern float func_0044b340(float x); /* atanf */
+
+static float scene_fov(float fov);
+
+/* The event camera's field of view (degrees) for the wide picture. Event scenes were staged for a 4:3 frame: the game parks
+ * characters just outside it, and a wider camera shows them walking in place. PCSX2's widescreen patch (SLUS-21782
+ * "zoom fix", 0x0026c620..0x0026c658) divides the FOV that MT_Scene_UpdateCameraResource (0x0026c310) passes to
+ * K_View_SetFov by 1.2578125 (0x3fa10000) at 16:9, where the camera is Hor+ (aspect 16/9): the sides show 1.02..1.05 times the 4:3
+ * width, the top and bottom are cropped. The same width is kept at every other aspect A: the vertical half-extent (tan of half
+ * the FOV) is scaled by (16/9)/A, so 16:10 crops less and 21:9 / 32:9 more; a scene is never made wider than its own FOV
+ * (aspects below about 1.39 are plain Hor+), nor changed at 4:3. Field and battle cameras do not come through here.
+ * video.cutscene_fov = wide leaves event cameras as every other camera. */
+float p4gl_scene_fov(float fov)
+{
+    const float out = scene_fov(fov);
+
+    scene_fov_log(fov, out, sAspectWidth * (4.0f / 3.0f));
+    return out;
+}
+
+static float scene_fov(float fov)
+{
+    const float divisor = 1.2578125f;
+    const float aspect = sAspectWidth * (4.0f / 3.0f);
+    const float patchAspect = 16.0f / 9.0f;
+    float half, extent, patched;
+
+    if (sAspectWidth <= 1.0f || fov <= 0.0f || fov >= 170.0f || !p4cfg_video()->cutsceneFov) return fov;
+    half = fov * (3.14159265358979f / 360.0f);
+    if (fabsf(aspect - patchAspect) < 1.0e-3f) return fov / divisor;
+    extent = func_0044b868(half);
+    patched = func_0044b868(half / divisor) * (patchAspect / aspect);
+    if (patched >= extent) return fov;
+    return func_0044b340(patched) * (360.0f / 3.14159265358979f);
 }
 
 static void camera_dirty(void *camera)
@@ -171,6 +230,36 @@ static float camera_f32(const void *camera, size_t off)
     return value;
 }
 
+/* The view window and view offset an open camera update projects with. RenderWare builds the camera's view matrix from them when the update begins; a
+ * RwCameraSetViewWindow / RwCameraSetViewOffset from inside the update only marks the frame dirty, and the matrix is rebuilt at the next update. The game
+ * does exactly that around its 3D Persona model (y_fclModel.c fclModelBeginDraw sets FOV 40 and the model's view offset, fclModelRestoreDrawState puts the
+ * FOV back and never the offset): in the retail frame of the Compendium's description page the model is drawn with the camera's own 55 degrees, 1.43 times
+ * smaller than the 40 the callback sets, and with the offset set by the update before. Reading the fields at draw time instead gave 40 degrees at once.
+ * A camera outside an update (the viewer, a mod lease) reads its fields live. */
+static struct {
+    const void *camera;
+    float view[2];
+    float offset[2];
+} sUpdateView[P4_CAMERA_STACK];
+
+static void camera_update_view(const void *camera, float view[2], float offset[2])
+{
+    for (unsigned i = (unsigned)sDepth; i != 0; ) {
+        --i;
+        if (sUpdateView[i].camera == camera) {
+            view[0] = sUpdateView[i].view[0];
+            view[1] = sUpdateView[i].view[1];
+            offset[0] = sUpdateView[i].offset[0];
+            offset[1] = sUpdateView[i].offset[1];
+            return;
+        }
+    }
+    view[0] = camera_f32(camera, P4_CAMERA_VIEWWINDOW);
+    view[1] = camera_f32(camera, P4_CAMERA_VIEWWINDOW + 4);
+    offset[0] = camera_f32(camera, P4_CAMERA_VIEWOFFSET);
+    offset[1] = camera_f32(camera, P4_CAMERA_VIEWOFFSET + 4);
+}
+
 /* RwCamera.projectionType: rwPERSPECTIVE (1) or rwPARALLEL (2). */
 static uint32_t camera_projection(const void *camera)
 {
@@ -191,6 +280,21 @@ float p4gl_camera_retail_view_x(const void *camera)
             return sAspectStack[i].viewX;
     }
     return camera_f32(camera, P4_CAMERA_VIEWWINDOW);
+}
+
+/* The factor p4gl_aspect_camera_begin applies to the view window of this camera inside its update: the aspect multiplier for the main perspective camera, 1 for a
+ * parallel camera or a camera texture. Game code that sizes something from the view window OUTSIDE an update (the field rain's columns) reads the retail window,
+ * because the update's end restores it; this is the factor to the window the same camera is drawn with. */
+float p4gl_camera_wide_scale(const void *camera)
+{
+    uint32_t frameBuffer;
+    const P4RwRaster *raster;
+
+    if (camera == NULL || camera_projection(camera) != 1u) return 1.0f;
+    memcpy(&frameBuffer, (const uint8_t *)camera + P4_CAMERA_FRAMEBUFFER, sizeof frameBuffer);
+    raster = P4_G2H(frameBuffer);
+    if (raster != NULL && (raster->cType & 7u) == P4_RASTER_TYPE_CAMERATEXTURE) return 1.0f;
+    return sAspectWidth;
 }
 
 /* RwCamera.object.parent: the camera's RwFrame; RwFrame.ltm (RwMatrix) sits at +80. */
@@ -247,8 +351,10 @@ static void object_to_camera(const void *ltm, const void *camera, float m[4][4])
  * is the identity. Returns 0 for a degenerate camera. */
 int p4gl_camera_object_matrix(const void *ltm, const void *camera, float m[4][4], float mvpCol[16])
 {
-    float vwX = camera_f32(camera, P4_CAMERA_VIEWWINDOW);
-    float vwY = camera_f32(camera, P4_CAMERA_VIEWWINDOW + 4);
+    float view[2];
+    float offset[2];
+    float vwX;
+    float vwY;
     float nearPlane = camera_f32(camera, P4_CAMERA_NEAR);
     float farPlane = camera_f32(camera, P4_CAMERA_FAR);
     float mvp[4][4];
@@ -256,9 +362,13 @@ int p4gl_camera_object_matrix(const void *ltm, const void *camera, float m[4][4]
     float b;
     float bigA;
     float bigB;
+    float fit;
     int r;
     int c;
 
+    camera_update_view(camera, view, offset);
+    vwX = view[0];
+    vwY = view[1];
     if (!(vwX > 0.0f) || !(vwY > 0.0f) || !(nearPlane > 0.0f) || !(farPlane > nearPlane)) {
         fprintf(stderr, "p4gl_camera: degenerate camera (view window %g x %g, near %g, far %g)\n",
                 (double)vwX, (double)vwY, (double)nearPlane, (double)farPlane);
@@ -269,12 +379,10 @@ int p4gl_camera_object_matrix(const void *ltm, const void *camera, float m[4][4]
 
     a = -1.0f / vwX;
     b = 1.0f / vwY;
-    {
-        const float fit = p4gl_layout_model_scale();
-        if (fit != 1.0f) {
-            a *= fit;
-            b *= fit;
-        }
+    fit = p4gl_layout_model_scale();
+    if (fit != 1.0f) {
+        a *= fit;
+        b *= fit;
     }
     if (camera_projection(camera) == P4_PROJECTION_PARALLEL) {
         /* A parallel camera (the field's shadow camera: k_shadow.c FldShadow_CreateCaster, RwCameraSetProjectionType(camera, 2)) does not divide
@@ -297,6 +405,19 @@ int p4gl_camera_object_matrix(const void *ltm, const void *camera, float m[4][4]
             mvp[1][c] = b * m[1][c];
             mvp[2][c] = bigA * m[2][c] + bigB * m[3][c];
             mvp[3][c] = m[2][c];
+        }
+        /* RwCamera.viewOffset moves the apex of the view volume sideways while the view window keeps its edges (bacamera.c, the "offset eye" matrix of
+         * RwCameraBeginUpdate): the eye is shifted by the offset at depth 1, so the clip coordinates gain (offset / viewWindow) * (z - 1) in x and in y
+         * (from the view matrix RwCameraBeginUpdate builds: at.x = 0.5 + 0.5 * offX / viewWindow.x, at.y = 0.5 - 0.5 * offY / viewWindow.y). The
+         * Compendium and fusion pages stand their 3D Persona model right of the text box with it (y_fclModel.c, the model table's 200, -30 of 640x448). */
+        if (offset[0] != 0.0f || offset[1] != 0.0f) {
+            const float kx = fit * offset[0] / vwX;
+            const float ky = fit * offset[1] / vwY;
+
+            for (c = 0; c < 4; c++) {
+                mvp[0][c] += kx * (m[2][c] - m[3][c]);
+                mvp[1][c] += ky * (m[2][c] - m[3][c]);
+            }
         }
     }
     {
@@ -330,10 +451,16 @@ int p4gl_camera_object_matrix(const void *ltm, const void *camera, float m[4][4]
  * degenerate camera. */
 int p4gl_camera_projection(const void *camera, float out[6])
 {
-    float vwX = camera_f32(camera, P4_CAMERA_VIEWWINDOW);
-    float vwY = camera_f32(camera, P4_CAMERA_VIEWWINDOW + 4);
+    float view[2];
+    float offset[2];
+    float vwX;
+    float vwY;
     float nearPlane = camera_f32(camera, P4_CAMERA_NEAR);
     float farPlane = camera_f32(camera, P4_CAMERA_FAR);
+
+    camera_update_view(camera, view, offset);
+    vwX = view[0];
+    vwY = view[1];
 
     if (!(vwX > 0.0f) || !(vwY > 0.0f) || !(nearPlane > 0.0f) || !(farPlane > nearPlane)) {
         fprintf(stderr, "p4gl_camera: degenerate camera (view window %g x %g, near %g, far %g)\n",
@@ -394,6 +521,9 @@ int32_t func_003f6a10(void *pOut, void *pInOut, int32_t nI)
     sDepth++;
     sCurrentCamera = pInOut;
     sTextureTarget = fb;
+    sUpdateView[sDepth - 1].camera = pInOut;
+    memcpy(sUpdateView[sDepth - 1].view, (const uint8_t *)pInOut + P4_CAMERA_VIEWWINDOW, sizeof sUpdateView[0].view);
+    memcpy(sUpdateView[sDepth - 1].offset, (const uint8_t *)pInOut + P4_CAMERA_VIEWOFFSET, sizeof sUpdateView[0].offset);
     return 1;
 }
 

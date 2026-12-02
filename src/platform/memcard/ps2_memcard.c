@@ -382,7 +382,13 @@ int32_t func_00431f28(int32_t socket, const char *name, void *buf, uint32_t offs
     FILE *f;size_t got=0;int32_t res;
     if(!validSocket(socket))return P4PC_MC_ERR_SOCKET;
     if(sPending)return P4PC_MC_ERR_BUSY;
-    if(p4_mod_save_transport_saving())return P4PC_MC_ERR_BUSY;
+    if(p4_mod_save_transport_saving()){
+        /* BUSY completes nothing: the game polls forever for a result that never comes (the card check stuck on "Checking
+         * memory card"). So only a save that is really under way refuses a read. begin ran at the overwrite prompt, and a
+         * player who declines it leaves the lock/stage with no file written: nothing to protect, abandon it and read. */
+        if(p4_mod_save_transport_in_flight())return P4PC_MC_ERR_BUSY;
+        p4_mod_save_transport_abort();
+    }
     int full_candidate=!offset&&size>=4100&&saveTarget(socket,name,slot,&file)&&file&&!strcmp(file,slot);
     if(full_candidate){
         p4_mod_save_transport_load_abort();

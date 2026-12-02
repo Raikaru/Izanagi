@@ -1,5 +1,37 @@
 # Every test that runs the i386 game executable (`p4pc`) is also registered for the 64-bit one (`p4pc64`) as <name>64, with the same command line: the full-game
 # gates (battle, camp, save, systems, story, fields ...) then give the same verdicts on both builds (docs/port64.md M5). The properties follow in the final policy fragments.
+# Python tooling fixtures (every test whose command is ${P4_PYTHON}) spawn bounded process trees and race deadlines, so they must not
+# all run at once; but ONE lock for all of them (the old `host-tooling`) made them a single serial chain: 181 fixtures, 1385 s of the
+# 1378 s win-tests wall time (the ctest.log of a quiet host), so every loaded host hit the 1500 s kill (rc=137). The class is now
+# split over P4_TOOLING_LOCKS locks, host-tooling-0 .. host-tooling-<N-1> (default 3: at most three fixtures at a time, each
+# shard serial inside itself); 1 restores the single lock `host-tooling`. The slowest fixtures are listed in P4_TOOLING_HEAVY with
+# their lock numbers in P4_TOOLING_HEAVY_SHARDS (000-tooling-locks-private.cmake), so no lock holds the long ones together and
+# CTest starts them first; every other fixture goes round robin. The Zig graph (zigbuild/) keeps its single file lock.
+set(P4_TOOLING_HEAVY "" CACHE STRING "Python fixtures that take minutes: placed by hand, started first")
+set(P4_TOOLING_HEAVY_SHARDS "" CACHE STRING "the lock number of each P4_TOOLING_HEAVY fixture")
+set(P4_TOOLING_LOCKS 3 CACHE STRING "number of host-tooling locks (Python fixtures that may run at the same time)")
+function(p4_tooling_lock name var)
+  if(P4_TOOLING_LOCKS LESS 2)
+    set(${var} "host-tooling" PARENT_SCOPE)
+    return()
+  endif()
+  set(pinned ${P4_TOOLING_HEAVY_SHARDS})
+  list(FIND P4_TOOLING_HEAVY "${name}" at)
+  if(at GREATER -1)
+    list(GET pinned ${at} shard)
+  else()
+    get_property(count GLOBAL PROPERTY P4_TOOLING_LOCK_COUNT)
+    if(NOT count)
+      set(count 0)
+    endif()
+    math(EXPR shard "${count} % ${P4_TOOLING_LOCKS}")
+    math(EXPR count "${count} + 1")
+    set_property(GLOBAL PROPERTY P4_TOOLING_LOCK_COUNT ${count})
+  endif()
+  math(EXPR shard "${shard} % ${P4_TOOLING_LOCKS}")
+  set(${var} "host-tooling-${shard}" PARENT_SCOPE)
+endfunction()
+
 function(add_test)
   _add_test(${ARGN})
   if(ARGV0 STREQUAL "NAME")
@@ -23,10 +55,16 @@ function(add_test)
     endif()
     if(NOT TARGET "${pt_first}" AND NOT "${pt_cmd}" MATCHES "[$]<TARGET")
       set_property(GLOBAL APPEND PROPERTY P4_PLAIN_TESTS ${PT_NAME})
-      # Python tooling fixtures spawn bounded process trees. Serialize this
-      # entire class, including future fixtures, instead of racing deadlines.
+      # Python tooling fixtures spawn bounded process trees. Keep this entire class, including future fixtures, under
+      # the tooling locks (p4_tooling_lock above) instead of racing deadlines.
       if(pt_first STREQUAL "${P4_PYTHON}")
-        set_tests_properties(${PT_NAME} PROPERTIES RESOURCE_LOCK host-tooling)
+        p4_tooling_lock(${PT_NAME} pt_lock)
+        set_tests_properties(${PT_NAME} PROPERTIES RESOURCE_LOCK "${pt_lock}")
+        # CTest starts the costliest first (a fresh build tree has no cost data yet): the long fixtures must not begin last.
+        list(FIND P4_TOOLING_HEAVY "${PT_NAME}" pt_heavy)
+        if(pt_heavy GREATER -1)
+          set_tests_properties(${PT_NAME} PROPERTIES COST 1000)
+        endif()
       endif()
     endif()
   endif()
@@ -79,6 +117,7 @@ endfunction()
 
 add_test(NAME event_scene_state COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/event_scene_state_test.py")
 add_test(NAME input_guard COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/input_guard_test.py")
+add_test(NAME rain_columns COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/rain_columns_test.py")
 add_test(NAME region_mad COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/region_mad_test.py")
 add_test(NAME gen_port_contracts COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/gen_port_test.py")
 set_tests_properties(gen_port_contracts PROPERTIES ENVIRONMENT "P4PC_TEST_DECOMP=${P4_DECOMP}")

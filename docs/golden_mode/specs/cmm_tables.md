@@ -6,7 +6,7 @@
 
 - Measurement of build 10836033 with `tools/golden_mode/layouts.py` (container, rows, row sizes,
   inferred fields, locale variance).
-- [Golden mechanics](../../modding/golden.md): `cmmRankUpSkillTable.dat` entries are
+- The retired overlay notes (`git show 0f117fabd4:docs/modding/golden.md`): `cmmRankUpSkillTable.dat` entries are
   `u16 member, u16 rank, u32 skill`, the skill word's high half naming a skill the new one replaces.
 
 ## Container

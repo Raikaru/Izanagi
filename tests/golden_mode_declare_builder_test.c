@@ -39,6 +39,7 @@ int p4_game_skills_register(P4GameSkills *view, const char *owner, const P4GameS
 #endif
     ++registrations; return P4_TABLE_OK;
 }
+int p4_game_enemies_allow_native_models(P4GameEnemies *v) { (void)v; return P4_TABLE_OK; }
 int p4_game_enemies_register(P4GameEnemies *v, const char *o, const P4GameEnemyDesc *d)
 { (void)v; (void)o; (void)d; return P4_TABLE_INVALID; }
 int p4_game_tables_items_register(P4GameItems *v, const char *o, const P4GameItemDesc *d)

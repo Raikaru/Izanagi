@@ -10,6 +10,7 @@
 
 #include "p4pc/platform.h"
 #include "vfs.h"
+#include "io_worker.h"
 #include "p4pc/vfs_source.h"
 #include "p4pc/profile_trace.h"
 
@@ -80,11 +81,35 @@ int sceCdSearchFile(sceCdlFILE *fp, const char *name)
 /* Host bytes are available immediately, but an accepted read remains busy until
  * the next scheduler frame boundary. This is an ordering fence, not PS2 pacing. */
 static int32_t sReadAlarm;
+/* A read that runs on the I/O thread (io_worker.h) while its alarm is pending: the staging buffer's bytes are copied into the guest's buffer when the alarm
+ * fires, the frame boundary at which the synchronous read's bytes were published too. */
+static struct {
+    P4IoJob *job;
+    void *dst;
+    unsigned int lsn, sectors;
+    uint64_t traceStart;
+} sAsync;
+
+static void async_finish(int deliver)
+{
+    if (sAsync.job == NULL) {
+        return;
+    }
+    if (!deliver) {
+        p4_io_free(sAsync.job);
+    } else if (p4_io_finish(sAsync.job, sAsync.dst) == 0) {
+        vfs_disc_read_delivered(sAsync.lsn, sAsync.sectors, sAsync.dst, sAsync.traceStart);
+    } else {
+        (void)vfs_disc_read_sectors(sAsync.lsn, sAsync.sectors, sAsync.dst); /* the I/O thread's read failed: once more here, as the call used to */
+    }
+    sAsync.job = NULL;
+}
 
 static uint32_t read_complete(int32_t id, void *arg)
 {
     uint64_t trace_start = p4pc_prof_span_begin();
     (void)arg;
+    async_finish(1);
     sReadAlarm = 0;
     p4pc_prof_span_end(trace_start, "scecd.async.complete", 0, 0, (uint32_t)id, "disc");
     return 0;
@@ -96,12 +121,31 @@ int sceCdRead(unsigned int lsn, unsigned int sectors, void *buf, const void *mod
     uint64_t trace_start = p4pc_prof_span_begin();
     if (sReadAlarm != 0)
         p4pc_poll_devices();
-    if (sReadAlarm != 0 || vfs_disc_read_sectors(lsn, sectors, buf) != 0) {
+    if (sReadAlarm != 0) {
+        p4pc_prof_span_end(trace_start, "scecd.async.submit", (uint64_t)sectors * CD_SECTOR, 0, (uint32_t)sReadAlarm, "disc");
+        return 0;
+    }
+    {
+        FILE *fp = NULL;
+        long long offset = 0;
+        size_t bytes = 0;
+
+        if (vfs_disc_sector_extent(lsn, sectors, &fp, &offset, &bytes) == 0 && p4_io_available(fp)) {
+            sAsync.job = p4_io_submit(fp, offset, bytes);
+        }
+    }
+    if (sAsync.job != NULL) {
+        sAsync.dst = buf;
+        sAsync.lsn = lsn;
+        sAsync.sectors = sectors;
+        sAsync.traceStart = p4pc_prof_span_begin();
+    } else if (vfs_disc_read_sectors(lsn, sectors, buf) != 0) {
         p4pc_prof_span_end(trace_start, "scecd.async.submit", (uint64_t)sectors * CD_SECTOR, 0, (uint32_t)sReadAlarm, "disc");
         return 0;
     }
     sReadAlarm = p4pc_set_next_frame_alarm(read_complete, NULL);
     if (sReadAlarm < 0) {
+        async_finish(1); /* no alarm: the bytes are in the buffer when the call returns, as a synchronous read leaves them */
         sReadAlarm = 0;
         p4pc_prof_span_end(trace_start, "scecd.async.submit", (uint64_t)sectors * CD_SECTOR, 0, 0, "disc");
         return 0;
@@ -133,6 +177,7 @@ int sceCdBreak(void)
         p4pc_cancel_alarm(sReadAlarm);
         sReadAlarm = 0;
     }
+    async_finish(1); /* the synchronous read had put its bytes into the buffer before the break: so does this one */
     return 1;
 }
 

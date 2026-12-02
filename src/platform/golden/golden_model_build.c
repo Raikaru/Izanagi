@@ -54,13 +54,13 @@ static void *texture(const P4GoldenModel *m, uint32_t node, char *error, size_t 
 static void *material(const P4GoldenModel *m, uint32_t node, void **textures, char *error, size_t capacity)
 {
     uint32_t layer=p4_golden_model_child(m,node,9,0);
-    if(p4_golden_model_child(m,node,9,1)!=NONE) { named(error,capacity,m,node,"multiple material layers U05"); return NULL; }
+    if(p4_golden_model_child(m,node,9,1)!=NONE && !p4_golden_model_stage_a_lenient()) { named(error,capacity,m,node,"multiple material layers U05"); return NULL; }
     void *tex=NULL;
     if(layer!=NONE) {
         uint32_t matrix_node=p4_golden_model_child(m,layer,0x809a,0);
         if(matrix_node!=NONE) {
             const uint8_t *p=m->bytes+m->nodes[matrix_node].args;
-            for(unsigned j=0;j<16;++j) if(f32(p+4*j)!=(j%5==0?1.0f:0.0f)) { named(error,capacity,m,node,"nonidentity UV transform U05"); return NULL; }
+            for(unsigned j=0;j<16;++j) if(f32(p+4*j)!=(j%5==0?1.0f:0.0f) && !p4_golden_model_stage_a_lenient()) { named(error,capacity,m,node,"nonidentity UV transform U05"); return NULL; }
         }
         uint32_t ref=p4_golden_model_child(m,layer,0x8091,0);
         if(ref!=NONE) {
@@ -169,36 +169,76 @@ typedef struct Resource {
     NativeFrames native;
     P4GoldenModelScene scene;
     P4GoldenMotions motions;
+    P4GoldenModel pack;
     uint8_t record[10];
     char chain[2048], sha256[65];
 } Resource;
 static Resource *resources;
-void *p4_golden_model_load(const char *path, char *error, size_t capacity)
+static Resource *resource_create(const uint8_t *bytes, size_t size, const char *chain,
+                                const char *sha256, char *error, size_t capacity)
+{
+    Resource *r=calloc(1,sizeof *r);
+    if(!r) return NULL;
+    if(strlen(chain)>=sizeof r->chain || strlen(sha256)!=64) goto failed;
+    memcpy(r->chain,chain,strlen(chain)+1); memcpy(r->sha256,sha256,65);
+    if(size>=4 && memcmp(bytes,"CHNK",4) && memcmp(bytes,"OMG.",4)) {
+        if(p4_golden_model_parse(bytes,size,&r->pack,error,capacity)) goto failed;
+        uint32_t first=r->pack.nodes[0].first;
+        uint32_t second=first==NONE?NONE:r->pack.nodes[first].next;
+        if(r->pack.nodes[0].type!=P4_GM_PAC2 || first==NONE || second==NONE ||
+           r->pack.nodes[second].next!=NONE) {
+            if(error && capacity) snprintf(error,capacity,"pending:U12-model-PAC-SE-AMD-order");
+            goto failed;
+        }
+        const P4GoldenModelNode *se=&r->pack.nodes[first], *amd=&r->pack.nodes[second];
+        const char *se_name=(const char *)r->pack.bytes+se->name;
+        const char *amd_name=(const char *)r->pack.bytes+amd->name;
+        size_t sn=strlen(se_name), an=strlen(amd_name);
+        if(sn<3 || strcmp(se_name+sn-3,".se") || an<4 || strcmp(amd_name+an-4,".AMD")) {
+            if(error && capacity) snprintf(error,capacity,"pending:U12-model-PAC-member-identity");
+            goto failed;
+        }
+        bytes=r->pack.bytes+amd->offset; size=amd->size;
+    }
+    if(p4_golden_model_scene(bytes,size,&r->scene,error,capacity) ||
+       p4_golden_model_motions(&r->scene.source,&r->motions,error,capacity)) goto failed;
+    r->helpers=calloc(r->scene.helper_count?r->scene.helper_count:1,sizeof *r->helpers);
+    r->native.geometries=calloc(r->scene.mesh_count?r->scene.mesh_count:1,sizeof *r->native.geometries);
+    if(!r->helpers || !r->native.geometries) goto failed;
+    r->clump=build(&r->scene,error,capacity,r->helpers,&r->native);
+    if(!r->clump) goto failed;
+    fprintf(stderr,"Golden model %s sha256=%s converter=%s bones=%u meshes=%u helpers=%u\n",r->chain,r->sha256,P4_GOLDEN_MODEL_CONVERTER,r->scene.bone_count,r->scene.mesh_count,r->scene.helper_count);
+    r->next=resources; resources=r;
+    return r;
+failed:
+    free(r->helpers); free(r->native.bones); free(r->native.geometries);
+    p4_golden_model_motions_free(&r->motions); p4_golden_model_scene_free(&r->scene);
+    p4_golden_model_free(&r->pack); free(r);
+    return NULL;
+}
+static void *load(const char *path, int capture, char *error, size_t capacity)
 {
     if(p4_game_mode()!=P4_GAME_MODE_GOLDEN) { if(error && capacity) snprintf(error,capacity,"Golden-only model source"); return NULL; }
     int fd=vfs_open(path,0); if(fd<0) { if(error && capacity) snprintf(error,capacity,"Golden VFS model absent: %s",path); return NULL; }
     P4VfsOrigin origin; long long size=vfs_seek(fd,0,2); Resource *r=NULL; uint8_t *bytes=NULL;
-    if(vfs_origin(fd,&origin) || origin.kind!=P4_VFS_GOLDEN || !origin.chain || !origin.sha256 || size<4 || size>P4_GOLDEN_MODEL_BUDGET || vfs_seek(fd,0,0)<0) goto done;
-    r=calloc(1,sizeof *r); bytes=malloc((size_t)size); if(!r || !bytes) goto done;
-    if(strlen(origin.chain)>=sizeof r->chain || strlen(origin.sha256)!=64) goto done;
-    memcpy(r->chain,origin.chain,strlen(origin.chain)+1); memcpy(r->sha256,origin.sha256,65);
-    if(vfs_read(fd,bytes,(int)size)!=size || p4_golden_model_scene(bytes,(size_t)size,&r->scene,error,capacity) ||
-       p4_golden_model_motions(&r->scene.source,&r->motions,error,capacity)) goto done;
-    r->helpers=calloc(r->scene.helper_count?r->scene.helper_count:1,sizeof *r->helpers);
-    r->native.geometries=calloc(r->scene.mesh_count?r->scene.mesh_count:1,sizeof *r->native.geometries);
-    if(!r->helpers || !r->native.geometries) goto done;
-    r->clump=build(&r->scene,error,capacity,r->helpers,&r->native);
-    if(r->clump) {
-        fprintf(stderr,"Golden model %s sha256=%s converter=%s bones=%u meshes=%u helpers=%u\n",r->chain,r->sha256,P4_GOLDEN_MODEL_CONVERTER,r->scene.bone_count,r->scene.mesh_count,r->scene.helper_count);
-        r->next=resources; resources=r;
-    }
+    if(vfs_origin(fd,&origin) || origin.kind!=P4_VFS_GOLDEN || !origin.chain || !origin.sha256 ||
+       size<4 || size>P4_GOLDEN_MODEL_BUDGET || vfs_seek(fd,0,0)<0) goto done;
+    bytes=malloc((size_t)size);
+    if(bytes && vfs_read(fd,bytes,(int)size)==size)
+        r=resource_create(bytes,(size_t)size,origin.chain,origin.sha256,error,capacity);
 done:
     vfs_close(fd); free(bytes);
     if(r && r->clump) {
+        if(!capture && r->pack.count) {
+            /* Source bytes are not a ready native SE/audio dependency. Do not
+             * let the legacy empty-SE success branch publish a false READY. */
+            if(error && capacity) snprintf(error,capacity,"pending:U12-model-dependent-SE-lifecycle");
+            p4_golden_model_destroy(r->clump); return NULL;
+        }
         /* Explicit owner-only frame capture controls. Ordinary loads stay at rest;
          * no shared viewer/PS2 path or host clock drives game animation. */
-        const char *slot_text=getenv("P4PC_GOLDEN_MODEL_SLOT"), *time_text=getenv("P4PC_GOLDEN_MODEL_SECONDS");
-        if(slot_text || time_text) {
+        const char *slot_text=capture?getenv("P4PC_GOLDEN_MODEL_SLOT"):NULL, *time_text=capture?getenv("P4PC_GOLDEN_MODEL_SECONDS"):NULL;
+        if(capture && (slot_text || time_text)) {
             char *slot_end=NULL, *time_end=NULL;
             long slot=slot_text?strtol(slot_text,&slot_end,10):32;
             double seconds=time_text?strtod(time_text,&time_end):NAN;
@@ -212,9 +252,32 @@ done:
         }
         return r->clump;
     }
-    if(r) { free(r->helpers); free(r->native.bones); free(r->native.geometries); p4_golden_model_motions_free(&r->motions); p4_golden_model_scene_free(&r->scene); free(r); }
     if(error && capacity && !error[0]) snprintf(error,capacity,"Golden VFS model identity/read refusal: %s",path);
     return NULL;
+}
+void *p4_golden_model_load(const char *path, char *error, size_t capacity)
+{
+    return load(path,1,error,capacity);
+}
+const P4GoldenModelScene *p4_golden_model_scene_of(void *clump)
+{
+    if(p4_game_mode()!=P4_GAME_MODE_GOLDEN || !clump) return NULL;
+    for(const Resource *r=resources;r;r=r->next) if(r->clump==clump) return &r->scene;
+    return NULL;
+}
+void *p4_golden_model_load_ingame(const char *path, char *error, size_t capacity)
+{
+    return load(path,0,error,capacity);
+}
+void *p4_golden_model_clone(void *clump, char *error, size_t capacity)
+{
+    if(p4_game_mode()!=P4_GAME_MODE_GOLDEN) return NULL;
+    Resource *r=resources;
+    while(r && r->clump!=clump) r=r->next;
+    if(!r) { if(error && capacity) snprintf(error,capacity,"pending:U12-model-cache-source"); return NULL; }
+    const P4GoldenModel *source=r->pack.count?&r->pack:&r->scene.source;
+    Resource *copy=resource_create(source->bytes,source->size,r->chain,r->sha256,error,capacity);
+    return copy?copy->clump:NULL;
 }
 void p4_golden_model_destroy(void *clump)
 {
@@ -228,7 +291,7 @@ void p4_golden_model_destroy(void *clump)
             RwFrameRemoveChild(pointer(child->clump,4)); child->parent=NULL;
         }
         RpClumpDestroy(r->clump); free(r->helpers); free(r->native.bones); free(r->native.geometries);
-        p4_golden_model_motions_free(&r->motions); p4_golden_model_scene_free(&r->scene); free(r);
+        p4_golden_model_motions_free(&r->motions); p4_golden_model_scene_free(&r->scene); p4_golden_model_free(&r->pack); free(r);
     }
     else RpClumpDestroy(clump); /* A direct p4_golden_model_build result has no source registry. */
 }

@@ -86,6 +86,10 @@ uint16_t p4_game_skill_endurance_sentinel(void)
 }
 uint32_t p4_game_skill_effect(uint32_t id)
 {
+    /* Gated refusal (G-D1): only a Golden-only skill has no effect source; the retail skills below the
+     * expansion base cast through the PS2 effect files unchanged. */
+    if (p4_game_mode() == P4_GAME_MODE_GOLDEN && id >= P4_SKILL_RETAIL_COUNT)
+        p4_package_boot_runtime_failed("pending:M8f-res:skill-cast (M8f-O03/O04/O05/O06)");
     if (id < P4_SKILL_RETAIL_COUNT) return id;
     const P4GameSkillView *row = p4_game_skills_find(active, id);
     if (!row) return id; /* Not an added skill: the original file name. */
@@ -198,6 +202,9 @@ int32_t p4_game_skill_element(uint32_t id, int32_t retail_element)
 int p4_game_skill_draw_description(uint32_t id, float x, float y, float scale,
     uint32_t color, uint32_t style, uint32_t effect, uint32_t flags)
 {
+    /* Golden help is the native BMD bank, including shared and mapped IDs.
+     * Let its manager seam map/check D6 before any authored PS2 description. */
+    if (p4_game_mode() == P4_GAME_MODE_GOLDEN) return 0;
     if (id < P4_SKILL_RETAIL_COUNT) return 0;
     uint32_t stream = p4_game_skill_description(id);
     if (!stream) source_refuse(id, "text", P4_TABLE_NOT_FOUND);

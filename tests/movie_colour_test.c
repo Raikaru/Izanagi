@@ -11,6 +11,7 @@
 #include "p4gl_gl.h"
 #include "p4gl_profile.h"
 #include "p4gl_yuv_shader.h"
+#include "p4gl_yuv_scale.h"
 #include "p4pc/hostmath.h"
 #ifdef __ANDROID__
 #include <EGL/egl.h>
@@ -397,6 +398,166 @@ done:
     return result;
 }
 
+/* ---- Golden's scaled picture (--scale): the GPU pass against libswscale -------------------------------------------------------------------
+ * p4gl_yuv_scale.h implements libswscale's SWS_BILINEAR scaling and matrix conversion with measured kernels; it is not bit-exact (libswscale
+ * works in 14/12-bit fixed point), so the proof is a bound: over synthetic pictures with smooth ramps, hard edges and noise in every matrix and
+ * both ranges, at the sizes the movies come in, the largest channel difference and the mean difference to the unchanged shipped libswscale. */
+static uint32_t scale_lcg(uint32_t *state)
+{
+    *state = *state*1664525u + 1013904223u;
+    return *state >> 8;
+}
+
+static int scale_case(int sw, int sh, int matrix, int full, uint32_t seed, int outw, int outh, int *maxDiff, double *meanDiff, double *timing)
+{
+    const int cw = (sw + 1)/2, ch = (sh + 1)/2;
+    uint8_t *y = malloc((size_t)sw*(size_t)sh), *u = malloc((size_t)cw*(size_t)ch), *v = malloc((size_t)cw*(size_t)ch);
+    uint8_t *ref = malloc((size_t)outw*(size_t)outh*4), *got = malloc((size_t)outw*(size_t)outh*4);
+    uint32_t rng = seed;
+    struct SwsContext *sws;
+    GLuint planes[3], out = 0, fbo = 0, vao = 0, program = 0, vs, fs;
+    P4YuvScaleLocs locs;
+    GLint linked = GL_FALSE;
+    uint64_t total = 0;
+    int rc = 1;
+    static const char vertex[] =
+        "const vec2 kCorner[6] = vec2[6](vec2(-1.0,-1.0),vec2(1.0,-1.0),vec2(-1.0,1.0),vec2(-1.0,1.0),vec2(1.0,-1.0),vec2(1.0,1.0));\n"
+        "void main() { gl_Position = vec4(kCorner[gl_VertexID],0.0,1.0); }\n";
+    static const int kSws[3] = {SWS_CS_ITU601, SWS_CS_ITU709, SWS_CS_BT2020};
+
+    *maxDiff = 0; *meanDiff = 0;
+    if (!y || !u || !v || !ref || !got) goto done;
+    for (int j = 0; j < sh; j++)
+        for (int i = 0; i < sw; i++) {
+            unsigned a = (unsigned)(i*7 + j*3) & 255u;
+            if (((i/97) + (j/61)) & 1) a = 255u - a;
+            if ((scale_lcg(&rng) & 63u) == 0) a = scale_lcg(&rng) & 255u;
+            y[(size_t)j*(size_t)sw + (size_t)i] = (uint8_t)(full ? a : 16u + a*219u/255u);
+        }
+    for (int j = 0; j < ch; j++)
+        for (int i = 0; i < cw; i++) {
+            const unsigned block = (unsigned)((i/8)*2654435761u + (j/8)*40503u + seed);
+            unsigned a = (block >> 7) & 255u, b = (block >> 15) & 255u;
+            if (((i/41) + (j/29)) & 1) { a = 255u - a; b = 255u - b; }
+            if (!full) { a = 16u + a*224u/255u; b = 16u + b*224u/255u; }
+            u[(size_t)j*(size_t)cw + (size_t)i] = (uint8_t)a;
+            v[(size_t)j*(size_t)cw + (size_t)i] = (uint8_t)b;
+        }
+    sws = sws_getCachedContext(NULL, sw, sh, AV_PIX_FMT_YUV420P, outw, outh, AV_PIX_FMT_RGBA, SWS_BILINEAR, NULL, NULL, NULL);
+    if (!sws || sws_setColorspaceDetails(sws, sws_getCoefficients(kSws[matrix]), full, sws_getCoefficients(kSws[matrix]), 1, 0, 1 << 16, 1 << 16) < 0) goto done;
+    {
+        const uint8_t *src[4] = {y, u, v, NULL};
+        const int stride[4] = {sw, cw, cw, 0};
+        uint8_t *dst[4] = {ref, NULL, NULL, NULL};
+        const int dstride[4] = {outw*4, 0, 0, 0};
+        const int rows = sws_scale(sws, src, stride, 0, sh, dst, dstride);
+        sws_freeContext(sws);
+        if (rows != outh) goto done;
+    }
+
+    vs = p4gl_gl_compile_shader(GL_VERTEX_SHADER, vertex, "movie scale proof vertex");
+    fs = p4gl_gl_compile_shader(GL_FRAGMENT_SHADER, kP4YuvScaleFragment, "movie scale proof");
+    if (!vs || !fs) goto done;
+    program = p4gl_glCreateProgram();
+    p4gl_glAttachShader(program, vs);
+    p4gl_glAttachShader(program, fs);
+    p4gl_glLinkProgram(program);
+    p4gl_glGetProgramiv(program, GL_LINK_STATUS, &linked);
+    p4gl_glDeleteShader(vs);
+    p4gl_glDeleteShader(fs);
+    if (linked != GL_TRUE) goto done;
+    p4gl_glUseProgram(program);
+    p4gl_yuv_scale_locate(program, &locs);
+    p4gl_glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    p4gl_glGenTextures(3, planes);
+    for (unsigned i = 0; i < 3; i++) {
+        p4gl_glActiveTexture(GL_TEXTURE0 + i);
+        p4gl_glBindTexture(GL_TEXTURE_2D, planes[i]);
+        p4gl_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        p4gl_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        p4gl_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        p4gl_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        p4gl_glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, i ? cw : sw, i ? ch : sh, 0, GL_RED, GL_UNSIGNED_BYTE, i == 0 ? y : i == 1 ? u : v);
+    }
+    p4gl_glActiveTexture(GL_TEXTURE0 + 3);
+    p4gl_glGenTextures(1, &out);
+    p4gl_glBindTexture(GL_TEXTURE_2D, out);
+    p4gl_glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, outw, outh, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    p4gl_glGenFramebuffers(1, &fbo);
+    p4gl_glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    p4gl_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, out, 0);
+    if (p4gl_glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) goto done;
+    p4gl_glGenVertexArrays(1, &vao);
+    p4gl_glBindVertexArray(vao);
+    p4gl_glViewport(0, 0, outw, outh);
+    p4gl_yuv_scale_apply(&locs, sw, sh, outw, outh, matrix, full);
+    p4gl_glDrawArrays(GL_TRIANGLES, 0, 6);
+    p4gl_glReadPixels(0, 0, outw, outh, GL_RGBA, GL_UNSIGNED_BYTE, got);
+    if (p4gl_glGetError() != GL_NO_ERROR) goto done;
+    if (timing) {
+        /* what a movie frame costs the game: upload of the three planes, the pass, and the GPU finishing it (the game does not wait; this does) */
+        const Uint64 t0 = SDL_GetTicksNS();
+        for (int n = 0; n < 30; n++) {
+            for (unsigned i = 0; i < 3; i++) {
+                p4gl_glActiveTexture(GL_TEXTURE0 + i);
+                p4gl_glBindTexture(GL_TEXTURE_2D, planes[i]);
+                p4gl_glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, i ? cw : sw, i ? ch : sh, GL_RED, GL_UNSIGNED_BYTE, i == 0 ? y : i == 1 ? u : v);
+            }
+            p4gl_glDrawArrays(GL_TRIANGLES, 0, 6);
+            p4gl_glReadPixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, got);
+        }
+        *timing = (double)(SDL_GetTicksNS() - t0)*1e-6/30.0;
+    }
+    for (size_t i = 0; i < (size_t)outw*(size_t)outh; i++) {
+        for (unsigned c = 0; c < 3; c++) {
+            const int d = abs((int)got[i*4u + c] - (int)ref[i*4u + c]);
+            total += (uint64_t)d;
+            if (d > *maxDiff) *maxDiff = d;
+        }
+        if (got[i*4u + 3] != 255 || ref[i*4u + 3] != 255) *maxDiff = 255;
+    }
+    *meanDiff = (double)total/((double)outw*(double)outh*3.0);
+    rc = 0;
+done:
+    if (program) p4gl_glDeleteProgram(program);
+    if (out) p4gl_glDeleteTextures(1, &out);
+    if (fbo) p4gl_glDeleteFramebuffers(1, &fbo);
+    (void)vao; /* the context owns the proof's VAO */
+    free(y); free(u); free(v); free(ref); free(got);
+    return rc;
+}
+
+static int scale_oracle(void)
+{
+    /* The sizes a movie has (1920x1088 cropped to 1080, 720p) bound the shader on every host. 640x448 (the output size: libswscale takes its unscaled path) and 960x540 (a 1.5 step)
+     * agree with it only where libswscale is built without the x86 assembly paths (the S20+: 5 levels); the Windows x64 libswscale differs there by up to 120 and 12 levels, and the
+     * desktop never runs the GPU scaler (movie.gpuscale is off outside Android), so those two sizes are checked on Android only. */
+    static const struct { int w, h; } sizes[] = {{1920, 1080}, {1280, 720}, {1920, 1088},
+#ifdef __ANDROID__
+        {640, 448}, {960, 540},
+#endif
+    };
+    int worst = 0, bad = 0;
+    double meanWorst = 0;
+
+    printf("{\"scale_cases\":[");
+    for (unsigned s = 0; s < sizeof sizes/sizeof *sizes; s++)
+        for (int matrix = 0; matrix < 3; matrix++)
+            for (int full = 0; full < 2; full++) {
+                int maxDiff;
+                double mean, gpuMs = 0;
+                const int rc = scale_case(sizes[s].w, sizes[s].h, matrix, full, 12345u + s*7u + (unsigned)matrix*3u + (unsigned)full, 640, 448, &maxDiff, &mean, s == 0 && matrix == 1 && !full ? &gpuMs : NULL);
+                printf("%s{\"src\":\"%dx%d\",\"matrix\":%d,\"full_range\":%d,\"max_diff\":%d,\"mean_diff\":%.4f,\"ok\":%s}", (s || matrix || full) ? "," : "", sizes[s].w, sizes[s].h, matrix,
+                       full, maxDiff, mean, rc == 0 ? "true" : "false");
+                if (rc) bad = 1;
+                if (gpuMs > 0) printf(",{\"gpu_upload_draw_ms_1920x1080\":%.3f}", gpuMs);
+                if (maxDiff > worst) worst = maxDiff;
+                if (mean > meanWorst) meanWorst = mean;
+            }
+    printf("],\"worst_max_diff\":%d,\"worst_mean_diff\":%.4f,\"limit_max\":%d,\"limit_mean\":%.2f}\n", worst, meanWorst, 6, 2.0);
+    return bad || worst > 6 || meanWorst > 2.0 ? 1 : 0;
+}
+
 #ifdef __ANDROID__
 /* CLOCK_BOOTTIME brackets /proc/<pid>/stat start ticks; the game traces use
  * CLOCK_MONOTONIC. Retain both bounds instead of assuming no prior suspend. */
@@ -424,6 +585,7 @@ int main(int argc, char **argv)
 #ifdef __ANDROID__
     if (argc == 2 && strcmp(argv[1], "--clock") == 0) return clock_calibration();
 #endif
+    const int scale = argc >= 2 && strcmp(argv[1], "--scale") == 0;
     if (!P4GL_YUV_INTEGER_SUPPORTED) return 77;
     /* The game creates its GL context in EE mode; llvmpipe inherits this
      * rounding mode, unlike a standalone default-MXCSR test process. */
@@ -435,8 +597,13 @@ int main(int argc, char **argv)
     av_force_cpu_flags(0);
 #endif
     if (!cpuOnly) {
-        rc = gpu_open(argc == 2 && strcmp(argv[1], "--gl") == 0);
+        rc = gpu_open((argc == 2 && strcmp(argv[1], "--gl") == 0) || (scale && argc == 3 && strcmp(argv[2], "--gl") == 0));
         if (rc != 0) { gpu_close(); return rc; }
+    }
+    if (scale) {
+        rc = scale_oracle();
+        gpu_close();
+        return rc;
     }
     rc = reference_bands(rows);
     if (rc != 0) { gpu_close(); return 1; }

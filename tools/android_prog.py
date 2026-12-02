@@ -335,6 +335,11 @@ def main():
     r.add_argument("prog", choices=["p4pc", "p4pc_viewer"])
     r.add_argument("rest", nargs=argparse.REMAINDER, help="<elf> then the program's arguments (the elf is the device's, the argument is ignored)")
     a = ap.parse_args()
+    try:   # the lab phone by its USB serial when it is plugged in (one transport per command; tools/phone_serial.py), else as named
+        import phone_serial
+        phone_serial.apply_env()
+    except Exception:  # noqa: BLE001 - never a reason to refuse a run
+        pass
     if a.cmd == "setup":
         setup(a)
         return 0

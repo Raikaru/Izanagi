@@ -15,5 +15,8 @@ int iso_walk(FILE *fp, long long base, iso_visit_fn visit, void *ctx);
  * (errno set) on an I/O error or an end of file inside the requested range. Every disc and
  * container read goes through it, so a short host transfer never looks like the end of a file. */
 int iso_read_at(FILE *fp, long long offset, void *dst, size_t n);
+/* Installs the positioned read iso_read_at uses (p4_os_pread: 0, -1 with errno, or -2 for a stream it cannot read through, which then goes through fseeko and
+ * fread as before). A hook, not a call, because several unit tests link this file without the OS layer. */
+void iso_set_pread(int (*pread_fn)(FILE *, void *, size_t, long long));
 
 #endif

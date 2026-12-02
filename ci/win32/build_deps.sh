@@ -75,9 +75,9 @@ if [ ! -f "$prefix/$sdl_sentinel" ]; then
 fi
 
 # ---- FFmpeg (LGPL): the decoders the port uses. mpeg2video + its parser (src/movie/mpeg2_dec.c) and
-# adpcm_adx (src/movie/adx_dec.c), HCA (Golden-only audio), and libswscale for the picture conversion.
-# A changed option list rebuilds FFmpeg; no libavformat or additional codec is enabled.
-FFMPEG_OPTS="--enable-decoder=mpeg2video --enable-parser=mpegvideo --enable-decoder=adpcm_adx --enable-decoder=hca"
+# adpcm_adx (src/movie/adx_dec.c), Golden HCA/VP9, and libswscale for picture conversion.
+# A changed option list rebuilds FFmpeg; libavformat stays disabled.
+FFMPEG_OPTS="--enable-decoder=mpeg2video --enable-parser=mpegvideo --enable-decoder=adpcm_adx --enable-decoder=hca --enable-decoder=vp9"
 if [ ! -f "$prefix/$av_sentinel" ] || [ "$(cat "$prefix/ffmpeg.opts" 2>/dev/null)" != "$FFMPEG_OPTS" ] ||
    ! cmp -s "$hca_patch" "$prefix/ffmpeg-7.1.1-hca-window-alignment.patch"; then
   fetch "$FFMPEG_URL" "$FFMPEG_SHA" ffmpeg-$FFMPEG_VER.tar.xz

@@ -22,6 +22,20 @@ implementations and unreviewed host adapter/caller pairs. Executable link checks
 also cover generated tables and entry objects. Generation-only census reports
 are not substitutes for object or link checks.
 
+## Auto-initialisation flavours
+
+`-DP4_AUTO_INIT=zero|pattern` (clang `-ftrivial-auto-var-init`) gives every local a defined start value. For a large array or
+struct the compiler does that with a `memset` call that the default build never emits, so a new stack buffer inside an
+adapter-listed function is, in those flavours only, a new host symbol/caller pair that `config/crt_host_adapters.json` does not
+list. The caller-pair list of a source file is per C library function, so one row covers both flavours.
+
+`tools/crt_autoinit.py --build <x86_64 build dir>` finds such a pair without building the flavours. It takes the compile command
+of every adapter-listed source from the default build's `compile_commands.json`, compiles each source with both flags into a
+scratch directory, and runs `tools/crt_guard.py --crt-only --skip-flow` on the objects (a partial object set has no definitions,
+so only C library and host-export references are judged; the adapters' AST flow check does not depend on code generation
+flags). It takes a few seconds and changes nothing in the build tree. The land check's `hostunit` shard runs it after the build
+(`P4PC_CRT_AUTOINIT=0` skips it), so the shard and `tools/preflight.py` fail on the pair before any flavour build does.
+
 ## Indirect callback ABI boundary
 
 Function pointer declarations must match the actual argument and return types.

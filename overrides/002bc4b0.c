@@ -1,6 +1,7 @@
-/* 002bc4b0: battle/item detail text uses a description, not the raw item name.
- * All retail bank selections, argument widths and casts remain unchanged. */
+/* 002bc4b0: PS2 battle/item detail retains authored descriptions and all
+ * retail bank selections. Golden refuses the unbound native bank first. */
 #include "p4pc/game_items_native.h"
+#include "p4pc/golden_message_native.h"
 void fclMesWindowDrawItemCategory(f32 inputDepth, s16 item, s32 x, s32 y,
                     s32 inputColor, s32 inputFont, s32 inputMode)
 {
@@ -10,6 +11,8 @@ void fclMesWindowDrawItemCategory(f32 inputDepth, s16 item, s32 x, s32 y,
     s32 color;
     s32 font;
     s32 mode;
+
+    p4_golden_message_native_unbound_require("fclMesWindowDrawItemCategory:bank-unbound");
 
     if (p4_game_tables_items_native_id_is_new((u32)item)) {
         p4_game_tables_text_draw(p4_game_tables_items_native_description((u32)item),

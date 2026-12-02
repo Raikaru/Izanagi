@@ -36,7 +36,7 @@ def tearDownModule():
 
 
 class AutoInitTest(unittest.TestCase):
-    def compile_command(self, mode):
+    def compile_command(self, mode, stack_scan=None):
         """Exercise the mirror path with cmd_build's complete CLI argument shape."""
         with tempfile.TemporaryDirectory() as work:
             directory = Path(work)
@@ -44,7 +44,7 @@ class AutoInitTest(unittest.TestCase):
             original.write_text("float f(void) { float yaw; return yaw; }\n", encoding="utf-8")
             args = SimpleNamespace(gen=work, root=str(ROOT), decomp=None, unit="sample.c", out=str(directory / "sample.o"),
                                    abi=None, check=True, launcher="", clang="clang", opt="O2", auto_init=mode, keep_i=False,
-                                   src=None, cflag=[], generate_only=False)
+                                   src=None, cflag=[], generate_only=False, stack_scan=stack_scan)
             rewritten = {"unsupported": "", "census": "", "text": original.read_text()}
             diagnostic = "sample.c:1:35: warning: variable 'yaw' is uninitialized when used here [-Wuninitialized]\n"
             with patch.object(unit64, "unit_flags", return_value=(str(original), [])), \
@@ -56,6 +56,7 @@ class AutoInitTest(unittest.TestCase):
                 unit64.cmd_build(args)
             self.assertFalse(Path(args.out + ".i").exists())
             retained = Path(args.out + ".uninitialized")
+            self.stack_scan_file = Path(args.out + ".stackscan").read_text() if Path(args.out + ".stackscan").exists() else None
             return compiler.call_args.args[0], stderr.getvalue(), retained.read_text() if retained.exists() else None
 
     def test_both_modes_reach_final_compiler(self):
@@ -70,12 +71,31 @@ class AutoInitTest(unittest.TestCase):
                 self.assertIn("sample.c:1:35", diagnostic)
                 self.assertIn("sample.c:1:35", retained)
 
-    def test_shipping_default_is_unchanged(self):
+    def test_stack_scan_modes(self):
+        """tools/stack_scan.py: `warn` adds the array-bound diagnostics and keeps the unit's output; `trap` also compiles the checks in as inline traps."""
+        command, _, _ = self.compile_command(None, "warn")
+        self.assertIn("-Warray-bounds", command)
+        self.assertGreater(command.index("-Warray-bounds"), command.index("-Wno-everything"))
+        self.assertFalse(any(word.startswith("-fsanitize") for word in command))
+        self.assertIn("sample.c:1:35", self.stack_scan_file)
+        command, _, _ = self.compile_command(None, "trap")
+        self.assertIn("-fsanitize=array-bounds,local-bounds", command)
+        self.assertIn("-fsanitize-trap=array-bounds,local-bounds", command)
+        self.assertIsNotNone(self.stack_scan_file)
+
+    def test_shipping_default_keeps_the_code_and_retains_the_diagnostics(self):
+        """No auto-init (the object code is the shipping one), but every build reports uninitialised reads and missing returns for
+        tools/uninit_guard.py: the diagnostics are retained beside the object and not echoed."""
         command, diagnostic, retained = self.compile_command(None)
         self.assertFalse(any(word.startswith("-ftrivial-auto-var-init=") for word in command))
-        self.assertNotIn("-Wuninitialized", command)
+        for flag in ("-Wuninitialized", "-Wsometimes-uninitialized", "-Wreturn-type"):
+            self.assertIn(flag, command)
+            self.assertGreater(command.index(flag), command.index("-Wno-everything"))
         self.assertNotIn("sample.c:1:35", diagnostic)
-        self.assertIsNone(retained)
+        self.assertIn("sample.c:1:35", retained)
+        self.assertNotIn("-Warray-bounds", command)
+        self.assertFalse(any(word.startswith("-fsanitize") for word in command))
+        self.assertIsNone(self.stack_scan_file)
 
     def test_generation_only_retains_source_and_census_without_compiling(self):
         with tempfile.TemporaryDirectory() as work:

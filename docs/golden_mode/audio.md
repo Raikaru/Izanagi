@@ -100,55 +100,150 @@ widths, selectors, clock ratios, optional indices and actual recursion.
 Every alternative is validated; only selected notes launch. Notes are sorted
 chronologically with authored order retained at equal starts.
 
-M8d2 implements the parameter-aware A3/A4-D dry profile: opcode87 and
-zero-range89 gain products, BE32 category65, named111 send products, and
-explicitly skipped112. `p4_golden_acf_qualify` checks supplied ACF bytes against
-the two measured hashes; `p4_golden_acb_set_dry_acf` attaches the snapshot.
-Category IDs2/8/9 have measured unity gain and capacities4/1/2. One cue, not
-each waveform, occupies a category instance; live/queued children retain it.
-Capacity exhaustion, ACF replacement and unresolved same-group arbitration
-refuse instead of stealing. Start/update/destroy must be producer-serialized.
-This mode requires known unity CRI caller/category controls and initially
-clear wet-DSP state; normal host mixer controls still apply exactly once.
+M8d3 executes the specified parameter programs rather than recognizing a
+210-byte default marker. Gain/random range, the strict probability43 gate
+(including100's draw and rejection endpoint), pitch versus frequency
+reservation, event-clock scale, pan/center/LFE, envelope fields, filter resets
+and normalized bandpass knobs are decoded independently. Unsupported values
+outside the committed measured profile refuse by name. Codecs remain
+unchanged; the39 old RIFF sheets still refuse **CODEC11**.
+Integer opcode71 delays hold the source until its scheduled start; they are
+not a mute that consumes decoded samples. A nonintegral output-frame delay
+retains the named fractional-time refusal. Opcode80's unsigned second byte
+adds a separate context-priority accumulator (including255), never gain.
 
-The complete DSP laws are now specified. Wet/envelope/spatial or other
-parameter paths outside this implemented profile return **`pending:M8d3-dsp`**,
-an implementation obligation, **not an A4 spec gap**. M8d3 owns those kernels
-and parameter laws, including the now-specified local time-AISAC curves.
-Nonempty `LocalAisacs` blobs therefore use the same pending implementation
-label, not a stale A3 spec-gap claim or an invented count column.
-Actual unresolved concurrency/category arbitration and loop/fractional-time
-policies retain A1/A3/A5/A6 refusals. Unseen types/schemas and malformed graphs
-retain A2/A7/A8 unsupported/invalid-input refusals; the spec's newer closure
-census proves those three are not missing semantics in the measured install.
-Retail hierarchy column-name sets are checked completely, separately from the
-explicit port fixture family.
-The39 measured old sheets resolve to RIFF/EncodeType11. Their refusal reports
-the independently missing **CODEC11** decoder route even though the modern
-profile does not interpret their parameter schema; they are not stale A7 gaps.
+`p4_golden_acf_qualify` checks the two measured ACF hashes and
+`p4_golden_acb_set_dry_acf` retains its original API name while attaching the
+registered snapshot for both dry and DSP playback. Category6 contributes0.5,
+the other measured authored category gains1. Category occupancy is per cue,
+not per note. Known IDs2/8/9 retain capacities4/1/2; admission outside that
+closed capacity profile requires an otherwise idle session. Dynamic
+limit/steal, same-group contention and external category changes are not
+guessed. Unity CRI caller/category controls and producer serialization are
+explicit witness preconditions; the normal host controls still apply once.
 
-Type3/4 selection requires `p4_golden_acb_set_random` with a caller-supplied
-inclusive-integer callback. The seed/stream algorithms are now specified, but
-default concurrent worker draw arbitration remains unresolved (A1).
-Type4 previous choice is per sheet/sequence row, not a global wave ID; starts
-and planning on one sheet must be producer-thread serialized. Replacing the
-callback resets that state as an explicit port policy, not a retail reset claim.
-Unseen/degenerate selector cases and nonzero fine waits refuse. Missing named
-Type/command columns retain the explicitly labeled synthetic port fixture
-profile (Type0/absent commands), not a claim of valid retail authoring.
+DSP voices use independent producer-filled PCM rings and a shared-within-cue
+float render path: resampling → voice bandpass → complete authored/category/
+pan/envelope/send matrices → BUS1 Reverb or BUS2 Bandpass→plugin-lowpass →
+post-pan links → MasterOut. BUS3..7 are unlinked, not dry copies.
+Retail nonempty plans take this path, even when authored controls are neutral,
+except the owner-authorized legacy dry-loop compatibility profile below.
+Synthetic dry fixtures also retain their port renderer. Unlisted named buses
+have no route; they do not default to
+unity. Actual inherited named entries remain multiplicative, with same-source
+repeated writes last-writer. The installed default bus pan matrix is applied
+after each wet chain and once at MasterOut, not once per incoming edge.
+The mono pan law is now the specified polynomial equal-power projection, not the
+older dry port's unity duplication. Complete dirty matrices interpolate,
+not their separate factors. Reverb retains the3500ms constructor budget,
+five serial allpasses, nine independently damped combs, and strict ended
+block clock. Filter state and denormal flushing persist over native blocks.
+Stereo filters reuse one coefficient design but keep independent channel histories.
+The scalar recurrence implements the specified transfer, not a claim of
+bit-identical eight-sample-expanded retail evaluation.
 
-Finite group duration is the latest scheduled waveform end, retaining an event
-program's later terminal time where applicable. Each waveform duration is
-`ceil(NumSamples*48000/SamplingRate)` and each millisecond is48 output frames.
-`CueTable.Length` is not a cutoff. Completion requires both the mixer-clock
-bound and final per-voice drain. Multi-wave external loop overrides refuse A5;
-the existing single-wave loop policy and explicit ADX voice path are retained.
+The committed old/modern AisacTable and GraphTable schemas are parsed with
+typed float cells, signed destinations and validated ordered linear points.
+Coincident controls retain their step semantics. Mutable serialized cache
+fields are not initial gains. Each source's scalar fields precede its
+controllers in a nearest-first fold; time graphs continue while children
+outlive their event program. Gain graphs multiply; angle graphs feed the
+same pan law. Output/server conversion uses the qualified port quantum,
+not a claim to the still-OPEN fractional retail clock.
 
-The producer owns an independent decoder/ring per selected waveform and reuses
-one update-local scratch buffer (empty cues allocate no PCM buffer). Group play/pause is one mixer-lock
-transition, so voices in a group start on the same output frame. A packet
-failure stops and flushes the entire group; successful completion requires
-every decoder to reach its bound and every ring to drain.
+`p4_golden_acb_seed_player` expands supplied seeds, seeds persistent ordinary
+and worker player streams from the selected global stream, and never reseeds
+per cue. `p4_golden_acb_set_worker` switches streams without resetting history.
+Alternatively install an inclusive callback with `p4_golden_acb_set_random`.
+Worker recognition belongs to the caller; no integer-thread-ID approximation
+is invented. Type4 state remains per sheet/sequence row. Planning consumes
+choices and parameter draws: a caller that inspects a plan must pass that
+same plan to `p4snd_golden_cue_start_planned`, not plan again at launch.
+
+Named `pending:A1-*`, `pending:A3-*`, `pending:A5-*` and `pending:A6-*`
+refusals retain concurrent shared-state arbitration, dynamic category
+contention, waveform-loop stop/release and modulated/fractional clocks.
+DSP sessions are isolated until their effect tails drain; a second live
+DSP cue is refused rather than inventing cross-cue shared-bus arbitration.
+Three-dimensional playback without caller source/listener state is refused;
+the specified cone/distance/orientation/Doppler laws are available as the
+typed `p4_golden_spatial` kernel. Unseen schemas/types/events remain explicit
+unsupported-input refusals, separately from actual spec-OPEN behavior.
+The named port default **`raw-single-HCA-dsp-pending`** preserves the
+pre-M8d2 baseline42351 raw single-HCA loop seam: authored DSP, scheduled
+start and authored category controls are not applied; raw unity gain and the
+caller's category/explicit loop selection are used. Each cue is labelled
+**`fallback:raw-single-HCA-dsp-pending`**, retains **`pending:A5-loop-stop`**
+and **`proven:false`**. This is not authored-DSP coverage.
+The owner census pins exact fallback membership by SHA256 of compact JSON
+sorted `(path, cue ID)` keys:
+`ccb3e628e1f0292abd4f1eddd130faace16f3cb34a4bc9920d2663574d15cbe8`.
+The census contains168 eligible single-occurrence cues; this is measured,
+not a hardcoded count gate. The multi-wave BGM cue382 remains refused by
+`pending:A5-loop-stop`. No cue-ID eligibility exclusions are introduced.
+The owner gate requires fallback-key equality and preserves every audible
+M8d2 baseline cue. Existing metadata, bank and header bounds still apply.
+**M12 audio obligation:** listen in game to a sample of raw-fallback loops.
+Authored DSP loop lifetime/stop support remains OPEN and is the obligation
+that will lift this port default. The plan flag and runtime fallback query
+expose the unproven status to callers.
+DSP witness selection and tail checks require an enabled DSP occurrence;
+raw-fallback loops cannot serve as evidence for authored filter coverage.
+
+
+Finite duration without stateful effects remains the latest scheduled
+waveform end (or later terminal event), with each waveform bounded by
+`ceil(N*48000/SamplingRate)` and integer milliseconds mapping to48
+frames. The last stateless native block may be shorter than256 frames.
+`CueTable.Length` is never a cutoff. The labelled legacy dry-loop seam and ADX
+voice routes are retained. Other retail DSP loop overrides retain the named
+A5 refusal.
+For non-looping HCA with no repeat/seek and authored NumSamples at least the
+HCA-valid count, N is the decoder's block-count/delay/padding window. Larger
+ACB counts neither loop nor synthesize silence. Already-qualified shorter
+port bounds are retained separately; this does not assert their retail policy.
+Stream plans now take their paired AWB so this source end is known before launch.
+Owner-local witnesses include authored before/after PCM plus explicitly
+labelled diagnostic BUS1/BUS2 routes through the same decoder/mixer. These
+test-only route overrides never qualify an unsupported plan, claim an
+authored wet route, or change shipping bus defaults.
+
+DSP processing uses native chunks of at most256 frames behind a bounded pending
+buffer, independent of the SDL caller's240-frame pulls. Finite completion
+waits for voices, filter-state drain and bus callbacks, then for the emitted
+pending samples. `p4snd_golden_cue_output_frames` reports that qualified port
+count. This is not the unresolved exact combined retail-tail equivalence.
+The release kernel clamps authored release to at least5ms; external loop-stop
+policy remains refused. Decoding never runs or allocates in the mixer callback.
+
+`golden_dsp_test` exercises independent coefficient/impulse, RNG, pan, envelope,
+AISAC and Reverb-tail witnesses. The owner-only Steam driver renders before/
+after DSP WAVs for available representative profiles and records measured
+RMS/duration/hashes. `--dry-mix` is an explicitly labeled diagnostic baseline,
+only after a complete successful plan; it is never a fallback for a refusal.
+
+`golden_audio_headless_cli` runs the same planner, decoders, voice mixer and
+DSP recurrences as an explicitly sample-driven console renderer. It has no
+SDL device, pacer or GUI OS-shim dependency; its recursive mutex uses native
+Windows critical sections (POSIX pthreads on proof hosts). Run the existing
+owner-only Steam driver with this binary when desktop injection prevents an
+ordinary SDL-linked CLI from starting. Inspect the Windows executable and its
+FFmpeg DLL import tables for `user32`, `gdi32` and SDL before relying on this
+headless path. This changes neither private-asset/WAV locality nor the
+driver's owner-PC-only assertions, and does not configure desktop hooks.
+
+Console initialization requires `P4PC_CONFIG=<private INI path>` or `none`.
+`P4CFG_CONSOLE` retains the real shared INI/mode/key reader, but omits SDL
+preference discovery, settings writes and video policy. The module's parser
+and writer share private table/path/cache state and parsing helpers; the
+target-only selection avoids exposing that state through a new internal ABI.
+The Windows build gate also rejects every SDL-named link symbol.
+
+The target opts into `P4PC_HEADLESS_NO_GUEST_INJECTION` so its `64`/`64w`
+twins do not acquire the generic test helper's guest memory, OS shim or
+`user32` dependencies. Windows links run a fail-closed CMake import-table
+check for `user32`/`gdi32`/SDL; an unreadable table also fails the build.
+
 
 ## Installed framing census (2026-11-12)
 
@@ -231,10 +326,11 @@ dereferencing input buffers or creating a decoder/device.
 
 CRI's public [waveform information contract](https://game.criware.jp/manual/native/adx2_en/latest/structCriAtomExWaveformInfoTag.html)
 defines the cue waveform's `num_samples` as its total sample count. The ACB
-`NumSamples` is therefore the cue playback bound; the HCA header bounds how
-many decoded samples are available, and may include a trailing codec guard.
-The adapter refuses a cue that asks for more than HCA can produce, and does
-not expose the unused guard as part of the cue's WAV or mixer duration.
+`NumSamples` is metadata, not permission to read beyond the codec's produced
+window. The paired finite-HCA proof uses HCA EOF when NumSamples is larger:
+`blocks*1024-delay-padding` source frames, with no fabricated silence. This
+supersedes the earlier blanket overlong-metadata refusal. The existing port
+still trims separately qualified shorter bounds and does not append codec guards.
 `WaveformExtensionDataTable` supplies sample-coordinate loop overrides
 `[LoopStart, LoopEnd)`; absent overrides use HCA's bounded loop metadata.
 
@@ -244,7 +340,7 @@ HCA: 4,409 blocks, encoder delay2,038, padding650, 4,512,128 available samples.
 HCA's own loop metadata resolves to the same ACB interval. The extra366
 decoded guard samples are not part of this cue. This is a generic
 container-duration rule, not a cue-ID exception. The synthetic suite covers
-shorter cue bounds, refused overlong bounds and independent ACB loop ranges.
+shorter port bounds, larger metadata ending at finite HCA EOF, and independent ACB loop ranges.
 The real music witness selects a looping stereo track longer than10s rather
 than relabeling a short sound stored in the same BGM bank.
 

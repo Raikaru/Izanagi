@@ -444,6 +444,11 @@ static void note_on(SePlay *pl, uint16_t toneid, int vel)
     pl->notes[n].sev = sev;
     pl->notes[n].ramp = 0;
     pl->notes[n].bend = 0.0;
+    if (log_on()) {
+        fprintf(stderr, "[sdr t=%llu] note_on play=%d tone=%u/%u vel=%d vag=%u slot=%d voice=%d vol=%d/%d/%d pan=%d mix=%d\n",
+                (unsigned long long)p4snd_frames_rendered(), (int)(pl - S.plays), (unsigned)set, (unsigned)idx, vel, (unsigned)t->vag, n, sev,
+                (int)t->vol, (int)pl->seq->vol, (int)pl->set->vol, (int)t->pan, (int)t->mix);
+    }
 }
 
 static void note_off(SePlay *pl, uint16_t toneid)
@@ -452,6 +457,10 @@ static void note_off(SePlay *pl, uint16_t toneid)
 
     for (n = 0; n < MAX_NOTES; n++) {
         if (pl->notes[n].sev >= 0 && pl->notes[n].tone == toneid) {
+            if (log_on()) {
+                fprintf(stderr, "[sdr t=%llu] note_off play=%d tone=%u/%u slot=%d\n", (unsigned long long)p4snd_frames_rendered(),
+                        (int)(pl - S.plays), (unsigned)(toneid >> 8), (unsigned)(toneid & 0xff), n);
+            }
             p4snd_sample_release(S.se_voices[pl->notes[n].sev].v);
             pl->notes[n].sev = -1;
             return;
@@ -605,11 +614,12 @@ static void play_run(SePlay *pl, double ticks)
             note_ramp(pl, &pl->next);
             break;
         case P4SQ_META:
-            if (pl->next.loop_kind >= 0 && pl->next.loop_offset >= 8 && loop_end(pl, &pl->next)) {
-                /* the target is a status byte at (offset - 8); the next event is read from there without
-                 * its own delta, so a loop whose end sits at delta d repeats every d ticks past the body */
-                pl->pos = pl->next.loop_offset - 8;
-                pl->no_delta = 1;
+            if (pl->next.loop_kind >= 0 && pl->next.loop_offset >= pl->seq->head && loop_end(pl, &pl->next)) {
+                /* MODSESQ (0x14c4): the read pointer becomes the sequence's address plus the offset, so the event
+                 * byte is offset - head (head 0x10). Kind 1 lands on a status byte (the next event is read at once,
+                 * the loop end's own delta having been waited before it), kind 0 on a delta byte that is waited. */
+                pl->pos = pl->next.loop_offset - pl->seq->head;
+                pl->no_delta = pl->next.loop_kind == 1;
             }
             break;
         case P4SQ_END:

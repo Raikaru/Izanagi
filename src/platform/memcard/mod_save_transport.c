@@ -46,6 +46,7 @@ void p4_mod_save_transport_error(const char *operation,const char *reason)
     else fprintf(stderr,"p4pc: save refused: %s: %s\n",operation,reason);
 }
 int p4_mod_save_transport_saving(void){return save.state!=0;}
+int p4_mod_save_transport_in_flight(void){return save.state!=0&&files_written!=0;}
 void p4_mod_save_transport_abort(void)
 {
     p4_save_transaction_abort(&save);files_written=0;

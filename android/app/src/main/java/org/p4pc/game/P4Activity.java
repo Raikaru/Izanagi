@@ -6,6 +6,7 @@ import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
 import android.os.Binder;
 import android.util.Log;
+import android.view.MotionEvent;
 import android.view.View;
 import android.hardware.input.InputManager;
 
@@ -22,6 +23,7 @@ import java.io.File;
  *              SLUS_217.82 from the disc image.
  *   env, env0, env1, ...   one NAME=VALUE each, set as environment variables (the P4PC_* test switches: P4PC_AUTOPRESS, P4PC_CAPTURE_FRAMES, ...).
  *   pad        "0" hides the touch pad.
+ *   padedit    "1" opens the pad's layout editor as soon as the pad is up (the in-game route is Config > Edit touch layout; tests use this one).
  */
 public class P4Activity extends SDLActivity implements InputManager.InputDeviceListener {
     private static final String TAG = "p4pc";
@@ -41,6 +43,23 @@ public class P4Activity extends SDLActivity implements InputManager.InputDeviceL
             initialPadLayout = value;
             if (pad != null) pad.loadCustomization(value);
         });
+    }
+
+    /** The touch layout in the settings file, "" when there is no file or no layout. */
+    private String savedPadLayout() {
+        try {
+            final File ini = LogExport.findSettings(getFilesDir(), 0);
+            if (ini == null || ini.length() > (1 << 16)) return "";
+            final byte[] bytes = new byte[(int) ini.length()];
+            try (java.io.FileInputStream in = new java.io.FileInputStream(ini)) {
+                int n = 0, got;
+                while (n < bytes.length && (got = in.read(bytes, n, bytes.length - n)) > 0) n += got;
+                return PadCustomization.fromIni(new String(bytes, 0, n, "UTF-8"));
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "cannot read the saved touch layout", e);
+            return "";
+        }
     }
 
     public void editPadLayout() {
@@ -63,10 +82,19 @@ public class P4Activity extends SDLActivity implements InputManager.InputDeviceL
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         if (!"0".equals(getIntent().getStringExtra("pad"))) {
-            pad = new PadOverlay(this);
+            // The player's saved layout goes in before the pad is attached, so its first frame is never the default one (the game
+            // thread hands the same string over later, loadPadLayout, once it is running).
+            pad = new PadOverlay(this, initialPadLayout != null ? initialPadLayout : savedPadLayout());
             SDLActivity.mLayout.addView(pad);
-            if (initialPadLayout != null) pad.loadCustomization(initialPadLayout);
+            if ("1".equals(getIntent().getStringExtra("padedit"))) pad.post(() -> pad.startEditing());
         }
+    }
+
+    /** The pad watches every touch (never consuming one): two fingers held on empty screen open the settings even when CONFIG is hidden. */
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        if (pad != null) pad.watchTouches(event);
+        return super.dispatchTouchEvent(event);
     }
 
     @Override
@@ -162,6 +190,9 @@ public class P4Activity extends SDLActivity implements InputManager.InputDeviceL
         } catch (Exception e) {
             Log.w(TAG, "cannot read the app's version", e);
         }
+        // The mods shipped in the APK, unpacked read-only on first start (a launch's own env extras below can still replace or empty it).
+        final File bundledMods = AppMods.bundledRoot(this);
+        if (bundledMods != null) nativeSetEnv("P4PC_BUNDLED_MOD_DIR", bundledMods.getPath());
         if (iso != null) nativeSetEnv("P4PC_ISO", open(iso));
         if (elf != null && !elf.isEmpty()) nativeSetEnv("P4PC_ELF", open(elf));
         final Bundle extras = in.getExtras();

@@ -41,6 +41,12 @@
 #include "mpeg2_dec.h"
 #include "mwply.h"
 #include "sfd_demux.h"
+#include "p4pc/game_mode.h"
+#include "p4pc/golden_movie.h"
+#include "../platform/config/p4cfg.h"
+#include "vfs.h"
+#include <pthread.h>
+#include <limits.h>
 
 
 /* MWSFD_CRPRM (0x30 bytes, decomp k_fldrc_inferred_00468d10.c) */
@@ -110,6 +116,85 @@ static MwPly *ply_table(void) {
 }
 #define g_ply ply_table()
 
+/* Host-only state: never put a Golden decoder pointer in a guest work slot. */
+typedef struct {
+    P4GoldenMovie *movie;
+    int fd;
+    unsigned track;
+    uintptr_t audio_id;
+    uint64_t played;
+    int clock;
+} GoldenPly;
+static GoldenPly g_golden[MAX_PLAYERS];
+static MwPly *g_golden_current;
+static pthread_mutex_t g_golden_audio_lock = PTHREAD_MUTEX_INITIALIZER;
+static GoldenPly *golden_slot(MwPly *p) {
+    return p4_game_mode() == P4_GAME_MODE_GOLDEN ? &g_golden[p - g_ply] : NULL;
+}
+/* Caller holds the audio lock. Tokens identify an instance, never a reused
+ * guest slot: an in-flight callback from a skipped movie cannot affect its replacement. */
+static GoldenPly *golden_audio_slot(void *token) {
+    GoldenPly *g = g_golden_current ? golden_slot(g_golden_current) : NULL;
+    return g && g->movie && token == (void *)g->audio_id ? g : NULL;
+}
+static int golden_read(void *context, uint64_t offset, void *out, size_t size) {
+    int fd = *(int *)context;
+    if (offset > LLONG_MAX || size > INT_MAX || vfs_seek(fd, (long long)offset, 0) != (long long)offset) return -1;
+    return vfs_read(fd, out, (int)size) == (int)size ? 0 : -1;
+}
+static int golden_open(MwPly *p) {
+    GoldenPly *g = golden_slot(p);
+    if (!g) return -1;
+    const char *name = p->path;
+    for (const char *s = p->path; *s; ++s) if (*s == '/' || *s == '\\') name = s + 1;
+    char stem[256], path[300];
+    size_t n = strcspn(name, ".");
+    if (!n || n >= sizeof stem) return -1;
+    memcpy(stem, name, n); stem[n] = 0;
+    /* English-localized video variants exist for a subset of movie names. */
+    snprintf(path, sizeof path, "data/movie/%s_E.usm", stem);
+    int fd = vfs_open(path, 0);
+    if (fd < 0) {
+        snprintf(path, sizeof path, "data/movie/%s.usm", stem);
+        fd = vfs_open(path, 0);
+    }
+    if (fd < 0) return -1;
+    long long size = vfs_seek(fd, 0, 2);
+    uint64_t key = 0;
+    int track = p4cfg_int("golden.movie_audio_track", 0);
+    if (size <= 0 || track < 0 || track >= P4_USM_AUDIO_TRACKS || p4cfg_hca_key(&key) < 0) {
+        vfs_close(fd); return -1;
+    }
+    pthread_mutex_lock(&g_golden_audio_lock);
+    static uintptr_t next_audio_id;
+    if (next_audio_id == UINTPTR_MAX) {
+        *(volatile uint64_t *)&key = 0;
+        pthread_mutex_unlock(&g_golden_audio_lock);
+        vfs_close(fd);
+        return -1;
+    }
+    g->fd = fd; g->track = (unsigned)track;
+    uintptr_t audio_id = ++next_audio_id;
+    pthread_mutex_unlock(&g_golden_audio_lock);
+    /* Construct while unpublished: filesystem reads must not block the mixer. */
+    P4GoldenMovie *movie = NULL;
+    int rc = p4_golden_movie_open(&movie, golden_read, &g->fd, (uint64_t)size, g->track, key);
+    *(volatile uint64_t *)&key = 0;
+    pthread_mutex_lock(&g_golden_audio_lock);
+    g->movie = movie;
+    if (rc) { vfs_close(g->fd); g->fd = -1; }
+    if (!rc) {
+        g->audio_id = audio_id;
+        g->played = 0; g->clock = 0;
+        p->audio_done = 0;
+        if (p->started_clock) g_golden_current = p; /* loop restart */
+    }
+    pthread_mutex_unlock(&g_golden_audio_lock);
+    if (rc) return -1;
+    p->next_idx = 0; p->eof = 0; p->have_pending = 0;
+    return 0;
+}
+
 /* The image buffer the game gets is not a picture. Retail's holds the IPU's RGB32 macroblocks, which the game copies to its own
  * image buffer (movieNativeTaskUpdate: memcpy(work->imageBuffer, frame.buffer, w * h * 4)) and gsUploadRasterTiles later copies to the
  * GS; the port's upload turns them back into a linear image for OpenGL. Nothing else reads them, so the player does not build them:
@@ -176,6 +261,19 @@ void *func_00509268(const void *prm) {
 
 
 static void ply_close_stream(MwPly *p) {
+    if (p4_game_mode() == P4_GAME_MODE_GOLDEN) {
+        GoldenPly *g = golden_slot(p);
+        pthread_mutex_lock(&g_golden_audio_lock);
+        if (g_audio_ply == p) g_audio_ply = NULL;
+        if (g_golden_current == p) g_golden_current = NULL;
+        if (g->movie) {
+            p4_golden_movie_close(g->movie); g->movie = NULL;
+            vfs_close(g->fd); g->fd = -1;
+        }
+        pthread_mutex_unlock(&g_golden_audio_lock);
+        p->have_pending = 0; p->eof = 0;
+        return;
+    }
     if (g_audio_ply == p) g_audio_ply = NULL;
     if (p->dec) { p4mpeg2_close(p->dec); p->dec = NULL; }
     if (p->adx) { p4adx_close(p->adx); p->adx = NULL; }
@@ -207,6 +305,7 @@ void p4pc_mwply_release_lp(void *h) {
 /* ---- Playback -------------------------------------------------------------------------------- */
 
 static int ply_open_stream(MwPly *p) {
+    if (p4_game_mode() == P4_GAME_MODE_GOLDEN) return golden_open(p);
     char up[256];
     size_t n = 0;
     for (const char *s = p->path; *s && n + 1 < sizeof up; s++, n++) {
@@ -290,6 +389,16 @@ static int ply_pump(MwPly *p) {
 /* Next picture in display order into p->pending. Returns 0 when the stream is over. */
 static int ply_next_picture(MwPly *p) {
     if (p->have_pending) return 1;
+    if (p4_game_mode() == P4_GAME_MODE_GOLDEN) {
+        GoldenPly *g = golden_slot(p);
+        int rc = p4_golden_movie_next(g->movie, &p->pending);
+        if (rc < 0) p->stat = STAT_ERROR;
+        if (!rc) p->eof = 1;
+        if (rc <= 0) return 0;
+        p->pending_idx = p->next_idx++;
+        p->have_pending = 1;
+        return 1;
+    }
     for (;;) {
         P4Mpeg2Frame f;
         if (p4mpeg2_receive(p->dec, &f)) {
@@ -314,6 +423,26 @@ static double fallback_clock(MwPly *p) {
 
 static double raw_clock(MwPly *p, int *src) {
     *src = 0;
+    if (p4_game_mode() == P4_GAME_MODE_GOLDEN) {
+        GoldenPly *g = golden_slot(p);
+        pthread_mutex_lock(&g_golden_audio_lock);
+        uint64_t played = g->played;
+        int clock = g->clock;
+        pthread_mutex_unlock(&g_golden_audio_lock);
+        if (!clock) return fallback_clock(p);
+        const P4UsmInfo *info = p4_golden_movie_info(g->movie);
+        const P4UsmAudioInfo *a = info ? &info->audio[g->track] : NULL;
+        if (!p->audio_done && a && a->present) {
+            double t = (double)played / a->rate;
+            if (played >= a->samples) {
+                p->audio_done = 1; p->audio_end_time = t;
+                p->fb_at_done = fallback_clock(p);
+            }
+            *src = 1; return t;
+        }
+        if (p->audio_done) { *src = 2; return p->audio_end_time + fallback_clock(p) - p->fb_at_done; }
+        return fallback_clock(p);
+    }
     if (!p->audio_clock) return fallback_clock(p);
     int32_t rate = 0, ch = 0;
     if (!p->audio_done && p->adx && p4adx_sample_rate(p->adx) > 0) {
@@ -421,6 +550,12 @@ static inline __attribute__((always_inline)) void get_cur_frm(void *h, void *frm
         /* Hold the picture (a reference: the decoder may reuse its buffers on the next receive) and stamp the image buffer. */
         p->width = p->pending.width;
         p->height = p->pending.height;
+        if (p4_game_mode() == P4_GAME_MODE_GOLDEN) {
+            /* Native pixels stay behind the stamp. The guest task copies only
+             * its fixed PS2-sized allocation and uploads into that sized raster. */
+            p->width = p->prm.max_width > 0 && p->prm.max_width <= 640 ? p->prm.max_width : 640;
+            p->height = p->prm.max_height > 0 && p->prm.max_height <= 448 ? p->prm.max_height : 448;
+        }
         p->mbw = (p->width + 15) / 16;
         p->mbh = (p->height + 15) / 16;
         size_t need = (size_t)p->mbw * p->mbh * 1024;
@@ -446,7 +581,7 @@ static inline __attribute__((always_inline)) void get_cur_frm(void *h, void *frm
             stamp[3] = 0;
             memcpy(p->buf, stamp, sizeof stamp);
         }
-        if (tiled_buffers()) {
+        if (p4_game_mode() != P4_GAME_MODE_GOLDEN && tiled_buffers()) {
             /* P4PC_MOVIE_TILED=1: the buffer holds the IPU macroblock columns, as retail's does and as this player's did before the stamp
              * (the reference the stamp's picture is compared with in the tests and in A/B runs). The tiles overwrite the stamp. */
             if (p4mpeg2_to_ipu_rgb32(p->dec, &p->pending, p->buf) < 0) { p->stat = STAT_ERROR; return; }
@@ -461,9 +596,17 @@ static inline __attribute__((always_inline)) void get_cur_frm(void *h, void *frm
     if (!p->started_clock) {
         /* the schedule starts with the first frame */
         int num, den;
-        p4mpeg2_frame_rate(p->dec, &num, &den);
+        if (p4_game_mode() == P4_GAME_MODE_GOLDEN) {
+            const P4UsmInfo *info = p4_golden_movie_info(golden_slot(p)->movie);
+            num = (int)info->fps_n; den = (int)info->fps_d;
+        } else p4mpeg2_frame_rate(p->dec, &num, &den);
         p->fps = num > 0 && den > 0 ? (double)num / den : 30000.0 / 1001.0;
         p->started_clock = 1;
+        if (p4_game_mode() == P4_GAME_MODE_GOLDEN) {
+            pthread_mutex_lock(&g_golden_audio_lock);
+            g_golden_current = p;
+            pthread_mutex_unlock(&g_golden_audio_lock);
+        }
         p->stat = STAT_PLAYING;
     }
     p->delivered_idx = show_idx;
@@ -563,7 +706,19 @@ int32_t func_0050d4d0(void *h) {
 
 /* ---- Audio for the audio lane (mwply.h) -------------------------------------------------------- */
 
-void *p4pc_movie_audio_current(void) { return g_audio_ply && g_audio_ply->used && g_audio_ply->adx ? g_audio_ply : NULL; }
+void *p4pc_movie_audio_current(void) {
+    if (p4_game_mode() == P4_GAME_MODE_GOLDEN) {
+        pthread_mutex_lock(&g_golden_audio_lock);
+        MwPly *p = g_golden_current;
+        GoldenPly *g = p ? golden_slot(p) : NULL;
+        const P4UsmInfo *i = g ? p4_golden_movie_info(g->movie) : NULL;
+        void *h = i && i->audio[g->track].present ? (void *)g->audio_id : NULL;
+        pthread_mutex_unlock(&g_golden_audio_lock);
+        return h;
+    }
+    return g_audio_ply && g_audio_ply->used && g_audio_ply->adx ? g_audio_ply : NULL;
+}
+
 
 /* Whether a movie is being prepared or played (practice speed holds 1x for it, include/p4pc/pace.h). */
 int p4pc_mwply_active(void) {
@@ -573,6 +728,15 @@ int p4pc_mwply_active(void) {
 }
 
 int32_t p4pc_movie_audio_format(void *h, int32_t *rate, int32_t *channels) {
+    if (p4_game_mode() == P4_GAME_MODE_GOLDEN) {
+        pthread_mutex_lock(&g_golden_audio_lock);
+        GoldenPly *g = golden_audio_slot(h);
+        const P4UsmInfo *i = g ? p4_golden_movie_info(g->movie) : NULL;
+        int ok = i && i->audio[g->track].present;
+        if (ok) { *rate = (int32_t)i->audio[g->track].rate; *channels = (int32_t)i->audio[g->track].channels; }
+        pthread_mutex_unlock(&g_golden_audio_lock);
+        return ok;
+    }
     MwPly *p = ply_from(h);
     if (!p || !p->adx || p4adx_sample_rate(p->adx) == 0) return 0;
     *rate = p4adx_sample_rate(p->adx);
@@ -581,11 +745,27 @@ int32_t p4pc_movie_audio_format(void *h, int32_t *rate, int32_t *channels) {
 }
 
 int32_t p4pc_movie_audio_pull(void *h, int16_t *dst, int32_t max_frames) {
+    if (p4_game_mode() == P4_GAME_MODE_GOLDEN) {
+        pthread_mutex_lock(&g_golden_audio_lock);
+        GoldenPly *g = golden_audio_slot(h);
+        int rc = g && g->movie && max_frames > 0 ? p4_golden_movie_audio(g->movie, dst, (uint32_t)max_frames) : 0;
+        pthread_mutex_unlock(&g_golden_audio_lock);
+        return rc > 0 ? rc : 0;
+    }
     MwPly *p = ply_from(h);
     return p && p->adx ? p4adx_pull(p->adx, dst, max_frames) : 0;
 }
 
 void p4pc_movie_audio_played(void *h, uint64_t frames) {
+    if (p4_game_mode() == P4_GAME_MODE_GOLDEN) {
+        pthread_mutex_lock(&g_golden_audio_lock);
+        GoldenPly *g = golden_audio_slot(h);
+        if (g) {
+            g->played = frames; g->clock = 1;
+        }
+        pthread_mutex_unlock(&g_golden_audio_lock);
+        return;
+    }
     MwPly *p = ply_from(h);
     if (!p) return;
     p->audio_played = frames;

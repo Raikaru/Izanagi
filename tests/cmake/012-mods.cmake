@@ -55,10 +55,26 @@ foreach(_ai_variant IN ITEMS normal small)
 endforeach()
 # Exercise the actual mirrored consumer bodies over synthetic state.
 set(_p4_item_use_generated "${CMAKE_CURRENT_BINARY_DIR}/item_use_generated.inc")
+# The extractor copies function bodies out of mirrored units. `DEPENDS p4_mirror` alone only orders the build after the mirror target
+# (a custom target has no file output to compare): the .inc then stayed as an earlier tree left it when the mirror rewrote those
+# units, and item_use_consumer_test compiled against a stale body (2026-11-26: a tip that did not build passed, one that did failed).
+# The mirrored units it reads are file dependencies, taken from the extractor's own list so the two cannot drift apart.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/item_use_extract.py")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/item_use_extract.py" _p4_item_use_lines REGEX "\"src/[A-Za-z0-9_/.]+\\.c\"")
+set(_p4_item_use_units)
+foreach(_line IN LISTS _p4_item_use_lines)
+  string(REGEX MATCH "\"(src/[A-Za-z0-9_/.]+\\.c)\"" _m "${_line}")
+  list(APPEND _p4_item_use_units "${P4_GEN}/decomp/${CMAKE_MATCH_1}")
+endforeach()
+list(REMOVE_DUPLICATES _p4_item_use_units)
+list(LENGTH _p4_item_use_units _p4_item_use_count)
+if(_p4_item_use_count LESS 4)
+  message(FATAL_ERROR "item_use_extract.py: found ${_p4_item_use_count} mirrored units; the dependency list in tests/cmake/012-mods.cmake is out of date")
+endif()
 add_custom_command(OUTPUT "${_p4_item_use_generated}"
   COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/item_use_extract.py"
     "${P4_GEN}/decomp" "${_p4_item_use_generated}"
-  DEPENDS p4_mirror "${CMAKE_CURRENT_SOURCE_DIR}/item_use_extract.py"
+  DEPENDS p4_mirror "${CMAKE_CURRENT_SOURCE_DIR}/item_use_extract.py" ${_p4_item_use_units}
   VERBATIM)
 set_source_files_properties(item_use_consumer_test.c PROPERTIES OBJECT_DEPENDS "${_p4_item_use_generated}")
 add_executable(item_use_consumer_test item_use_consumer_test.c

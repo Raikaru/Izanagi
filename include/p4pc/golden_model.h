@@ -94,10 +94,22 @@ int p4_golden_model_scene(const uint8_t *bytes, size_t size, P4GoldenModelScene 
 void p4_golden_model_scene_free(P4GoldenModelScene *scene);
 /* Pure CPU readiness check; named material/UV/source refusals do not lose parsed data. */
 int p4_golden_model_static_check(const P4GoldenModelScene *scene, char *error, size_t capacity);
+/* Stage-A field scenery only: while set, the EFFECT_* adjunct members (EPL/track/add-motion/edge effects) of a model are skipped by the static check and
+ * build (the native build only creates meshes, so they draw nothing); every other refusal is unchanged. Returns the previous setting. */
+int p4_golden_model_ignore_effect_adjuncts(int ignore);
+/* The same switch, read by the builder: secondary material layers, extra UV sets and UV transforms of a stage-A field model are ignored (layer 0, UV set 0, no transform) instead of refused. */
+int p4_golden_model_stage_a_lenient(void);
+/* The retained scene of a clump built by this module (NULL for any other clump). */
+const P4GoldenModelScene *p4_golden_model_scene_of(void *clump);
 /* Golden-only native source seam. The returned genuine RW clump owns its hierarchy,
  * geometry and textures. No PS2 model/skeleton/texture is consulted. */
 void *p4_golden_model_build(const P4GoldenModelScene *scene, char *error, size_t capacity);
 void *p4_golden_model_load(const char *path, char *error, size_t capacity);
+/* Gameplay ignores owner-only viewer capture controls. PAC admission retains
+ * both the actual entry-0 SE and entry-1 AMD; no PS2 archive parser is used. */
+void *p4_golden_model_load_ingame(const char *path, char *error, size_t capacity);
+/* Independent hierarchy/pose/geometry from retained immutable source, no I/O. */
+void *p4_golden_model_clone(void *clump, char *error, size_t capacity);
 void p4_golden_model_destroy(void *clump);
 /* Draw with the provisional Golden static alpha/depth policy; restores all state. */
 void p4_golden_model_draw(void *clump);

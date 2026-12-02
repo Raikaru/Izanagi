@@ -129,8 +129,29 @@ add_test(NAME mixer_virtual_silent COMMAND mixer_device_test dummy virtual)
 add_test(NAME mixer_virtual_live COMMAND mixer_device_test dummy live)
 add_test(NAME mixer_virtual_live_no_device COMMAND mixer_device_test none live)
 add_test(NAME mixer_zero_pitch COMMAND mixer_device_test dummy zero-pitch)
+
+# The SPU2 4-point Gaussian on sample voices: the table, a model of the hardware voice and the old linear path.
+add_executable(spu_gauss_test spu_gauss_test.c "${CMAKE_SOURCE_DIR}/src/platform/sound/p4snd_reverb.c" "${P4_OS_SRC}")
+target_include_directories(spu_gauss_test PRIVATE "${CMAKE_SOURCE_DIR}/include" "${CMAKE_SOURCE_DIR}/src/platform/sound")
+target_link_libraries(spu_gauss_test m ${P4_SDL3_LIB})
+add_test(NAME spu_gauss COMMAND spu_gauss_test)
+add_test(NAME spu_gauss_table COMMAND "${P4_PYTHON}" "${CMAKE_SOURCE_DIR}/tools/spu_gauss_table.py"
+  --out "${CMAKE_SOURCE_DIR}/src/platform/sound/spu_gauss_table.h" --check)
+add_test(NAME mixer_gap COMMAND mixer_device_test dummy gap)
 add_test(NAME mixer_diag COMMAND mixer_device_test dummy diag)
 add_test(NAME mixer_limiter COMMAND mixer_device_test dummy limiter)
+# The stream ring (a capacity that is no power of two, a position crossing 2^32) and the reverb behind the wet send: the PCM of p4snd_render pinned by hash.
+add_executable(mixer_ring_test mixer_ring_test.c "${CMAKE_SOURCE_DIR}/src/platform/sound/p4snd_reverb.c" "${P4_OS_SRC}")
+target_include_directories(mixer_ring_test PRIVATE "${CMAKE_SOURCE_DIR}/include" "${CMAKE_SOURCE_DIR}/src/platform/sound")
+target_link_libraries(mixer_ring_test m ${P4_SDL3_LIB})
+add_test(NAME mixer_ring COMMAND mixer_ring_test)
+# The shipping reverb against the unfolded reference: the same floats, bit for bit.
+add_executable(p4snd_reverb_equiv_test p4snd_reverb_equiv_test.c p4snd_reverb_reference.c
+  "${CMAKE_SOURCE_DIR}/src/platform/sound/p4snd_reverb.c")
+target_include_directories(p4snd_reverb_equiv_test PRIVATE "${CMAKE_SOURCE_DIR}/src/platform/sound")
+add_test(NAME reverb_equiv COMMAND p4snd_reverb_equiv_test)
+add_test(NAME mixer_blocks COMMAND mixer_device_test dummy blocks)
+add_test(NAME mixer_latency COMMAND mixer_device_test dummy latency)
 set_tests_properties(mixer_virtual_silent mixer_virtual_live mixer_virtual_live_no_device PROPERTIES TIMEOUT 90)
 # Every sound effect bank on the disc through the .hd/.bd/.sq readers (tests/sebank_test.c).
 # Skipped (exit 77) unless P4PC_ISO names the image.

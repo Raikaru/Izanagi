@@ -1,19 +1,46 @@
-# Golden install reader and PS2-layout translation on synthetic fixtures; no Golden or retail bytes.
+# Golden install reader (CPK, @UTF, CRILAYLA, containers) on synthetic fixtures; no Golden or retail bytes.
 add_executable(golden_source_test golden_source_test.c
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_formats.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_source.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_tables.c"
   "${CMAKE_SOURCE_DIR}/src/platform/content_digest.c")
 target_include_directories(golden_source_test PRIVATE "${CMAKE_SOURCE_DIR}/include")
 target_compile_definitions(golden_source_test PRIVATE ${P4_PORT_DEFINES})
 add_test(NAME golden_source COMMAND golden_source_test)
 set_tests_properties(golden_source PROPERTIES TIMEOUT 30)
 
+add_executable(golden_bf_field_test golden_bf_field_test.c)
+target_include_directories(golden_bf_field_test PRIVATE "${CMAKE_SOURCE_DIR}/include")
+target_compile_definitions(golden_bf_field_test PRIVATE ${P4_PORT_DEFINES})
+add_test(NAME golden_bf_field COMMAND golden_bf_field_test)
+set_tests_properties(golden_bf_field PROPERTIES TIMEOUT 30)
+
+add_executable(golden_effpack_pack_test golden_effpack_c_test.c
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_effpack.c")
+target_compile_definitions(golden_effpack_pack_test PRIVATE ${P4_PORT_DEFINES})
+add_test(NAME golden_effpack_pack COMMAND golden_effpack_pack_test)
+set_tests_properties(golden_effpack_pack PROPERTIES TIMEOUT 30)
+
+add_executable(golden_cmm_pack_test golden_cmm_pack_test.c
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_cmm_pack.c")
+target_compile_definitions(golden_cmm_pack_test PRIVATE ${P4_PORT_DEFINES})
+add_test(NAME golden_cmm_pack COMMAND golden_cmm_pack_test)
+set_tests_properties(golden_cmm_pack PROPERTIES TIMEOUT 30)
+
+add_executable(golden_ps2_packs_test golden_ps2_packs_test.c
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_ps2_packs.c")
+target_compile_definitions(golden_ps2_packs_test PRIVATE ${P4_PORT_DEFINES})
+target_link_libraries(golden_ps2_packs_test m)
+add_test(NAME golden_ps2_packs COMMAND golden_ps2_packs_test)
+set_tests_properties(golden_ps2_packs PROPERTIES TIMEOUT 60)
+
 add_executable(golden_cpk_vfs_test golden_cpk_vfs_test.c
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_cpk_vfs.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_effpack.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_cmm_pack.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_ps2_packs.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_awb.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_formats.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_source.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_tables.c"
   "${CMAKE_SOURCE_DIR}/src/platform/content_digest.c"
   "${CMAKE_SOURCE_DIR}/src/platform/files/vfs.c"
   "${CMAKE_SOURCE_DIR}/src/platform/files/iso9660.c" "${P4_OS_SRC}")
@@ -64,6 +91,36 @@ target_include_directories(golden_mode_declarations_test PRIVATE "${CMAKE_SOURCE
 target_compile_definitions(golden_mode_declarations_test PRIVATE ${P4_PORT_DEFINES})
 add_test(NAME golden_mode_declarations COMMAND golden_mode_declarations_test)
 set_tests_properties(golden_mode_declarations PROPERTIES TIMEOUT 30)
+add_executable(golden_expanded_test golden_expanded_test.c
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_expanded.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_domains.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/mods/game_text.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/mods/native_glyphs.c")
+target_include_directories(golden_expanded_test PRIVATE "${CMAKE_SOURCE_DIR}/include")
+target_compile_definitions(golden_expanded_test PRIVATE ${P4_PORT_DEFINES})
+add_test(NAME golden_expanded COMMAND golden_expanded_test)
+set_tests_properties(golden_expanded PROPERTIES TIMEOUT 30)
+# Owner-PC comparison against the installed Steam build; skips (77) without P4PC_GOLDEN_STEAM.
+add_executable(golden_expanded_steam_test golden_expanded_steam_test.c
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_expanded.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_domains.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_mode_projection.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_skill_convert.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_enemy_convert.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_item_convert.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_persona_convert.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_encounter_convert.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_names.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_source.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_formats.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_extra_source.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/content_digest.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/mods/game_text.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/mods/native_glyphs.c")
+target_include_directories(golden_expanded_steam_test PRIVATE "${CMAKE_SOURCE_DIR}/include")
+target_compile_definitions(golden_expanded_steam_test PRIVATE ${P4_PORT_DEFINES})
+add_test(NAME golden_expanded_steam COMMAND golden_expanded_steam_test)
+set_tests_properties(golden_expanded_steam PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
 
 add_executable(golden_mode_declare_builder_test golden_mode_declare_builder_test.c
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_mode_declare_builder.c"
@@ -102,6 +159,23 @@ target_include_directories(golden_mode_boot_test PRIVATE "${CMAKE_SOURCE_DIR}/in
 target_compile_definitions(golden_mode_boot_test PRIVATE ${P4_PORT_DEFINES})
 add_test(NAME golden_mode_boot COMMAND golden_mode_boot_test)
 set_tests_properties(golden_mode_boot PROPERTIES TIMEOUT 30)
+
+add_executable(golden_bf_scan_test golden_bf_scan_test.c)
+target_compile_definitions(golden_bf_scan_test PRIVATE ${P4_PORT_DEFINES})
+add_test(NAME golden_bf_scan COMMAND golden_bf_scan_test)
+set_tests_properties(golden_bf_scan PROPERTIES TIMEOUT 30)
+
+add_executable(golden_watchdog_test golden_watchdog_test.c)
+target_compile_definitions(golden_watchdog_test PRIVATE ${P4_PORT_DEFINES})
+add_test(NAME golden_watchdog COMMAND golden_watchdog_test)
+set_tests_properties(golden_watchdog PROPERTIES TIMEOUT 30)
+
+add_executable(golden_diag_ps2_test golden_diag_ps2_test.c
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_diag_ps2.c" "${P4_OS_SRC}")
+target_include_directories(golden_diag_ps2_test PRIVATE "${CMAKE_SOURCE_DIR}/include")
+target_compile_definitions(golden_diag_ps2_test PRIVATE ${P4_PORT_DEFINES})
+add_test(NAME golden_diag_ps2 COMMAND golden_diag_ps2_test)
+set_tests_properties(golden_diag_ps2 PROPERTIES TIMEOUT 30)
 
 add_executable(golden_mode_outputs_test golden_mode_outputs_test.c
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_mode_outputs.c"
@@ -215,6 +289,10 @@ set_tests_properties(golden_fusion_pool PROPERTIES TIMEOUT 30)
 if(NOT CMAKE_CROSSCOMPILING)
   add_test(NAME golden_recipe_ui COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/golden_recipe_ui_test.py" "${CMAKE_C_COMPILER}")
   set_tests_properties(golden_recipe_ui PROPERTIES TIMEOUT 30 LABELS "host")
+  if(P4_APPLE AND CMAKE_OSX_SYSROOT)
+    # the pinned clang (ci/macos/build_deps.sh) is not Apple's: it finds the SDK's libc headers only through SDKROOT
+    set_property(TEST golden_recipe_ui APPEND PROPERTY ENVIRONMENT "SDKROOT=${CMAKE_OSX_SYSROOT}")
+  endif()
 endif()
 
 add_executable(golden_cmm_test golden_cmm_test.c
@@ -270,7 +348,8 @@ set_tests_properties(golden_encounter_rates PROPERTIES TIMEOUT 30)
 if(NOT CMAKE_CROSSCOMPILING)
   add_test(NAME golden_encounter_consumer COMMAND "${P4_PYTHON}"
     "${CMAKE_CURRENT_SOURCE_DIR}/golden_encounter_consumer_test.py" "${CMAKE_C_COMPILER}")
-  set_tests_properties(golden_encounter_consumer PROPERTIES TIMEOUT 120 LABELS "host;port64")
+  # SKIP_RETURN_CODE: the test compiles the decomp's picker for 32-bit x86 (-m32), which macOS cannot build or run
+  set_tests_properties(golden_encounter_consumer PROPERTIES TIMEOUT 120 LABELS "host;port64" SKIP_RETURN_CODE 77)
 endif()
 
 add_executable(golden_names_test golden_names_test.c
@@ -360,6 +439,10 @@ add_executable(golden_mode_steam_test golden_mode_steam_test.c
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_mode_projection.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_mode_outputs.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_vm_program.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_image_spans.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_archive_source.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_cache.c"
+  "${P4_OS_SRC}"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_formats.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_domains.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_inheritance.c"

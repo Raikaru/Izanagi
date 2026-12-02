@@ -1,6 +1,14 @@
 # M8f effect grammar census and static evidence
 
-Final measured receipt: `<scratch>/GoldenRE-M8f-evidence/census.json`, SHA-256 `d92005cc0da2b3d1cf773eccc631347289853f58b29f024e405a689a08271747`. Reader `measure.py` SHA-256 `de9154625e2bf7fc533a3600ce34472112b3e4defe77b99690f2814eb7a37613` in the same private evidence directory. Neither contains game asset payloads; the receipt contains field metadata,16/32-byte signature prefixes and payload digests. No extracted binary is committed.
+Final measured receipt: `<scratch>/GoldenRE-M8f-evidence/census.json`, SHA-256 `d92005cc0da2b3d1cf773eccc631347289853f58b29f024e405a689a08271747`. Portable reader `measure.py` SHA-256 `0ef07b1bb83b8756fb9b5f92dc382c6ecf8c9498b67f2c523647a95319ff58cb` in the same private evidence directory. Its parser is unchanged; root setup now resolves documented README placeholders and the gate rejects accumulated errors or a changed metadata receipt hash. Neither file contains game asset payloads; metadata includes signature prefixes and payload digests. No extracted binary is committed.
+
+Portable bootstrap dependencies are sealed separately. Supply local roots through `P4PC_GOLDEN_STEAM`/`P4PC_RE_SCRATCH` and run from the spec worktree; these are researcher replay settings,not runtime game dependencies. The resolver checks the README alias mapping through the shared provenance module rather than embedding workstation roots.
+
+| Bootstrap dependency | SHA-256 |
+|---|---|
+| Private portable_roots.py | `8d6b5b01f0c6b9bb4c89b7448dc59507426c944902e79a522cd0dd3079b2571d` |
+| docs/golden_mode/specs/README.md | `6eb9e35e10ebde850f283165d7b5e787d531557d4e71eb8b0adee4db1e0855ff` |
+| tools/golden_mode/re_spec_provenance.py | `94a3380b011ef5c7e582e6a46fb0d23d427633a5ae4b28b92eadf2046803f1eb` |
 
 ## Denominators
 
@@ -84,6 +92,9 @@ NSO710062BB98 angular table binary32 values: `[0,45,90,135,180,-135,-90,-45,0,0,
 
 NSO runtime table710086FAD0,34 entries of80 bytes, is zero in the unrelocated mapped data. Constructors were recovered using RELA type403 entries from mapped offsets533048..5C9948 (24-byte records), not by treating those zero words as null callbacks. The resolved constructor table and source assertion-string identities were cross-checked with ordinary function bodies.
 
+[Paired Steam/NSO dispatch](m8f-primitive-dispatch.md) adds the live ordinary Steam .xpdata bankB2B370,the independent507090 constructor consumer,all34 paired handler rows,and filter subtype banks. Its section-denying reader never fetches .arch bytes; protected constructor equivalence is explicitly INFERRED with a BBV card,not claimed as source-proved.
+
+
 | Kind | Constructor offset |
 |---:|---|
 | 0 | `365E40` |
@@ -145,6 +156,6 @@ Private static readers/receipts are under `<scratch>/GoldenRE-M8f-evidence/`: me
 ## Known limits
 
 - Full recursive inventory traversal recognizes existing PAK/CPK/AFS framing; arbitrary unnamed bytes inside an unrecognized container are not a proof of absence of other formats. All named effect families and all recursively framed EPL/EP adjunct5/6 objects are included.
-- M8c AMD/GMO helper effect suffixes remain a separate opaque adjunct frontier unless reached through these EP descriptors. Exact linkage to a battle EPL is OPEN O06.
+- AMD model-attached effects are explicitly censused:1121 EFFECT_* spans/585 identities,complete bounded EPL/TRCK/ADDMOT/EDGE wire schemas and source owner/motion coupling in [AMD contract](m8f-amd-effects.md). All243 installed ADDMOT names resolve uniquely to the two now-specified [quaternion/layer delta cases](m8f-additional-motion.md). Remaining low-level draw/backend controls,EDGE shader binding,legacy models,noninstalled ADDMOT target variants and unrecognized GMO custom tags remain O03/O06; they are not an uncounted AMD-wrapper frontier.
 - Descriptors are bounded against their containing outer asset (or the bounded nested adjunct span). A BED slot does not supply an independent EPL byte length; proving non-overlap of all independent suffix allocations is not claimed.
 - No live-render, runtime sound, original-game frame or GPU output was produced. O01–O08 remain explicit acceptance gates, not hidden supported rows.

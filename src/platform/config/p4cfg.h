@@ -11,6 +11,9 @@
  *
  * First run of a player (no test switch in the environment, p4cfg_player_run): the file is written with the defaults of a player (p4cfg_template), so that the
  * settings can be found and edited. */
+/* P4CFG_CONSOLE retains this module's shared parser/read/key state without SDL
+ * preference, settings-write or video APIs. Its console entry point must select
+ * an explicit P4PC_CONFIG path or "none" before calling the read APIs. */
 #ifndef P4PC_PLATFORM_CONFIG_P4CFG_H
 #define P4PC_PLATFORM_CONFIG_P4CFG_H
 
@@ -41,6 +44,14 @@ const char *p4cfg_path(void);
 /* 1 for a run a person plays (no test, harness, capture or headless switch in the environment); the first such run writes the file. */
 int p4cfg_player_run(void);
 
+/* The video.resolution of a run that names none (no file entry, no P4PC_RESOLUTION): NULL (the original size, scale:1, which the gates measure) unless the run
+ * is a player's; a player gets "native:N", native up to N times the original (N differs for a computer and a phone). */
+const char *p4cfg_default_resolution(int player, int device);
+
+/* native:N (cap > 0) limits the storage of the fitted drawable (*w x *h) to cap times the original, 448 high and baseWidth (640, or 853 at 16:9) wide, per axis; the
+ * blit stretches it back over the fitted rectangle. cap 0 leaves it alone. */
+void p4cfg_cap_native(int cap, unsigned baseWidth, unsigned *w, unsigned *h);
+
 /* The text of a new file: every key, with the player defaults and a comment each. */
 const char *p4cfg_template(void);
 
@@ -54,16 +65,24 @@ typedef struct {
     int vsync;         /* 0 off, 1 on, 2 auto (on unless the display runs below 59 Hz) */
     int scale;         /* scale:N parameter, 1 to 8; physical sizes need not be integer multiples */
     int resolution;    /* P4CFG_RESOLUTION_* */
+    int nativeCap;     /* native:N (N 1 to 8): native storage, but at most N times the original; 0 no limit */
     int renderWidth, renderHeight; /* physical target dimensions for WxH */
     int fit;           /* the picture in the window: P4CFG_FIT_* */
     int aspect;        /* P4CFG_ASPECT_*: projection and layout, independent of presentation fit */
     int movieFit;      /* P4CFG_MOVIE_*: movie-only fit, applied immediately */
+    int cutsceneFov;   /* video.cutscene_fov: 1 matched (default), 0 wide: event cameras zoom as PCSX2's widescreen patch does (p4gl_scene_fov) */
     int blit;
+    int feedbackNative; /* video.feedback: 1 (native, the default) keeps the frame-feedback copy (the afterimage) at the native sample grid at an enhanced resolution; 0 (full): the target's size */
+    int dynamic;       /* video.dynamic: 1 lets the render scale move between 1 and `scale` with the GPU's load (only with scale:2..8; p4gl_dynres.h) */
 } P4CfgVideo;
 
 enum { P4CFG_FIT_STRETCH = 0, P4CFG_FIT_4_3 = 1, P4CFG_FIT_INTEGER = 2 };
 enum { P4CFG_ASPECT_4_3 = 0, P4CFG_ASPECT_16_9 = 1, P4CFG_ASPECT_AUTO = 2 };
 enum { P4CFG_RESOLUTION_SCALE = 0, P4CFG_RESOLUTION_NATIVE = 1, P4CFG_RESOLUTION_EXPLICIT = 2 };
+/* The most a player's default resolution goes above the original (native:N), see p4cfg_default_resolution: 3 is 1920x1344, which an integrated GPU still draws with
+ * headroom; a phone's sustained budget is smaller, 2 is 1280x896. */
+#define P4CFG_DESKTOP_RESOLUTION_CAP_STR "3"
+#define P4CFG_PHONE_RESOLUTION_CAP_STR "2"
 enum { P4CFG_MOVIE_BARS = 0, P4CFG_MOVIE_ZOOM = 1, P4CFG_MOVIE_STRETCH = 2 };
 
 const P4CfgVideo *p4cfg_video(void);

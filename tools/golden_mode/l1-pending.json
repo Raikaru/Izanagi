@@ -1,11 +1,11 @@
 {
   "counts": {
     "bound": 26,
-    "pending-seam": 585,
+    "pending-seam": 677,
     "D10a": 0,
     "D10b": 0,
-    "D10c": 219,
-    "OPEN-retain": 213
+    "D10c": 253,
+    "OPEN-retain": 87
   },
   "unmarked_consumer_contracts": {
     "21-row-two-column-bank": {
@@ -29,6 +29,12 @@
         "0x0064a6c0",
         "0x007613ac",
         "0x007613f4"
+      ]
+    },
+    "context-split-native-contour": {
+      "count": 1,
+      "addresses": [
+        "0x0063a880"
       ]
     },
     "expanded-localized-message-resource": {
@@ -58,10 +64,31 @@
         "0x005dd86c"
       ]
     },
+    "localized-native-rich-text-field": {
+      "count": 3,
+      "addresses": [
+        "0x00636d90",
+        "0x00636de0",
+        "0x00636e40"
+      ]
+    },
     "native-complete-logical-cue-bank": {
       "count": 1,
       "addresses": [
         "0x0061646f"
+      ]
+    },
+    "native-indexed-localized-title-field": {
+      "count": 1,
+      "addresses": [
+        "0x0064b090"
+      ]
+    },
+    "native-localized-cstring-field": {
+      "count": 2,
+      "addresses": [
+        "0x00626520",
+        "0x00626530"
       ]
     },
     "nul-terminated-name-with-retained-alignment": {
@@ -239,14 +266,32 @@
       ]
     },
     "scalar": {
-      "count": 6,
+      "count": 18,
       "addresses": [
+        "0x00761138",
+        "0x0076113c",
         "0x00761144",
         "0x00761148",
         "0x0076114c",
         "0x00761150",
+        "0x00761184",
+        "0x00761188",
+        "0x0076118c",
+        "0x007611ac",
+        "0x007611b0",
+        "0x007611b8",
+        "0x007611c4",
+        "0x007611cc",
+        "0x007611d8",
         "0x007611f4",
-        "0x007611f8"
+        "0x007611f8",
+        "0x007612e4"
+      ]
+    },
+    "scalar-view-of-native-broadcast-factor": {
+      "count": 1,
+      "addresses": [
+        "0x007611bc"
       ]
     },
     "semantic-diagnostic-string-expansion": {
@@ -500,8 +545,10 @@
       ]
     },
     "semantic-resource-or-typed-bank-view": {
-      "count": 90,
+      "count": 92,
       "addresses": [
+        "0x005dcc64",
+        "0x005dcc68",
         "0x005df308",
         "0x005dfaa0",
         "0x005dfe30",
@@ -674,6 +721,13 @@
         "0x007145f0"
       ]
     },
+    "typed-f32-xyz-basis": {
+      "count": 2,
+      "addresses": [
+        "0x0060a0d0",
+        "0x0060a100"
+      ]
+    },
     "typed-persona-channel-preset-bank": {
       "count": 4,
       "addresses": [
@@ -723,14 +777,18 @@
       ]
     },
     "unproven": {
-      "count": 52,
+      "count": 75,
       "addresses": [
         "0x005e4eb0",
         "0x005e4f30",
         "0x005e5b60",
         "0x005f1950",
         "0x005f1e08",
+        "0x006095c0",
         "0x00625210",
+        "0x00626bd0",
+        "0x0063487c",
+        "0x0063489c",
         "0x00635690",
         "0x006356b0",
         "0x006356d0",
@@ -742,6 +800,7 @@
         "0x00636710",
         "0x0063c000",
         "0x0063c080",
+        "0x0063e830",
         "0x0063e918",
         "0x0063f1b0",
         "0x0063f3c8",
@@ -756,16 +815,21 @@
         "0x00713480",
         "0x00713490",
         "0x00713cc0",
+        "0x00713d00",
         "0x00713d18",
         "0x00713d20",
         "0x00713d24",
         "0x00713d28",
         "0x00713e20",
+        "0x00714368",
         "0x007144b8",
         "0x00714508",
         "0x00748908",
+        "0x0076116c",
+        "0x00761170",
         "0x00761178",
         "0x0076117c",
+        "0x00761180",
         "0x00761190",
         "0x00761194",
         "0x00761198",
@@ -773,10 +837,23 @@
         "0x007611a0",
         "0x007611a4",
         "0x007611a8",
+        "0x007611b4",
         "0x007611c0",
+        "0x007611d0",
+        "0x007611d4",
+        "0x007611dc",
+        "0x007611e4",
+        "0x00761204",
+        "0x00761250",
+        "0x00761270",
+        "0x00761274",
+        "0x00761290",
         "0x00761398",
         "0x007613d8",
-        "0x007613dc"
+        "0x007613dc",
+        "0x007641fc",
+        "0x00764200",
+        "0x00764204"
       ]
     },
     "unspecified": {
@@ -805,8 +882,10 @@
       ]
     },
     "pending:M10:steam-span-provider": {
-      "count": 320,
+      "count": 385,
       "addresses": [
+        "0x005dcc64",
+        "0x005dcc68",
         "0x005dd680",
         "0x005dd6c0",
         "0x005dd86c",
@@ -816,6 +895,8 @@
         "0x005e4950",
         "0x005e4a20",
         "0x005e4af0",
+        "0x005e4e00",
+        "0x005e4e40",
         "0x005e4eb0",
         "0x005e4f30",
         "0x005e4ff8",
@@ -824,6 +905,7 @@
         "0x005e5090",
         "0x005e50b0",
         "0x005e5b60",
+        "0x005eb590",
         "0x005efb60",
         "0x005efc28",
         "0x005efc40",
@@ -837,6 +919,7 @@
         "0x005eff20",
         "0x005eff48",
         "0x005effe0",
+        "0x005f05b8",
         "0x005f0650",
         "0x005f06c0",
         "0x005f0720",
@@ -886,6 +969,8 @@
         "0x005f1150",
         "0x005f1190",
         "0x005f11b0",
+        "0x005f13a0",
+        "0x005f1530",
         "0x005f1590",
         "0x005f1610",
         "0x005f1630",
@@ -964,6 +1049,7 @@
         "0x006094d0",
         "0x00609570",
         "0x00609588",
+        "0x006095c0",
         "0x00609630",
         "0x00609770",
         "0x006097e0",
@@ -972,6 +1058,8 @@
         "0x00609c28",
         "0x00609c48",
         "0x00609cc8",
+        "0x0060a0d0",
+        "0x0060a100",
         "0x0060a140",
         "0x00624b22",
         "0x006250d0",
@@ -983,6 +1071,10 @@
         "0x006253b0",
         "0x00626172",
         "0x00626372",
+        "0x00626520",
+        "0x00626530",
+        "0x00626bd0",
+        "0x00626ca0",
         "0x00626fe0",
         "0x0062724f",
         "0x00628fb8",
@@ -1001,6 +1093,8 @@
         "0x00630500",
         "0x00632e79",
         "0x00633740",
+        "0x0063487c",
+        "0x0063489c",
         "0x00635560",
         "0x00635580",
         "0x006355a0",
@@ -1014,6 +1108,7 @@
         "0x00635770",
         "0x00635790",
         "0x006357b0",
+        "0x006357c8",
         "0x00635820",
         "0x00635840",
         "0x00635860",
@@ -1021,6 +1116,7 @@
         "0x006358d0",
         "0x00635910",
         "0x00635a40",
+        "0x00635a60",
         "0x00635b38",
         "0x00635bb8",
         "0x00636260",
@@ -1032,10 +1128,14 @@
         "0x006366f0",
         "0x00636710",
         "0x0063696e",
+        "0x00636d90",
+        "0x00636de0",
+        "0x00636e40",
         "0x00637270",
         "0x006372c0",
         "0x00637348",
         "0x00638ef0",
+        "0x0063a880",
         "0x0063b568",
         "0x0063b5a0",
         "0x0063ba30",
@@ -1057,6 +1157,7 @@
         "0x0063e3f0",
         "0x0063e4d0",
         "0x0063e618",
+        "0x0063e830",
         "0x0063ef70",
         "0x0063efd8",
         "0x0063f0f0",
@@ -1084,11 +1185,21 @@
         "0x00641b50",
         "0x00644d90",
         "0x00644e30",
+        "0x00644e80",
         "0x0064a6d0",
+        "0x0064a700",
         "0x0064b320",
+        "0x0064b360",
+        "0x0064b3b0",
+        "0x0064b3d0",
+        "0x0064b3f0",
         "0x0064ccd0",
+        "0x0064ccf0",
+        "0x0064cd10",
         "0x0064cd40",
+        "0x0064cd60",
         "0x0064e2e0",
+        "0x0064e440",
         "0x0064e4f0",
         "0x0064e570",
         "0x0064e590",
@@ -1101,40 +1212,73 @@
         "0x0064ea80",
         "0x0064eb60",
         "0x0064eb84",
+        "0x0064eca0",
+        "0x0064eed0",
+        "0x0064eef0",
         "0x0064f0f0",
         "0x0064f110",
         "0x0064f260",
         "0x007116d0",
+        "0x007116f0",
         "0x00713280",
         "0x007132b8",
         "0x00713310",
         "0x00713480",
         "0x00713490",
+        "0x00713d00",
         "0x00713d18",
         "0x00713d20",
         "0x00713d24",
         "0x00713d28",
+        "0x00714368",
         "0x007145f0",
+        "0x007485d0",
+        "0x00761138",
         "0x00761144",
         "0x00761148",
         "0x0076114c",
         "0x00761150",
+        "0x0076116c",
+        "0x00761170",
+        "0x00761180",
+        "0x00761184",
+        "0x007611ac",
+        "0x007611b0",
+        "0x007611b8",
+        "0x007611bc",
         "0x007611c0",
+        "0x007611c8",
+        "0x007611d4",
         "0x007611f4",
         "0x007611f8",
+        "0x00761204",
+        "0x00761250",
+        "0x00761270",
+        "0x00761274",
+        "0x00761290",
+        "0x007612e4",
+        "0x007612f4",
+        "0x00761300",
+        "0x00761490",
+        "0x007614b8",
+        "0x007614d4",
         "0x00762ca0",
         "0x00762f00",
         "0x00763060",
         "0x007635c0",
-        "0x007637a0"
+        "0x007637a0",
+        "0x007638d8",
+        "0x007641fc"
       ]
     },
     "pending:M6c-2": {
-      "count": 581,
+      "count": 673,
       "addresses": [
         "0x005dcaf8",
         "0x005dcb28",
         "0x005dcb98",
+        "0x005dcc64",
+        "0x005dcc68",
         "0x005dcc6c",
         "0x005dd680",
         "0x005dd6c0",
@@ -1173,6 +1317,9 @@
         "0x005e4950",
         "0x005e4a20",
         "0x005e4af0",
+        "0x005e4e00",
+        "0x005e4e20",
+        "0x005e4e40",
         "0x005e4eb0",
         "0x005e4f30",
         "0x005e4fd8",
@@ -1190,11 +1337,15 @@
         "0x005e84a0",
         "0x005e8920",
         "0x005e9220",
+        "0x005ea900",
+        "0x005eb590",
         "0x005eda20",
         "0x005ee320",
         "0x005ee7a0",
         "0x005eec20",
         "0x005ef0a0",
+        "0x005efa10",
+        "0x005efa30",
         "0x005efb60",
         "0x005efc28",
         "0x005efc40",
@@ -1211,6 +1362,7 @@
         "0x005efdd8",
         "0x005efe10",
         "0x005efe28",
+        "0x005efe38",
         "0x005efe50",
         "0x005efeb0",
         "0x005efef0",
@@ -1220,6 +1372,7 @@
         "0x005effa0",
         "0x005effc0",
         "0x005effe0",
+        "0x005f05b8",
         "0x005f05e8",
         "0x005f0630",
         "0x005f0650",
@@ -1276,6 +1429,8 @@
         "0x005f1190",
         "0x005f11b0",
         "0x005f12c8",
+        "0x005f13a0",
+        "0x005f1530",
         "0x005f1590",
         "0x005f15f8",
         "0x005f1610",
@@ -1359,6 +1514,7 @@
         "0x00609458",
         "0x006094b0",
         "0x006094d0",
+        "0x006095c0",
         "0x006095e0",
         "0x00609630",
         "0x00609770",
@@ -1368,6 +1524,8 @@
         "0x00609c28",
         "0x00609c48",
         "0x00609cc8",
+        "0x0060a0d0",
+        "0x0060a100",
         "0x0060a140",
         "0x0060abb0",
         "0x0061646f",
@@ -1383,6 +1541,8 @@
         "0x006253b0",
         "0x00626172",
         "0x00626372",
+        "0x00626520",
+        "0x00626530",
         "0x006265c0",
         "0x006265e0",
         "0x00626600",
@@ -1391,6 +1551,8 @@
         "0x00626660",
         "0x00626680",
         "0x00626700",
+        "0x00626bd0",
+        "0x00626ca0",
         "0x00626fe0",
         "0x0062724f",
         "0x00628fa0",
@@ -1402,6 +1564,7 @@
         "0x00629150",
         "0x00629380",
         "0x00629640",
+        "0x00629680",
         "0x006296b0",
         "0x00629700",
         "0x0062a5f0",
@@ -1412,6 +1575,8 @@
         "0x00630500",
         "0x00632e79",
         "0x00633740",
+        "0x0063487c",
+        "0x0063489c",
         "0x00635560",
         "0x00635580",
         "0x006355a0",
@@ -1425,6 +1590,7 @@
         "0x00635770",
         "0x00635790",
         "0x006357b0",
+        "0x006357c8",
         "0x006357e0",
         "0x00635800",
         "0x00635820",
@@ -1434,6 +1600,7 @@
         "0x00635910",
         "0x00635938",
         "0x00635a40",
+        "0x00635a60",
         "0x00635b38",
         "0x00635bb8",
         "0x00636260",
@@ -1453,6 +1620,10 @@
         "0x00636808",
         "0x00636838",
         "0x0063696e",
+        "0x00636a40",
+        "0x00636d90",
+        "0x00636de0",
+        "0x00636e40",
         "0x00637248",
         "0x00637270",
         "0x006372b0",
@@ -1463,6 +1634,7 @@
         "0x00638fa0",
         "0x00638fc0",
         "0x00638fd0",
+        "0x0063a880",
         "0x0063b090",
         "0x0063b1b0",
         "0x0063b1d0",
@@ -1527,6 +1699,7 @@
         "0x0063e3f0",
         "0x0063e4d0",
         "0x0063e618",
+        "0x0063e830",
         "0x0063e918",
         "0x0063e930",
         "0x0063e950",
@@ -1578,7 +1751,9 @@
         "0x006431e0",
         "0x00644d90",
         "0x00644e30",
+        "0x00644e80",
         "0x00644ed0",
+        "0x006450b0",
         "0x00645240",
         "0x0064616f",
         "0x00646673",
@@ -1589,6 +1764,9 @@
         "0x00646f47",
         "0x0064726f",
         "0x0064732e",
+        "0x0064a078",
+        "0x0064a07c",
+        "0x0064a080",
         "0x0064a618",
         "0x0064a648",
         "0x0064a650",
@@ -1597,13 +1775,22 @@
         "0x0064a6b8",
         "0x0064a6c0",
         "0x0064a6d0",
+        "0x0064a700",
         "0x0064a790",
+        "0x0064b090",
         "0x0064b320",
+        "0x0064b360",
+        "0x0064b3b0",
+        "0x0064b3d0",
+        "0x0064b3f0",
         "0x0064b420",
         "0x0064b8e0",
         "0x0064bda0",
         "0x0064ccd0",
+        "0x0064ccf0",
+        "0x0064cd10",
         "0x0064cd40",
+        "0x0064cd60",
         "0x0064d2c0",
         "0x0064d3c8",
         "0x0064d3e8",
@@ -1612,6 +1799,8 @@
         "0x0064e290",
         "0x0064e2e0",
         "0x0064e320",
+        "0x0064e3b0",
+        "0x0064e440",
         "0x0064e4f0",
         "0x0064e570",
         "0x0064e590",
@@ -1630,7 +1819,11 @@
         "0x0064eb40",
         "0x0064eb60",
         "0x0064eb84",
+        "0x0064eca0",
         "0x0064eeb0",
+        "0x0064eed0",
+        "0x0064eef0",
+        "0x0064f090",
         "0x0064f0e0",
         "0x0064f0f0",
         "0x0064f110",
@@ -1638,6 +1831,7 @@
         "0x0064f240",
         "0x0064f260",
         "0x007116d0",
+        "0x007116f0",
         "0x007124c0",
         "0x00713088",
         "0x00713138",
@@ -1655,6 +1849,7 @@
         "0x00713cc0",
         "0x00713cd0",
         "0x00713ce0",
+        "0x00713d00",
         "0x00713d18",
         "0x00713d20",
         "0x00713d24",
@@ -1672,12 +1867,14 @@
         "0x00714110",
         "0x00714148",
         "0x00714350",
+        "0x00714368",
         "0x007144b8",
         "0x00714508",
         "0x00714520",
         "0x00714550",
         "0x007145f0",
         "0x00748340",
+        "0x007485d0",
         "0x00748908",
         "0x00749840",
         "0x00749ac0",
@@ -1685,12 +1882,20 @@
         "0x007525d4",
         "0x00756720",
         "0x00756748",
+        "0x00761138",
+        "0x0076113c",
         "0x00761144",
         "0x00761148",
         "0x0076114c",
         "0x00761150",
+        "0x0076116c",
+        "0x00761170",
         "0x00761178",
         "0x0076117c",
+        "0x00761180",
+        "0x00761184",
+        "0x00761188",
+        "0x0076118c",
         "0x00761190",
         "0x00761194",
         "0x00761198",
@@ -1698,27 +1903,103 @@
         "0x007611a0",
         "0x007611a4",
         "0x007611a8",
+        "0x007611ac",
+        "0x007611b0",
+        "0x007611b4",
+        "0x007611b8",
+        "0x007611bc",
         "0x007611c0",
+        "0x007611c4",
+        "0x007611c8",
+        "0x007611cc",
+        "0x007611d0",
+        "0x007611d4",
+        "0x007611d8",
+        "0x007611dc",
+        "0x007611e4",
         "0x007611f4",
         "0x007611f8",
+        "0x00761204",
+        "0x00761250",
+        "0x00761270",
+        "0x00761274",
+        "0x00761290",
+        "0x007612e4",
+        "0x007612f4",
+        "0x00761300",
         "0x00761398",
         "0x007613ac",
         "0x007613d8",
         "0x007613dc",
         "0x007613f4",
+        "0x00761490",
+        "0x00761494",
+        "0x007614b8",
+        "0x007614d4",
         "0x00762ca0",
         "0x00762f00",
         "0x00763060",
         "0x007635c0",
         "0x007637a0",
         "0x00763880",
+        "0x007638d8",
+        "0x007641fc",
+        "0x00764200",
+        "0x00764204",
         "0x00764208"
+      ]
+    },
+    "pending:golden-native-driver:battle-logo-event166": {
+      "count": 1,
+      "addresses": [
+        "0x00629680"
+      ]
+    },
+    "pending:golden-native-driver:battle-shuffle-panel-sprite": {
+      "count": 1,
+      "addresses": [
+        "0x00626ca0"
+      ]
+    },
+    "pending:golden-native-driver:battle-shuffle-presentation": {
+      "count": 3,
+      "addresses": [
+        "0x0064eca0",
+        "0x0064eed0",
+        "0x0064eef0"
+      ]
+    },
+    "pending:golden-native-driver:camp-bustup": {
+      "count": 1,
+      "addresses": [
+        "0x0064b3f0"
       ]
     },
     "pending:golden-native-driver:camp-message-bank": {
       "count": 1,
       "addresses": [
         "0x0064a790"
+      ]
+    },
+    "pending:golden-native-driver:camp-panel-texture-lifecycle": {
+      "count": 3,
+      "addresses": [
+        "0x0064b360",
+        "0x0064b3b0",
+        "0x0064b3d0"
+      ]
+    },
+    "pending:golden-native-driver:community-bustup": {
+      "count": 1,
+      "addresses": [
+        "0x0064cd60"
+      ]
+    },
+    "pending:golden-native-driver:community-card": {
+      "count": 2,
+      "addresses": [
+        "0x0064ccf0",
+        "0x0064cd10"
       ]
     },
     "pending:golden-native-driver:community-modes": {
@@ -1740,6 +2021,12 @@
         "0x005e9220"
       ]
     },
+    "pending:golden-native-driver:field-animation-axis": {
+      "count": 1,
+      "addresses": [
+        "0x005efe38"
+      ]
+    },
     "pending:golden-native-driver:field-object-metadata": {
       "count": 8,
       "addresses": [
@@ -1751,6 +2038,48 @@
         "0x005efdb8",
         "0x005efe10",
         "0x00762f00"
+      ]
+    },
+    "pending:golden-native-driver:field-party-umbrella": {
+      "count": 1,
+      "addresses": [
+        "0x005f13a0"
+      ]
+    },
+    "pending:golden-native-driver:field-preset-index-domain": {
+      "count": 1,
+      "addresses": [
+        "0x005f05b8"
+      ]
+    },
+    "pending:golden-native-driver:field-unit-model-scales": {
+      "count": 1,
+      "addresses": [
+        "0x005f1530"
+      ]
+    },
+    "pending:golden-native-driver:file-request-cache": {
+      "count": 1,
+      "addresses": [
+        "0x007116f0"
+      ]
+    },
+    "pending:golden-native-driver:fishing-sprite-member": {
+      "count": 1,
+      "addresses": [
+        "0x00635a60"
+      ]
+    },
+    "pending:golden-native-driver:fusion-model-effect-resource": {
+      "count": 1,
+      "addresses": [
+        "0x0064a700"
+      ]
+    },
+    "pending:golden-native-driver:generic-textured-quad": {
+      "count": 1,
+      "addresses": [
+        "0x0064e440"
       ]
     },
     "pending:golden-native-driver:item-modes": {
@@ -1769,10 +2098,70 @@
         "0x005f21a4"
       ]
     },
+    "pending:golden-native-driver:model-pack-path": {
+      "count": 1,
+      "addresses": [
+        "0x006357c8"
+      ]
+    },
+    "pending:golden-native-driver:name-entry-fill": {
+      "count": 1,
+      "addresses": [
+        "0x007638d8"
+      ]
+    },
+    "pending:golden-native-driver:name-entry-grid": {
+      "count": 1,
+      "addresses": [
+        "0x007485d0"
+      ]
+    },
+    "pending:golden-native-driver:name-entry-rate": {
+      "count": 1,
+      "addresses": [
+        "0x007612f4"
+      ]
+    },
     "pending:golden-native-driver:narrow-rounded-frame": {
       "count": 1,
       "addresses": [
         "0x0064e320"
+      ]
+    },
+    "pending:golden-native-driver:persona-bonus-sprite": {
+      "count": 1,
+      "addresses": [
+        "0x005e4e00"
+      ]
+    },
+    "pending:golden-native-driver:persona-menu-modes": {
+      "count": 1,
+      "addresses": [
+        "0x005ea900"
+      ]
+    },
+    "pending:golden-native-driver:persona-reveal-event166": {
+      "count": 1,
+      "addresses": [
+        "0x005e4e20"
+      ]
+    },
+    "pending:golden-native-driver:persona-scatter-grid": {
+      "count": 1,
+      "addresses": [
+        "0x005eb590"
+      ]
+    },
+    "pending:golden-native-driver:persona-template-command": {
+      "count": 1,
+      "addresses": [
+        "0x00636a40"
+      ]
+    },
+    "pending:golden-native-driver:persona-texture-cleanup": {
+      "count": 1,
+      "addresses": [
+        "0x005e4e40"
       ]
     },
     "pending:golden-native-driver:quest-script-notice": {
@@ -1790,11 +2179,66 @@
         "0x005eec20",
         "0x005ef0a0"
       ]
+    },
+    "pending:golden-native-driver:scene-fixed-axes": {
+      "count": 2,
+      "addresses": [
+        "0x005efa10",
+        "0x005efa30"
+      ]
+    },
+    "pending:golden-native-driver:shop-controller-identity": {
+      "count": 1,
+      "addresses": [
+        "0x00644e80"
+      ]
+    },
+    "pending:golden-native-driver:shuffle-cue-banner": {
+      "count": 1,
+      "addresses": [
+        "0x007614b8"
+      ]
+    },
+    "pending:golden-native-driver:shuffle-expanded-reveal-bands": {
+      "count": 2,
+      "addresses": [
+        "0x0064f090",
+        "0x00761494"
+      ]
+    },
+    "pending:golden-native-driver:shuffle-scalar-operands": {
+      "count": 4,
+      "addresses": [
+        "0x007611c8",
+        "0x00761300",
+        "0x00761490",
+        "0x007614d4"
+      ]
+    },
+    "pending:golden-native-driver:weapon-material-category": {
+      "count": 3,
+      "addresses": [
+        "0x0064a078",
+        "0x0064a07c",
+        "0x0064a080"
+      ]
+    },
+    "pending:golden-native-driver:weapon-material-windows": {
+      "count": 1,
+      "addresses": [
+        "0x006450b0"
+      ]
+    },
+    "pending:golden-native-driver:wide-window-indexed-profiles": {
+      "count": 1,
+      "addresses": [
+        "0x0064e3b0"
+      ]
     }
   },
   "non_supply_blockers": {
     "pending:M10": {
-      "count": 56,
+      "count": 57,
       "addresses": [
         "0x0056d430",
         "0x0056fd40",
@@ -1851,12 +2295,17 @@
         "0x005c6350",
         "0x005c67b0",
         "0x005d00d0",
-        "0x005db850"
+        "0x005db850",
+        "0x00758a40"
       ]
     },
     "pending:M10:steam-span-provider": {
-      "count": 1,
+      "count": 5,
       "addresses": [
+        "0x006269e0",
+        "0x00626b30",
+        "0x00626be0",
+        "0x00637440",
         "0x007495c0"
       ]
     },
@@ -1922,12 +2371,25 @@
       ]
     },
     "pending:M6c-2": {
-      "count": 163,
+      "count": 196,
       "addresses": [
+        "0x005e45c0",
+        "0x005e5220",
+        "0x005e55b0",
+        "0x005e55c0",
+        "0x005e55d8",
+        "0x005e55e0",
+        "0x005e56f0",
+        "0x005e5700",
+        "0x005e5708",
+        "0x005e5740",
+        "0x005e5750",
+        "0x005ed9f0",
         "0x005ef870",
         "0x005efce0",
         "0x005efd00",
         "0x005efde8",
+        "0x005f0670",
         "0x005f0790",
         "0x005f18b0",
         "0x005f18b8",
@@ -1985,7 +2447,12 @@
         "0x006266c0",
         "0x006266e0",
         "0x006267d0",
+        "0x006269e0",
+        "0x00626b30",
+        "0x00626be0",
         "0x00635710",
+        "0x00635b50",
+        "0x00635b90",
         "0x00635c00",
         "0x00635c20",
         "0x00635c40",
@@ -1994,6 +2461,7 @@
         "0x00635ca0",
         "0x006366d0",
         "0x00637320",
+        "0x00637440",
         "0x0063b0d0",
         "0x0063bbb0",
         "0x0063c030",
@@ -2024,6 +2492,8 @@
         "0x0064a680",
         "0x0064a690",
         "0x0064d1d8",
+        "0x0070af50",
+        "0x0070b0e0",
         "0x0070c3d0",
         "0x00710880",
         "0x007129e0",
@@ -2048,8 +2518,18 @@
         "0x007548f0",
         "0x00754a78",
         "0x00756900",
+        "0x00756bb0",
+        "0x00757330",
+        "0x007574d0",
         "0x007589b8",
         "0x0075adf0",
+        "0x0075bf00",
+        "0x0075bf20",
+        "0x0075bf40",
+        "0x0075c4a8",
+        "0x0075c4d0",
+        "0x0075c520",
+        "0x0075c578",
         "0x0075ca10",
         "0x0075ca30",
         "0x0075ca58",
@@ -2066,6 +2546,8 @@
         "0x00761618",
         "0x00761620",
         "0x00761628",
+        "0x00762d90",
+        "0x00762d94",
         "0x00762f20",
         "0x00763038",
         "0x00763039",
@@ -2095,6 +2577,12 @@
         "0x005efde8"
       ]
     },
+    "pending:golden-native-driver:field-board-occupied-center": {
+      "count": 1,
+      "addresses": [
+        "0x005f0670"
+      ]
+    },
     "pending:golden-native-driver:field-object-metadata": {
       "count": 1,
       "addresses": [
@@ -2106,6 +2594,36 @@
       "addresses": [
         "0x005efce0",
         "0x005efd00"
+      ]
+    },
+    "pending:golden-native-driver:fishing-complete-audio": {
+      "count": 2,
+      "addresses": [
+        "0x00635b50",
+        "0x00635b90"
+      ]
+    },
+    "pending:golden-native-driver:skill-application": {
+      "count": 1,
+      "addresses": [
+        "0x005ed9f0"
+      ]
+    },
+    "pending:golden-native-driver:title-complete": {
+      "count": 12,
+      "addresses": [
+        "0x005e5220",
+        "0x005e55b0",
+        "0x005e55c0",
+        "0x005e55d8",
+        "0x005e55e0",
+        "0x005e56f0",
+        "0x005e5700",
+        "0x005e5708",
+        "0x005e5740",
+        "0x005e5750",
+        "0x00762d90",
+        "0x00762d94"
       ]
     },
     "pending:golden-resource-route:audio-battle": {

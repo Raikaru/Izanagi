@@ -1746,8 +1746,7 @@ or nil when that producer is not selected, did not record that name, was
 refused, or the catalog is not active yet. It never returns live guest bytes.
 Copies are at most 4 MiB. It is a query: legal in every callback, with no
 semantic use. The package's own script parses the bytes as a bounded buffer
-codec; for example `p4pc.golden` reads `p4pc:golden`'s `init/cmpTable.bin`
-from the player's Golden install for its bike-ride skills.
+codec.
 
 ## Side ailments
 

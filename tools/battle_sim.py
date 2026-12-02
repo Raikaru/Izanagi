@@ -513,6 +513,13 @@ def mod_cohort(mods, base):
 def stage_mod_packages(cohort, output):
     """One private copy of the declared packages per batch; a resumed batch must find the same bytes."""
     root = output / "mods"
+    # Never stage packages into a published frozen runner/precheck runtime (<runtime>/mods is queue authority).
+    try:
+        import land_frozen_runtime   # private land tooling: absent from the public export, where there is no runtime
+    except ImportError:
+        pass
+    else:
+        land_frozen_runtime.refuse(root, "stage mod packages into")
     for package in cohort["packages"]:
         destination = root / package["id"]
         if not destination.exists():

@@ -14,5 +14,8 @@ const char *p4_build_id(void);
 const char *p4_build_commit(void);
 /* 1 when the tree had uncommitted changes (tracked edits, or untracked source files), else 0. */
 int p4_build_dirty(void);
+/* The release this build is at or after: "v0.1.5", the newest vX.Y.Z tag below the commit (tools/build_id.py); "" when unknown. The update check compares it
+ * with the newest release on GitHub. */
+const char *p4_build_version(void);
 
 #endif

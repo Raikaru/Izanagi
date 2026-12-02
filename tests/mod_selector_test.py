@@ -40,6 +40,11 @@ with tempfile.TemporaryDirectory(prefix="p4-mod-selector-") as temp:
         folder = mods / folder_name
         folder.mkdir(parents=True)
         (folder / "mod.ini").write_text(text, encoding="utf-8")
+    # Refused folders: the MODS list names the folder and says why (manifest line, reason).
+    (mods / "bad-key").mkdir()
+    (mods / "bad-key" / "mod.ini").write_text("[mod]\nid=mod.badkey\ncolour=red\n", encoding="utf-8")
+    (mods / "no-manifest").mkdir()
+    (mods / "no-manifest" / "readme.txt").write_text("not a mod", encoding="utf-8")
     packs = root / "packs"
     for folder_name, pack_id in (("single", "pack.single"),
                                  ("duplicate-one", "pack.duplicate"),

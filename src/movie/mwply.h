@@ -21,6 +21,9 @@ int32_t p4pc_movie_audio_format(void *h, int32_t *rate, int32_t *channels);
 int32_t p4pc_movie_audio_pull(void *h, int16_t *dst, int32_t max_frames);
 void p4pc_movie_audio_played(void *h, uint64_t frames);
 void *p4pc_movie_audio_current(void);
+/* Golden returns an opaque per-instance audio token, not the guest player
+ * handle. Pass only the result of current() to format/pull/played. PS2 retains
+ * its existing player-handle interface. Tokens are never stored in guest slots. */
 
 /* Fills the image buffer of the last delivered frame with the IPU's RGB32 macroblock columns (the player hands out stamped, pixel-free
  * buffers otherwise; see mwply.c). For tests and tools that read the buffer. Returns 0 or -1. */

@@ -19,6 +19,7 @@
 #include "p4gl_profile.h"
 #include "p4gl_readback.h"
 #include "p4gl_yuv_shader.h"
+#include "p4gl_yuv_scale.h"
 
 #ifndef GL_R8
 #define GL_R8 0x8229
@@ -54,26 +55,11 @@ static void nearest(void)
  * would reach outside it, and rasterisers that do not clip to the viewport (llvmpipe) would write the texture's padding. */
 static int passSetup(void)
 {
-    GLuint vs;
-    GLuint fs;
-    GLint linked = GL_FALSE;
-
     if (sProgram != 0) {
         return 1;
     }
-    vs = p4gl_gl_compile_shader(GL_VERTEX_SHADER, kVertex, "movie colour");
-    fs = vs != 0 ? p4gl_gl_compile_shader(GL_FRAGMENT_SHADER, kP4YuvIntegerFragment, "movie colour") : 0;
-    if (vs == 0 || fs == 0) {
-        return 0;
-    }
-    sProgram = p4gl_glCreateProgram();
-    p4gl_glAttachShader(sProgram, vs);
-    p4gl_glAttachShader(sProgram, fs);
-    p4gl_glLinkProgram(sProgram);
-    p4gl_glGetProgramiv(sProgram, GL_LINK_STATUS, &linked);
-    if (linked != GL_TRUE) {
-        fprintf(stderr, "p4gl: movie colour program link failed\n");
-        sProgram = 0;
+    sProgram = p4gl_gl_build_program(kVertex, kP4YuvIntegerFragment, "movie colour");
+    if (sProgram == 0) {
         return 0;
     }
     p4gl_glUseProgram(sProgram);
@@ -149,4 +135,71 @@ int p4gl_raster_set_yuv420(P4RwRaster *r, const uint8_t *const plane[3], const i
     p4gl_glBindFramebuffer(GL_FRAMEBUFFER, p4gl_readback_framebuffer());
     p4gl_gl_pass_end();
     return sFailed ? -1 : 0;
+}
+
+static int sScaleFailed;
+static GLuint sScaleProgram;
+static P4YuvScaleLocs sScaleLocs;
+
+int p4gl_raster_set_yuv420_scaled(P4RwRaster *r, const uint8_t *const plane[3], const int32_t stride[3], int32_t srcw, int32_t srch, int matrix, int full_range)
+{
+    const int32_t cw = (srcw + 1) / 2;
+    const int32_t ch = (srch + 1) / 2;
+    const int32_t outw = r != NULL ? r->width : 0;
+    const int32_t outh = r != NULL ? r->height : 0;
+    GLuint dst;
+    int resized;
+
+    if (sScaleFailed || r == NULL || plane == NULL || srcw <= 0 || srch <= 0 || srcw > MAX_PICTURE_SIZE || srch > MAX_PICTURE_SIZE || outw <= 0 || outh <= 0 ||
+        matrix < 0 || matrix > 2) {
+        return -1;
+    }
+    /* the kernels grow with the reduction: a source more than 8 times the raster is left to libswscale */
+    if (srcw > 8 * outw || srch > 8 * outh) {
+        return -1;
+    }
+    dst = p4gl_raster_image_texture(r);
+    if (dst == 0 || !p4gl_gl_pass_begin()) {
+        return -1;
+    }
+    if (p4gl_profile_pass != NULL) p4gl_profile_pass(P4GL_PROFILE_MOVIE);
+    if (sScaleProgram == 0) {
+        sScaleProgram = p4gl_gl_build_program(kVertex, kP4YuvScaleFragment, "movie scale");
+        if (sScaleProgram == 0) {
+            sScaleFailed = 1;
+            p4gl_gl_pass_end();
+            return -1;
+        }
+        p4gl_glUseProgram(sScaleProgram);
+        p4gl_yuv_scale_locate(sScaleProgram, &sScaleLocs);
+        if (sVao == 0) p4gl_glGenVertexArrays(1, &sVao);
+        if (sFbo == 0) p4gl_glGenFramebuffers(1, &sFbo);
+    }
+    p4gl_glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    resized = sPlaneW != srcw || sPlaneH != srch;
+    planeTexture(0, srcw, srch, stride[0], plane[0], resized);
+    planeTexture(1, cw, ch, stride[1], plane[1], resized);
+    planeTexture(2, cw, ch, stride[2], plane[2], resized);
+    sPlaneW = srcw;
+    sPlaneH = srch;
+
+    p4gl_glBindFramebuffer(GL_FRAMEBUFFER, sFbo);
+    p4gl_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, dst, 0);
+    if (!sFboChecked) {
+        sFboChecked = 1;
+        if (p4gl_glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+            sFailed = 1;
+            sScaleFailed = 1;
+        }
+    }
+    if (!sScaleFailed) {
+        p4gl_glViewport(0, 0, outw, outh);
+        p4gl_glUseProgram(sScaleProgram);
+        p4gl_yuv_scale_apply(&sScaleLocs, srcw, srch, outw, outh, matrix, full_range);
+        p4gl_glBindVertexArray(sVao);
+        p4gl_glDrawArrays(GL_TRIANGLES, 0, 6);
+    }
+    p4gl_glBindFramebuffer(GL_FRAMEBUFFER, p4gl_readback_framebuffer());
+    p4gl_gl_pass_end();
+    return sScaleFailed ? -1 : 0;
 }

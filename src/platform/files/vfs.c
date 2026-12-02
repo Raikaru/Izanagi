@@ -90,6 +90,13 @@ static char source_iso[HOST_PATH_MAX];
 static OverrideRoot source_developer;
 static P4OSFileIdentity source_disc_identity;
 static unsigned source_plans;
+static int disc_forbidden;
+int vfs_source_forbid_disc(void)
+{
+    if (disc || mounted || source_prepared) return -1;
+    disc_forbidden = 1;
+    return 0;
+}
 struct P4VfsSourcePlan {
     slot_t slot;
     P4VfsSourceInfo info;
@@ -187,6 +194,7 @@ static int index_disc(const char *iso_path, int pin_identity)
 {
     root_t root;
     walk_t w;
+    if (disc_forbidden) return -1;
 
     memset(&root, 0, sizeof root);
     if (strlen(iso_path) >= sizeof disc_path) return -1;
@@ -311,6 +319,8 @@ int vfs_virtual_register_dormant(const P4VfsVirtualSource *source)
 int vfs_mount(const char *iso_path, const char *override_dir)
 {
     int before = override_count;
+    if (disc_forbidden && iso_path) return -1;
+    iso_set_pread(p4_os_pread);
 
     if (mounted) {
         return 0;
@@ -345,7 +355,7 @@ int vfs_source_prepare_selected(void)
 {
     if (source_prepared) return disc && !same_identity(disc, &source_disc_identity) ? -1 : 0;
     if (mounted) return -1;
-    const char *iso = p4_host_getenv("P4PC_ISO"), *developer = p4_host_getenv("P4PC_OVERRIDE_DIR");
+    const char *iso = disc_forbidden ? NULL : p4_host_getenv("P4PC_ISO"), *developer = p4_host_getenv("P4PC_OVERRIDE_DIR");
     if ((iso && strlen(iso) >= sizeof source_iso) ||
         (developer && strlen(developer) >= sizeof source_developer.path)) return -1;
     if (iso && index_disc(iso, 1)) return -1;
@@ -357,6 +367,7 @@ int vfs_source_prepare_selected(void)
 }
 const char *vfs_source_selected_iso(void)
 {
+    if (disc_forbidden) return NULL;
     return source_prepared ? (*source_iso ? source_iso : NULL) : p4_host_getenv("P4PC_ISO");
 }
 int vfs_source_mount_selected(void)
@@ -880,6 +891,43 @@ int vfs_disc_read_sectors(unsigned int lsn, unsigned int sectors, void *dst)
         read_observer(&disc_origin, dst, want, -1, (int64_t)lsn * CD_SECTOR, read_observer_user);
     p4pc_prof_span_record(trace_start, trace_end, "vfs.sectors", want, (int64_t)want, (uint64_t)lsn * CD_SECTOR, "disc");
     return 0;
+}
+
+int vfs_disc_sector_extent(unsigned int lsn, unsigned int sectors, FILE **fp, long long *offset, size_t *bytes)
+{
+    static FILE *sized;
+    static long long size;
+    const size_t want = (size_t)sectors * CD_SECTOR;
+
+    if (!mounted || !disc || (virtual_source.open && !virtual_source.allow_disc) || want == 0) {
+        return -1;
+    }
+    if (sized != disc) {
+        P4OSFileIdentity identity;
+
+        if (p4_os_file_identity(disc, &identity) != 0) {
+            return -1;
+        }
+        size = (long long)identity.size;
+        sized = disc;
+    }
+    if ((long long)lsn * CD_SECTOR + (long long)want > size) {
+        return -1;
+    }
+    *fp = disc;
+    *offset = (long long)lsn * CD_SECTOR;
+    *bytes = want;
+    return 0;
+}
+
+void vfs_disc_read_delivered(unsigned int lsn, unsigned int sectors, const void *dst, uint64_t trace_start)
+{
+    const size_t want = (size_t)sectors * CD_SECTOR;
+    const uint64_t trace_end = p4pc_prof_span_stop(trace_start);
+
+    if (read_observer && want)
+        read_observer(&disc_origin, dst, want, -1, (int64_t)lsn * CD_SECTOR, read_observer_user);
+    p4pc_prof_span_record(trace_start, trace_end, "vfs.sectors", want, (int64_t)want, (uint64_t)lsn * CD_SECTOR, "disc");
 }
 
 /* Directory listings and stat. A child of directory D is the next path component of an

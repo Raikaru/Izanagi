@@ -5,8 +5,8 @@
 -- recorded while composing the active catalog, or nil; never live guest bytes.
 source: (producer: string, name: string) -> buffer?,
 --!example
-local recorded: buffer? = p4.tables.source("p4pc:golden", "init/cmpTable.bin")
+local recorded: buffer? = p4.tables.source("example:producer", "init/cmpTable.bin")
 local size: number = if recorded then buffer.len(recorded) else 0
 --!refuse
-local s: string = p4.tables.source("p4pc:golden", "init/cmpTable.bin")
+local s: string = p4.tables.source("example:producer", "init/cmpTable.bin")
 p4.tables.source(7)

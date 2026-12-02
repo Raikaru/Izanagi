@@ -37,6 +37,15 @@ static void message_vectors(void)
     assert(!p4_golden_message_page(&d,1,&t)); assert(!p4_golden_text_next(&t,&token)); assert(token.scalar=='B');
     const uint8_t bad[][2]={{0xf0,1},{0xf2,1},{0x80,0},{1,0}};
     for(unsigned i=0;i<4;++i) { t=(P4GoldenText){bad[i],2,0}; assert(p4_golden_text_next(&t,&token)); }
+    const uint8_t low_trails[]={0x82,0x4f,0x82,0x60,0};
+    t=(P4GoldenText){low_trails,sizeof(low_trails),0};
+    assert(!p4_golden_text_next(&t,&token) && token.code==0x824f && token.glyph==0xcf);
+    assert(!p4_golden_text_next(&t,&token) && token.code==0x8260 && token.glyph==0xe0);
+    const uint8_t invalid_trails[][2]={{0x82,0x3f},{0x82,0x7f}};
+    for(unsigned i=0;i<2;++i) {
+        t=(P4GoldenText){invalid_trails[i],2,0};
+        assert(!strcmp(p4_golden_text_next(&t,&token),"text.encoding-trail"));
+    }
     for(unsigned words=1;words<=15;++words) {
         uint8_t control[31]; memset(control,0xf6,sizeof(control)); control[0]=(uint8_t)(0xf0|words); control[1]=0x43; control[words*2]=0;
         t=(P4GoldenText){control,words*2+1,0};
@@ -63,6 +72,27 @@ static void message_vectors(void)
     assert(!p4_golden_text_next(&t,&token) && token.scalar=='B');
     header(b,92,1); put32(b+36,32);
     assert(!p4_golden_message_open(b,92,&m)); assert(!p4_golden_message_dialog(&m,0,&d) && !d.count);
+}
+static void help_boundary(void)
+{
+    enum { dialogs=608, record=32+dialogs*8+16, size=record+28 };
+    uint8_t bytes[size];
+    header(bytes,size,dialogs);
+    for(unsigned i=0;i<dialogs;++i) put32(bytes+36+i*8,record-32);
+    memcpy(bytes+record,"synthetic",9);
+    P4GoldenMessage m; P4GoldenDialog d;
+    assert(!p4_golden_message_open(bytes,sizeof bytes,&m));
+    int draw=-1;
+    assert(!p4_golden_message_help_dialog(&m,607,&d,&draw) && draw==1);
+    memset(&d,0x5a,sizeof d);
+    P4GoldenDialog before=d;
+    for(unsigned id=608;id<624;++id) {
+        draw=-1;
+        assert(!p4_golden_message_help_dialog(&m,id,&d,&draw) && !draw);
+        assert(!memcmp(&d,&before,sizeof d));
+    }
+    assert(!p4_golden_message_help_dialog(&m,UINT32_MAX,&d,&draw) && !draw);
+    assert(p4_golden_message_help_dialog(NULL,0,&d,&draw));
 }
 static size_t font_fixture(uint8_t *b)
 {
@@ -98,4 +128,4 @@ static void font_vectors(void)
     size=font_fixture(b); b[168]=2; assert(!p4_golden_font_open(b,size,&f)); assert(!p4_golden_font_glyph(&f,0,packed,2));
     assert(packed[0]==0x11 && packed[1]==0);
 }
-int main(void) { message_vectors(); font_vectors(); puts("Golden message/font synthetic vectors and PS2 isolation passed"); return 0; }
+int main(void) { message_vectors(); help_boundary(); font_vectors(); puts("Golden message/font synthetic vectors and PS2 isolation passed"); return 0; }

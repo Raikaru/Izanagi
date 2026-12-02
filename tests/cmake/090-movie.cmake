@@ -1,3 +1,15 @@
+# Shared Golden seam dependencies; regression test bodies and expectations unchanged.
+set(P4_GOLDEN_MOVIE_TEST_SOURCES
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_usm.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_movie.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_hwvideo.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_vp9.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_formats.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_hca_header.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_hca.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_adx.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/config/p4cfg.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/config/game_mode.c")
 # The Sofdec IPU seam (src/movie/sfmpvp.c, movie_upload.c) driven like retail Sofdec drives it, on P4CT019.
 # Skips (exit 77) unless P4PC_ISO names the image.
 add_executable(sfmpvp_test sfmpvp_test.c guest_test.c "${CMAKE_SOURCE_DIR}/src/platform/gport.c" "${CMAKE_SOURCE_DIR}/src/platform/guest.c" "${CMAKE_SOURCE_DIR}/src/movie/sfmpvp.c" "${CMAKE_SOURCE_DIR}/src/movie/movie_upload.c"
@@ -7,6 +19,9 @@ target_include_directories(sfmpvp_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${
   "${CMAKE_SOURCE_DIR}/src/render" "${CMAKE_SOURCE_DIR}/src/platform/files")
 target_compile_definitions(sfmpvp_test PRIVATE ${P4_PORT_DEFINES})
 target_link_libraries(sfmpvp_test ${P4_FFMPEG_LIBS} m)
+target_sources(sfmpvp_test PRIVATE ${P4_GOLDEN_MOVIE_TEST_SOURCES})
+target_include_directories(sfmpvp_test PRIVATE "${P4_FFMPEG_INC}")
+target_link_libraries(sfmpvp_test ${P4_SDL3_LIB})
 p4_ps2_exe(sfmpvp_test)
 if(P4_WIN32)
   target_link_options(sfmpvp_test PRIVATE -Wl,--large-address-aware)
@@ -23,6 +38,9 @@ target_include_directories(mwply_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${C
   "${CMAKE_SOURCE_DIR}/src/platform/files")
 target_compile_definitions(mwply_test PRIVATE ${P4_PORT_DEFINES})
 target_link_libraries(mwply_test ${P4_FFMPEG_LIBS} m)
+target_sources(mwply_test PRIVATE ${P4_GOLDEN_MOVIE_TEST_SOURCES})
+target_include_directories(mwply_test PRIVATE "${P4_FFMPEG_INC}")
+target_link_libraries(mwply_test ${P4_SDL3_LIB})
 add_test(NAME mwply COMMAND mwply_test)
 set_tests_properties(mwply PROPERTIES SKIP_RETURN_CODE 77)
 

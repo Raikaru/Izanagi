@@ -142,3 +142,75 @@ absolute time). These Golden-resource-only witness controls select nonlooped
 playback; malformed/partial controls refuse instead of silently capturing rest.
 Normal loads with neither control remain at rest. Runtime code uses the typed
 playback API rather than environment variables or a host-time animation clock.
+
+## Gameplay model-cache source cutover (M8c3)
+
+Golden model-name/path callbacks and the existing model manager's auxiliary
+source, poll, cache-copy and destruction seams route through
+`golden_model_game.c`. The guest model registry, setup, draw buckets and queued
+native renderer remain the owners of normal model lifetime. PS2 mode takes the
+unchanged RMD path. No extension-only conversion or PS2 skeleton is used.
+
+Covered identities are the caller's low-u16 enemy type 2 (including registered
+PAC selection), persona type 3, field kind 4 and NPC/NPC2 kind 5. Generic manager
+requests do not apply the battle constructor's conditional 111-to-110 override.
+NPC names read the real Golden `event/npc_def.dat`; default variant zero is used
+only when the committed definition algorithm actually selects that branch.
+Positive masks require the actual captured Golden selectors.
+
+Character formatting accepts an explicitly resolved native costume/hero tuple;
+the legacy registered callback cannot invent that tuple. The M11m producer
+contract (`m11m-live-model-producers` at specification ref
+`817cc1617d0eca96657fa10fa21715c95a137b6c`) requires the actual current Golden
+encounter first, before costume/flag/day reads. No typed Golden battle
+controller is bound on this base, so production kind1 requests refuse
+`pending:M11m-model-mode-current-encounter` without reading other state.
+Available-empty is not unavailable: do not assume no battle, cache the first
+wave's encounter, or cast NSO battle+0x1230 into Steam, where it is part of an
+indexed pointer array. The paired root/slot/day/phase source contract is not an
+installed initializer, mutation path or load/rebind producer.
+
+Unresolved character tuples and actual NPC selector state still refuse
+`pending:M11m-costume-calendar-state`. The protected Steam flag-writer
+equivalence remains unqualified (`pending:M11m-flag1438-Steam-writer-BBV`);
+this seam does not install that writer or claim its effects. There is no
+default outfit, PS2 state substitution or fallback to a nearby model.
+
+The gameplay loader ignores viewer capture environment variables. It validates
+the real PAC v2 SE/AMD member order and identity, retains the entire pack,
+and builds the AMD child through the same native resource/decoder as the viewer.
+The retained pack is not an initialized sound dependency: gameplay refuses
+`pending:U12-model-dependent-SE-lifecycle` before publishing READY until its
+real native SE consumer is bound. Source-only success never satisfies readiness.
+Pending loads retain ownership until the unhooked scheduler frame boundary;
+the guest clump is not published in the submitting frame. Cancellation removes
+the alarm and releases its owned resource immediately. Cache copies rebuild
+independent hierarchy, geometry and pose from
+retained immutable source bytes, without reopening the install. Either instance
+can be destroyed first.
+
+Unqualified memory-source identities remain `pending:U12-model-memory-source`.
+The old gameplay animation callback cannot silently drop a motion on an
+apparently static Golden model: until its owning producer forwards the actual
+native motion record and dependent SE lifecycle it refuses as
+`pending:U08-ingame-motion-record-route`. The existing typed M8c2 playback API,
+all U06–U14 material/texture/helper/neck/rare-state refusals and M8f effect
+refusals remain intact. Raw SE data is retained, not presented as initialized
+audio or as executed effects.
+
+`golden_model_game` tests production selector/cache/publication/cancellation
+behavior with synthetic boundary fixtures; `golden_model` and `golden_motion`
+continue to test the real decoder and scene evaluator. Main deferred native
+in-game GPU witnesses to M12 composed boot. Viewer captures are not counted as
+in-game proof, and unrelated composed-image gates are not bypassed.
+
+
+The old field-model directory object is annotated `native-route:model-field`,
+not supplied bytes: its generated descriptor stays `P4_COMPOSED_MISSING`.
+A newly code-referenced old extent therefore still fails closure. Broader
+facility, battle-boss, field-grmd and NPC directory unions retain their
+`pending:M8c3-ingame-amd` obligations; a covered model path does not certify
+every other resource or selector in those unions. Legacy traversal-index
+attachment requests refuse `pending:U09-ingame-helper-namespace` rather than
+aliasing Golden helper, bone and HAnim namespaces.
+

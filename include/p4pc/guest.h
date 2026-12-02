@@ -134,6 +134,7 @@ int p4_fn_known(uint32_t a);   /* a is a code address the function table has an 
  *                                         adapter that converts each pointer/integer pair and the result
  * Port code that stores one of its own functions into guest memory uses p4_fn_h2g_sig, or the callers that declare integers get
  * truncated host pointers. */
+void p4_fn_cache_enable(int on);   /* the cache of p4_fn_g2h_sig answers (src/platform/guest.c): on by default, src/crt.c turns it off for P4PC_FN_CACHE=0 */
 void p4_fn_alias(uint32_t addr, void *fn);   /* `fn` is another name (a thunk) for the function registered at addr: p4_fn_h2g(fn) is addr */
 void p4_fn_register_sig(uint32_t addr, void *fn, const char *sig);
 uint32_t p4_fn_h2g_sig(const void *f, const char *sig);

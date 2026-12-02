@@ -104,6 +104,8 @@ int p4pc_pad_sdl_init(void);
 
 /* Pump host events and read the keyboard and the first open gamepad. */
 void p4pc_pad_sdl_read(P4PadSnapshot *out);
+/* Called at each read with the time, the time the events were last pumped and whether this read pumped them (P4PC_LATENCY_TRACE); NULL in every other run. */
+extern void (*p4pc_pad_read_hook)(uint64_t now, uint64_t pump_ns, int pumped);
 /* P4PC_PAD_TRACE: per-game-frame raw SDL input, emitted packet and guest movement state. */
 void p4pc_pad_trace_packet(const uint8_t *packet);
 

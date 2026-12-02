@@ -226,6 +226,26 @@ class LedgerTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     literal_ledger.source_rows([row])
 
+    def test_literal_span_plan_requires_pinned_domain_and_exact_payloads(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = root / 'config/golden_image_manifest.json'
+            manifest.parent.mkdir()
+            domain = dict(kind='loose-file', path='P4G.exe', chain=[],
+                          container_size=100, container_sha256='a' * 64)
+            manifest.write_text(json.dumps({'objects': [{'steam_source': domain}]}))
+            source = dict(name='image/l1/test', section='.sdata', raw_offset=20,
+                          read_size=8, sha256='b' * 64, image_sha256='a' * 64)
+            with patch.object(literal_ledger, 'ROOT', root):
+                plan = literal_ledger.literal_spans([source])
+                self.assertEqual(source['span_payload'], '0')
+                self.assertEqual(plan['targets'], [])
+                self.assertEqual(plan['payloads'], [(0, 20, 8, 'b' * 64)])
+                for changes in ({'raw_offset': 95}, {'image_sha256': 'c' * 64},
+                                {'raw_offset': -1}, {'sha256': 'bad'}):
+                    with self.subTest(changes=changes), self.assertRaises(ValueError):
+                        literal_ledger.literal_spans([dict(source, **changes)])
+
     def test_pending_labels_preserve_each_driver_route_and_owner(self):
         row = self.bound()
         row['required_seams'] = ['golden-native-driver:synthetic',

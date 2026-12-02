@@ -26,6 +26,12 @@ including graphics, audio and allocator objects, must not be stored as raw host
 pointers in guest memory. New interfaces that exchange guest addresses should
 use `u32` and document that contract.
 
+Every indirect call through a function word asks `p4_fn_g2h_sig` (guest code address, call-site signature) for the function or adapter to call. The answer is a pure
+function of the tables (registered functions, aliases, the adapter pool, which only grows and never changes an answer), so a 2048-entry direct-mapped cache in
+front of the lookups answers repeats with one probe (the retail-address map, the adapter test and the (function, signature) map were about 5% of the game thread of
+North Shopping on the Galaxy S20+). A registration or alias empties it; an address the tables do not know is never cached. `P4PC_FN_CACHE=0` keeps the lookups
+on every call. Like the tables themselves it assumes one thread calls into guest code.
+
 ## Compiling the decompilation
 
 The build generates a mirror of the pinned `decomp/` sources and rewrites its

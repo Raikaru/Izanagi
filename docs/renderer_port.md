@@ -21,6 +21,19 @@ that matrix from the material's matfx record and apply it to the vertex UVs befo
 sampling, as the GS pipeline did. `render_smoke` checks the frame sequences of a
 stepped (blink) and a scrolling (portal, arena) transform on both draw paths.
 
+The dual-texture effect of RpMatFX (effect kinds 4 and 6) draws a material's triangles a second time with another texture over the first, with the
+material's own RwBlendFunction pair, no alpha test and no depth write. The second pass reads the geometry's (or world sector's) second UV set
+(`texCoords[1]`); the atomic vertex carries both sets. The Dojima living room's walls use it for the shared 128x128 wall-shadow texture: without
+the pass every wall is a few levels too bright, and drawing it with the first UV set instead of the second over-darkens them.
+
+Effects that rewrite a geometry's vertices every frame (RpGeometryLock, new vertices, RpGeometryUnlock: the strike's star and rays, 62 atomics) are drawn from the atomic cache, whose key includes the geometry's `lockedSinceLastInst` word. RenderWare clears that word when it instances a geometry; the port's cache entry is the instance, so the word is cleared when the entry takes the vertices and the next lock changes the key. Left set, the first frame's vertices were drawn for ever and the star was never seen. `render_smoke` locks, moves and relocks a geometry and checks the pixels and the cleared word.
+
+The environment-map effect (kind 2) draws the triangles a second time with the environment texture looked up by the camera-space normal, added to the frame
+(ALPHA 0x68, FIX 0x80), tinted by the effect's coefficient, fogged to black, with no alpha test and the game's depth write. Its colour is faint (the umbrellas'
+coefficient is 0.1); what matters is the depth: a material whose first pass fails its alpha test under AFAIL FB_ONLY or RGB_ONLY writes no depth there, and the
+environment pass, which has no alpha test, writes it over every pixel of the triangles. The vinyl umbrella canopies of the rainy mornings (alpha 0x39 under GEQUAL 0x5f,
+RGB_ONLY) are drawn that way, and without the pass the walls drawn after them painted over the canopies. `render_smoke` draws such an atomic and a farther quad after it.
+
 GS behavior that matters to output includes alpha and destination-alpha tests,
 colour and depth write masks, blending, indexed texture and palette handling,
 and the pixel-centre convention. Texture sampling and raster coverage must remain

@@ -152,6 +152,19 @@ int p4_golden_utf_u64(const P4GoldenUtf *utf, uint32_t row, const char *name, ui
     return 0;
 }
 
+int p4_golden_utf_f32(const P4GoldenUtf *utf, uint32_t row, const char *name, float *out)
+{
+    const P4GoldenUtfColumn *column = utf_column(utf, name);
+    int zero;
+    if (!column || column->type != 8 || !out) return -1;
+    const uint8_t *cell = utf_cell(utf, row, column, &zero);
+    if (zero) { *out = 0; return row < utf->row_count ? 0 : -1; }
+    if (!cell) return -1;
+    uint32_t value = be32(cell);
+    memcpy(out, &value, sizeof value);
+    return 0;
+}
+
 int p4_golden_utf_str(const P4GoldenUtf *utf, uint32_t row, const char *name, const char **out)
 {
     const P4GoldenUtfColumn *column = utf_column(utf, name);

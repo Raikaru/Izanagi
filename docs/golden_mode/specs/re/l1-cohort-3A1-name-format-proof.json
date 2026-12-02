@@ -1,6 +1,6 @@
 {
   "proof_id": "L1-C3A1-active-player-name-format-20261113",
-  "scope": "One complete A1-owned active display-name format/8PS2B, both identified old direct users; source proof only. Save trace5e45c0 remains OPEN because its full Golden section-reader pairing is unproved.",
+  "scope": "One complete A1-owned active display-name format/8PS2B, both identified old direct users; source proof only. This card does not admit the separate save trace5e45c0; its later positive full-parser retirement is independently proved in l1-cohort-3A1-save-trace-proof.json.",
   "source_images": {
     "steam": {
       "build": 10836033,

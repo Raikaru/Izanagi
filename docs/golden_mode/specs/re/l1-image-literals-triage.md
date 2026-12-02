@@ -42,7 +42,7 @@ This is **triage, not a liveness or behavioral-equivalence certificate**:
   to a proved consumer. Directory-family attribution additionally uses PS2
   directory-list content and `H_Cdvd_SelectDirectory`'s directory-command tables
   (`h_cdvd.c:412-465`); interior partitions are explicitly not direct references.
-- **15 remaining OPEN rows have unresolved direct consumer-module ownership**.
+- **8 remaining OPEN rows have unresolved direct consumer-module ownership**.
   Their table bucket is `unresolved-indirect`, with candidate owners and source
   evidence preserved. That is an explicit unresolved triage result, not invented
   module identification. Six weather fragments now have whole-table interval
@@ -50,7 +50,7 @@ This is **triage, not a liveness or behavioral-equivalence certificate**:
   their proven interval to other arrays.
 
 Using the merged classifications consistently on both sides, baseline OPEN
-evidence bases are:314 conservative,57 module-risk,26 observed-role,
+evidence bases are:297 conservative,53 module-risk,26 observed-role,
 235 module-role,31 consumer-role,92 observed-diagnostic,181 resource-role,
 46 content-and-namespace,8 typed-presentation-reader,4 observed-reader-role,
 7 observed-task-registration-identity,1 observed-named-resource-registration,
@@ -58,7 +58,17 @@ evidence bases are:314 conservative,57 module-risk,26 observed-role,
 5 observed-paired-typed-selector-schema,1 observed-fishing-help-controller-identity
 and4 observed-event-reader-constructor-identity;4 observed-resource-or-constructor-role,
 2 positively-retired-unused-device-or-explicit-source-trace,
-1 paired-complete-code-constructor-schema and1 observed-active-player-name-format.
+1 paired-complete-code-constructor-schema and1 observed-active-player-name-format;
+1 positively-retired-per-section-tag-output,
+1 positively-retired-null-effect-source-output,
+5 complete-native-map-pose-and-selector-bank,
+1 typed-native-model-cue-bank;
+1 typed-contour-renderer-role;
+2 paired-fixed-axis-code-constructors;
+1 complete-signed-English-keyboard-grid-and-native-users;
+1 complete-signed-English-keyboard-grid-and-native-users;
+3 typed-window-io-role,
+7 complete-native-bank-and-all-recorded-old-users.
 The explicit `rule` and `impact_basis` fields make these distinctions filterable.
 No claim is made that broad module/content triage equals exhaustive manual
 semantic proof for every object.
@@ -77,9 +87,13 @@ inventory denominators are unchanged. D10c representations are not dead assets.
 [camera-name receipt](l1-c5-camera-state-labels-proof.json),
 [action/encounter receipt](l1-c5-action-encounter-labels-proof.json),
 [AI namespace receipt](l1-c5-ai-condition-target-labels-proof.json),
-[result/shuffle receipt](l1-c5-result-shuffle-resource-identities-proof.json) and
-[native cue-bank receipt](l1-c5-model-sound-cue-bank-proof.json):
-**61 PROVEN / 57,223 B**, **16 OPEN / 2,043 B**; no canonical layout/code/D10
+[result/shuffle receipt](l1-c5-result-shuffle-resource-identities-proof.json),
+[native cue-bank receipt](l1-c5-model-sound-cue-bank-proof.json),
+[contour split receipt](l1-c5-contour-role-split-proof.json),
+[localized prompt receipt](l1-c5-localized-window-prompts-proof.json),
+[localized caption receipt](l1-c5-localized-battle-captions-proof.json) and
+[quest-title receipt](l1-c5-quest-title-field-proof.json):
+**68 PROVEN / 57,751 B**, **9 OPEN / 1,515 B**; no canonical layout/code/D10
 admissions. The [per-row review](l1-c5-indirect-review.json) covers the current
 77 / 59,266 B assignment: two outgoing panel-message rows (910 B), incoming
 analysis prefix (623 B), and two incoming weapon-bank rows (4,679 B).
@@ -110,10 +124,10 @@ callback descriptor is known. Global counts/prose are maintained only by
 GoldenRE-L1-c12; this cohort subsection does not update them.
 Rank-up `63696e` now has the actual nine-locale source/task/state contract;
 its `636850` prefix is already an identical supplier outside the L1 selection,
-not a new canonical row. The two large `61646f`/`617461` fragments now have
-real model sound-cue grid enclosure and consumers, rejecting the former
-geometry interpretation. Their Golden actor/season/costume and 27-to-32-row
-mapping remain OPEN; disabled-cell similarity is not source proof.
+not a new canonical row. Both large `61646f`/`617461` fragments have real
+model sound-cue enclosure and consumers, rejecting the former geometry
+interpretation. Actor-7 `61646f` is now source-qualified below; the cross-
+actor8/9 `617461` remains OPEN. Disabled-cell similarity is not source proof.
 
 Five camera-name fields / 80 B are qualified by actual 20-to-32-byte
 descriptor correspondence and override-aware state/frame loaders, not
@@ -158,6 +172,38 @@ bank, not a guessed `bc008` byte window. Actual 3 × 34 motion mapping and
 32-row cell readers require native input/consumer cutover; no old27/new32
 ordinal equality is assumed. The cross-actor8/9 partition remains OPEN.
 Old cached census parts must not stand in for this fresh scan.
+
+The contour successor qualifies `0063a880` / 352 B as 43 float2 points plus
+8 alignment bytes, shared by old shape-8 outline/closing and shape-9 special.
+Golden's actual shape-9 fixed-bank reader and shape-8 indexed 92-vertex mesh
+are distinct source roles; both must be routed through real native inputs
+and render consumers. The 352-byte near-match alone was never a proof.
+
+Three old32-byte fields / 96 B are typed ShdWindow rich-text prompts,
+old IDs8/11/14 → native19/20/23 in the46-entry localized record namespace.
+All9 Steam variants, noncontiguous table roots and real IO/confirmation/
+input/state/render consumers are sealed. Some streams exceed32 B; locale3
+differs between Steam/NSO, so an English-only/NSO/raw32-byte copier fails.
+The ordinary Steam constructor is observed; its protected `.arch` update
+body is not decoded or claimed matched. Source proof remains pending M6c.
+
+Two16-byte caption fields now use the real type0x507 unit/selector packet,
+rare selector7/class4/flags0x4000 duration predicate and both localized
+pointer loaders. Native Stand By aliases8/9/13 replace old8/11; native
+Analyze11/12 replaces old Analysis10, not the unrelated MSG.TBL skill name.
+All9 Steam locale fields and the archive duplicate are coherent. The
+17-entry native namespace, real locale/unit/time/UI state and task/render
+lifetime require actual M6c binding; neither byte similarity nor unchanged
+old selector ordinals constitute that binding.
+
+Quest-title `0064b090` / 48 B now has actual old table index47, named
+native CTD getter and notice variable0 use. Golden says The Shichiri Beach
+Guardian, not the old Samegawa wish title. All9 actual64/128-byte fields
+and the archived duplicate are qualified through the reused L0-C02 parent/
+getter proof and actual native notice/index/language consumers. M2offset3718
+is another-record padding/cross-record window, not field47 at3024/6032.
+Real VM/internal quest index, archive/locale, native definitions and full
+notice/window/encoding/lifetime producers remain pending M6c.
 
 No runtime L1 reduction is claimed.
 
@@ -271,20 +317,20 @@ No runtime binding or measured reduction in runtime L1-open is claimed.
 
 | Class | Before objects | Before PS2 bytes | After objects | After PS2 bytes |
 |---|---:|---:|---:|---:|
-| PROVEN | 15 | 2,972 | 541 | 144,033 |
+| PROVEN | 15 | 2,972 | 623 | 147,121 |
 | PROVEN-layout | 2 | 112 | 8 | 240 |
-| PROVEN-code | 0 | 0 | 38 | 12,053 |
+| PROVEN-code | 0 | 0 | 72 | 13,449 |
 | D10a | 0 | 0 | 0 | 0 |
 | D10b | 0 | 0 | 0 | 0 |
-| D10c | 0 | 0 | 211 | 78,039 |
-| OPEN-retain | 1,026 | 246,344 | 245 | 15,063 |
+| D10c | 0 | 0 | 253 | 79,855 |
+| OPEN-retain | 1,026 | 246,344 | 87 | 8,763 |
 | Total | 1,043 | 249,428 | 1,043 | 249,428 |
 
-The781 source-OPEN reductions comprise L1b axis1/16 B; prior L1c
-fusion6/5,269 B and code1/32 B; this c12 run37 PROVEN/13,964 B plus
-3code/12B and2D10c/48B; cohort3 78 PROVEN/7,327 B plus10code/10,372B and30D10c/2,021B;
-cohort4 56 D10c/72,730 B; cohort5 60 PROVEN/56,469 B;
-cohort6 345 PROVEN/58,032 B plus24code/1,637B,5layout/112B and123D10c/3,240B.
+The939 source-OPEN reductions comprise L1b axis1/16 B; prior L1c
+fusion6/5,269 B and code1/32 B; this c12 run46 PROVEN/14,024 B plus
+9code/36B and2D10c/48B; cohort3 109 PROVEN/8,369 B plus14code/11,216B and53D10c/3,053B;
+cohort4 56 D10c/72,730 B; cohort5 68 PROVEN/57,751 B;
+cohort6 379 PROVEN/58,736 B plus48code/2,165B,5layout/112B and142D10c/4,024B.
 Ownership transfers are reflected without duplicating rows or crediting peer
 work to c12. Every source mapping/replacement route remains pending-seam.
 The publication gate observed1,043 canonical and triage rows and no parent-class regression.
@@ -295,21 +341,21 @@ The publication gate observed1,043 canonical and triage rows and no parent-class
 
 | Tier | Before objects | Before bytes | After objects | After bytes |
 |---|---:|---:|---:|---:|
-| Balance/game-logic, including conservative unknowns | 425 | 141,018 | 158 | 12,907 |
-| UI/layout/cosmetic | 601 | 105,326 | 87 | 2,156 |
+| Balance/game-logic, including conservative unknowns | 423 | 140,954 | 77 | 8,623 |
+| UI/layout/cosmetic | 603 | 105,390 | 10 | 140 |
 | Positively dead/unused | 0 | 0 | 0 | 0 |
 
-The assigned gameplay-risk fraction is **425/1,026 = 41.42% of OPEN objects**
-and **57.24%** of their bytes before; afterwards **158/245 = 64.49%**
-and **85.69%**. These use merged classifications consistently on both sides,
+The assigned gameplay-risk fraction is **423/1,026 = 41.23% of OPEN objects**
+and **57.22%** of their bytes before; afterwards **77/87 = 88.51%**
+and **98.40%**. These use merged classifications consistently on both sides,
 including conservative unknowns; this is not a changed-coefficient census.
 
 ### All selected objects, including source-qualified rows
 
 | Tier | Total objects/bytes | Before PROVEN / code / layout / D10c / OPEN | After PROVEN / code / layout / D10c / OPEN |
 |---|---:|---:|---:|
-| Balance/game-logic | 437 / 142,578 | 11 / 0 / 1 / 0 / 425 | 179 / 14 / 1 / 85 / 158 |
-| UI/layout/cosmetic | 606 / 106,850 | 4 / 0 / 1 / 0 / 601 | 362 / 24 / 7 / 126 / 87 |
+| Balance/game-logic | 435 / 142,514 | 11 / 0 / 1 / 0 / 423 | 227 / 24 / 1 / 106 / 77 |
+| UI/layout/cosmetic | 608 / 106,914 | 4 / 0 / 1 / 0 / 603 | 396 / 48 / 7 / 147 / 10 |
 | Dead/unused | 0 / 0 | 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 |
 
 All newly source-qualified rows are **runtime pending-seam**, not bound.
@@ -336,7 +382,7 @@ claimed.
 
 ## Concrete remainder plan and effort estimate
 
-The following queues are disjoint and sum to **245 objects / 15,063 B**.
+The following queues are disjoint and sum to **87 objects / 8,763 B**.
 Estimates are **INFERENCE: engineering planning ranges**, not measured throughput
 or a guarantee of proof closure. They cover static source research/spec writing;
 M6b binding and runtime qualification are additional. Re-estimate after two more
@@ -346,11 +392,11 @@ through D10.
 | Priority / cohort | OPEN objects / PS2 bytes | Concrete next operation and closure criterion | Estimated engineer-hours |
 |---|---:|---|---:|
 | 1. Calendar and fusion fallback | 7 / 4,448 | Three task/path identities and one mutable month cache are PROVEN, one day-flag mask is PROVEN-code, two replaced local scheduler diagnostics are D10c. Core signed weather-stack/bypass/saved-real-state operations now have exact source subcontracts; full calendar extent/raw-day domain and actual caller qualification stay OPEN. Five-animation and11->20message-map types are recovered, not admitted sources. | 12–24 |
-| 2. Battle, AI and reward logic | 36 / 172 | Thirty-three data sources and three code sources are qualified, including typed degree13 sine coefficients and actual loaded boss34-byte motion map. Real callback/state/model/formation/pose/math/float-clock producers remain runtime seams; continue shared axes and remaining GP values. A module/program owner alone does not prove an interior literal. | 24–48 |
-| 3. Field, event, shop and progression | 98 / 5,490 | 78 data sources,10 code sources and30 D10c are qualified. Continue typed readers in Main's source-disjoint A1/A2/B splits; writer transfers do not change cohort attribution.00750008 moved to c6b; weapons00645240/0064732e belong to c5. Non-census005edea0 is NOT an extra row. | 48–96 |
+| 2. Battle, AI and reward logic | 21 / 88 | 42 data sources and 9 code sources are qualified, including typed degree13 sine coefficients, orbit-strip code constants, radian-degree conversion, slot-pose XYZ bases/four-key fractions and actual loaded boss34-byte motion map. Real callback/state/model/formation/pose/math/float-clock producers remain runtime seams; continue remaining GP values and the actual scene-root provider. A module/program owner alone does not prove an interior literal. | 24–48 |
+| 3. Field, event, shop and progression | 40 / 2,572 | 109 data sources,14 code sources and53 D10c are qualified. Continue typed readers in Main's source-disjoint A1/A2/B splits; writer transfers do not change cohort attribution.00750008 moved to c6b; weapons00645240/0064732e belong to c5. Non-census005edea0 is NOT an extra row. | 48–96 |
 | 4. PS2 filesystem directory migration | 0 / 0 | All56 directory representations have D10c route proofs/72,730B; runtime M10 binding remains pending. All four transferred non-directory sequence/kernel objects2476B are now PROVEN in c6. | 0 static-row research |
-| 5. Unresolved indirect consumers | 17 / 2,797 | Sixty mappings are qualified. Continue actual remaining selectors/enclosures; numeric pointers and module labels alone do not close them. Reservation00636850 is outside this1043-row ledger. Honor weapon/panel/analysis transfers. | 24–64 |
-| 6. Presentation and diagnostics | 87 / 2,156 | 345 data sources,24 code sources,5 layouts and123 D10c are qualified; original setsB/C are source-decided. A1 retained42/1140B and transferred44/1000B, plusA2 sole710500/16B remain.00750008 is source-qualified in c6b;00640e70 stays OPEN in cohort1, outside nLine. No cosmetic exemption. | 40–96 |
+| 5. Unresolved indirect consumers | 9 / 1,515 | 68 mappings are qualified. Continue actual remaining selectors/enclosures; numeric pointers and module labels alone do not close them. Reservation00636850 is outside this1043-row ledger. Honor weapon/panel/analysis transfers. | 24–64 |
+| 6. Presentation and diagnostics | 10 / 140 | 379 data sources,48 code sources,5 layouts and142 D10c are qualified; original setsB/C are source-decided. Continue currently OPEN source-disjoint retained/transferred A1 and any A2 rows.00750008 is source-qualified in c6b;00640e70 stays OPEN in cohort1, outside nLine. No cosmetic exemption. | 40–96 |
 
 The prior planning range **[INFERENCE]:164–360 static-RE engineer-hours**
 and its per-cohort ranges are retained as historical planning inputs, not a
@@ -364,7 +410,7 @@ way to close the remainder mechanically.
 ## Owner decisions
 
 Main's 2026-11-13 ruling **rejects `retain-PS2-cosmetic`**. Golden values are
-required for **all 245 remaining OPEN objects**, cosmetic included. The
+required for **all 87 remaining OPEN objects**, cosmetic included. The
 earlier proposal was not applied and supplies no exemption or M12 closure.
 Continue priority 1 (calendar/fusion fallback), then 2 (battle/AI/reward),
 then the remaining cohorts; presentation classification only affects order.
@@ -418,7 +464,7 @@ implementation and runtime qualification; no zero fallback is authorized.
 
 ## Cohorts 1–2 publication
 
-Thirty-seven PROVEN /13,964 B, three PROVEN-code /12 B and two D10c /48 B:
+46 PROVEN /14,024 B, 9 PROVEN-code /36 B and two D10c /48 B:
 [boss banks](l1-boss-camera-banks-proof.json),
 [role-mapped strings](l1-boss-scheduler-strings-proof.json),
 [shuffle views](l1-shuffle-count-roster-proof.json),
@@ -436,7 +482,14 @@ Thirty-seven PROVEN /13,964 B, three PROVEN-code /12 B and two D10c /48 B:
 [formation paths](l1-battle-formation-paths-proof.json) and the
 [scheduler failure replacement](l1-scheduler-missing-procedure-proof.json) and
 [mutable monthly cache/local tag replacement](l1-scheduler-month-cache-proof.json),
-and [signed intrinsic sine coefficients](l1-shared-sine-polynomial-proof.json).
+[signed intrinsic sine coefficients](l1-shared-sine-polynomial-proof.json) and
+[radian-degree conversion](l1-radian-degree-scale-proof.json) and
+[UNORM8 normalization](l1-unorm8-scale-proof.json) and
+[slot-pose XYZ bases](l1-battle-slot-axes-proof.json) and
+[interior pose-key fractions](l1-battle-curve-thirds-proof.json) and
+[actual orbit code scalars](l1-thunder-orbit-scalar-code-proof.json) and
+[first-kind bolt wave range](l1-thunder-bolt-wave-code-proof.json) and
+[typed ribbon factors](l1-ribbon-scalar-fields-proof.json).
 All remain pending-seam. Calendar extent/producer gaps stay explicit in
 [calendar research](l1-calendar-extent-research.json); the
 [AI ownership receipt](l1-aicalc-program-ownership-research.json) is research,

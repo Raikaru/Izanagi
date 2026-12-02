@@ -15,5 +15,8 @@ add_executable(movie_audio_test movie_audio_test.c "${CMAKE_SOURCE_DIR}/src/plat
 target_include_directories(movie_audio_test PRIVATE "${CMAKE_SOURCE_DIR}/include"
   "${CMAKE_SOURCE_DIR}/src/platform/sound" "${CMAKE_SOURCE_DIR}/src/movie")
 target_link_libraries(movie_audio_test m ${P4_SDL3_LIB})
+target_sources(movie_audio_test PRIVATE
+  "${CMAKE_SOURCE_DIR}/src/platform/config/p4cfg.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/config/game_mode.c")
 add_test(NAME movie_audio COMMAND movie_audio_test)
 

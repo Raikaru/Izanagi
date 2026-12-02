@@ -38,9 +38,12 @@ int p4_golden_mode_identity_build(P4GoldenModeIdentity *out, const char exe_dige
                                   char *reason, size_t capacity);
 /* Only use source/extra returned by their successful pinned loaders. The
  * remaining pinned source readers are run here before identity construction.
- * out owns its backing strings and must remain at the same address. */
+ * out owns its backing strings and must remain at the same address.
+ * literal_paths selects the separate private L1 source cache; NULL performs
+ * read-only source qualification without disk-cache access. */
 int p4_golden_mode_identity_load(P4GoldenModeIdentity *out, P4GoldenModeIdentityArtifacts *artifacts,
                                  const char *directory, const P4GoldenSource *source,
                                  const P4GoldenExtraSource *extra, const P4GoldenDomainMap *map,
+                                 const P4GoldenCachePaths *literal_paths,
                                  char *reason, size_t capacity);
 #endif

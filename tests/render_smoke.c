@@ -667,7 +667,10 @@ static void im3d_frame(P4RwRaster *tex, const P4TmxImage *img, const char *png)
     }
     func_003f5070(20, 1);
 
-    /* ALLOPAQUE forces alpha to 1; without it a zero vertex alpha blends to nothing. */
+    /* ALLOPAQUE is a hint and leaves the vertex alpha alone: the game draws the glow layers of the Persona cards of Shuffle Time (and the
+     * social-link panels) with ALLOPAQUE vertices at partial alpha and ALPHA 0x48, and forcing alpha 1 there made the cards 1.7 times as bright
+     * as retail (issue 18: the Slime card art read luma 152 where the retail frame has 88). A zero vertex alpha blends to nothing with the
+     * flag too, and half-alpha red adds half red over a (0,0,128) clear. */
     p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     im3d_quad(q, 2.0f, 2.0f, 0, 0, 255, 0);
     RwIm3DTransform(q, 4, NULL, 0);
@@ -680,8 +683,20 @@ static void im3d_frame(P4RwRaster *tex, const P4TmxImage *img, const char *png)
     RwIm3DRenderPrimitive(IM3D_PRIM_TRISTRIP);
     RwIm3DEnd();
     if (p4gl_readback_rgba(FRAME, FRAME, rgba) == 0) {
-        expect_rgb(rgba, 128, 128, 0, 0, 255, "ALLOPAQUE forces alpha 1");
+        expect_rgb(rgba, 128, 128, 0, 0, 0, "ALLOPAQUE leaves a zero alpha to blend away");
     }
+    p4gl_glClearColor(0.0f, 0.0f, 128.0f / 255.0f, 1.0f);
+    p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    p4gl_glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    RpSkyRenderStateSet(2, 0x48);
+    im3d_quad(q, 2.0f, 2.0f, 255, 0, 0, 128);
+    RwIm3DTransform(q, 4, NULL, IM3D_ALLOPAQUE | IM3D_VERTEXUV);
+    RwIm3DRenderPrimitive(IM3D_PRIM_TRISTRIP);
+    RwIm3DEnd();
+    if (p4gl_readback_rgba(FRAME, FRAME, rgba) == 0) {
+        expect_rgb(rgba, 128, 128, 128, 0, 128, "ALLOPAQUE additive layer keeps its half alpha");
+    }
+    RpSkyRenderStateSet(2, 0x44);
 
     /* Indexed primitives, the index rounding and the rejected inputs. */
     p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -996,6 +1011,137 @@ static void im2d_rect(float x0, float y0, float x1, float y1, float r, float g, 
     }
 }
 
+/* An untextured quad with a vertex depth and alpha (im2d_rect has none). */
+static void im2d_quad_za(float x0, float y0, float x1, float y1, float z, float r, float g, float b, float a)
+{
+    P4Sky2Vertex v[4];
+    const float cx[4] = {x0, x1, x0, x1};
+    const float cy[4] = {y0, y0, y1, y1};
+
+    memset(v, 0, sizeof v);
+    for (int i = 0; i < 4; i++) {
+        v[i].x = cx[i];
+        v[i].y = cy[i];
+        v[i].z = z;
+        v[i].camZ = 1.0f;
+        v[i].recipZ = 1.0f;
+        v[i].r = r;
+        v[i].g = g;
+        v[i].b = b;
+        v[i].a = a;
+    }
+    if (func_0040c0f0(SMOKE_PRIM_TRISTRIP, (uint8_t *)v, 4) != 1) {
+        fail("Im2D quad with depth");
+    }
+}
+
+/* Which untextured Im2D draws that write Z keep the game's alpha test (public issue 20: the Compendium's description page lies a translucent panel over
+ * the whole page, then draws its box, text and model behind its Z). The game's TEST_1 is 0x717FB (GEQUAL 0x7f, AFAIL FB_ONLY); a draw of GS alpha 114 fails
+ * it, writes its colour and no Z, so a farther quad drawn after it shows. The dungeon map's clip quads (alpha 0, every colour channel written) reach the
+ * GS with the alpha test off, so they do write Z and clip what is drawn after them. A frame mask on the colour (the alpha-only mask quads) keeps the test. */
+static void im2d_untextured_z_frame(void)
+{
+    uint8_t *rgba = malloc((size_t)FRAME * FRAME * 4u);
+
+    if (rgba == NULL) {
+        fail("Im2D untextured Z buffer");
+        return;
+    }
+    func_003f5070(P4GL_RS_TEXTURERASTER, 0);
+    func_003f5070(P4GL_RS_ZTESTENABLE, 1);
+    func_003f5070(P4GL_RS_ZWRITEENABLE, 1);
+    func_003f5070(P4GL_RS_VERTEXALPHAENABLE, 1);
+    RpSkyRenderStateSet(2, 0x44);
+    RpSkyRenderStateSet(3, 0x717FB);
+    p4gl_glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+
+    p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    im2d_quad_za(16.0f, 16.0f, 240.0f, 240.0f, 65535.0f, 255.0f, 0.0f, 0.0f, 229.0f);
+    im2d_quad_za(64.0f, 64.0f, 192.0f, 192.0f, 65520.0f, 0.0f, 255.0f, 0.0f, 255.0f);
+    if (p4gl_readback_rgba(FRAME, FRAME, rgba) == 0) {
+        expect_rgb(rgba, 128, 128, 0, 255, 0, "translucent untextured panel does not write Z (a farther quad shows)");
+        expect_rgb(rgba, 32, 32, 228, 0, 0, "translucent untextured panel blends its colour");
+    }
+
+    p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    im2d_quad_za(16.0f, 16.0f, 240.0f, 240.0f, 65535.0f, 255.0f, 0.0f, 0.0f, 0.0f);
+    im2d_quad_za(64.0f, 64.0f, 192.0f, 192.0f, 65520.0f, 0.0f, 255.0f, 0.0f, 255.0f);
+    if (p4gl_readback_rgba(FRAME, FRAME, rgba) == 0) {
+        expect_rgb(rgba, 128, 128, 0, 0, 0, "alpha 0 untextured clip quad writes Z (a farther quad is clipped)");
+    }
+
+    p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    p4gl_frame_mask_set(0x00ffffffu);
+    im2d_quad_za(16.0f, 16.0f, 240.0f, 240.0f, 65535.0f, 0.0f, 0.0f, 0.0f, 0.0f);
+    p4gl_frame_mask_set(0);
+    im2d_quad_za(64.0f, 64.0f, 192.0f, 192.0f, 65520.0f, 0.0f, 255.0f, 0.0f, 255.0f);
+    if (p4gl_readback_rgba(FRAME, FRAME, rgba) == 0) {
+        expect_rgb(rgba, 128, 128, 0, 255, 0, "alpha 0 quad with a colour mask does not write Z");
+    }
+    RpSkyRenderStateSet(3, 0);
+    free(rgba);
+}
+
+/* The camera of an open update projects with the view window and view offset it had when the update began; the offset moves the apex of the view volume.
+ * (Compendium description page: y_fclModel.c sets FOV 40 and the model's view offset from a draw callback and puts only the FOV back; the retail frame has the
+ * model drawn with the camera's own 55 degrees and the offset of the update before.) The point (0, 0, 10) of a camera at the origin, view window 0.5. */
+static void camera_ndc(const void *camera, float *x, float *y)
+{
+    float m[4][4];
+    float mvp[16];
+    float clip[4];
+
+    if (!p4gl_camera_object_matrix(NULL, camera, m, mvp)) {
+        fail("camera view offset matrix");
+        *x = *y = 0.0f;
+        return;
+    }
+    for (int r = 0; r < 4; r++) {
+        clip[r] = mvp[8 + r] * 10.0f + mvp[12 + r];
+    }
+    *x = clip[0] / clip[3];
+    *y = clip[1] / clip[3];
+}
+
+static void expect_near(float got, float want, const char *what)
+{
+    if (fabsf(got - want) > 0.02f) {
+        fprintf(stderr, "render_smoke: %s: %.4f, want %.4f\n", what, (double)got, (double)want);
+        fail(what);
+    }
+}
+
+static void camera_view_offset_frame(void)
+{
+    uint8_t *camera = p4t_galloc(256, 16);
+    float x, y;
+
+    memset(camera, 0, 256);
+    put_f32(camera, 104, 0.5f);   /* viewWindow */
+    put_f32(camera, 108, 0.5f);
+    put_f32(camera, 128, 1.0f);   /* near */
+    put_f32(camera, 132, 100.0f); /* far */
+    camera_ndc(camera, &x, &y);
+    expect_near(x, 0.0f, "no view offset: x");
+    expect_near(y, 0.0f, "no view offset: y");
+    put_f32(camera, 120, 0.25f);  /* viewOffset */
+    put_f32(camera, 124, -0.1f);
+    camera_ndc(camera, &x, &y);
+    expect_near(x, 0.45f, "view offset 0.25: x is offset / viewWindow * (1 - 1/z)");
+    expect_near(y, -0.18f, "view offset -0.1: y");
+    func_003f6a10(NULL, camera, 0);
+    put_f32(camera, 104, 1.0f);   /* RwCameraSetViewWindow / RwCameraSetViewOffset inside the update */
+    put_f32(camera, 108, 1.0f);
+    put_f32(camera, 120, 0.0f);
+    put_f32(camera, 124, 0.0f);
+    camera_ndc(camera, &x, &y);
+    expect_near(x, 0.45f, "the update keeps the window and offset it began with: x");
+    expect_near(y, -0.18f, "the update keeps the window and offset it began with: y");
+    func_003f73d0(NULL, camera, 0);
+    camera_ndc(camera, &x, &y);
+    expect_near(x, 0.0f, "after the update the camera's own fields apply: x");
+}
+
 /* The 12.4 conversion precedes rasterization, not just pixel-edge ownership.
  * Compare the full draw with explicit grid inputs and retain an offscreen
  * fractional edge so floor and truncation produce distinguishable results. */
@@ -1089,6 +1235,124 @@ static void im2d_fractional_frame(void)
     free(expected);
 }
 
+/* Closed-form model of the GS AA1 line (12.4 coordinates, diamond-exit endpoints, 16-bit coverage) in integer sixteenths, written
+ * independently of the shader's float code. It is the spec for the line shader on every GPU: NVIDIA 621.40's compiler evaluated the float
+ * endpoint test of the shader (distance >= 0.5 at an exact tie) as false, which swapped a line's first and last pixel, and no fixed
+ * three-line fixture noticed the rest of the tie cases. The slopes the cases use are powers of two, so the shader's float arithmetic is exact. */
+static int aa1_floordiv16(int v)
+{
+    return v >= 0 ? v / 16 : -((15 - v) / 16);
+}
+
+static int aa1_exited(int nx, int ny, int sx, int positive)
+{
+    const int dist = abs(nx) + abs(ny), major = sx ? nx : ny, minor = sx ? ny : nx;
+
+    return dist >= 8 && (positive ? major > 0 : major < 0) && (dist > 8 || minor >= 0);
+}
+
+static void aa1_model(const float xy[4], uint8_t *out)
+{
+    const int i0[2] = {(int)floorf(xy[0] * 16.0f), (int)floorf(xy[1] * 16.0f)};
+    const int i1[2] = {(int)floorf(xy[2] * 16.0f), (int)floorf(xy[3] * 16.0f)};
+    const int dx = i1[0] - i0[0], dy = i1[1] - i0[1];
+    const int sx = abs(dx) >= abs(dy);
+    const int majorDelta = sx ? dx : dy;
+    const int a = sx ? 0 : 1, b = sx ? 1 : 0;   /* major and minor axis */
+    const int positive = majorDelta >= 0, direction = positive ? 1 : -1;
+    const double start = i0[a] / 16.0, dependent = i0[b] / 16.0;
+    const double slope = majorDelta != 0 ? (double)(sx ? dy : dx) / (double)majorDelta : 0.0;
+    int r0[2], r1[2], first, last;
+
+    memset(out, 0, (size_t)FRAME * FRAME);
+    for (int k = 0; k < 2; k++) {
+        r0[k] = aa1_floordiv16(i0[k] + 8);
+        r1[k] = aa1_floordiv16(i1[k] + 8);
+    }
+    first = r0[a];
+    last = r1[a];
+    if (aa1_exited(i0[0] - 16 * r0[0], i0[1] - 16 * r0[1], sx, positive)) first += direction;
+    if (!aa1_exited(i1[0] - 16 * r1[0], i1[1] - 16 * r1[1], sx, positive)) last -= direction;
+    if (majorDelta == 0 || direction * (last - first) < 0) return;
+    for (int major = first < last ? first : last; major <= (first < last ? last : first); major++) {
+        const double dep = dependent + slope * (major - start);
+
+        for (int minor = (int)floor(dep) - 1; minor <= (int)ceil(dep) + 1; minor++) {
+            const double coverage = 1.0 - fabs(minor - dep);
+            const int x = sx ? major : minor, y = sx ? minor : major;
+            double alpha;
+
+            if (coverage <= 0.0 || x < 0 || y < 0 || x >= (int)FRAME || y >= (int)FRAME) continue;
+            alpha = floor((coverage < 1.0 ? coverage : 1.0) * 65535.0 / 512.0) / 128.0;
+            out[(size_t)y * FRAME + (size_t)x] = (uint8_t)floor(alpha * 255.0);
+        }
+    }
+}
+
+static void im2d_line_oracle(uint8_t *rgba)
+{
+    /* direction vectors with power-of-two slopes (45 degrees is the major-axis tie), and 12.4 offsets that put the endpoints on, inside
+     * and outside the diamond of their pixel */
+    static const int dirs[][2] = {{48, 0}, {0, 48}, {-48, 0}, {0, -48}, {48, 48}, {-48, 48}, {48, -48}, {-48, -48},
+                                  {64, 32}, {-64, 32}, {32, 64}, {32, -64}, {64, 16}, {16, -64}, {1, 0}, {0, 1}, {1, 1}, {2, 0}};
+    static const int offsets[][2] = {{0, 0}, {4, 4}, {8, 0}, {0, 8}, {-4, 4}, {5, 3}, {8, 8}, {7, 1}, {-8, -8}, {-6, 2}, {-4, -4}, {3, -5}};
+    uint8_t *model = malloc((size_t)FRAME * FRAME);
+    P4Sky2Vertex v[2];
+    unsigned bad = 0, cases = 0;
+
+    if (model == NULL) { fail("AA1 oracle buffer"); return; }
+    memset(v, 0, sizeof v);
+    for (unsigned i = 0; i < 2; i++) {
+        v[i].recipZ = 1.0f;
+        v[i].r = v[i].g = v[i].b = v[i].a = 255.0f;
+    }
+    func_003f5070(P4GL_RS_TEXTURERASTER, 0);
+    func_003f5070(P4GL_RS_VERTEXALPHAENABLE, 1);
+    func_003f5070(P4GL_RS_ZTESTENABLE, 0);
+    func_003f5070(P4GL_RS_ZWRITEENABLE, 0);
+    RpSkyRenderStateSet(2, 0x44);
+    RpSkyRenderStateSet(3, 0);
+    for (unsigned d = 0; d < sizeof dirs / sizeof dirs[0]; d++) {
+        for (unsigned o = 0; o < sizeof offsets / sizeof offsets[0]; o++) {
+            const unsigned o1 = (o * 5u + d) % (sizeof offsets / sizeof offsets[0]);
+            float xy[4];
+            int worst = 0, wx = -1, wy = -1;
+
+            xy[0] = 100.0f + (float)offsets[o][0] / 16.0f;
+            xy[1] = 120.0f + (float)offsets[o][1] / 16.0f;
+            xy[2] = 100.0f + (float)dirs[d][0] + (float)offsets[o1][0] / 16.0f;
+            xy[3] = 120.0f + (float)dirs[d][1] + (float)offsets[o1][1] / 16.0f;
+            v[0].x = xy[0]; v[0].y = xy[1];
+            v[1].x = xy[2]; v[1].y = xy[3];
+            p4gl_glClearColor(0, 0, 0, 1);
+            p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+            if (func_0040c0f0(1, (uint8_t *)v, 2) != 1 || p4gl_readback_rgba(FRAME, FRAME, rgba) != 0) {
+                fail("AA1 oracle draw");
+                continue;
+            }
+            aa1_model(xy, model);
+            for (unsigned y = 0; y < FRAME; y++) {
+                for (unsigned x = 0; x < FRAME; x++) {
+                    const int diff = abs((int)rgba[((size_t)y * FRAME + x) * 4u] - (int)model[(size_t)y * FRAME + x]);
+
+                    if (diff > worst) { worst = diff; wx = (int)x; wy = (int)y; }
+                }
+            }
+            cases++;
+            if (worst > 4) {
+                if (bad++ < 8)
+                    fprintf(stderr, "render_smoke: AA1 oracle line (%g,%g)-(%g,%g): pixel (%d,%d) is %u, the GS model says %u\n", xy[0], xy[1], xy[2], xy[3],
+                            wx, wy, rgba[((size_t)wy * FRAME + (size_t)wx) * 4u], model[(size_t)wy * FRAME + (size_t)wx]);
+            }
+        }
+    }
+    if (bad != 0) {
+        fprintf(stderr, "render_smoke: AA1 oracle: %u of %u lines differ from the GS model\n", bad, cases);
+        fail("AA1 line oracle");
+    }
+    free(model);
+}
+
 /* The frozen software-GS AA1 line path splits 16-bit coverage between adjacent
  * minor-axis pixels. A 0.25-pixel offset gives factors95/128 and31/128; AA1
  * keeps an already partial source alpha when ABE is enabled. */
@@ -1161,6 +1425,7 @@ static void im2d_line_frame(void)
         if (p4gl_readback_rgba(FRAME, FRAME, rgba) != 0 ||
             memcmp(rgba, reference, bytes) != 0) fail("AA1 indexed line/polyline coverage");
     }
+    im2d_line_oracle(rgba);
     func_003f5070(P4GL_RS_VERTEXALPHAENABLE, 0);
     p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     expect_int(func_0040afb0((uint8_t *)v, 6, 4, 5), 1, "AA1 without ABE");
@@ -1539,7 +1804,8 @@ static const float kMatfxXyz[12] = {-1.8f, -1.8f, 2.0f, 1.8f, -1.8f, 2.0f, 1.8f,
 static const float kMatfxUv[8] = {0.0f, 0.02f, 1.0f, 0.02f, 1.0f, 0.2f, 0.0f, 0.2f};
 static const uint16_t kMatfxTri[6] = {0, 1, 2, 0, 2, 3};
 
-static uint8_t *matfx_atomic(uint8_t *material)
+/* uv2: the geometry's second UV set (RpGeometry texCoords[1], +56), or NULL for a geometry with one set. */
+static uint8_t *matfx_atomic(uint8_t *material, const float *uv2)
 {
     uint8_t *atomic = p4t_galloc(64, 16);
     uint8_t *frame = p4t_galloc(256, 16);
@@ -1573,6 +1839,12 @@ static uint8_t *matfx_atomic(uint8_t *material)
     put_u32(geometry, 36, 1);
     put_u32(geometry, 44, P4_H2G(tris));
     put_u32(geometry, 52, P4_H2G(uv));
+    if (uv2 != NULL) {
+        float *second = p4t_galloc(sizeof kMatfxUv, 4);
+
+        memcpy(second, uv2, sizeof kMatfxUv);
+        put_u32(geometry, 56, P4_H2G(second));
+    }
     put_u32(geometry, 92, P4_H2G(morph));
     atomic[0] = 1;
     put_u32(atomic, 4, P4_H2G(frame));
@@ -1580,7 +1852,7 @@ static uint8_t *matfx_atomic(uint8_t *material)
     return atomic;
 }
 
-static uint8_t *matfx_sector(uint8_t *material)
+static uint8_t *matfx_sector(uint8_t *material, const float *uv2)
 {
     uint8_t *sector = p4t_galloc(144, 16);
     uint8_t *mesh = p4t_galloc(28, 16);
@@ -1596,6 +1868,12 @@ static uint8_t *matfx_sector(uint8_t *material)
     sector[0] = 0xff;
     put_u32(sector, 8, P4_H2G(verts));
     put_u32(sector, 16, P4_H2G(uv));
+    if (uv2 != NULL) {
+        float *second = p4t_galloc(sizeof kMatfxUv, 4);
+
+        memcpy(second, uv2, sizeof kMatfxUv);
+        put_u32(sector, 20, P4_H2G(second)); /* RpWorldSector texCoords[1] */
+    }
     put_u32(sector, 120, P4_H2G(mesh));
     put_u16(sector, 130, 4);
     put_u16(sector, 132, 2);
@@ -1707,9 +1985,262 @@ static void matfx_uv_frames(void)
     func_003f5070(P4GL_RS_ZWRITEENABLE, 0);
     func_003f5070(P4GL_RS_CULLMODE, 1);
     func_003f73d0(NULL, camera, 0);
-    matfx_sequence("matfx blink (atomic)", camera, matfx_atomic(material), matrix, blinkOffsets, blinkBands, 6);
-    matfx_sequence("matfx portal scroll (atomic)", camera, matfx_atomic(material), matrix, scrollOffsets, scrollBands, 10);
-    matfx_sequence("matfx arena scroll (sector)", camera, matfx_sector(material), matrix, scrollOffsets, scrollBands, 10);
+    matfx_sequence("matfx blink (atomic)", camera, matfx_atomic(material, NULL), matrix, blinkOffsets, blinkBands, 6);
+    matfx_sequence("matfx portal scroll (atomic)", camera, matfx_atomic(material, NULL), matrix, scrollOffsets, scrollBands, 10);
+    matfx_sequence("matfx arena scroll (sector)", camera, matfx_sector(material, NULL), matrix, scrollOffsets, scrollBands, 10);
+    *plugin = savedPlugin;
+}
+
+/* RpMatFX dual texture (docs/renderer_port.md): effect 6 draws the triangles a second time with another texture, blended with the material's
+ * RwBlendFunction pair, and that pass reads the SECOND UV set (the living room's walls carry the shared wall-shadow texture this way). The base
+ * sheet's band 0 is red; the dual sheet has a transparent first row and opaque rows after it. The frame's centre must show: the base red where the
+ * dual texel is transparent (the second set is absent, so the first set's row 0 is used), and the opaque dual row the second UV set picks (and
+ * the dual transform moves), never the row the first set would pick. */
+static uint8_t *matfx_dual_material(P4RwRaster *base, P4RwRaster *dual, uint8_t *baseMatrix, uint8_t *dualMatrix)
+{
+    uint8_t *material = matfx_material(base, baseMatrix);
+    uint8_t *record = P4_G2H(P4_G32(P4_H2G(material) + SMOKE_MATFX_PLUGIN_OFFSET)); /* the record matfx_material stored */
+    uint8_t *texture = p4t_galloc(0x60, 16);
+
+    memset(texture, 0, 0x60);
+    put_u32(texture, 0, P4_H2G(dual));
+    put_u32(texture, 80, 0x1101u);
+    put_u32(record, 4, dualMatrix != NULL ? P4_H2G(dualMatrix) : 0u); /* slot 0: the dual texture's own transform */
+    put_u32(record, 0x40, P4_H2G(texture));                         /* slot 1: the dual texture */
+    put_u32(record, 0x44, 5);                                       /* rwBLENDSRCALPHA */
+    put_u32(record, 0x48, 6);                                       /* rwBLENDINVSRCALPHA */
+    put_u32(record, 0x60, 4);                                       /* slot 1 type: dual texture */
+    put_u32(record, 0x80, 6);                                       /* effects: rpMATFXEFFECTDUALUVTRANSFORM */
+    return material;
+}
+
+static void matfx_dual_check(const char *name, uint8_t *camera, uint8_t *drawable, int r, int g, int b)
+{
+    uint8_t *rgba = malloc((size_t)FRAME * FRAME * 4u);
+
+    if (!rgba) {
+        fail("matfx dual readback buffer");
+        return;
+    }
+    func_003f6a10(NULL, camera, 0);
+    p4gl_glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    expect_int(p4gl_atomic_draw(drawable), 1, name);
+    if (p4gl_readback_rgba(FRAME, FRAME, rgba) != 0) {
+        fail("matfx dual readback");
+    } else {
+        expect_rgb(rgba, FRAME / 2u, FRAME / 2u, r, g, b, name);
+    }
+    func_003f73d0(NULL, camera, 0);
+    free(rgba);
+}
+
+static void matfx_dual_texture(void)
+{
+    static const uint8_t band[4][3] = {{255, 0, 0}, {0, 255, 0}, {0, 0, 255}, {255, 255, 0}};
+    static const uint8_t dualRow[4][4] = {{0, 255, 0, 0}, {0, 0, 255, 255}, {255, 255, 0, 255}, {255, 0, 255, 255}};
+    /* the second set picks row 1 of the dual sheet, the first set (kMatfxUv) row 0 */
+    static const float uv2[8] = {0.0f, 0.3f, 1.0f, 0.3f, 1.0f, 0.4f, 0.0f, 0.4f};
+    uint8_t *camera = p4t_galloc(256, 16);
+    uint8_t *baseMatrix = p4t_galloc(64, 16);
+    uint8_t *dualMatrix = p4t_galloc(64, 16);
+    P4RwRaster *baseRaster = p4t_galloc(sizeof *baseRaster, 16);
+    P4RwRaster *dualRaster = p4t_galloc(sizeof *dualRaster, 16);
+    P4TmxImage baseSheet = {4, 4, NULL};
+    P4TmxImage dualSheet = {4, 4, NULL};
+    uint8_t basePixels[4 * 4 * 4];
+    uint8_t dualPixels[4 * 4 * 4];
+    uint32_t *plugin = (uint32_t *)P4_G2H(SMOKE_MATFX_PLUGIN_ADDR);
+    const uint32_t savedPlugin = *plugin;
+    uint8_t *material;
+    uint8_t *noDual;
+
+    for (int y = 0; y < 4; y++) {
+        for (int x = 0; x < 4; x++) {
+            uint8_t *p = basePixels + ((size_t)y * 4 + (size_t)x) * 4u;
+            uint8_t *q = dualPixels + ((size_t)y * 4 + (size_t)x) * 4u;
+
+            p[0] = band[y][0];
+            p[1] = band[y][1];
+            p[2] = band[y][2];
+            p[3] = 255;
+            memcpy(q, dualRow[y], 4);
+        }
+    }
+    baseSheet.rgba = basePixels;
+    dualSheet.rgba = dualPixels;
+    if (!raster_upload(baseRaster, &baseSheet) || !raster_upload(dualRaster, &dualSheet)) {
+        return;
+    }
+    memset(camera, 0, 256);
+    put_f32(camera, 32, 1.0f);
+    put_f32(camera, 52, 1.0f);
+    put_f32(camera, 72, 1.0f);
+    put_f32(camera, 104, 1.0f);
+    put_f32(camera, 108, 1.0f);
+    put_f32(camera, 128, 0.5f);
+    put_f32(camera, 132, 50.0f);
+    *plugin = SMOKE_MATFX_PLUGIN_OFFSET;
+    memset(baseMatrix, 0, 64);
+    put_f32(baseMatrix, 0, 1.0f);
+    put_f32(baseMatrix, 20, 1.0f);
+    put_f32(baseMatrix, 40, 1.0f);
+    memcpy(dualMatrix, baseMatrix, 64);
+    material = matfx_dual_material(baseRaster, dualRaster, baseMatrix, dualMatrix);
+    noDual = matfx_dual_material(baseRaster, dualRaster, baseMatrix, NULL);
+    func_003f6a10(NULL, camera, 0);
+    func_003f5070(P4GL_RS_TEXTURERASTER, 0);
+    func_003f5070(P4GL_RS_VERTEXALPHAENABLE, 0);
+    func_003f5070(P4GL_RS_ZTESTENABLE, 0);
+    func_003f5070(P4GL_RS_ZWRITEENABLE, 0);
+    func_003f5070(P4GL_RS_CULLMODE, 1);
+    func_003f73d0(NULL, camera, 0);
+    /* the second UV set picks the opaque blue row over the red base */
+    matfx_dual_check("matfx dual texture, second UV set (atomic)", camera, matfx_atomic(material, uv2), 0, 0, 255);
+    matfx_dual_check("matfx dual texture, second UV set (sector)", camera, matfx_sector(material, uv2), 0, 0, 255);
+    /* a geometry with one UV set draws the dual pass with the first: the transparent row leaves the base red */
+    matfx_dual_check("matfx dual texture, one UV set (atomic)", camera, matfx_atomic(material, NULL), 255, 0, 0);
+    matfx_dual_check("matfx dual texture, one UV set (sector)", camera, matfx_sector(material, NULL), 255, 0, 0);
+    /* the dual transform moves the second set's rows (+0.25 in v: row 1 becomes row 2, yellow) and leaves the base alone */
+    put_f32(dualMatrix, 52, 0.25f);
+    matfx_dual_check("matfx dual texture, dual transform (atomic)", camera, matfx_atomic(material, uv2), 255, 255, 0);
+    matfx_dual_check("matfx dual texture, dual transform (sector)", camera, matfx_sector(material, uv2), 255, 255, 0);
+    /* an absent dual matrix is the identity */
+    matfx_dual_check("matfx dual texture, no dual transform (atomic)", camera, matfx_atomic(noDual, uv2), 0, 0, 255);
+    /* The environment-map pass (effect 2) has no alpha test and writes depth. A material whose first pass fails GEQUAL 0x5f under AFAIL RGB_ONLY (the vertex alpha 0x40 of
+     * 255 reaches 0x20 of 0x80) leaves the pixels without depth to the pass, and a farther opaque quad drawn after it must not paint over them: the rainy-morning
+     * umbrella canopies (GS draws 10568 and 10588 of the 04/28 road; their records hold the texture at +4, the coefficient 0.1 at +8, ALPHA 0x68 and FIX 0x80 at +0x28). */
+    {
+        uint8_t *rgba = malloc((size_t)FRAME * FRAME * 4u);
+        uint8_t *envMaterial = matfx_dual_material(baseRaster, dualRaster, baseMatrix, dualMatrix);
+        uint8_t *record = P4_G2H(P4_G32(P4_H2G(envMaterial) + SMOKE_MATFX_PLUGIN_OFFSET));
+        uint8_t *envTexture = P4_G2H(P4_G32(P4_H2G(record) + 0x40));   /* the dual texture the dual material made: the sampler word and the raster */
+        Im3DVertex *behind = p4t_galloc(4 * sizeof *behind, 16);
+
+        memset(record, 0, 0x90);
+        put_u32(record, 0x04, P4_H2G(envTexture));
+        put_f32(record, 0x08, 0.1f);
+        put_u32(record, 0x20, 2);
+        put_u32(record, 0x28, 0x68);
+        put_u32(record, 0x2C, 0x80);
+        put_u32(record, 0x80, 2); /* effects: rpMATFXEFFECTENVMAP */
+        envMaterial[7] = 0x40;
+        func_003f5070(P4GL_RS_VERTEXALPHAENABLE, 1);
+        func_003f5070(P4GL_RS_ZTESTENABLE, 1);
+        func_003f5070(P4GL_RS_ZWRITEENABLE, 1);
+        RpSkyRenderStateSet(2, 0x44);
+        RpSkyRenderStateSet(3, 0x35fb);
+        func_003f6a10(NULL, camera, 0);
+        p4gl_glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+        p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        expect_int(p4gl_atomic_draw(matfx_atomic(envMaterial, NULL)), 1, "matfx env map depth, the translucent atomic");
+        im3d_quad(behind, 3.0f, 3.0f, 0, 255, 0, 255);
+        RpSkyRenderStateSet(3, 0);
+        RwIm3DTransform(behind, 4, NULL, 0);
+        RwIm3DRenderPrimitive(IM3D_PRIM_TRISTRIP);
+        RwIm3DEnd();
+        if (rgba == NULL || p4gl_readback_rgba(FRAME, FRAME, rgba) != 0) {
+            fail("matfx env map depth readback");
+        } else if (rgba[((size_t)(FRAME / 2u) * FRAME + FRAME / 2u) * 4u + 1u] > 128u) {
+            fprintf(stderr, "render_smoke: matfx env map depth: pixel is %u %u %u: the quad behind painted over the pass\n", rgba[((size_t)(FRAME / 2u) * FRAME + FRAME / 2u) * 4u],
+                    rgba[((size_t)(FRAME / 2u) * FRAME + FRAME / 2u) * 4u + 1u], rgba[((size_t)(FRAME / 2u) * FRAME + FRAME / 2u) * 4u + 2u]);
+            fail("the environment-map pass writes depth where the first pass fails its alpha test");
+        }
+        func_003f73d0(NULL, camera, 0);
+        free(rgba);
+        RpSkyRenderStateSet(3, 0);
+        func_003f5070(P4GL_RS_VERTEXALPHAENABLE, 0);
+        func_003f5070(P4GL_RS_ZTESTENABLE, 0);
+        func_003f5070(P4GL_RS_ZWRITEENABLE, 0);
+    }
+    *plugin = savedPlugin;
+}
+
+/* An effect rewrites its vertices every frame (RpGeometryLock, new vertices, RpGeometryUnlock): the strike's star and rays are 62 such atomics. RenderWare
+ * clears lockedSinceLastInst when it instances a geometry; the cache entry is the port's instance, so the flag must be clear after a draw and a new lock
+ * must draw the new vertices. Before, the flag stayed set, the cache key never changed and the vertices of the first frame were drawn for ever. */
+static void atomic_geometry_relock(void)
+{
+    uint8_t *camera = p4t_galloc(256, 16);
+    uint8_t *matrix = p4t_galloc(64, 16);
+    P4RwRaster *raster = p4t_galloc(sizeof *raster, 16);
+    P4TmxImage sheet = {4, 4, NULL};
+    uint8_t pixels[4 * 4 * 4];
+    uint32_t *plugin = (uint32_t *)P4_G2H(SMOKE_MATFX_PLUGIN_ADDR);
+    const uint32_t savedPlugin = *plugin;
+    uint8_t *material;
+    uint8_t *atomic;
+    uint8_t *geometry;
+    float *verts;
+    float home[12];
+
+    for (int i = 0; i < 16; i++) {
+        pixels[i * 4] = 255;
+        pixels[i * 4 + 1] = 0;
+        pixels[i * 4 + 2] = 0;
+        pixels[i * 4 + 3] = 255;
+    }
+    sheet.rgba = pixels;
+    if (!raster_upload(raster, &sheet)) {
+        return;
+    }
+    memset(camera, 0, 256);
+    put_f32(camera, 32, 1.0f);
+    put_f32(camera, 52, 1.0f);
+    put_f32(camera, 72, 1.0f);
+    put_f32(camera, 104, 1.0f);
+    put_f32(camera, 108, 1.0f);
+    put_f32(camera, 128, 0.5f);
+    put_f32(camera, 132, 50.0f);
+    *plugin = SMOKE_MATFX_PLUGIN_OFFSET;
+    material = matfx_material(raster, matrix);
+    atomic = matfx_atomic(material, NULL);
+    geometry = P4_G2H(P4_G32(P4_H2G(atomic) + 24));
+    verts = (float *)P4_G2H(P4_G32(P4_G32(P4_H2G(geometry) + 92) + 20));
+    memcpy(home, verts, sizeof home);
+    func_003f6a10(NULL, camera, 0);
+    func_003f5070(P4GL_RS_TEXTURERASTER, 0);
+    func_003f5070(P4GL_RS_VERTEXALPHAENABLE, 0);
+    func_003f5070(P4GL_RS_ZTESTENABLE, 0);
+    func_003f5070(P4GL_RS_ZWRITEENABLE, 0);
+    func_003f5070(P4GL_RS_CULLMODE, 1);
+    func_003f73d0(NULL, camera, 0);
+    for (int step = 0; step < 3; step++) {
+        /* 0: as built (red); 1: moved off screen and locked (black); 2: moved back and locked (red) */
+        const int locked = step != 0;
+        const int red = step != 1;
+        uint8_t *rgba = malloc((size_t)FRAME * FRAME * 4u);
+        char what[96];
+
+        if (!rgba) {
+            fail("relock readback buffer");
+            break;
+        }
+        if (step == 1) {
+            for (int v = 0; v < 4; v++) {
+                verts[v * 3] = 100.0f + home[v * 3];
+            }
+        }
+        if (step == 2) {
+            memcpy(verts, home, sizeof home);
+        }
+        if (locked) {
+            put_u16(geometry, 12, (uint16_t)(P4_G16(P4_H2G(geometry) + 12) | 2u)); /* RpGeometryLock(geometry, rpGEOMETRYLOCKVERTICES) */
+        }
+        func_003f6a10(NULL, camera, 0);
+        p4gl_glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+        p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        expect_int(p4gl_atomic_draw(atomic), 1, "relock draw");
+        if (p4gl_readback_rgba(FRAME, FRAME, rgba) != 0) {
+            fail("relock readback");
+        } else {
+            snprintf(what, sizeof what, "geometry relock step %d", step);
+            expect_rgb(rgba, FRAME / 2u, FRAME / 2u, red ? 255 : 0, 0, 0, what);
+        }
+        expect_int((int)P4_G16(P4_H2G(geometry) + 12), 0, "lockedSinceLastInst is clear after the draw");
+        func_003f73d0(NULL, camera, 0);
+        free(rgba);
+    }
     *plugin = savedPlugin;
 }
 
@@ -1785,10 +2316,233 @@ static void draw_frame(P4RwRaster *tex, const P4TmxImage *img, const char *png)
     im3d_frame(tex, img, png);
     affine_colour_frame();
     im2d_fractional_frame();
+    im2d_untextured_z_frame();
+    camera_view_offset_frame();
     im2d_line_frame();
     atomic_date_frame();
     matfx_uv_frames();
+    matfx_dual_texture();
+    atomic_geometry_relock();
     free(rgba);
+}
+
+/* Widescreen layouts of full-screen effects that one producer draws together with ordinary 4:3 interface (issue #12):
+ * the TV-entry tunnel fills the wide target, the memory-card screen's decoration runs past the 4:3 edges unclipped, an
+ * unrelated producer stays clipped to the 4:3 canvas, and the forecast window's noise grid / corner ring are told apart
+ * from its cards by their raster and size. */
+static void widescreen_effects_frame(void)
+{
+    uint8_t *rgba = malloc((size_t)854 * 448 * 4);
+    const float tile[4] = {0.0f, 0.0f, 126.0f, 126.0f};
+    const float ring[4] = {-90.0f, -133.0f, 229.0f, 186.0f};
+    const float icon[4] = {29.0f, 99.0f, 253.0f, 323.0f};
+
+    if (rgba == NULL) {
+        fail("widescreen effects allocation");
+        return;
+    }
+    p4gl_aspect_set(4.0f / 3.0f);
+    if (p4gl_readback_configure(1, 854, 448) != 0) {
+        fail("widescreen effects target");
+        free(rgba);
+        return;
+    }
+    func_003f5070(P4GL_RS_TEXTURERASTER, 0);
+    func_003f5070(P4GL_RS_ZTESTENABLE, 0);
+    func_003f5070(P4GL_RS_ZWRITEENABLE, 0);
+    RpSkyRenderStateSet(3, 0);
+    RpSkyRenderStateSet(2, 0x44);
+    p4gl_glClearColor(0, 0, 0, 1);
+    p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    p4gl_layout_begin(0x00268230u, 0);
+    im2d_rect(0, 100, 100, 140, 1, 0, 0, 0);
+    p4gl_layout_end();
+    p4gl_layout_begin(0x002a6650u, 0);
+    im2d_rect(-50, 200, 30, 240, 0, 1, 0, 0);
+    im2d_rect(620, 260, 700, 300, 0, 0, 1, 0);
+    p4gl_layout_end();
+    p4gl_layout_begin(0x00123450u, 0);
+    im2d_rect(-50, 320, 30, 360, 1, 1, 0, 0);
+    im2d_rect(620, 380, 700, 420, 0, 1, 1, 0);
+    p4gl_layout_end();
+    if (p4gl_readback_rgba(854, 448, rgba) != 0) {
+        fail("widescreen effects readback");
+    } else {
+        const uint8_t *tunnel = rgba + ((size_t)120 * 854 + 20) * 4;
+        const uint8_t *openLeft = rgba + ((size_t)220 * 854 + 80) * 4;
+        const uint8_t *openRight = rgba + ((size_t)280 * 854 + 780) * 4;
+        const uint8_t *clipLeft = rgba + ((size_t)340 * 854 + 80) * 4;
+        const uint8_t *clipRight = rgba + ((size_t)400 * 854 + 780) * 4;
+
+        if (tunnel[0] != 255 || tunnel[1] != 0)
+            fail("the TV-entry tunnel (callback 00268230) must fill the wide target, sides included");
+        if (openLeft[1] != 255 || openLeft[0] != 0 || openRight[2] != 255 || openRight[0] != 0)
+            fail("the memory-card screen (callback 002a6650) must draw past the 4:3 edges, unclipped");
+        if (clipLeft[0] || clipLeft[1] || clipLeft[2] || clipRight[0] || clipRight[1] || clipRight[2])
+            fail("an unrelated producer stays clipped to the 4:3 canvas");
+    }
+    p4gl_aspect_set(1.0f);
+    free(rgba);
+    /* Element rules: only the default layout is refined, and only for the matching raster/size. */
+    if (p4gl_layout_element(0x00283490u, P4GL_LAYOUT_CENTER, 128, 128, tile, 4) != P4GL_LAYOUT_FILL)
+        fail("forecast-window noise tile fills the wide target");
+    if (p4gl_layout_element(0x00283490u, P4GL_LAYOUT_CENTER, 64, 64, tile, 4) != P4GL_LAYOUT_CENTER ||
+        p4gl_layout_element(0x00283490u, P4GL_LAYOUT_CENTER, 0, 0, tile, 4) != P4GL_LAYOUT_CENTER ||
+        p4gl_layout_element(0x00123450u, P4GL_LAYOUT_CENTER, 128, 128, tile, 4) != P4GL_LAYOUT_CENTER)
+        fail("a texture of another size or another producer is not noise");
+    if (p4gl_layout_element(0x00283490u, P4GL_LAYOUT_CENTER, 256, 256, ring, 4) != P4GL_LAYOUT_LEFT)
+        fail("forecast-window corner ring hangs from the left edge");
+    if (p4gl_layout_element(0x00283490u, P4GL_LAYOUT_CENTER, 256, 256, icon, 4) != P4GL_LAYOUT_CENTER)
+        fail("forecast-window cards and icons stay in the 4:3 canvas");
+    if (p4gl_layout_element(0x00283490u, P4GL_LAYOUT_RIGHT, 128, 128, tile, 4) != P4GL_LAYOUT_RIGHT ||
+        p4gl_layout_element(0x00268230u, P4GL_LAYOUT_LEFT, 0, 0, tile, 4) != P4GL_LAYOUT_LEFT)
+        fail("an explicit queue/callback layout is never overridden by an element rule");
+    /* The battle command interface (0020b1a0..0020b5b0, LEFT): the TV set is one frame (TV) that keeps its 4:3 size, the screen-wide
+     * fills and the help bar span the target, the wheel and its text stay at the left edge. */
+    {
+        const float frame[4] = {32.0f, 18.0f, 607.0f, 403.0f}, bar[4] = {577.0f, 33.0f, 606.0f, 388.0f}, wheel[4] = {5.0f, 265.0f, 167.0f, 427.0f};
+        const float line[4] = {42.0f, 286.0f, 132.0f, 302.0f}, selected[4] = {-63.0f, 332.0f, 237.0f, 348.0f};
+        const float fill[4] = {0.0f, 0.0f, 640.0f, 448.0f}, help[4] = {-10.0f, 410.0f, 650.0f, 432.0f}, corner[4] = {540.0f, 19.0f, 666.0f, 145.0f};
+
+        if (p4gl_layout_element(0x0020b3a0u, P4GL_LAYOUT_LEFT, 0, 0, frame, 77) != P4GL_LAYOUT_TV ||
+            p4gl_layout_element(0x0020b1a0u, P4GL_LAYOUT_LEFT, 0, 0, bar, 38) != P4GL_LAYOUT_TV ||
+            p4gl_layout_element(0x0020b3a0u, P4GL_LAYOUT_LEFT, 128, 128, corner, 4) != P4GL_LAYOUT_TV ||
+            p4gl_layout_element(0x0020b3a0u, P4GL_LAYOUT_LEFT, 128, 128, tile, 4) != P4GL_LAYOUT_TV)
+            fail("the battle TV frame, its side bar and its corner static are one frame (TV)");
+        if (p4gl_layout_element(0x0020b5b0u, P4GL_LAYOUT_LEFT, 0, 0, fill, 4) != P4GL_LAYOUT_FILL ||
+            p4gl_layout_element(0x0020b3a0u, P4GL_LAYOUT_LEFT, 0, 0, help, 4) != P4GL_LAYOUT_FILL)
+            fail("the battle screen-wide fills and the help bar span the wide target");
+        if (p4gl_layout_element(0x0020b1a0u, P4GL_LAYOUT_LEFT, 0, 0, wheel, 50) != P4GL_LAYOUT_LEFT ||
+            p4gl_layout_element(0x0020b1a0u, P4GL_LAYOUT_LEFT, 64, 16, line, 4) != P4GL_LAYOUT_LEFT ||
+            p4gl_layout_element(0x0020b1a0u, P4GL_LAYOUT_LEFT, 0, 0, selected, 4) != P4GL_LAYOUT_LEFT)
+            fail("the battle command wheel and its text stay at the left edge");
+        if (p4gl_layout_element(0x0020b3a0u, P4GL_LAYOUT_CENTER, 0, 0, frame, 77) != P4GL_LAYOUT_CENTER ||
+            p4gl_layout_element(0x0020b3a0u, P4GL_LAYOUT_RIGHT, 0, 0, frame, 77) != P4GL_LAYOUT_RIGHT)
+            fail("the battle rows refine only the left-edge scope");
+    }
+    /* The battle TV frame against the party portraits (Golden size, hung from the right edge, retail canvas x 497.5..582), the command wheel (left edge,
+     * x 5..167) and the help bar: where each layout puts them as fractions of the target. In the retail frame the portraits sit inside
+     * the frame; in Persona 4 Golden's 16:9 layout they hang outside it with clear space, the wheel overlaps the frame's lower-left corner (at 16:9
+     * only: the wider pictures centre the frame, clear of the wheel) and the help bar spans the width. The frame is as wide as Golden's: 2830 of its 3840 pixels at 16:9 (1.310 times the height, at every aspect;
+     * the retail frame's straight edges are 54 canvas units longer, its corner pieces keep their size). */
+    {
+        static const float ratios[] = {4.0f / 3.0f, 1.75f, 8.0f / 3.0f}; /* 16:9, 21:9, 32:9 */
+        static const char *const names[] = {"16:9", "21:9", "32:9"};
+        char message[160];
+
+        for (unsigned aspect = 0; aspect < 3; aspect++) {
+            float tv[2], portrait[2], ring[2], wheel[2], help[2];
+            const float unit = 1.0f / (640.0f * ratios[aspect]); /* one 4:3 canvas unit, as a fraction of the target width */
+
+            p4gl_aspect_set(ratios[aspect]);
+            p4gl_layout_span(P4GL_LAYOUT_TV, 32.0f, 607.0f, tv);
+            p4gl_layout_span(P4GL_LAYOUT_PARTY, 497.5f, 582.0f, portrait);
+            p4gl_layout_span(P4GL_LAYOUT_PARTY, 481.0f, 589.0f, ring);
+            p4gl_layout_span(P4GL_LAYOUT_LEFT, 5.0f, 167.0f, wheel);
+            p4gl_layout_span(P4GL_LAYOUT_FILL, -10.0f, 650.0f, help);
+            snprintf(message, sizeof message, "battle TV frame %s: frame %.3f..%.3f portraits %.3f.. wheel ..%.3f", names[aspect], (double)tv[0],
+                     (double)tv[1], (double)portrait[0], (double)wheel[1]);
+            if (portrait[0] - tv[1] < 6.0f * unit) fail(message), fail("the battle TV frame must keep clear of the party portraits");
+            if (portrait[1] > 1.0f - 8.0f * unit || portrait[1] < 1.0f - 16.0f * unit)
+                fail(message), fail("the party portraits' digits end about 13 canvas units from the right edge, inside the target");
+            if (ring[0] < 3.0f * unit || ring[1] > 1.0f - 3.0f * unit)
+                fail(message), fail("the circle the COMMAND lettering spins on stays inside the target, whatever the aspect");
+            if (tv[0] < 0.0f || tv[1] > 1.0f || fabsf((tv[1] - tv[0]) - 629.0f * unit) > 1.0e-4f)
+                fail(message), fail("the battle TV frame is 629 canvas units wide (Golden's width) inside the target");
+            if (aspect == 0 && fabsf((tv[1] - tv[0]) - 2830.0f / 3840.0f) > 0.002f)
+                fail(message), fail("16:9: the battle TV frame spans 73.7 % of the width, as Persona 4 Golden's does");
+            if (aspect == 0 && !(tv[0] < wheel[1] && wheel[0] < tv[0])) fail(message), fail("the command wheel overlaps the frame's lower-left corner");
+            if (aspect > 0 && wheel[1] > tv[0]) fail(message), fail("a wider picture: the centred frame clears the command wheel");
+            if (help[0] > 0.0f || help[1] < 1.0f) fail("the help bar spans the wide target");
+            if (aspect == 0 && (fabsf(tv[0] - 0.105f) > 0.004f || fabsf(tv[1] - 0.842f) > 0.004f))
+                fail(message), fail("16:9: the frame spans 10.5 % to 84.2 % of the width, where Persona 4 Golden puts it");
+            if (aspect > 0 && fabsf((tv[0] + tv[1]) * 0.5f - 0.5f) > 1.0e-3f)
+                fail(message), fail("a wider picture keeps the frame centred");
+        }
+        p4gl_aspect_set(1.0f);
+    }
+    /* The party portraits' slots (retail: head outline from y 45, slot pitch 85, the COMMAND lettering spinning on a circle of radius 54 around
+     * (535, 82), i.e. x 481..589, y 28..136 in the first slot, wherever it is in its rotation) as laid out for 16:9: the first member's circle starts 6
+     * units below the top, the members 96.5 units apart; the circles of all four slots, the head and bar of the fourth member, stay on the screen
+     * (0..448) and above its help bar. */
+    {
+        if (p4gl_layout_party_slot(45.0f, 122.0f) != 0 || p4gl_layout_party_slot(30.0f, 90.0f) != 0 || p4gl_layout_party_slot(130.0f, 207.0f) != 1 ||
+            p4gl_layout_party_slot(215.0f, 292.0f) != 2 || p4gl_layout_party_slot(300.0f, 377.0f) != 3)
+            fail("a party portrait draw belongs to the slot its centre lies in");
+        if (fabsf(p4gl_layout_party_y(0, 28.0f) - 6.0f) > 0.01f || fabsf(p4gl_layout_party_y(1, 113.0f) - p4gl_layout_party_y(0, 28.0f) - 96.5f) > 0.01f)
+            fail("the first party spin circle starts 6 canvas units below the top, the members 96.5 units apart");
+        for (int slot = 0; slot < 4; slot++) {
+            const float top = p4gl_layout_party_y(slot, 28.0f + 85.0f * (float)slot), bottom = p4gl_layout_party_y(slot, 136.0f + 85.0f * (float)slot);
+
+            if (top < 3.0f || bottom > 445.0f) fail("the circle the COMMAND lettering spins on stays on the screen in every party slot");
+        }
+        if (p4gl_layout_party_y(3, 122.0f + 255.0f) > 422.0f) fail("the fourth party portrait stays above the help bar");
+        if (p4gl_layout_element(0x002142b0u, P4GL_LAYOUT_PARTY, 128, 128, tile, 4) != P4GL_LAYOUT_PARTY)
+            fail("an element rule never overrides the party portraits' layout");
+    }
+    /* Calendar: open; conversation busts: hang from the screen edge they are cut by. */
+    {
+        const float day[4] = {-64.0f, 231.0f, 160.0f, 455.0f}, bust[4] = {305.0f, 91.0f, 816.0f, 346.0f}, left[4] = {-176.0f, 91.0f, 335.0f, 346.0f};
+
+        if (p4gl_layout_element(0x00263cb0u, P4GL_LAYOUT_CENTER, 256, 256, day, 4) != P4GL_LAYOUT_OPEN ||
+            p4gl_layout_element(0x00266690u, P4GL_LAYOUT_CENTER, 0, 0, day, 53) != P4GL_LAYOUT_OPEN)
+            fail("the date-change calendar draws past the 4:3 edges, unclipped");
+        if (p4gl_layout_element(0x00796460u, P4GL_LAYOUT_CENTER, 512, 256, bust, 4) != P4GL_LAYOUT_RIGHT ||
+            p4gl_layout_element(0x00796460u, P4GL_LAYOUT_CENTER, 512, 256, left, 4) != P4GL_LAYOUT_LEFT ||
+            p4gl_layout_element(0x00796460u, P4GL_LAYOUT_CENTER, 64, 64, icon, 4) != P4GL_LAYOUT_CENTER)
+            fail("a conversation bust hangs from its screen edge, small pieces stay centred");
+    }
+    /* Cut-ins and stat screens whose shapes the 4:3 game cuts at the screen edge. */
+    {
+        const float panel[4] = {-10.0f, 95.0f, 339.0f, 276.0f}, diamond[4] = {219.0f, -67.0f, 784.0f, 497.0f};
+        const float bars[4] = {-152.0f, -3.0f, 182.0f, 381.0f};
+
+        if (p4gl_layout_element(0x0021a7b0u, P4GL_LAYOUT_CENTER, 0, 0, panel, 6) != P4GL_LAYOUT_LEFT ||
+            p4gl_layout_element(0x0021a7b0u, P4GL_LAYOUT_CENTER, 0, 0, diamond, 4) != P4GL_LAYOUT_RIGHT ||
+            p4gl_layout_element(0x00219790u, P4GL_LAYOUT_CENTER, 256, 64, panel, 4) != P4GL_LAYOUT_LEFT)
+            fail("the analysis cut-in hangs its panel from the left edge and its diamond from the right edge");
+        if (p4gl_layout_element(0x00212270u, P4GL_LAYOUT_CENTER, 0, 0, bars, 4) != P4GL_LAYOUT_OPEN ||
+            p4gl_layout_element(0x0038cd70u, P4GL_LAYOUT_CENTER, 0, 0, diamond, 4) != P4GL_LAYOUT_OPEN ||
+            p4gl_layout_element(0x00212270u, P4GL_LAYOUT_RIGHT, 0, 0, bars, 4) != P4GL_LAYOUT_RIGHT)
+            fail("the Shuffle Time bars are unclipped, only over the default scope");
+    }
+    /* The Persona stat / level-up screen: the red wedge and the LEVEL UP lettering overhang the right edge and fill the target; the art stays. */
+    {
+        const float lettering[4] = {131.0f, -40.0f, 643.0f, 472.0f}, wedge[4] = {135.0f, -11.0f, 651.0f, 473.0f}, art[4] = {114.0f, -27.0f, 626.0f, 485.0f};
+
+        if (p4gl_layout_element(0x00119e10u, P4GL_LAYOUT_CENTER, 512, 512, lettering, 4) != P4GL_LAYOUT_FILL ||
+            p4gl_layout_element(0x0021fea0u, P4GL_LAYOUT_CENTER, 0, 0, wedge, 3) != P4GL_LAYOUT_FILL ||
+            p4gl_layout_element(0x00119e10u, P4GL_LAYOUT_CENTER, 512, 512, art, 4) != P4GL_LAYOUT_CENTER)
+            fail("the level-up screen's wedge and lettering fill the target, its Persona art stays centred");
+    }
+    /* Event cameras (MT_Scene_UpdateCameraResource 0x0026c310): PCSX2's widescreen "zoom fix" at 16:9, the same width at other aspects. */
+    {
+        const float fov = 40.0f, deg = 3.14159265358979f / 180.0f;
+        float f16, f21, f32, f10;
+
+        p4gl_aspect_set(1.0f);
+        if (p4gl_scene_fov(fov) != fov)
+            fail("the event camera is untouched at 4:3");
+        p4gl_aspect_set((16.0f / 9.0f) * 0.75f);
+        f16 = p4gl_scene_fov(fov);
+        if (fabsf(f16 - fov / 1.2578125f) > 1.0e-4f)
+            fail("the event camera FOV is divided by 1.2578125 at 16:9 (PCSX2 widescreen patch)");
+        p4gl_aspect_set((16.0f / 10.0f) * 0.75f);
+        f10 = p4gl_scene_fov(fov);
+        p4gl_aspect_set((21.0f / 9.0f) * 0.75f);
+        f21 = p4gl_scene_fov(fov);
+        p4gl_aspect_set((32.0f / 9.0f) * 0.75f);
+        f32 = p4gl_scene_fov(fov);
+        if (!(f10 > f16 && f16 > f21 && f21 > f32 && f32 > 0.0f))
+            fail("the event camera zooms in more at wider aspects");
+        if (fabsf(tanf(f21 * deg / 2.0f) * (21.0f / 9.0f) - tanf(f16 * deg / 2.0f) * (16.0f / 9.0f)) > 1.0e-3f ||
+            fabsf(tanf(f32 * deg / 2.0f) * (32.0f / 9.0f) - tanf(f16 * deg / 2.0f) * (16.0f / 9.0f)) > 1.0e-3f)
+            fail("the event camera keeps the width of the 16:9 patch at ultrawide aspects");
+        p4gl_aspect_set(1.36f * 0.75f);
+        if (p4gl_scene_fov(fov) != fov)
+            fail("near 4:3 the event camera is never wider than the scene's own FOV");
+        p4gl_aspect_set(1.0f);
+    }
 }
 
 /* Exercise the actual wide target and Im2D shader, as well as the camera seam.
@@ -1823,6 +2577,10 @@ static void widescreen_frame(void)
         fail("retail layout window outside a camera update");
     originalProjectionValid = p4gl_camera_projection(camera, originalProjection);
     p4gl_aspect_set(4.0f / 3.0f);
+    /* game code that sizes something from the view window outside an update (the field rain) asks for the factor the camera is drawn with */
+    if (fabsf(p4gl_camera_wide_scale(camera) - 4.0f / 3.0f) > 1.0e-6f || p4gl_camera_wide_scale(shadow) != 1.0f ||
+        p4gl_camera_wide_scale(NULL) != 1.0f)
+        fail("wide scale: the main perspective camera widens, a camera texture does not");
     p4gl_aspect_camera_begin(camera);
     if (!originalProjectionValid || !p4gl_camera_projection(camera, projection) ||
         projection[0] * -1.2f >= 1.0f || projection[0] * -1.4f <= 1.0f ||
@@ -2611,6 +3369,7 @@ static int test_main(int argc, char **argv)
         if (raster_upload(tex, &img)) {
             draw_frame(tex, &img, png);
             widescreen_frame();
+            widescreen_effects_frame();
             logical_cell_frame();
             resolution_frame(png);
             movie_fit_frames();

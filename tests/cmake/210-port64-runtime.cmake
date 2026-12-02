@@ -32,6 +32,16 @@ if(NOT P4_WIN32 AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_HOST_SYSTEM_PRO
     endif()
   endif()
   if(P4_X64_PROBE EQUAL 0)
+    # build64.py has no depfile, and `DEPENDS p4_mirror` (a custom target) only orders these after the mirror: a rewritten unit or a
+    # mirror header that changed left a pooled/incremental tree with an executable built from the previous mirror. Name the files the
+    # script reads: the mirrored unit, the unit flag table, the symbol files, every mirror header and the public headers.
+    set(_p4_mirror_headers)
+    foreach(_f IN LISTS P4_MIRROR_FILES)
+      if(_f MATCHES "\\.h$")
+        list(APPEND _p4_mirror_headers "${_f}")
+      endif()
+    endforeach()
+    file(GLOB _p4_public_headers CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/include/p4pc/*.h")
     set(P4_TASK64 "${CMAKE_CURRENT_BINARY_DIR}/port64_task_test64")
     add_custom_command(OUTPUT "${P4_TASK64}"
       COMMAND "${P4_PYTHON}" "${CMAKE_SOURCE_DIR}/tools/port64/build64.py" --gen "${P4_GEN}" --root "${CMAKE_SOURCE_DIR}"
@@ -40,7 +50,10 @@ if(NOT P4_WIN32 AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_HOST_SYSTEM_PRO
               ${P4_TASK_BRIDGE64_ARGS}
               --src src/platform/guest.c --src src/platform/os/os_posix.c --exe "${P4_TASK64}" --python "${P4_PYTHON}" --clang "${CMAKE_C_COMPILER}"
       DEPENDS p4_mirror ${P4_TASK_BRIDGE64_DEP} "${CMAKE_SOURCE_DIR}/tools/port64/build64.py" "${CMAKE_SOURCE_DIR}/tools/port64/gptr_rewrite.py"
-              "${CMAKE_SOURCE_DIR}/tools/gen_port.py"
+              "${CMAKE_SOURCE_DIR}/tools/gen_port.py" "${CMAKE_SOURCE_DIR}/tools/build_cache.py"
+              "${P4_TASK_UNIT}" "${P4_GEN}/units.txt" ${P4_DECOMP_SYMBOL_FILES} ${_p4_mirror_headers} ${_p4_public_headers}
+              "${P4_MOD_BRIDGES}" "${CMAKE_SOURCE_DIR}/src/platform/os/os_posix.c"
+              "${CMAKE_SOURCE_DIR}/src/platform/mods/hooks.c" "${CMAKE_SOURCE_DIR}/src/platform/mods/numbers.c" "${CMAKE_SOURCE_DIR}/src/platform/mods/failure.c"
               "${CMAKE_CURRENT_SOURCE_DIR}/port64_task_test.c" "${CMAKE_SOURCE_DIR}/src/platform/guest.c"
               "${CMAKE_SOURCE_DIR}/src/platform/ee_bytes.c"
               "${CMAKE_SOURCE_DIR}/include/p4pc/guest.h" "${CMAKE_SOURCE_DIR}/include/p4pc/compat.h"
@@ -54,7 +67,8 @@ if(NOT P4_WIN32 AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_HOST_SYSTEM_PRO
               --src src/platform/guest.c --src src/platform/os/os_posix.c --cflag=-DP4_RUN_RETAIL=1 "--cflag=-I${CMAKE_SOURCE_DIR}/tools/mipsdiff" --lib=-lm
               --exe "${P4_TASKR64}" --python "${P4_PYTHON}" --clang "${CMAKE_C_COMPILER}"
       DEPENDS p4_mirror "${CMAKE_SOURCE_DIR}/tools/port64/build64.py" "${CMAKE_CURRENT_SOURCE_DIR}/port64_task_test.c"
-              "${CMAKE_SOURCE_DIR}/src/platform/guest.c" "${CMAKE_SOURCE_DIR}/tools/mipsdiff/r5900.c" "${CMAKE_SOURCE_DIR}/include/p4pc/guest.h"
+              "${CMAKE_SOURCE_DIR}/src/platform/guest.c" "${CMAKE_SOURCE_DIR}/src/platform/os/os_posix.c" "${CMAKE_SOURCE_DIR}/tools/mipsdiff/r5900.c"
+              "${CMAKE_SOURCE_DIR}/tools/mipsdiff/r5900.h" ${_p4_public_headers}
       VERBATIM COMMENT "Building the x86_64 retail-interpreter task reference")
     # coroutines on guest stacks (the x86_64 context switch in os_posix.c)
     set(P4_CORO64 "${CMAKE_CURRENT_BINARY_DIR}/port64_coro_test64")
@@ -64,7 +78,7 @@ if(NOT P4_WIN32 AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_HOST_SYSTEM_PRO
               --src src/platform/guest.c --src src/platform/os/os_posix.c --exe "${P4_CORO64}" --python "${P4_PYTHON}" --clang "${CMAKE_C_COMPILER}"
       DEPENDS "${CMAKE_SOURCE_DIR}/tools/port64/build64.py" "${CMAKE_CURRENT_SOURCE_DIR}/port64_coro_test.c"
               "${CMAKE_SOURCE_DIR}/src/platform/guest.c" "${CMAKE_SOURCE_DIR}/src/platform/os/os_posix.c"
-              "${CMAKE_SOURCE_DIR}/include/p4pc/guest.h" "${CMAKE_SOURCE_DIR}/include/p4pc/os.h"
+              ${_p4_public_headers}
       VERBATIM COMMENT "Building the x86_64 coroutine test")
     set(P4_CRASH64 "${CMAKE_CURRENT_BINARY_DIR}/crash_log_test64")
     add_custom_command(OUTPUT "${P4_CRASH64}"
@@ -74,8 +88,7 @@ if(NOT P4_WIN32 AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_HOST_SYSTEM_PRO
               "${CMAKE_CURRENT_SOURCE_DIR}/crash_log_test.c" "${CMAKE_SOURCE_DIR}/src/platform/guest.c"
               "${CMAKE_SOURCE_DIR}/src/platform/os/os_posix.c" -Wl,--gc-sections -ldl -o "${P4_CRASH64}"
       DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/crash_log_test.c" "${CMAKE_SOURCE_DIR}/src/platform/guest.c"
-              "${CMAKE_SOURCE_DIR}/src/platform/os/os_posix.c" "${CMAKE_SOURCE_DIR}/include/p4pc/os.h"
-              "${CMAKE_SOURCE_DIR}/include/p4pc/guest.h" "${CMAKE_SOURCE_DIR}/include/p4pc/compat.h" VERBATIM)
+              "${CMAKE_SOURCE_DIR}/src/platform/os/os_posix.c" ${_p4_public_headers} VERBATIM)
     add_test(NAME crash_log64 COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/crash_log_test.py" "${P4_CRASH64}")
     set_tests_properties(crash_log64 PROPERTIES LABELS port64 TIMEOUT 90)
     add_custom_target(port64_task64 ALL DEPENDS "${P4_TASK64}" "${P4_TASKR64}" "${P4_CORO64}" "${P4_CRASH64}")

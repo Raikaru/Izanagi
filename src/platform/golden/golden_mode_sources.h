@@ -16,6 +16,9 @@ typedef struct P4GoldenModeSources {
     P4GoldenModeOutputs outputs;
     P4GoldenCachePaths paths;
     char *preference_directory; /* SDL-owned until rollback/publication. */
+    /* The icon atlas cache needs its own cache root: a Golden cache store prunes every other key of its root, so
+     * sharing preference_directory made the declaration publication delete the atlas objects. SDL-owned. */
+    char *icon_preference_directory;
     P4GoldenModeCachePlan cache;
     /* Adapter-owned converted buffers; NULL when no adapter allocated them. */
     void (*release_outputs)(struct P4GoldenModeSources *sources);

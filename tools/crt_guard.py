@@ -198,7 +198,7 @@ def compile_target_objects(commands, targets, source_root, include_host=False):
 
 
 def audit(objects, definitions, nm, objdump, coff32, host, known, renames, allow,
-          adapters=None, retail_names=None, commands=None):
+          adapters=None, retail_names=None, commands=None, crt_only=False, skip_flow=False):
     defined, references = object_symbols(objects, nm, coff32)
     definition_references = dict(references)
     if definitions:
@@ -265,7 +265,7 @@ def audit(objects, definitions, nm, objdump, coff32, host, known, renames, allow
         source = native_source(obj)
         adapter = (adapters or {}).get(source)
         flow = None
-        if adapter:
+        if adapter and not skip_flow:
             entry = (commands or {}).get(os.path.normcase(str(Path(obj).resolve())))
             if entry is None:
                 flow = ValueError(f"{obj}: adapter flow check needs its actual compile command")
@@ -301,7 +301,7 @@ def audit(objects, definitions, nm, objdump, coff32, host, known, renames, allow
                                   "func_00442de8", "func_00442a80", "func_00443010"}:
                         reason = "EE-width byte/string entry over reviewed host semantics on valid bounded inputs; see strict host allowlist"
                     audited[name] = (",".join(sorted(targets[name])), "retail binding", reason)
-            elif is_crt or unknown:
+            elif is_crt or (unknown and not crt_only):
                 # EE-width aliases also have reviewed host byte equivalents:
                 # the compiler may emit memcpy/memset for aggregate operations.
                 # Their explicit allowlist reason remains authoritative; a
@@ -386,6 +386,11 @@ def main(argv=None):
     parser.add_argument("--adapter-policy", type=Path, default=ROOT / "config/crt_host_adapters.json")
     parser.add_argument("--compile-commands", type=Path)
     parser.add_argument("--compile-target", action="append", default=[])
+    parser.add_argument("--crt-only", action="store_true",
+                        help="judge only C library and host-export references: a partial object set (tools/crt_autoinit.py) has no "
+                             "definitions, so a name defined in another project object is not an unknown external")
+    parser.add_argument("--skip-flow", action="store_true",
+                        help="skip the adapters' clang AST flow check (it does not depend on the code generation flags)")
     args = parser.parse_args(argv)
     global MACHO
     MACHO = args.macho
@@ -411,7 +416,7 @@ def main(argv=None):
     # already prove those names from supplied nm-defined objects; they must
     # not depend on optional 64-bit ABI files in an i386-only/cold build.
     native_manifest = args.build / "crt-native-abi-files.txt"
-    if not definitions and native_manifest.is_file():
+    if not definitions and not args.crt_only and native_manifest.is_file():
         for path in native_manifest.read_text(encoding="utf-8").splitlines():
             if path:
                 known.update(json.loads(Path(path).read_text(encoding="utf-8")))
@@ -426,7 +431,7 @@ def main(argv=None):
                            args.nm, args.objdump, args.coff32, host, known,
                            renames, gen_port.read_host_allow(),
                            json.loads(args.adapter_policy.read_text(encoding="utf-8"))["sources"],
-                           retail_names, commands)
+                           retail_names, commands, crt_only=args.crt_only, skip_flow=args.skip_flow)
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps({"objects": len(objects), "references": rows, "failures": failures}, indent=2) + "\n", encoding="utf-8")
     table = io.StringIO(newline="")

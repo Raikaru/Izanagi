@@ -82,8 +82,7 @@ does not identify one publication family.
 Enemy metadata rows are 60 bytes: four weighted item IDs at `+0x22 + 4n`
 have weights at `+0x24 + 4n`; the flag-gated item ID at `+0x34` is
 preceded by its flag at `+0x32` and followed by its percent chance at `+0x36`.
-These are item IDs, not skill IDs. The Golden overlay preserves valid PS2
-items and clears unavailable special drops as it does ordinary drops.
+These are item IDs, not skill IDs.
 
 The remaining `PERSONA.TBL` blocks have distinct domains: nine 392-byte EXP
 curves (curve IDs 2..10), a 4-byte skill-replacement pair list with 41 physical
@@ -829,8 +828,8 @@ before package boot. A package selects at most one. Declare
 sources, including relocated pair or encounter inputs:
 
 ```ini
-[table-derived golden]
-producer = p4pc:golden
+[table-derived example]
+producer = example:producer
 revision = 1
 inputs = skill unit msg persona item
 ```
@@ -913,7 +912,7 @@ So at compose every step the selected selectors have must keep exactly the
 treasure kinds (records with an item and weight) its selected record group
 yields, and a board saved under either table set restores under the other. In
 Golden, groups 4, 14, 38, 43, 44 and 46 have no locked (bit 0 set) treasure
-where PS2's have one; a Golden producer keeps PS2's group for those steps.
+where PS2's have one; a producer that translates Golden's tables keeps PS2's group for those steps.
 
 One package owns a (input, span) family: a second producer naming it refuses
 both packages. Any refusal, a missing fingerprint or an absent source refuses
@@ -1233,8 +1232,7 @@ the native fixed cost component):
   and rate, accuracy, critical, hit count and delivery: Mind Slice, Crazy Chain,
   Seal Bomb, Mustard Bomb and Navas Nebula 70/15; Blight 140/22 and Virus Wave
   125/22. The multi-hit all-target Atom Smasher above also retains its native
-  rider. Golden rates remain Golden when its producer is enabled; without it,
-  these changes do not overwrite the retail rates.
+  rider.
 - Family 7 (`skill-rebalance-design.md` §10, F7-D1/D2): Dia 25%/3 SP,
   Diarama 50%/6, Media 22%/12 and Mediarama 42%/24 use `max-heal`;
   Diarahan (0xC2) and Mediarahan (0xC5) keep their composed 100%-of-maximum

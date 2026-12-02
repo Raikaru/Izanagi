@@ -71,6 +71,9 @@ typedef void GLvoid;
 #define GL_VERTEX_SHADER 0x8B31
 #define GL_COMPILE_STATUS 0x8B81
 #define GL_LINK_STATUS 0x8B82
+#define GL_PROGRAM_BINARY_LENGTH 0x8741
+#define GL_PROGRAM_BINARY_RETRIEVABLE_HINT 0x8257
+#define GL_NUM_PROGRAM_BINARY_FORMATS 0x87FE
 #define GL_INFO_LOG_LENGTH 0x8B84
 #define GL_LEQUAL 0x0203
 #define GL_ALWAYS 0x0207
@@ -178,6 +181,9 @@ extern void (P4GL_APIENTRY *p4gl_glUniform3f)(GLint location, GLfloat v0, GLfloa
 extern void (P4GL_APIENTRY *p4gl_glUniform3fv)(GLint location, GLsizei count, const GLfloat *value);
 extern void (P4GL_APIENTRY *p4gl_glUniform4f)(GLint location, GLfloat v0, GLfloat v1, GLfloat v2, GLfloat v3);
 extern void (P4GL_APIENTRY *p4gl_glUniform4fv)(GLint location, GLsizei count, const GLfloat *value);
+extern void (P4GL_APIENTRY *p4gl_glProgramParameteri)(GLuint program, GLenum pname, GLint value);
+extern void (P4GL_APIENTRY *p4gl_glGetProgramBinary)(GLuint program, GLsizei bufSize, GLsizei *length, GLenum *binaryFormat, void *binary);
+extern void (P4GL_APIENTRY *p4gl_glProgramBinary)(GLuint program, GLenum binaryFormat, const void *binary, GLsizei length);
 extern void (P4GL_APIENTRY *p4gl_glUniformMatrix3fv)(GLint location, GLsizei count, GLboolean transpose,
                                        const GLfloat *value);
 extern void (P4GL_APIENTRY *p4gl_glUniformMatrix4fv)(GLint location, GLsizei count, GLboolean transpose,
@@ -249,6 +255,14 @@ enum {
     P4GL_CAP_ETC2 = 1u << 9
 };
 unsigned p4gl_gl_caps(void);
+/* Compiles both stages and links them into one program, or loads the program from the binary cache when the context offers program binaries and an earlier run
+ * stored this exact program for this driver (P4PC_PROGCACHE=0 turns the cache off). The bodies are what p4gl_gl_compile_shader takes. Returns the program, 0 when
+ * a stage does not compile or the link fails (the reason is on stderr). */
+GLuint p4gl_gl_build_program(const char *vertexBody, const char *fragmentBody, const char *what);
+/* The locations of `n` uniform names of a linked program: what n p4gl_glGetUniformLocation calls give, in one round trip to the render thread when it runs. */
+void p4gl_gl_uniform_locations(GLuint program, int n, const char *const *names, GLint *out);
+int p4gl_gl_opt_in(const char *name); /* a diagnostic switch: set to "1" */
+GLuint p4gl_gl_build_program_defs(const char *vertexBody, const char *fragmentBody, const char *what, const char *const *fragmentPieces, int pieceCount); /* with pieces of source before the fragment body */
 int p4gl_gl_feature(const char *name); /* 1 unless the environment variable `name` is "0": the switch of one renderer optimisation */
 /* A render pass of this layer's own, in the middle of a frame (src/render/p4gl_yuv.c, the movie picture conversion). The draws around it
  * set the state they need only when the game's render state changes, so the pass saves what it touches and puts it back: the recorded

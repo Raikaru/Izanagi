@@ -14,7 +14,7 @@ FFmpeg libraries (usr/lib/libavcodec.so.*, libavutil.so.*, libswscale.so.*)
   later (licenses/FFmpeg-LGPL-2.1.txt). Modified from the release tarball
   ffmpeg-@FFMPEG_VER@.tar.xz (https://ffmpeg.org/releases/ffmpeg-@FFMPEG_VER@.tar.xz, sha256
   @FFMPEG_SHA@) with --disable-gpl --disable-nonfree and only these components
-  enabled: libavcodec (MPEG-2 video decoder and parser, ADX and HCA audio decoders) and
+  enabled: libavcodec (MPEG-2 video decoder/parser, VP9, ADX and HCA decoders) and
   libswscale. The configure options and build recipe are in the port's source
   (ci/win32/build_deps.sh, triple x86_64-linux-gnu). The libraries are separate shared
   objects: you may replace them with your own build of FFmpeg @FFMPEG_VER@ of the same ABI,

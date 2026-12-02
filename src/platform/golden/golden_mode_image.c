@@ -92,8 +92,33 @@ const P4GoldenLiteralSource *p4_golden_image_literal_sources(size_t *count)
     if (count) *count = sizeof literal_sources / sizeof literal_sources[0];
     return literal_sources;
 }
+const P4GoldenImageSpanPlan *p4_golden_image_literal_span_plan(void)
+{
+    return &golden_literal_span_plan;
+}
+
+int p4_golden_image_literal_admit(const P4GoldenLiteralObject *row, char *reason, size_t capacity)
+{
+    if (!row || !row->decision || !row->name || !row->runtime_status) {
+        if (reason && capacity) snprintf(reason, capacity, "invalid L1 literal admission");
+        return -1;
+    }
+    if (!strcmp(row->decision, "pending-seam")) {
+        if (reason && capacity) snprintf(reason, capacity, "L1 %s: %s",
+            row->name, row->runtime_status);
+        return -1;
+    }
+    if (reason && capacity) reason[0] = 0;
+    return 0;
+}
 
 int p4_golden_image_literal_prepare(char *reason, size_t capacity)
+{
+    return p4_golden_image_literal_prepare_ex(0, reason, capacity);
+}
+/* allow_pending: another supplier (the debug-only diagnostic PS2 fill, never a release build) serves the pending-seam
+ * objects' bytes, so their still-missing native drivers no longer refuse the boot; the count is reported. */
+int p4_golden_image_literal_prepare_ex(int allow_pending, char *reason, size_t capacity)
 {
     size_t count, bytes = 0, open = 0, bound = 0, pending = 0, nonsupply = 0;
     const P4GoldenLiteralObject *rows = p4_golden_image_literal_registry(&count);
@@ -141,6 +166,14 @@ int p4_golden_image_literal_prepare(char *reason, size_t capacity)
                     rows[i].name, rows[i].address, rows[i].size, rows[i].proof_path);
     fprintf(stderr, "p4pc: L1 supplier ledger: %zu objects; bound=%zu; pending-seam=%zu; non-supply=%zu; L1-open=%zu (unresolved before M12)\n",
             count, bound, pending, nonsupply, open);
+    if (pending && allow_pending) {
+        fprintf(stderr, "p4pc: L1 supplier ledger: %zu pending-seam objects are served by the diagnostic PS2 fill, "
+                "not by a native driver\n", pending);
+    } else if (pending) {
+        for (size_t i = 0; i < count; ++i)
+            if (!strcmp(rows[i].decision, "pending-seam"))
+                return p4_golden_image_literal_admit(rows + i, reason, capacity);
+    }
     if (reason && capacity) reason[0] = 0;
     return 0;
 }

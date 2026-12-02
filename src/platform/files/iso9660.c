@@ -23,10 +23,26 @@ static unsigned le32(const unsigned char *p)
     return (unsigned)p[0] | ((unsigned)p[1] << 8) | ((unsigned)p[2] << 16) | ((unsigned)p[3] << 24);
 }
 
+static int (*sPread)(FILE *, void *, size_t, long long);
+
+void iso_set_pread(int (*pread_fn)(FILE *, void *, size_t, long long))
+{
+    sPread = pread_fn;
+}
+
 int iso_read_at(FILE *fp, long long offset, void *dst, size_t n)
 {
     unsigned char *out = dst;
+    int rc;
 
+    /* A positioned read of the file itself: the stream is shared by every reader and each fseeko below dropped stdio's read-ahead, so a run of small sequential reads
+     * went to the device one by one (a FUSE round trip each for an Android content:// disc). The stream's position is never relied on after a read. */
+    if (sPread != NULL) {
+        rc = sPread(fp, dst, n, offset);
+        if (rc != -2) {
+            return rc;
+        }
+    }
     clearerr(fp);
     for (;;) {
         errno = 0;

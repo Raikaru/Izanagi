@@ -14,8 +14,18 @@
  *     so the variant is 0;
  *   - <variant> N: both flags are set (introduction and tutorial seen) and every decade's variant weights of the pattern (u8[10][3] at
  *     0x0064E650 for patterns 0-2, u8[10][4] at 0x0064E670 for pattern 3, u8[10][3] at 0x0064E6A0 for pattern 4) become 100 for N.
+ * <pattern>:<variant>:poke leaves the roll tables alone (chance, pattern and variant weights): the caller sets them with P4PC_POKE (the port's twin
+ * of the retail hook's `--poke`, src/platform/battle_harness.c; the comparison tooling writes the words), so one poke set drives both games
+ * and this gate proves that set steers the game's own rolls. The flags are still set as for <variant>.
  * The gate fails when the shuffle task reports another pattern or variant than the one asked for, or is destroyed before its sequence
- * ended (BtlShuffleTaskWork phase 6). */
+ * ended (BtlShuffleTaskWork phase 6).
+ *
+ * P4PC_SHUFFLE_ARCANA=<1..21> (with a numbered variant, so that the introduction is behind the player) makes every Persona card drawn
+ * an Arcana Chance: the bonus roll btlShuffleResultBonus (00382ea0) needs flag 0x11 and a threshold from D_0064E6E0 (u8[16][2]) above the
+ * roll, and the card it shows is the one shuffleBonusPick picks from the cumulative weights D_0064E700 (u8[21][2]); the harness sets
+ * the flag, the thresholds to 100 and the weights to 100 for that card alone. The Arcana Chance spins its card (flag 0x10 of the
+ * draw context while btlShuffleResultRun turns it by btlShuffleDrawSetCurve, upright or reversed) and the gate then also fails when the
+ * selected card's rotation quaternion never leaves the identity during the spin, or when no spin happens. */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -37,6 +47,9 @@ extern void datSetFlag(int32_t flag, int32_t value);
 #define CONTEXT_VARIANT (CONTEXT + 0x1F300u)
 #define CONTEXT_CARDS (CONTEXT + 0x1F304u)
 #define SEQUENCE_ENDED 6               /* btlShuffleTaskUpdate: btlShuffleSeqCardTask returned nonzero */
+#define CONTEXT_FLAGS (CONTEXT + 0x1F2F4u)    /* bit 0x10: the Arcana Chance spin */
+#define CONTEXT_SELECTED (CONTEXT + 0x1F308u) /* the card slot the result belongs to */
+#define SLOTS (CONTEXT + 0x1D6A0u)            /* the card slots, 0xE8 bytes each: the rotation quaternion (x, y, z, w) at +0x74 */
 
 static const struct {
     uint32_t weights, columns;
@@ -45,8 +58,11 @@ static const struct {
     {0x0064E650u, 3, 0x1431}, {0x0064E650u, 3, 0x1431}, {0x0064E650u, 3, 0x1431}, {0x0064E670u, 4, 0x1432}, {0x0064E6A0u, 3, 0x1433},
 };
 
+static int sArcana = -1;   /* P4PC_SHUFFLE_ARCANA: the Arcana Chance's card (1..21), -1 for none */
+static int sSpinFrames;    /* frames the Arcana Chance spun its card */
+static float sSpinTurn;    /* the largest imaginary part of the selected card's rotation quaternion while it spun */
 static int sPattern = -1, sVariant = -1;   /* sVariant -1: `first` */
-static int sSeen, sEnded;
+static int sSeen, sEnded, sPokeMode;   /* sPokeMode: the roll tables are left to P4PC_POKE */
 static int32_t sPhase = -1;
 static uint32_t sSeqPhase = 0xFFFFFFFFu;
 
@@ -82,13 +98,17 @@ void p4pc_shuffle_harness_start(void)
     }
     p = strtol(s, &end, 10);
     if (end == s || *end != ':' || p < 0 || p > 4) {
-        fprintf(stderr, "p4pc: P4PC_SHUFFLE=%s: want <pattern 0..4>:<first|variant>\n", s);
+        fprintf(stderr, "p4pc: P4PC_SHUFFLE=%s: want <pattern 0..4>:<first|variant>[:poke]\n", s);
         exit(2);
     }
     sPattern = (int)p;
     variant = end + 1;
     if (strcmp(variant, "first") != 0) {
         long n = strtol(variant, &end, 10);
+        if (strcmp(end, ":poke") == 0) {
+            sPokeMode = 1;
+            end += 5;
+        }
         if (end == variant || *end != '\0' || n < 0 || (uint32_t)n >= kVariants[sPattern].columns) {
             fprintf(stderr, "p4pc: P4PC_SHUFFLE=%s: pattern %d has variants 0..%u\n", s, sPattern, (unsigned)kVariants[sPattern].columns - 1);
             exit(2);
@@ -96,17 +116,35 @@ void p4pc_shuffle_harness_start(void)
         sVariant = (int)n;
     }
     chance = P4_GARRAY(uint8_t, SHUFFLE_CHANCE);
-    for (i = 0; i < 5; i++) {
-        chance[i] = 100;
+    if (!sPokeMode) {
+        for (i = 0; i < 5; i++) {
+            chance[i] = 100;
+        }
+        setWeights(PATTERN_WEIGHTS, 5, (uint32_t)sPattern);
     }
-    setWeights(PATTERN_WEIGHTS, 5, (uint32_t)sPattern);
+    if (getenv("P4PC_SHUFFLE_ARCANA") != NULL) {
+        uint8_t *thresholds = P4_GARRAY(uint8_t, 0x0064E6E0u), *weights = P4_GARRAY(uint8_t, 0x0064E700u);
+
+        sArcana = (int)strtol(getenv("P4PC_SHUFFLE_ARCANA"), NULL, 10);
+        if (sArcana < 1 || sArcana > 21 || sVariant < 0) {
+            fprintf(stderr, "p4pc: P4PC_SHUFFLE_ARCANA=%s: want a card 1..21 with a numbered P4PC_SHUFFLE variant\n", getenv("P4PC_SHUFFLE_ARCANA"));
+            exit(2);
+        }
+        datSetFlag(0x11, 1);
+        for (i = 0; i < 0x20; i++) {
+            thresholds[i] = 100;
+        }
+        for (i = 0; i < 0x2A; i++) {
+            weights[i] = i / 2 == sArcana - 1 ? 100 : 0;
+        }
+    }
     datSetFlag(0x1430, sVariant >= 0);
     datSetFlag(kVariants[sPattern].flag, sVariant >= 0);
-    if (sVariant >= 0) {
+    if (sVariant >= 0 && !sPokeMode) {
         setWeights(kVariants[sPattern].weights, kVariants[sPattern].columns, (uint32_t)sVariant);
     }
-    fprintf(stderr, "p4pc: shuffle gate: pattern %d variant %s: chance 100, flags 0x1430 and 0x%x %s\n", sPattern, variant,
-            (unsigned)kVariants[sPattern].flag, sVariant < 0 ? "clear" : "set");
+    fprintf(stderr, "p4pc: shuffle gate: pattern %d variant %s: %s, flags 0x1430 and 0x%x %s\n", sPattern, variant,
+            sPokeMode ? "tables left to P4PC_POKE" : "chance 100", (unsigned)kVariants[sPattern].flag, sVariant < 0 ? "clear" : "set");
 }
 
 /* Every flip once the harness battle has started: follow the shuffle task, exit when it is gone. */
@@ -124,6 +162,15 @@ void p4pc_shuffle_harness_frame(unsigned frame)
         if (sSeen) {
             if (!sEnded) {
                 fail("the shuffle task was destroyed before its sequence ended");
+            }
+            if (sArcana >= 0) {
+                fprintf(stderr, "p4pc: shuffle gate: Arcana Chance %d: %d frames of spin, the card's rotation reached %.3f\n", sArcana, sSpinFrames, (double)sSpinTurn);
+                if (sSpinFrames == 0) {
+                    fail("no Arcana Chance spun its card");
+                }
+                if (sSpinTurn < 0.9f) {
+                    fail("the Arcana Chance card never turned: its rotation quaternion stayed at the identity (the quaternion from the axis and angle was not built)");
+                }
             }
             fprintf(stderr, "p4pc: shuffle gate: pattern %d variant %d: sequence ended and the task destroyed at frame %u: PASS\n", sPattern,
                     sVariant < 0 ? 0 : sVariant, frame);
@@ -143,6 +190,23 @@ void p4pc_shuffle_harness_frame(unsigned frame)
                 (int)*(int32_t *)(work + CONTEXT_CARDS));
         if (pattern != sPattern || variant != (sVariant < 0 ? 0 : sVariant)) {
             fail("the shuffle task has another pattern or variant than the one asked for");
+        }
+    }
+    if (sArcana >= 0 && (*(uint16_t *)(work + CONTEXT_FLAGS) & 0x10) != 0) {
+        const int32_t slot = *(int32_t *)(work + CONTEXT_SELECTED);
+
+        if (slot >= 0 && slot < 40) {
+            const float *q = (const float *)(work + SLOTS + (size_t)slot * 0xE8u + 0x74u);
+            int k;
+
+            sSpinFrames++;
+            for (k = 0; k < 3; k++) {
+                const float part = q[k] < 0.0f ? -q[k] : q[k];
+
+                if (part > sSpinTurn) {
+                    sSpinTurn = part;
+                }
+            }
         }
     }
     phase = *(int32_t *)(work + WORK_PHASE);

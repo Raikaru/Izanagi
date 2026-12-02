@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 TOOL = pathlib.Path(__file__).resolve().parents[1] / "tools" / "build_id.py"
-CLEAN_ENV = {k: v for k, v in os.environ.items() if k not in ("P4PC_BUILD_ID", "P4PC_CHECK_SHA")}
+CLEAN_ENV = {k: v for k, v in os.environ.items() if k not in ("P4PC_BUILD_ID", "P4PC_CHECK_SHA", "P4PC_BUILD_VERSION")}
 
 
 def tool(source, *args, **env):
@@ -83,6 +83,24 @@ class BuildIdTest(unittest.TestCase):
         self.assertEqual(tool(self.repo, "--print-id", P4PC_BUILD_ID=sha).strip(), sha[:12])  # the explicit id wins over git
         self.assertEqual(tool(plain, "--print-id", P4PC_BUILD_ID="not-a-sha").strip(), "unknown")  # a malformed id is ignored
         self.assertEqual(tool(plain, "--print-id", P4PC_CHECK_SHA="xyz").strip(), "unknown")
+
+    def test_version_is_the_newest_release_tag_below_the_commit(self):
+        self.assertIn('p4_build_version(void) { return ""; }', tool(self.repo))  # no tag: unknown
+        git(self.repo, "tag", "v0.1.5")
+        self.assertIn('p4_build_version(void) { return "v0.1.5"; }', tool(self.repo))
+        (self.repo / "src" / "a.c").write_text("int a = 4;\n")
+        git(self.repo, "commit", "-q", "-am", "after the release")
+        self.assertIn('"v0.1.5"', tool(self.repo))  # after the release, before the next: still v0.1.5
+        git(self.repo, "tag", "-a", "-m", "m", "v0.1.6")
+        self.assertIn('"v0.1.6"', tool(self.repo))
+        git(self.repo, "tag", "nightly-1")  # only vX.Y.Z tags count
+        git(self.repo, "tag", "v0.2")
+        self.assertIn('"v0.1.6"', tool(self.repo))
+        plain = pathlib.Path(self.dir.name) / "plain"
+        plain.mkdir()
+        self.assertIn('p4_build_version(void) { return ""; }', tool(plain))
+        self.assertIn('"v1.2.3"', tool(plain, P4PC_BUILD_VERSION="v1.2.3"))  # a packaging script names it
+        self.assertIn('p4_build_version(void) { return ""; }', tool(plain, P4PC_BUILD_VERSION="1.2.3"))  # malformed: ignored
 
     def test_out_is_rewritten_only_when_it_changes(self):
         out = pathlib.Path(self.dir.name) / "gen" / "p4_build_id.c"

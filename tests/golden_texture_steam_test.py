@@ -31,8 +31,30 @@ def decoded(path):
         raise ValueError('trailing decoder output')
     return result
 
+def selector_vectors(command):
+    with tempfile.TemporaryDirectory(prefix='golden-item-indices-') as directory:
+        directory=Path(directory)
+        source,target=directory/'flags.bin',directory/'indices.bin'
+        for flags,expected in [([],[]),([0,0x81,0x10000000,0x20000000,0xffffffff],[-1,0x33,0x41,-1,0x33])]:
+            source.write_bytes(struct.pack('<I',len(flags))+b''.join(struct.pack('<I',value) for value in flags))
+            subprocess.run(command+[source.name,target.name,'item-flags'],cwd=directory,check=True)
+            observed=target.read_bytes()
+            if observed!=struct.pack('<I',len(expected))+b''.join(struct.pack('<i',value) for value in expected):
+                raise AssertionError('native item flag protocol/priority')
+        for malformed in [b'',struct.pack('<I',1),struct.pack('<II',0,0),struct.pack('<I',0xffffffff)]:
+            source.write_bytes(malformed)
+            result=subprocess.run(command+[source.name,target.name,'item-flags'],cwd=directory)
+            if result.returncode==0:
+                raise AssertionError('malformed native item flags accepted')
+    print('Native item selector protocol: no-draw, priority, 22nd mask and malformed frames passed')
+
 
 def main():
+    end=sys.argv.index('--driver-end')
+    command=sys.argv[1:end]
+    if '--synthetic' in sys.argv[end+1:]:
+        selector_vectors(command)
+        return 0
     install, inv, out = (os.environ.get(k) for k in
                         ('P4PC_GOLDEN_STEAM', 'P4PC_GOLDEN_INVENTORY', 'P4PC_GOLDEN_TEXTURE_OUT'))
     if not all((install, inv, out)):
@@ -59,11 +81,10 @@ def main():
                 samples[row['path']] = None
     atlas = 'data_e.cpk::init_free.bin::init/camp.arc::c_main01x2.spr'
     selectors = [0x33,0x34,0x35,0x36,0x37,0x38,0x39,0x3b,0x3d,0x3f,0x40,0x3e,
-                 0x50,0x51,0x53,0x4f,0x52,0x54,0x4d,0x3c,0x4c,0x41,0x6c,0x251,0x252,0x253]
+                 0x50,0x51,0x53,0x4f,0x52,0x54,0x4d,0x3c,0x4c,0x41,
+                 *range(0x55,0x6d),0x251,0x252,0x253]
     samples[atlas] = selectors
     by_path = {r['path']: r for r in rows}
-    end = sys.argv.index('--driver-end')
-    command = sys.argv[1:end]
     cards, records = [], []
     with tempfile.TemporaryDirectory(dir=output, prefix='decode-') as tmp:
         tmp = Path(tmp)
@@ -94,6 +115,34 @@ def main():
             subprocess.run(args, check=True)
             if hashlib.sha256(target.read_bytes()).hexdigest() != first:
                 raise ValueError('non-deterministic native decode')
+        # M7d's converter preserves the native 68-byte rows through +0x24,
+        # including flags at +4 (golden_mode_steam_test.c). Check every real
+        # row, not just one synthetic example of each of the 22 masks.
+        item_chain='data_e.cpk::init_free.bin::init/itemtbl.bin'
+        item_data=inventory.read_object(root,item_chain)
+        item_digest=hashlib.sha256(item_data).hexdigest()
+        if item_digest!=by_path[item_chain]['sha256']:
+            raise ValueError('Steam item-table hash mismatch')
+        count,=struct.unpack_from('<I',item_data)
+        if count!=2560 or len(item_data)<16+count*68:
+            raise ValueError('Steam item-table row layout')
+        source,target=tmp/'item-flags.bin',tmp/'item-sprites.bin'
+        source.write_bytes(struct.pack('<I',count)+b''.join(item_data[20+id*68:24+id*68] for id in range(count)))
+        subprocess.run(command+[str(source),str(target),'item-flags'],check=True)
+        selected=target.read_bytes()
+        if len(selected)!=4+count*4 or struct.unpack_from('<I',selected)[0]!=count:
+            raise ValueError('native item selector output framing')
+        indices=struct.unpack_from('<'+'i'*count,selected,4)
+        admitted={record['index'] for record in records if record['path']==atlas}
+        by_sprite={}
+        for id,index in enumerate(indices):
+            if index!=-1 and (index not in selectors[:22] or index not in admitted):
+                raise ValueError('item has no admitted native atlas crop: '+str(id))
+            by_sprite.setdefault(str(index),[]).append(id)
+        item_icons={'path':item_chain,'source_sha256':item_digest,'rows':count,
+                    'expanded_rows':count-1536,'draw_rows':sum(index!=-1 for index in indices),
+                    'expanded_draw_rows':sum(index!=-1 for index in indices[1536:]),
+                    'by_sprite':by_sprite}
     cols, cw, ch = 6, 180, 160
     sheet = Image.new('RGB', (cols*cw, ((len(cards)+cols-1)//cols)*ch), '#505050')
     draw = ImageDraw.Draw(sheet)
@@ -107,7 +156,7 @@ def main():
     filename = output/'contact-sheet.png'
     sheet.save(filename)
     (output/'decode-receipt.json').write_text(json.dumps({'members':len(samples), 'images':records,
-        'contact_sheet_sha256':hashlib.sha256(filename.read_bytes()).hexdigest()},indent=2)+'\n',encoding='utf-8')
+        'item_icons':item_icons,'contact_sheet_sha256':hashlib.sha256(filename.read_bytes()).hexdigest()},indent=2)+'\n',encoding='utf-8')
     print('Steam native decode members=%d images=%d contact-sheet=%s' % (len(samples),len(cards),filename))
     return 0
 

@@ -216,13 +216,18 @@ target_link_libraries(ps2_libc_test m)
 add_test(NAME ps2_libc COMMAND ps2_libc_test)
 set_tests_properties(ps2_libc PROPERTIES SKIP_RETURN_CODE 77)
 
+set(P4_IMAGE_PS2_ADMISSION_SOURCES
+  "${CMAKE_CURRENT_SOURCE_DIR}/golden_debug_ps2_loader.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_debug.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_debug_runtime.c")
+
 # Original-ELF dtoa differential, including the original allocator and IRQ
 # brackets. No native patch registrations or call hooks enter the interpreter.
 add_executable(ee_decimal_oracle_test ee_decimal_oracle_test.c
   ${P4_EE_DECIMAL_SOURCES}
   "${CMAKE_SOURCE_DIR}/src/platform/ee_float.c"
   "${CMAKE_SOURCE_DIR}/src/image.c"
-  "${CMAKE_SOURCE_DIR}/tools/mipsdiff/r5900.c" ${P4_EE_STDIO_GUEST_SOURCES})
+  "${CMAKE_SOURCE_DIR}/tools/mipsdiff/r5900.c" ${P4_EE_STDIO_GUEST_SOURCES} ${P4_IMAGE_PS2_ADMISSION_SOURCES})
 target_include_directories(ee_decimal_oracle_test PRIVATE
   "${CMAKE_SOURCE_DIR}/include" "${CMAKE_SOURCE_DIR}/src/platform"
   "${CMAKE_SOURCE_DIR}/third_party" "${CMAKE_SOURCE_DIR}/tools/mipsdiff")
@@ -235,7 +240,7 @@ add_executable(ee_printf_oracle_test ee_printf_oracle_test.c ${P4_EE_DECIMAL_SOU
   "${CMAKE_SOURCE_DIR}/src/platform/ee_printf.c"
   "${CMAKE_SOURCE_DIR}/src/platform/ee_float.c"
   "${CMAKE_SOURCE_DIR}/src/image.c"
-  "${CMAKE_SOURCE_DIR}/tools/mipsdiff/r5900.c" ${P4_EE_STDIO_GUEST_SOURCES})
+  "${CMAKE_SOURCE_DIR}/tools/mipsdiff/r5900.c" ${P4_EE_STDIO_GUEST_SOURCES} ${P4_IMAGE_PS2_ADMISSION_SOURCES})
 target_include_directories(ee_printf_oracle_test PRIVATE
   "${CMAKE_SOURCE_DIR}/include" "${CMAKE_SOURCE_DIR}/src/platform"
   "${CMAKE_SOURCE_DIR}/third_party" "${CMAKE_SOURCE_DIR}/tools/mipsdiff")
@@ -252,7 +257,7 @@ add_executable(ee_printf_abi_oracle_test ee_printf_abi_oracle_test.c
   "${CMAKE_SOURCE_DIR}/src/platform/ee_printf.c"
   "${CMAKE_SOURCE_DIR}/src/platform/ee_float.c"
   "${CMAKE_SOURCE_DIR}/src/image.c"
-  "${CMAKE_SOURCE_DIR}/tools/mipsdiff/r5900.c" ${P4_EE_STDIO_GUEST_SOURCES})
+  "${CMAKE_SOURCE_DIR}/tools/mipsdiff/r5900.c" ${P4_EE_STDIO_GUEST_SOURCES} ${P4_IMAGE_PS2_ADMISSION_SOURCES})
 target_include_directories(ee_printf_abi_oracle_test PRIVATE
   "${CMAKE_SOURCE_DIR}/include" "${CMAKE_SOURCE_DIR}/src/platform"
   "${CMAKE_SOURCE_DIR}/third_party" "${CMAKE_SOURCE_DIR}/tools/mipsdiff")
@@ -263,7 +268,7 @@ set_tests_properties(ee_printf_abi_retail_oracle PROPERTIES SKIP_RETURN_CODE 77 
 
 add_executable(ee_scanf_oracle_test ee_scanf_oracle_test.c ${P4_EE_CRT_SOURCES}
   "${CMAKE_SOURCE_DIR}/src/image.c"
-  "${CMAKE_SOURCE_DIR}/tools/mipsdiff/r5900.c" ${P4_EE_STDIO_GUEST_SOURCES})
+  "${CMAKE_SOURCE_DIR}/tools/mipsdiff/r5900.c" ${P4_EE_STDIO_GUEST_SOURCES} ${P4_IMAGE_PS2_ADMISSION_SOURCES})
 target_include_directories(ee_scanf_oracle_test PRIVATE
   "${CMAKE_SOURCE_DIR}/include" "${CMAKE_SOURCE_DIR}/src/platform"
   "${CMAKE_SOURCE_DIR}/third_party" "${CMAKE_SOURCE_DIR}/tools/mipsdiff")
@@ -310,6 +315,15 @@ add_executable(render_thread_test render_thread_test.c "${CMAKE_SOURCE_DIR}/src/
 target_include_directories(render_thread_test PRIVATE "${CMAKE_SOURCE_DIR}/src/render")
 target_link_libraries(render_thread_test m ${P4_SDL3_LIB})
 add_test(NAME render_thread COMMAND render_thread_test)
+# The window surface going away and coming back (an Android pause and resume): the binding follows the surface whatever order the events came in.
+add_executable(surface_rebind_test surface_rebind_test.c)
+target_include_directories(surface_rebind_test PRIVATE "${CMAKE_SOURCE_DIR}/src/render")
+add_test(NAME surface_rebind COMMAND surface_rebind_test)
+
+# When a phone's clock is held up by spinning the waits (include/p4pc/clock_hold.h).
+add_executable(clock_hold_test clock_hold_test.c)
+target_include_directories(clock_hold_test PRIVATE "${CMAKE_SOURCE_DIR}/include")
+add_test(NAME clock_hold COMMAND clock_hold_test)
 
 # VU0 helper equivalence checks.
 add_executable(vu0_helpers_test vu0_helpers_test.c "${CMAKE_SOURCE_DIR}/src/vu0.c" "${CMAKE_SOURCE_DIR}/src/platform/ee_float.c")
@@ -364,6 +378,13 @@ target_link_libraries(utf8_path_test m ${P4_SDL3_LIB})
 target_compile_definitions(utf8_path_test PRIVATE ${P4_PORT_DEFINES})
 add_test(NAME utf8_path COMMAND utf8_path_test "${CMAKE_BINARY_DIR}/utf8_path_scratch")
 
+# Positioned reads (p4_os_pread) and the disc I/O thread that sceCdRead's reads run on.
+add_executable(io_worker_test io_worker_test.c "${CMAKE_SOURCE_DIR}/src/platform/files/io_worker.c" "${P4_OS_SRC}")
+target_include_directories(io_worker_test PRIVATE "${CMAKE_SOURCE_DIR}/src/platform/files")
+target_link_libraries(io_worker_test m ${P4_SDL3_LIB})
+target_compile_definitions(io_worker_test PRIVATE ${P4_PORT_DEFINES})
+add_test(NAME io_worker COMMAND io_worker_test "${CMAKE_BINARY_DIR}/io_worker_scratch.bin")
+
 # The player's disc: the settings file keeps its path, the executable is found on the image (P4PC_ISO, when set).
 add_executable(p4iso_test p4iso_test.c "${CMAKE_SOURCE_DIR}/src/platform/config/p4iso.c" "${CMAKE_SOURCE_DIR}/src/platform/config/p4cfg.c"
   "${CMAKE_SOURCE_DIR}/src/platform/files/iso9660.c" "${P4_OS_SRC}")
@@ -371,11 +392,32 @@ target_link_libraries(p4iso_test m ${P4_SDL3_LIB})
 target_compile_definitions(p4iso_test PRIVATE ${P4_PORT_DEFINES})
 add_test(NAME p4iso COMMAND p4iso_test)
 # The player's diagnostics: frame statistics, the area tag, redaction, and the log a run writes (header, perf lines, summary, the clean-exit line).
-add_executable(p4diag_test p4diag_test.c "${CMAKE_SOURCE_DIR}/src/platform/diag/p4diag.c" "${CMAKE_SOURCE_DIR}/src/platform/config/p4cfg.c"
+add_executable(p4diag_test p4diag_test.c "${CMAKE_SOURCE_DIR}/src/platform/diag/p4diag.c" "${CMAKE_SOURCE_DIR}/src/platform/diag/p4latency.c" "${CMAKE_SOURCE_DIR}/src/platform/config/p4cfg.c"
   "${CMAKE_SOURCE_DIR}/src/platform/guest.c" "${P4_OS_SRC}")
 target_link_libraries(p4diag_test m ${P4_SDL3_LIB})
 target_compile_definitions(p4diag_test PRIVATE ${P4_PORT_DEFINES})
 add_test(NAME p4diag COMMAND p4diag_test)
+# The latency trace behind P4PC_LATENCY_TRACE: stage bookkeeping, the ring, the blank grid, the CSV.
+add_executable(p4latency_test p4latency_test.c "${CMAKE_SOURCE_DIR}/src/platform/diag/p4latency.c" "${P4_OS_SRC}")
+target_link_libraries(p4latency_test m ${P4_SDL3_LIB})
+target_compile_definitions(p4latency_test PRIVATE ${P4_PORT_DEFINES})
+add_test(NAME p4latency COMMAND p4latency_test "${CMAKE_BINARY_DIR}/p4latency_scratch.csv")
+# Crash reports (the zip, the redaction, the pending notice), the update check (versions, the release JSON, the schedule, a fake transport) and the Config SUPPORT page
+# that drives both (docs/platform/diagnostics.md). None of them connects, opens a window or reads a game file.
+add_executable(p4report_test p4report_test.c "${CMAKE_SOURCE_DIR}/src/platform/diag/p4report.c" "${P4_OS_SRC}")
+target_link_libraries(p4report_test m ${P4_SDL3_LIB})
+target_compile_definitions(p4report_test PRIVATE ${P4_PORT_DEFINES})
+add_test(NAME p4report COMMAND p4report_test)
+add_executable(p4update_test p4update_test.c "${CMAKE_SOURCE_DIR}/src/platform/diag/p4update.c" "${CMAKE_SOURCE_DIR}/src/platform/diag/p4update_net.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/config/p4cfg.c" "${P4_OS_SRC}")
+target_link_libraries(p4update_test m ${P4_SDL3_LIB})
+target_compile_definitions(p4update_test PRIVATE ${P4_PORT_DEFINES})
+add_test(NAME p4update COMMAND p4update_test)
+add_executable(support_page_test support_page_test.c "${CMAKE_SOURCE_DIR}/src/platform/config/support_page.c" "${CMAKE_SOURCE_DIR}/src/platform/diag/p4report.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/diag/p4update.c" "${CMAKE_SOURCE_DIR}/src/platform/diag/p4update_net.c" "${CMAKE_SOURCE_DIR}/src/platform/config/p4cfg.c" "${P4_OS_SRC}")
+target_link_libraries(support_page_test m ${P4_SDL3_LIB})
+target_compile_definitions(support_page_test PRIVATE ${P4_PORT_DEFINES})
+add_test(NAME support_page COMMAND support_page_test)
 # The game's own --help: usage on stdout, before any disc, window or settings file is opened.
 if(NOT P4_WIN32)
   # This is a startup-only host test, not a GL/game gate. Register its 64-bit

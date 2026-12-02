@@ -4,7 +4,7 @@
 #include <string.h>
 
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "FAIL %d: %s\n", __LINE__, #x); return 1; } } while (0)
-static unsigned skill_count, enemy_count, item_count, persona_count;
+static unsigned skill_count, enemy_count, item_count, persona_count, native_enemies;
 static int skill(void *u, const char *owner, const P4GameSkillDesc *row)
 {
     (void)u;
@@ -15,8 +15,10 @@ static int skill(void *u, const char *owner, const P4GameSkillDesc *row)
 static int enemy(void *u, const char *owner, const P4GameEnemyDesc *row)
 {
     (void)u;
-    if (strcmp(owner, "golden-mode") || row->id != 336 || row->model_source != 3 ||
+    if (strcmp(owner, "golden-mode") || row->id != 336 ||
+        (row->model_source != 3 && row->model_source != P4_ENEMY_MODEL_SOURCE_NATIVE) ||
         row->metadata[0] != 11 || row->ai[0] != 13) return -1;
+    native_enemies += row->model_source == P4_ENEMY_MODEL_SOURCE_NATIVE;
     ++enemy_count; return 0;
 }
 static int item(void *u, const char *owner, const P4GameItemDesc *row)
@@ -68,6 +70,14 @@ int main(void)
     models[336] = 336;
     CHECK(p4_golden_mode_declare(P4_GAME_MODE_GOLDEN, &map, &in, &sink, reason, sizeof reason) == -1);
     CHECK(strstr(reason, "model/icon") && !skill_count && !enemy_count && !item_count && !persona_count);
+    /* NATIVE is the one source above the retail rows: the enemy's own Golden model, never an alias. */
+    models[336] = P4_ENEMY_MODEL_SOURCE_NATIVE;
+    CHECK(!p4_golden_mode_declare(P4_GAME_MODE_GOLDEN, &map, &in, &sink, reason, sizeof reason));
+    CHECK(skill_count == 1 && enemy_count == 1 && native_enemies == 1 && item_count == 1 && persona_count == 1);
+    skill_count = enemy_count = item_count = persona_count = native_enemies = 0;
+    models[336] = P4_ENEMY_MODEL_SOURCE_NATIVE - 1u;
+    CHECK(p4_golden_mode_declare(P4_GAME_MODE_GOLDEN, &map, &in, &sink, reason, sizeof reason) == -1);
+    CHECK(!skill_count && !enemy_count && !item_count && !persona_count);
     models[336] = 3; in.skill_count = 576;
     CHECK(p4_golden_mode_declare(P4_GAME_MODE_GOLDEN, &map, &in, &sink, reason, sizeof reason) == -1);
     CHECK(!skill_count && !enemy_count && !item_count && !persona_count);

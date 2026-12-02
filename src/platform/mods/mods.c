@@ -74,6 +74,10 @@ int p4_mods_installations_scan_bundled(const char *root, const char *bundled_roo
 {
     return p4_package_installations_scan_bundled(&client, root, bundled_root, visitor, user);
 }
+int p4_mods_check_directory(const char *directory, P4PackageInfo *info, char *reason, size_t capacity)
+{
+    return p4_package_check_directory(&client, directory, info, reason, capacity);
+}
 size_t p4_mods_count(void) { return p4_package_registry_count(registry); }
 const P4PackageInfo *p4_mods_info(size_t index) { return p4_package_registry_info(registry, index); }
 size_t p4_mods_file_conflicts(void) { return p4_package_registry_file_conflicts(registry); }

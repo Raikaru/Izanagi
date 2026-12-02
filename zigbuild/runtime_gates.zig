@@ -734,7 +734,6 @@ const witness_env = [_]Env{ env("P4PC_MODS", "1"), env("P4PC_PACKS", "0"), env("
 
 const Pair = struct { target: []const u8, suffix: []const u8 };
 const all_pairs = [_]Pair{ .{ .target = "p4pc", .suffix = "" }, .{ .target = "p4pc64", .suffix = "64" }, .{ .target = "p4pc64w", .suffix = "64w" } };
-const wide_pairs = [_]Pair{ .{ .target = "p4pc64", .suffix = "64" }, .{ .target = "p4pc64w", .suffix = "64w" } };
 
 /// The driver words of a witness run: the target's CROSSCOMPILING_EMULATOR, or ${P4_MOD_WINE} for 64w.
 fn witnessDriver(r: *Registry, pair: Pair) []const []const u8 {
@@ -775,7 +774,6 @@ fn frag185to189(r: *Registry) void {
     frag188Package(r);
     modWitness(r, "mod_physsplit_game", "mod-physsplit-witness", 10800, &all_pairs, false);
     modWitness(r, "mod_qol_game", "mod-qol-witness", 5400, &all_pairs, false);
-    modWitness(r, "mod_golden_game", "mod-golden-witness", 5400, &wide_pairs, true);
     modWitness(r, "mod_hardmode_game", "mod-hardmode-witness", 7200, &all_pairs, false);
     modWitness(r, "mod_item_game", "mod-item-witness", 5400, &all_pairs, false);
     modWitness(r, "mod_skill_game", "mod-skill-witness", 5400, &all_pairs, false);
@@ -1390,6 +1388,12 @@ fn frag100(r: *Registry) void {
     r.props(&.{ "systems_velvet_fusion" }, .{ .skip = 77, .labels = &.{ "gl", "scenes" }, .timeout = 1200 });
     r.add("systems_velvet_compendium", &.{ lit("sh"), src("tests/systems_gate.sh"), tf("p4pc"), lit("compendium") });
     r.props(&.{ "systems_velvet_compendium" }, .{ .skip = 77, .labels = &.{ "gl", "scenes" }, .timeout = 1200 });
+    r.add("systems_velvet_compendium_pages", &.{ lit("sh"), src("tests/systems_gate.sh"), tf("p4pc"), lit("compendium_pages") });
+    r.props(&.{ "systems_velvet_compendium_pages" }, .{ .skip = 77, .labels = &.{ "gl", "scenes" }, .timeout = 1200 });
+    r.add("systems_velvet_compendium_desc", &.{ lit("sh"), src("tests/systems_gate.sh"), tf("p4pc"), lit("compendium_desc") });
+    r.props(&.{ "systems_velvet_compendium_desc" }, .{ .skip = 77, .labels = &.{ "gl", "scenes" }, .timeout = 1200 });
+    r.add("systems_velvet_menu", &.{ lit("sh"), src("tests/systems_gate.sh"), tf("p4pc"), lit("velvet_menu") });
+    r.props(&.{ "systems_velvet_menu" }, .{ .skip = 77, .labels = &.{ "gl", "scenes" }, .timeout = 1200 });
     r.add("settings_host_velvet", &.{ lit("sh"), src("tests/settings_host_velvet_gate.sh"), tf("p4pc"), bin("settings_host_velvet") });
     r.props(&.{ "settings_host_velvet" }, .{ .skip = 77, .labels = &.{ "gl", "scenes" }, .timeout = 1500 });
     r.add("systems_club_floor_menu", &.{ lit("sh"), src("tests/systems_gate.sh"), tf("p4pc"), lit("club") });
@@ -2053,6 +2057,12 @@ fn frag220(r: *Registry) void {
         r.props(&.{ "widescreen_allout_intro_16_9_nvidia64" }, .{ .skip = 77, .labels = &.{ "gl", "scenes64", "widescreen", "port64" }, .timeout = 900, .env = &.{ env("P4PC_GATE_RENDERER", "NVIDIA GeForce RTX 4080 Laptop GPU/PCIe/SSE2") } });
         r.add("widescreen_cast_eyes_16_9_nvidia64", &.{ lit("sh"), src("tests/widescreen_saved_gate.sh"), tf("p4pc64"), lit("cast-eyes"), lit("16:9"), lit("port-wide-cast-eyes-16-9-nvidia-rtx4080") });
         r.props(&.{ "widescreen_cast_eyes_16_9_nvidia64" }, .{ .skip = 77, .labels = &.{ "gl", "scenes64", "widescreen", "port64" }, .timeout = 900, .env = &.{ env("P4PC_GATE_RENDERER", "NVIDIA GeForce RTX 4080 Laptop GPU/PCIe/SSE2") } });
+        r.add("widescreen_rain_4_3_64", &.{ lit("sh"), src("tests/widescreen_rain_gate.sh"), tf("p4pc64"), lit("4:3") });
+        r.props(&.{ "widescreen_rain_4_3_64" }, .{ .skip = 77, .labels = &.{ "gl", "scenes64", "widescreen", "port64" }, .timeout = 900 });
+        r.add("widescreen_rain_16_9_64", &.{ lit("sh"), src("tests/widescreen_rain_gate.sh"), tf("p4pc64"), lit("16:9") });
+        r.props(&.{ "widescreen_rain_16_9_64" }, .{ .skip = 77, .labels = &.{ "gl", "scenes64", "widescreen", "port64" }, .timeout = 900 });
+        r.add("widescreen_rain_21_9_64", &.{ lit("sh"), src("tests/widescreen_rain_gate.sh"), tf("p4pc64"), lit("21:9") });
+        r.props(&.{ "widescreen_rain_21_9_64" }, .{ .skip = 77, .labels = &.{ "gl", "scenes64", "widescreen", "port64" }, .timeout = 900 });
         r.add("widescreen_allout_masked_21_9_nvidia64", &.{ lit("sh"), src("tests/widescreen_saved_gate.sh"), tf("p4pc64"), lit("allout"), lit("21:9"), lit("port-wide-allout-masked-21-9-nvidia-rtx4080") });
         r.props(&.{ "widescreen_allout_masked_21_9_nvidia64" }, .{ .skip = 77, .labels = &.{ "gl", "scenes64", "widescreen", "port64" }, .timeout = 900, .env = &.{ env("P4PC_GATE_RENDERER", "NVIDIA GeForce RTX 4080 Laptop GPU/PCIe/SSE2") } });
         r.add("widescreen_shuffle_full_21_9_nvidia64", &.{ lit("sh"), src("tests/widescreen_saved_gate.sh"), tf("p4pc64"), lit("shuffle"), lit("21:9"), lit("port-wide-shuffle-full-vu0-21-9-nvidia-rtx4080") });
@@ -2061,6 +2071,26 @@ fn frag220(r: *Registry) void {
         r.props(&.{ "widescreen_allout_intro_21_9_nvidia64" }, .{ .skip = 77, .labels = &.{ "gl", "scenes64", "widescreen", "port64" }, .timeout = 900, .env = &.{ env("P4PC_GATE_RENDERER", "NVIDIA GeForce RTX 4080 Laptop GPU/PCIe/SSE2") } });
         r.add("widescreen_cast_eyes_21_9_nvidia64", &.{ lit("sh"), src("tests/widescreen_saved_gate.sh"), tf("p4pc64"), lit("cast-eyes"), lit("21:9"), lit("port-wide-cast-eyes-21-9-nvidia-rtx4080") });
         r.props(&.{ "widescreen_cast_eyes_21_9_nvidia64" }, .{ .skip = 77, .labels = &.{ "gl", "scenes64", "widescreen", "port64" }, .timeout = 900, .env = &.{ env("P4PC_GATE_RENDERER", "NVIDIA GeForce RTX 4080 Laptop GPU/PCIe/SSE2") } });
+        r.add("widescreen_effect_forecast_16_9_64", &.{ lit("sh"), src("tests/widescreen_effect_gate.sh"), tf("p4pc64"), lit("forecast"), lit("16:9") });
+        r.props(&.{ "widescreen_effect_forecast_16_9_64" }, .{ .skip = 77, .labels = &.{ "gl", "scenes64", "widescreen", "port64" }, .timeout = 900 });
+        r.add("widescreen_effect_card_screen_16_9_64", &.{ lit("sh"), src("tests/widescreen_effect_gate.sh"), tf("p4pc64"), lit("card-screen"), lit("16:9") });
+        r.props(&.{ "widescreen_effect_card_screen_16_9_64" }, .{ .skip = 77, .labels = &.{ "gl", "scenes64", "widescreen", "port64" }, .timeout = 900 });
+        r.add("widescreen_effect_tv_tunnel_16_9_64", &.{ lit("sh"), src("tests/widescreen_effect_gate.sh"), tf("p4pc64"), lit("tv-tunnel"), lit("16:9") });
+        r.props(&.{ "widescreen_effect_tv_tunnel_16_9_64" }, .{ .skip = 77, .labels = &.{ "gl", "scenes64", "widescreen", "port64" }, .timeout = 900 });
+        r.add("widescreen_effect_battle_frame_16_9_64", &.{ lit("sh"), src("tests/widescreen_effect_gate.sh"), tf("p4pc64"), lit("battle-frame"), lit("16:9") });
+        r.props(&.{ "widescreen_effect_battle_frame_16_9_64" }, .{ .skip = 77, .labels = &.{ "gl", "scenes64", "widescreen", "port64" }, .timeout = 900 });
+        r.add("widescreen_effect_battle_frame_21_9_64", &.{ lit("sh"), src("tests/widescreen_effect_gate.sh"), tf("p4pc64"), lit("battle-frame"), lit("21:9") });
+        r.props(&.{ "widescreen_effect_battle_frame_21_9_64" }, .{ .skip = 77, .labels = &.{ "gl", "scenes64", "widescreen", "port64" }, .timeout = 900 });
+        r.add("widescreen_effect_calendar_16_9_64", &.{ lit("sh"), src("tests/widescreen_effect_gate.sh"), tf("p4pc64"), lit("calendar"), lit("16:9") });
+        r.props(&.{ "widescreen_effect_calendar_16_9_64" }, .{ .skip = 77, .labels = &.{ "gl", "scenes64", "widescreen", "port64" }, .timeout = 900 });
+        r.add("widescreen_scene_fov_16_9_64", &.{ lit("sh"), src("tests/widescreen_scene_fov_gate.sh"), tf("p4pc64"), lit("16:9") });
+        r.props(&.{ "widescreen_scene_fov_16_9_64" }, .{ .skip = 77, .labels = &.{ "gl", "scenes64", "widescreen", "port64" }, .timeout = 900 });
+        r.add("widescreen_scene_fov_21_9_64", &.{ lit("sh"), src("tests/widescreen_scene_fov_gate.sh"), tf("p4pc64"), lit("21:9") });
+        r.props(&.{ "widescreen_scene_fov_21_9_64" }, .{ .skip = 77, .labels = &.{ "gl", "scenes64", "widescreen", "port64" }, .timeout = 900 });
+        r.add("widescreen_scene_fov_32_9_64", &.{ lit("sh"), src("tests/widescreen_scene_fov_gate.sh"), tf("p4pc64"), lit("32:9") });
+        r.props(&.{ "widescreen_scene_fov_32_9_64" }, .{ .skip = 77, .labels = &.{ "gl", "scenes64", "widescreen", "port64" }, .timeout = 900 });
+        r.add("widescreen_scene_fov_wide_64", &.{ lit("sh"), src("tests/widescreen_scene_fov_gate.sh"), tf("p4pc64"), lit("wide") });
+        r.props(&.{ "widescreen_scene_fov_wide_64" }, .{ .skip = 77, .labels = &.{ "gl", "scenes64", "widescreen", "port64" }, .timeout = 900 });
     }
     if (r.hasTarget("p4pc64")) {
         r.add("scene_port_fog_battle_llvmpipe64", &.{ lit("sh"), src("tests/battle_mad.sh"), tf("p4pc64"), lit("532"), lit("port-scene-fog-battle-llvmpipe19"), lit("1700"), lit("0.05"), lit("cross@360:2/150,start@500:2/300") });

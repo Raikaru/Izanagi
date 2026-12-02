@@ -71,6 +71,7 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
   if(P4_MOD_CRT_DEP64)
     add_custom_command(OUTPUT "${P4_CRT_native64_STAMP}" APPEND DEPENDS ${P4_MOD_CRT_DEP64})
   endif()
+  p4_no_fma_guard(native64 "$<TARGET_OBJECTS:p4port64>;$<TARGET_OBJECTS:p4portee64>")
   set(P4_OBJS64 ${P4_PORT64_OBJS} $<TARGET_OBJECTS:p4port64> $<TARGET_OBJECTS:p4portee64>)
   string(REPLACE ";" "\n" P4_PORT64_OBJ_LINES "${P4_PORT64_OBJS}")
   file(GENERATE OUTPUT "${P4_GEN}/objects64.txt"
@@ -84,13 +85,14 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
             ${P4_RETAIL_ARGS} --out "${P4_TABLES64}" --abi "${P4_G64}/abi.json"
             ${P4_HOSTLIB_ARGS64} ${P4_MOD_CRT_PROJECT64}
     DEPENDS p4decomp64 p4port64 p4portee64 ${P4_OBJS64} "${P4_G64}/abi.json"
-      "${P4_CRT_native64_STAMP}"
+      "${P4_CRT_native64_STAMP}" "${P4_NOFMA_native64_STAMP}"
       "${P4_GEN}/units.txt" "${P4_GEN}/objects64.txt" "${CMAKE_SOURCE_DIR}/tools/gen_port.py"
       "${CMAKE_SOURCE_DIR}/config/inactive_movie_decoder.json"
       "${CMAKE_SOURCE_DIR}/config/port_symbols.txt" "${CMAKE_SOURCE_DIR}/config/port_symbols_manual.txt"
       "${CMAKE_SOURCE_DIR}/config/port_owned.txt" "${CMAKE_SOURCE_DIR}/config/native_names.txt"
       "${CMAKE_SOURCE_DIR}/config/unbound_natives.txt" "${CMAKE_SOURCE_DIR}/include/p4pc/libc_rename.h"
       "${CMAKE_SOURCE_DIR}/config/call_traps.txt" "${CMAKE_SOURCE_DIR}/config/retail_fnptr_words.txt"
+      "${CMAKE_SOURCE_DIR}/config/host_symbols_allow.txt"
     VERBATIM
     COMMENT "Generating the 64-bit port tables")
   if(P4_ANDROID64)
@@ -101,7 +103,15 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
     target_compile_options(main PRIVATE ${P4_X64_FLAGS} -fno-builtin)
     target_include_directories(main PRIVATE src/platform/files)
     target_compile_definitions(main PRIVATE ${P4_PORT_DEFINES})
-    target_link_options(main PRIVATE -Wl,-z,max-page-size=16384 -Wl,--build-id=none -Wl,--wrap=exit)
+    # Every call between the game's own translation units (the decomp units, the EE float and VU0 helpers, p4_g2h_slow...) went through a PLT stub and a GOT
+    # load: a global function of a shared library can be interposed. Nothing is: libmain.so exports no name that libc, libm, SDL3 or FFmpeg also define, and nothing
+    # preloads over it. -Bsymbolic-functions binds the calls inside the library directly (JNI, SDL_main and dlsym still find the exported names).
+    option(P4_ANDROID_BIND_SYMBOLIC "Link libmain.so with -Bsymbolic-functions (OFF restores the PLT for the game's own calls)" ON)
+    set(P4_ANDROID_MAIN_BIND "")
+    if(P4_ANDROID_BIND_SYMBOLIC)
+      set(P4_ANDROID_MAIN_BIND -Wl,-Bsymbolic-functions)
+    endif()
+    target_link_options(main PRIVATE -Wl,-z,max-page-size=16384 -Wl,--build-id=none -Wl,--wrap=exit ${P4_ANDROID_MAIN_BIND})
     add_dependencies(main p4decomp64)
     option(P4_ANDROID_PHONE_RUNNER "Build the separate headless adb-shell game runner" OFF)
     if(P4_ANDROID_PHONE_RUNNER)

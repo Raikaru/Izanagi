@@ -143,9 +143,208 @@ int p4pc_x87_depth(void)
 
 void p4pc_battle_trace_frame(unsigned frame);   /* src/platform/battle_trace.c, P4PC_BATTLE_TRACE */
 
+/* P4PC_POKE=ITEM[,ITEM...] (up to 512 writes): the port's twin of the retail emulator hook's `--poke ADDR=VALUE[@FRAME]`, with the
+ * two forms a retail savestate patch needs as well (the comparison tooling writes the same items into the PS2 state the retail half resumes from):
+ *   ADDR=VALUE[@FLIP]   the 4-byte aligned guest word ADDR is rewritten on every presented flip from the first one, or once at flip FLIP;
+ *   ADDR|=MASK          the same, OR-ed into the word, ADDR&=MASK AND-ed (a flag bit: the save's flag words hold other flags too);
+ *   ADDR:HEXBYTES       the bytes (hex digits, any alignment) are written at ADDR on every flip (a constant table, e.g. the Shuffle Time roll weights);
+ *   *PTR+OFF=VALUE      the word OFF bytes past the guest pointer stored at PTR (a heap object, like the calendar state *0x007642CC, sits at another address
+ *                       in the port than in retail, so a retail scene gives retail the absolute word and the port this form).
+ * P4PC_POKE_WHEN=<task name> holds every write back until the game's task of that name exists (kwlnTaskGetTaskByName, latched; the walk script's
+ * `waittask:NAME` names): the retail half patches its savestate at the scene's anchor, so a flag the save's own events must not see yet (an Arcana Chance
+ * flag is a story event flag) is written only once the fight has started in the port as well.
+ * A debug override for retail-vs-port comparison scenes: with the same writes both games take the same RNG-dependent branch, e.g.
+ * FldBoardGenerate's seed word 0x00764304 or the Shuffle Time roll tables and flags (src/platform/shuffle_harness.c). */
+#define POKE_MAX 512
+static struct { uint32_t addr, value, at, off; int done; uint8_t kind; } sPoke[POKE_MAX];   /* kind: 0 word, 1 word OR, 2 byte, 3 word AND, 4 word through a pointer */
+static int sNPoke = -1;   /* -1: P4PC_POKE not parsed yet */
+
+static void pokeBad(const char *what, const char *at)
+{
+    fprintf(stderr, "p4pc: P4PC_POKE: %s at '%.40s' (want ADDR=VALUE[@FLIP] | ADDR|=MASK | ADDR&=MASK | ADDR:HEXBYTES | *PTR+OFF=VALUE, comma separated, EE addresses below 0x2000000, at most %d writes)\n",
+            what, at, POKE_MAX);
+    exit(2);
+}
+
+static int pokeHex(int c)
+{
+    return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+}
+
+static void pokeParse(void)
+{
+    const char *s = getenv("P4PC_POKE");
+
+    sNPoke = 0;
+    while (s != NULL && *s != '\0') {
+        char *end;
+        const int ind = *s == '*';
+        unsigned long addr = strtoul(s + ind, &end, 0), value, at = 0, off = 0;
+
+        if (end == s + ind || addr == 0 || addr >= 0x02000000ul || sNPoke >= POKE_MAX) {
+            pokeBad("bad address or too many writes", s);
+        }
+        if (ind) {
+            if (*end != '+') {
+                pokeBad("want *PTR+OFF=VALUE", s);
+            }
+            off = strtoul(end + 1, &end, 0);
+            if (off >= 0x100000ul) {
+                pokeBad("offset too large", s);
+            }
+        }
+        if (*end == ':' && !ind) {               /* ADDR:HEXBYTES */
+            const char *h = end + 1;
+
+            if (pokeHex(h[0]) < 0) {
+                pokeBad("no bytes", h);
+            }
+            while (pokeHex(h[0]) >= 0 && pokeHex(h[1]) >= 0) {
+                if (sNPoke >= POKE_MAX || addr >= 0x02000000ul) {
+                    pokeBad("too many bytes", h);
+                }
+                sPoke[sNPoke].addr = (uint32_t)addr++;
+                sPoke[sNPoke].value = (uint32_t)(pokeHex(h[0]) * 16 + pokeHex(h[1]));
+                sPoke[sNPoke].at = 0;
+                sPoke[sNPoke].kind = 2;
+                sNPoke++;
+                h += 2;
+            }
+            if (*h != '\0' && *h != ',') {
+                pokeBad("odd or non-hex digits", h);
+            }
+            s = *h == ',' ? h + 1 : h;
+            continue;
+        }
+        if ((addr & 3u) != 0) {
+            pokeBad("unaligned word address", s);
+        }
+        sPoke[sNPoke].kind = 0;
+        if ((end[0] == '|' || end[0] == '&') && end[1] == '=') {
+            sPoke[sNPoke].kind = end[0] == '|' ? 1 : 3;
+            end++;
+        }
+        if (*end != '=') {
+            pokeBad("missing '='", end);
+        }
+        if (ind) {
+            if (sPoke[sNPoke].kind != 0 || ((off & 3u) != 0)) {
+                pokeBad("an indirect write is a plain aligned word", s);
+            }
+            sPoke[sNPoke].kind = 4;
+            sPoke[sNPoke].off = (uint32_t)off;
+        }
+        s = end + 1;
+        value = strtoul(s, &end, 0);
+        if (end == s) {
+            pokeBad("missing value", s);
+        }
+        if (*end == '@') {
+            s = end + 1;
+            at = strtoul(s, &end, 0);
+        }
+        if (*end != '\0' && *end != ',') {
+            pokeBad("junk after a write", end);
+        }
+        sPoke[sNPoke].addr = (uint32_t)addr;
+        sPoke[sNPoke].value = (uint32_t)value;
+        sPoke[sNPoke].at = (uint32_t)at;
+        sNPoke++;
+        s = *end == ',' ? end + 1 : end;
+    }
+    if (sNPoke > 0) {
+        fprintf(stderr, "p4pc: P4PC_POKE: %d write(s), first %08x=%08x\n", sNPoke, (unsigned)sPoke[0].addr, (unsigned)sPoke[0].value);
+    }
+}
+
+/* P4PC_POKE_PEEK=ADDR[,*ADDR...]: prints 16 bytes of guest memory at ADDR (`*ADDR`: at the guest pointer stored at ADDR) on flips 1, 300, 600, ... (finds where a state lives
+ * before it is poked: the calendar state is the struct *0x007642CC points to, weather at +8) */
+static void pokePeek(unsigned frame)
+{
+    const char *s = getenv("P4PC_POKE_PEEK");
+
+    if (s == NULL || (frame != 1 && frame % 300 != 0)) {
+        return;
+    }
+    while (*s != '\0') {
+        char *end;
+        const int deref = *s == '*';
+        unsigned long a = strtoul(s + deref, &end, 0);
+
+        if (end == s + deref || a == 0 || a >= 0x02000000ul) {
+            return;
+        }
+        if (deref) {
+            a = P4_G32((uint32_t)a);
+        }
+        if (a != 0 && a < 0x01FFFFF0ul) {
+            const uint32_t *w = (const uint32_t *)P4_G2H((uint32_t)a);
+
+            fprintf(stderr, "p4pc: peek flip %u %s%08lx: %08x %08x %08x %08x\n", frame, deref ? "*" : "", a, (unsigned)w[0], (unsigned)w[1], (unsigned)w[2], (unsigned)w[3]);
+        }
+        s = *end == ',' ? end + 1 : end;
+        if (*end != ',') {
+            break;
+        }
+    }
+}
+
+static void pokeApply(unsigned frame)
+{
+    static int sWhenOn = -1;   /* -1: P4PC_POKE_WHEN not read yet, 0: waiting for the task, 1: writes released */
+    int i;
+
+    if (sNPoke < 0) {
+        pokeParse();
+    }
+    pokePeek(frame);
+    if (sNPoke == 0) {
+        return;
+    }
+    if (sWhenOn < 0) {
+        const char *w = getenv("P4PC_POKE_WHEN");
+
+        sWhenOn = (w == NULL || *w == '\0') ? 1 : 0;
+    }
+    if (sWhenOn == 0) {
+        if (kwlnTaskGetTaskByName(getenv("P4PC_POKE_WHEN")) == NULL) {
+            return;
+        }
+        sWhenOn = 1;
+        fprintf(stderr, "p4pc: P4PC_POKE: task %s exists at flip %u, writes start\n", getenv("P4PC_POKE_WHEN"), frame);
+    }
+    for (i = 0; i < sNPoke; i++) {
+        if (sPoke[i].done) {
+            continue;
+        }
+        if (sPoke[i].at != 0) {
+            if (frame < sPoke[i].at) {
+                continue;
+            }
+            sPoke[i].done = 1;
+        }
+        if (sPoke[i].kind == 4) {
+            const uint32_t p = P4_G32(sPoke[i].addr);
+
+            if (p != 0 && p < 0x01FFFFF0u - sPoke[i].off) {
+                P4_G32(p + sPoke[i].off) = sPoke[i].value;
+            }
+        } else if (sPoke[i].kind == 2) {
+            P4_G8(sPoke[i].addr) = (uint8_t)sPoke[i].value;
+        } else if (sPoke[i].kind == 3) {
+            P4_G32(sPoke[i].addr) &= sPoke[i].value;
+        } else if (sPoke[i].kind == 1) {
+            P4_G32(sPoke[i].addr) |= sPoke[i].value;
+        } else {
+            P4_G32(sPoke[i].addr) = sPoke[i].value;
+        }
+    }
+}
+
 void p4pc_battle_harness_frame(unsigned frame)
 {
     p4pc_battle_trace_frame(frame);
+    pokeApply(frame);
     if (sEncounter == -2) {
         const char *e = getenv("P4PC_START_BATTLE");
         const char *d = getenv("P4PC_START_BATTLE_AT");

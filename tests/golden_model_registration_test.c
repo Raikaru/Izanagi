@@ -13,8 +13,12 @@ int main(void)
     error[0]=0;
     assert(!p4_golden_model_load("not-a-file.AMD",error,sizeof error));
     assert(strstr(error,"Golden-only"));
+    error[0]=0;
+    assert(!p4_golden_model_load_ingame("not-a-file.AMD",error,sizeof error));
+    assert(strstr(error,"Golden-only"));
     p4_golden_model_destroy(NULL);
     int owner=0, child=0;
+    assert(!p4_golden_model_clone(&owner,error,sizeof error));
     p4_golden_model_draw(&owner);
     assert(p4_golden_model_attach(&owner,0,500,&child,error,sizeof error));
     assert(strstr(error,"owned Golden"));

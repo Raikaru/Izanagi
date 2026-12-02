@@ -13,6 +13,7 @@
 #include "p4pc/platform.h"
 #include "p4pc/frame_timing.h"
 #include "p4pc/os.h"
+#include "p4pc/pace.h"
 
 /* Wrappers under test. */
 int32_t func_004215e0(void *param);
@@ -552,41 +553,163 @@ static void test_frame_alarm(void) {
     }
 }
 
-/* P4PC_PACING=carry (the kernel_threads_carry run): scheduler time is the virtual clock's and the host paces it. A frame
- * that works longer than a tick still waits for exactly the next tick of scheduler time, and the host is not held up for
- * more than its own work while the carried lateness stays small; legacy time would let ticks pass under the work, so
- * every wait waits one more. */
+/* P4PC_PACING=carry (the kernel_threads_carry run): scheduler time is the virtual clock's and the host paces it. The host clock
+ * is a fake one (p4pc_kt_host_now / p4pc_kt_host_sleep), so every host-time figure below is exact and does not depend on the
+ * machine being idle: a loaded CI host that stalls a thread or oversleeps a sleep cannot change what the test measures.
+ * "Work" is the test advancing the fake clock; a sleep advances it by what was asked plus fake_overshoot. */
+static uint64_t fake_ns;
+static uint64_t fake_overshoot;
+static unsigned fake_sleeps;
+
+static uint64_t fake_now(void) {
+    fake_ns += 100; /* a query costs a little, so a spin on the clock ends */
+    return fake_ns;
+}
+
+static void fake_sleep(uint64_t ns) {
+    fake_ns += ns + fake_overshoot;
+    fake_sleeps++;
+}
+
+#define MS 1000000ull
+
+static int compare_u64(const void *a, const void *b) {
+    const uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b;
+    return x < y ? -1 : x > y;
+}
+
+/* The carried wait on the real clock: every tick is served at its anchored instant or later, and the cadence is the 60 Hz tick whatever the machine's
+ * timer does (an oversleep is repaid out of the next sleep). Prints the lateness of the ticks (host time after the wait, less the instant the anchor
+ * gives it), for P4PC_SPIN_US comparisons; the bounds only catch a wait that is early or a cadence that drifts (a shared CI machine's timer can be
+ * tens of milliseconds late, so its lateness is reported, never judged). */
+static void test_carry_real(void) {
+    enum { N = 120 };
+    uint64_t late[N];
+    const uint64_t tick = 1000000000ull / 60u;
+    uint64_t a_host, a_sched, s_end, sum = 0;
+    int i;
+
+    /* Over the carry limit late: the next wait anchors at the host's now, whatever the earlier cases left on the carried timeline. */
+    p4_os_sleep_ns(200 * MS);
+    p4pc_vsync_wait();
+    a_sched = p4pc_scheduler_time_ns();
+    a_host = p4_os_now_ns();
+    for (i = 0; i < N; i++) {
+        uint64_t now, sched, target;
+
+        p4pc_vsync_wait();
+        now = p4_os_now_ns();
+        sched = p4pc_scheduler_time_ns();
+        target = a_host + (sched - a_sched);
+        CHECK(now + 200000u >= target); /* never early (the anchor is a few microseconds before this loop's own) */
+        late[i] = now >= target ? now - target : 0;
+        sum += late[i];
+    }
+    s_end = p4pc_scheduler_time_ns();
+    CHECK(s_end - a_sched >= (uint64_t)N * tick && s_end - a_sched < (uint64_t)N * tick + 2 * MS);
+    qsort(late, N, sizeof late[0], compare_u64);
+    printf("carry real clock: %d ticks, lateness us mean %.0f p50 %.0f p95 %.0f p99 %.0f max %.0f\n", N, (double)sum / N / 1e3, (double)late[N / 2] / 1e3,
+           (double)late[N * 95 / 100] / 1e3, (double)late[N * 99 / 100] / 1e3, (double)late[N - 1] / 1e3);
+}
+
+/* A frame that works longer than a tick still waits for exactly the next tick of scheduler time, and the host is held up for no more
+ * than its own work while the carried lateness is small; legacy time would let ticks pass under the work, so every wait waits one more.
+ * Lateness is paid back by the following waits, up to KT_CARRY_MAX_NS, beyond which the lost time is not replayed. */
 static void test_carry(void) {
     const char *mode = getenv("P4PC_PACING");
     const uint64_t tick = 1000000000ull / 60u;
     uint64_t s0, s1, h0, h1;
+    unsigned sleeps;
     int i;
 
     if (mode == NULL || strcmp(mode, "carry") != 0)
         return;
+    test_carry_real();
+    fake_ns = p4_os_now_ns();
+    p4pc_kt_host_now = fake_now;
+    p4pc_kt_host_sleep = fake_sleep;
+    /* Start from a known anchor: a stall of a second is far over the carry limit, so this wait re-anchors at the fake now. */
+    fake_ns += 1000 * MS;
     p4pc_vsync_wait();
     s0 = p4pc_scheduler_time_ns();
-    h0 = p4_os_now_ns();
+    h0 = fake_now();
+    sleeps = fake_sleeps;
+    /* 20 ms of work per frame: over one tick, under two. Never early, so no sleep, and every wait is one tick of scheduler time. */
     for (i = 0; i < 10; i++) {
-        const uint64_t until = p4_os_now_ns() + 20000000ull; /* 20 ms of work: over one tick, under two */
-        while (p4_os_now_ns() < until) {
-        }
+        fake_ns += 20 * MS;
         p4pc_vsync_wait();
     }
     s1 = p4pc_scheduler_time_ns();
-    h1 = p4_os_now_ns();
-    CHECK(s1 - s0 >= 10 * tick && s1 - s0 < 10 * tick + 2000000ull);
-    CHECK(h1 - h0 >= 190000000ull && h1 - h0 < 300000000ull);
+    h1 = fake_now();
+    CHECK(s1 - s0 >= 10 * tick && s1 - s0 < 10 * tick + 2 * MS);
+    CHECK(h1 - h0 >= 200 * MS && h1 - h0 < 201 * MS);
+    CHECK(fake_sleeps == sleeps);
     /* idle: the lateness the loop carried (33 ms) is paid back by waits that do not sleep, then each tick is served at its own time */
     for (i = 0; i < 4; i++)
         p4pc_vsync_wait();
+    CHECK(fake_sleeps - sleeps == 2); /* two of the four waits slept: 33.3 ms of lateness = two ticks repaid without sleeping */
     s0 = p4pc_scheduler_time_ns();
-    h0 = p4_os_now_ns();
+    h0 = fake_now();
     for (i = 0; i < 3; i++)
         p4pc_vsync_wait();
-    h1 = p4_os_now_ns();
-    CHECK(p4pc_scheduler_time_ns() - s0 >= 3 * tick && p4pc_scheduler_time_ns() - s0 < 3 * tick + 2000000ull);
-    CHECK(h1 - h0 >= 45000000ull && h1 - h0 < 80000000ull);
+    h1 = fake_now();
+    CHECK(p4pc_scheduler_time_ns() - s0 >= 3 * tick && p4pc_scheduler_time_ns() - s0 < 3 * tick + 2 * MS);
+    CHECK(h1 - h0 >= 3 * tick - MS / 2 && h1 - h0 < 3 * tick + MS / 2);
+    /* a sleep that overshoots by 5 ms leaves the host late; the next waits make it up (the player sees no drift, only a short frame) */
+    fake_overshoot = 5 * MS;
+    p4pc_vsync_wait();
+    fake_overshoot = 0;
+    s0 = p4pc_scheduler_time_ns();
+    h0 = fake_now();
+    for (i = 0; i < 3; i++)
+        p4pc_vsync_wait();
+    h1 = fake_now();
+    CHECK(p4pc_scheduler_time_ns() - s0 >= 3 * tick && p4pc_scheduler_time_ns() - s0 < 3 * tick + 2 * MS);
+    CHECK(h1 - h0 >= 3 * tick - 5 * MS && h1 - h0 < 3 * tick - 4 * MS);
+    /* a hitch over the limit (80 ms) is not replayed: the next wait re-anchors and the ticks after it are served at full length */
+    fake_ns += 80 * MS;
+    p4pc_vsync_wait();
+    s0 = p4pc_scheduler_time_ns();
+    h0 = fake_now();
+    for (i = 0; i < 3; i++)
+        p4pc_vsync_wait();
+    h1 = fake_now();
+    CHECK(p4pc_scheduler_time_ns() - s0 >= 3 * tick && p4pc_scheduler_time_ns() - s0 < 3 * tick + 2 * MS);
+    CHECK(h1 - h0 >= 3 * tick - MS / 2 && h1 - h0 < 3 * tick + MS / 2);
+    /* a hitch under the limit (40 ms) is made up: the waits that follow do not sleep until it is, so the three waits take 4 ticks - 40 ms (27 ms) of host time */
+    fake_ns += 40 * MS;
+    p4pc_vsync_wait();
+    s0 = p4pc_scheduler_time_ns();
+    h0 = fake_now();
+    for (i = 0; i < 3; i++)
+        p4pc_vsync_wait();
+    h1 = fake_now();
+    CHECK(p4pc_scheduler_time_ns() - s0 >= 3 * tick && p4pc_scheduler_time_ns() - s0 < 3 * tick + 2 * MS);
+    CHECK(h1 - h0 >= 4 * tick - 40 * MS - MS / 2 && h1 - h0 < 4 * tick - 40 * MS + MS / 2);
+    /* the clock held (p4pc_clock_hold: the phone's frames are close to the tick): 6 ms of work a frame leaves 10 ms to the tick, which is spun, not slept; the
+     * cadence is the same, and the sleeping resumes when the hold ends */
+    p4pc_clock_hold = 1;
+    fake_ns += 1000 * MS; /* re-anchor */
+    p4pc_vsync_wait();
+    s0 = p4pc_scheduler_time_ns();
+    h0 = fake_now();
+    sleeps = fake_sleeps;
+    for (i = 0; i < 6; i++) {
+        fake_ns += 6 * MS;
+        p4pc_vsync_wait();
+    }
+    h1 = fake_now();
+    CHECK(fake_sleeps == sleeps);
+    CHECK(p4pc_scheduler_time_ns() - s0 >= 6 * tick && p4pc_scheduler_time_ns() - s0 < 6 * tick + 2 * MS);
+    CHECK(h1 - h0 >= 6 * tick - MS / 2 && h1 - h0 < 6 * tick + MS / 2);
+    p4pc_clock_hold = 0;
+    for (i = 0; i < 6; i++) {
+        fake_ns += 6 * MS;
+        p4pc_vsync_wait();
+    }
+    CHECK(fake_sleeps - sleeps >= 5);
+    p4pc_kt_host_now = NULL;
+    p4pc_kt_host_sleep = NULL;
 }
 
 /* Exercise the actual synchronous hardware wrapper, not a copied wait loop.
@@ -754,10 +877,10 @@ int main(void) {
     test_hardware_sync_wait();
     test_vsync();
     test_frame_alarm();
-    test_carry();
     test_small_stack_relocation();
     test_stack_admission();
     test_context_incarnations();
+    test_carry(); /* last: it leaves the carried anchor on the fake clock's timeline */
     if (failures) {
         fprintf(stderr, "kernel_threads: %d failure(s)\n", failures);
         return 1;

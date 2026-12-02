@@ -53,7 +53,7 @@ final class LogExport {
     }
 
     /** p4pc.ini: SDL puts the settings in the files directory; look there and one or two folders down, in case it adds the organization and app names. */
-    private static File findSettings(File dir, int depth) {
+    static File findSettings(File dir, int depth) {
         final File direct = new File(dir, "p4pc.ini");
         if (direct.isFile()) return direct;
         final File[] children = depth < 3 ? dir.listFiles() : null;
@@ -72,6 +72,7 @@ final class LogExport {
         final StringBuilder sb = new StringBuilder();
         sb.append("Persona 4 PC (Izanagi) log export, ")
                 .append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(new Date())).append('\n');
+        sb.append("Attach this zip to an issue at https://github.com/Raikaru/Izanagi/issues and say what you were doing. It holds no saves and no game files.\n");
         try {
             final PackageInfo info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
             final long code = Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;

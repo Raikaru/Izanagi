@@ -1,6 +1,7 @@
 #ifndef P4_GOLDEN_MODE_IMAGE_H
 #define P4_GOLDEN_MODE_IMAGE_H
 #include "golden_mode_identity.h"
+#include "p4pc/golden_image_spans.h"
 
 #define P4_GOLDEN_IMAGE_COUNT (8u + P4_GOLDEN_LITERAL_SOURCE_COUNT)
 #define P4_GOLDEN_IMAGE_EXTRA_COUNT (P4_GOLDEN_IMAGE_COUNT + 1u)
@@ -24,14 +25,19 @@ typedef struct P4GoldenLiteralSource {
     uint32_t offset, size, output_offset, rows, stride;
     uint32_t read_size, converter;
     const uint8_t *constant; /* Authored spec-constant bytes, never image payload. */
+    size_t span_payload; /* SIZE_MAX for constants and legacy qualified readers. */
 } P4GoldenLiteralSource;
 const P4GoldenLiteralSource *p4_golden_image_literal_sources(size_t *count);
+const P4GoldenImageSpanPlan *p4_golden_image_literal_span_plan(void);
 /* Normalize only reference-table identities, never the virtual queue objects.
  * All validation completes before writing the output. */
 int p4_golden_image_normalize_queues(const uint8_t raw[168], const uint8_t remap[8],
     uint64_t image_base, uint32_t source_base, uint32_t guest_base, uint8_t out[84]);
 const P4GoldenLiteralObject *p4_golden_image_literal_registry(size_t *count);
+/* Pending rows are never authorized to fall back to the retained PS2 bytes. */
+int p4_golden_image_literal_admit(const P4GoldenLiteralObject *row, char *reason, size_t capacity);
 int p4_golden_image_literal_prepare(char *reason, size_t capacity);
+int p4_golden_image_literal_prepare_ex(int allow_pending, char *reason, size_t capacity);
 const P4GoldenImageObject *p4_golden_image_registry(size_t *count);
 /* Canonical data-only manifest; exact comparison rejects unknown/duplicate rows,
  * destinations, converter versions, lengths and SHA-256 mismatches. */

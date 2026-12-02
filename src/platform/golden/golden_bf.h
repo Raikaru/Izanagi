@@ -27,5 +27,7 @@ typedef struct P4GoldenBfTables {
  * original table shapes. Caller owns a separate table for the session. */
 int p4_golden_bf_tables(P4GameMode mode, P4GoldenBfTables *out,
                         const P4GoldenBfNativeGroup original[4]);
+/* 1 when command is one of the twelve Golden-only commands the wide AI VM implements (no PS2 table entry). */
+int p4_golden_bf_command_added(uint32_t command);
 const P4GoldenBfCommand *p4_golden_bf_resolve(const P4GoldenBfTables *tables, uint32_t command);
 #endif

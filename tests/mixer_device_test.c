@@ -12,6 +12,7 @@
  *   - the frames are accounted for exactly: consumed + still buffered == pushed;
  *   - the voice is not drained (data is still buffered), and a sample voice starts and ends by
  *     itself. */
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -247,6 +248,186 @@ static int limiter_test(void)
     return failures != 0;
 }
 
+/* The mixer's output does not depend on how the device cuts it into callbacks. The device asks for a block at a time (768 frames on the phone that crackled, 960 on others);
+ * p4snd_render mixes a block in chunks of CHUNK_FRAMES, the last one shorter. A stream voice that resamples 44.1 kHz to 48 kHz and a sample voice with an envelope are rendered over
+ * the same two seconds with blocks of several sizes: every size must give the sample values of the others (the ramp of a gain that was just set depends on the chunk, so the
+ * first chunk is skipped for the sizes below one chunk). */
+#define BLOCK_SECONDS 2
+#define BLOCK_FRAMES (RATE * BLOCK_SECONDS)
+
+static void blocks_render(int block, float *out)
+{
+    static int16_t sample_pcm[4800];
+    P4SndSample smp = {sample_pcm, 4800, 0, 1};
+    P4SndEnv env = {0.01f, 0.2f, 0.6f, 0.2f, 0.0f};
+    int16_t chunk[2][1024];
+    P4SndVoice *stream, *sample;
+    uint32_t fed = 0;
+    int done = 0;
+
+    for (int i = 0; i < 4800; i++) {
+        sample_pcm[i] = (int16_t)(15000.0 * sin(2.0 * 3.14159265358979 * (double)i / 48.0));
+    }
+    p4snd_use_offline();
+    stream = p4snd_stream_create(2, 1 << 16);
+    sample = p4snd_sample_create();
+    if (stream == NULL || sample == NULL) {
+        fprintf(stderr, "mixer_device_test: FAIL no voice for the block test\n");
+        exit(1);
+    }
+    p4snd_voice_set_rate(stream, 44100.0);
+    p4snd_voice_set_gain(stream, 0, 0.5f, 0.0f);
+    p4snd_voice_set_gain(stream, 1, 0.0f, 0.5f);
+    p4snd_voice_set_gain(sample, 0, 0.3f, 0.3f);
+    p4snd_voice_play(stream, 1);
+    p4snd_sample_start(sample, &smp, 32000.0, &env);
+    while (done < BLOCK_FRAMES) {
+        const int n = BLOCK_FRAMES - done < block ? BLOCK_FRAMES - done : block;
+
+        while (p4snd_stream_room(stream) >= 1024 && fed < (uint32_t)(BLOCK_SECONDS * 44100 + 4096)) {
+            for (int i = 0; i < 1024; i++) {
+                const double t = (double)(fed + (uint32_t)i) / 44100.0;
+
+                chunk[0][i] = (int16_t)(12000.0 * sin(2.0 * 3.14159265358979 * 1572.5 * t) + 6000.0 * sin(2.0 * 3.14159265358979 * 9812.0 * t));
+                chunk[1][i] = (int16_t)(12000.0 * sin(2.0 * 3.14159265358979 * 3135.0 * t));
+            }
+            p4snd_stream_write(stream, 0, 0, chunk[0], 1024);
+            p4snd_stream_write(stream, 1, 0, chunk[1], 1024);
+            p4snd_stream_commit(stream, 1024);
+            fed += 1024;
+        }
+        p4snd_render(out + (size_t)done * 2, n);
+        done += n;
+    }
+    p4snd_voice_destroy(stream);
+    p4snd_voice_destroy(sample);
+    p4snd_shutdown();
+}
+
+static int blocks_test(void)
+{
+    static const int blocks[] = {240, 480, 768, 960, 4800, 1, 7};
+    float *reference = malloc((size_t)BLOCK_FRAMES * 2 * sizeof(float)), *other = malloc((size_t)BLOCK_FRAMES * 2 * sizeof(float));
+    int failures = 0;
+
+    if (reference == NULL || other == NULL) {
+        return 1;
+    }
+    blocks_render(blocks[0], reference);
+    for (unsigned b = 1; b < sizeof blocks / sizeof blocks[0]; b++) {
+        double worst = 0.0;
+        long at = -1;
+
+        blocks_render(blocks[b], other);
+        for (long i = (blocks[b] < 240 ? 480 : 0); i < (long)BLOCK_FRAMES * 2; i++) {
+            const double d = fabs((double)reference[i] - (double)other[i]);
+
+            if (d > worst) {
+                worst = d;
+                at = i / 2;
+            }
+        }
+        printf("mixer_device_test: blocks of %d against blocks of %d: largest difference %.2e at frame %ld\n", blocks[b], blocks[0], worst, at);
+        if (worst > 1e-4) {
+            fprintf(stderr, "mixer_device_test: FAIL the output depends on the device block size\n");
+            failures++;
+        }
+    }
+    free(reference);
+    free(other);
+    return failures != 0;
+}
+
+/* audio.latency: the names (any case; anything else is the default). */
+static int latency_test(void)
+{
+    int failures = 0;
+
+    p4snd_set_latency("LOW");
+    failures += sLatencyMode != P4SND_LATENCY_LOW;
+    p4snd_set_latency("Safe");
+    failures += sLatencyMode != P4SND_LATENCY_SAFE;
+    p4snd_set_latency("normal");
+    failures += sLatencyMode != P4SND_LATENCY_NORMAL;
+    p4snd_set_latency("lowest");
+    failures += sLatencyMode != P4SND_LATENCY_NORMAL;
+    p4snd_set_latency("");
+    failures += sLatencyMode != P4SND_LATENCY_NORMAL;
+    p4snd_set_latency(NULL);
+    failures += sLatencyMode != P4SND_LATENCY_NORMAL;
+    if (failures != 0) {
+        fprintf(stderr, "mixer_device_test: FAIL audio.latency (%d)\n", failures);
+    } else {
+        printf("mixer_device_test: audio.latency ok\n");
+    }
+    return failures != 0;
+}
+
+/* A stream voice that runs dry in the middle and then gets data again is counted as a gap (the producer was late: a click or drop-out in the sound); one that has not
+ * begun, one that is flushed and one that runs dry at its end are not. */
+static int gap_test(void)
+{
+    static int16_t pcm[4800];
+    static float out[1200 * 2];
+    P4SndDiag d;
+    P4SndVoice *v, *late, *ended;
+    int failures = 0, i;
+
+    p4snd_use_offline();
+    for (i = 0; i < 4800; i++) {
+        pcm[i] = 8000;
+    }
+    v = p4snd_stream_create(1, RATE);
+    late = p4snd_stream_create(1, RATE);
+    ended = p4snd_stream_create(1, RATE);
+    if (v == NULL || late == NULL || ended == NULL) {
+        fprintf(stderr, "mixer_device_test: FAIL no stream voices\n");
+        return 1;
+    }
+    p4snd_voice_set_rate(v, RATE);
+    p4snd_voice_set_rate(late, RATE);
+    p4snd_voice_set_rate(ended, RATE);
+    p4snd_voice_play(v, 1); /* nothing written yet: it has not begun, silence is not a gap */
+    p4snd_render(out, 1200);
+    p4snd_diag_poll(&d);
+    if (d.stream_gaps != 0) {
+        fprintf(stderr, "mixer_device_test: FAIL a stream that has not begun was counted (%llu)\n", (unsigned long long)d.stream_gaps);
+        failures++;
+    }
+    p4snd_stream_write(ended, 0, 0, pcm, 600); /* 12.5 ms of data, then it ends and nobody writes more */
+    p4snd_stream_commit(ended, 600);
+    p4snd_voice_play(ended, 1);
+    p4snd_render(out, 1200);
+    p4snd_render(out, 1200);
+    p4snd_diag_poll(&d);
+    if (d.stream_gaps != 0) {
+        fprintf(stderr, "mixer_device_test: FAIL a stream that ended was counted as a gap (%llu)\n", (unsigned long long)d.stream_gaps);
+        failures++;
+    }
+    p4snd_stream_write(late, 0, 0, pcm, 600); /* data, then 12.5 ms (600 frames) of a late producer, data again */
+    p4snd_stream_commit(late, 600);
+    p4snd_voice_play(late, 1);
+    p4snd_render(out, 1200);
+    p4snd_stream_write(late, 0, 0, pcm, 600);
+    p4snd_stream_commit(late, 600);
+    p4snd_render(out, 1200);
+    p4snd_diag_poll(&d);
+    if (d.stream_gaps != 1 || d.stream_gap_frames < 580 || d.stream_gap_frames > 620 || d.stream_gap_max_ns < 12000000u || d.stream_gap_max_ns > 13000000u) {
+        fprintf(stderr, "mixer_device_test: FAIL a stream that starved in the middle: %llu gaps of %llu frames, longest %llu ns\n", (unsigned long long)d.stream_gaps,
+                (unsigned long long)d.stream_gap_frames, (unsigned long long)d.stream_gap_max_ns);
+        failures++;
+    }
+    if (d.nevents == 0 || d.events[d.nevents - 1].kind != P4SND_DIAG_STARVE) {
+        fprintf(stderr, "mixer_device_test: FAIL the gap has no event\n");
+        failures++;
+    }
+    p4snd_shutdown();
+    if (failures == 0) {
+        printf("mixer_device_test: stream gap ok\n");
+    }
+    return failures != 0;
+}
+
 int main(int argc, char **argv)
 {
     static int16_t pcm[RATE * 4];
@@ -260,6 +441,9 @@ int main(int argc, char **argv)
     if (argc > 2 && strcmp(argv[2], "zero-pitch") == 0) return zero_pitch_test();
     if (argc > 2 && strcmp(argv[2], "diag") == 0) return diag_test();
     if (argc > 2 && strcmp(argv[2], "limiter") == 0) return limiter_test();
+    if (argc > 2 && strcmp(argv[2], "blocks") == 0) return blocks_test();
+    if (argc > 2 && strcmp(argv[2], "latency") == 0) return latency_test();
+    if (argc > 2 && strcmp(argv[2], "gap") == 0) return gap_test();
     const int live = argc > 2 && strcmp(argv[2], "live") == 0;
     const int virtual_clock = live || (argc > 2 && strcmp(argv[2], "virtual") == 0);
     p4_os_setenv("P4PC_VIRTUAL_CLOCK", virtual_clock ? "1" : "0", 1);

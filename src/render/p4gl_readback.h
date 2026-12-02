@@ -40,6 +40,13 @@ int p4gl_readback_configure(int offscreen, uint32_t width, uint32_t height);
 int p4gl_readback_configure_checked(int offscreen, uint32_t width, uint32_t height,
                                     int (*commit)(const void *), const void *userdata);
 
+/* The resize of dynamic resolution: the offscreen target at a new size, the picture scaled into it, without one round trip to the render thread (the queries
+ * of p4gl_readback_configure and the completeness check each waited for it, with the frame in flight behind them). Returns 0 when the new target was recorded,
+ * -1 (nothing changed) when the size is not allowed or there is no offscreen target. The target's completeness and the GL error flag are checked on the render
+ * thread afterwards: p4gl_readback_resize_result returns 1 once with the verdict (*ok 0: the new target is no good and the caller must resize again; the framebuffer status and GL error are given too), 0 while pending. */
+int p4gl_readback_resize_nowait(uint32_t width, uint32_t height);
+int p4gl_readback_resize_result(int *ok, unsigned *status, unsigned *error);
+
 /* Compare top-down RGBA pixels with raw RGB. A reference is either the exact
  * physical dimensions, or640x448 (exact area/box reduction, including fractional
  * and per-axis ratios). No intermediate image is allocated. Returns0/-1. */

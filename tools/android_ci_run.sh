@@ -128,6 +128,11 @@ mkdir -p "$assets/source/ci/android"
 cp "$src/ci/android/build_deps.sh" "$assets/source/ci/android/"
 cp "$src/ci/ffmpeg-7.1.1-hca-window-alignment.patch" "$assets/source/ci/"
 cp "$src/packaging/NOTICES_android.txt" "$assets/THIRD_PARTY_NOTICES.txt"
+# The mods that ship with every package: the committed mods/ tree, as assets. The app unpacks them read-only on its first start after an
+# install or update (android/app/src/main/java/org/p4pc/game/BundledMods.java); nothing is enabled by their presence.
+rm -rf "$assets/mods"
+mkdir -p "$assets/mods"
+cp -R "$src/mods/." "$assets/mods/"
 
 t=$(now)
 variant=${P4PC_ANDROID_BUILD:-debug}

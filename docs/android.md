@@ -34,6 +34,16 @@ settings are kept in app storage, not in the APK. Back up your saves before
 uninstalling. Use the on-screen controls or a supported controller; display,
 audio and input options are available from the game's Config screen.
 
+## Mods
+
+The APK carries the bundled mods (the committed `mods/` tree, as assets). The first start after an install or
+update unpacks them, read-only, to `files/bundled-mods` in the app's storage, and the game lists them in
+CONFIG > MODS beside your own. The launcher's **Import mod (.zip)** and **Mods: import, update, remove** buttons
+install, update and remove mods of your own through the system file picker, after the game's own package parser has
+checked them; see [installing mods on Android](modding/start/install.md#android). The Luau runtime is compiled into
+`libmain.so` for every ABI, so mods run on a phone exactly as on the desktop: they use no files or libraries beyond
+their own folder, and the only per-device limits are the game's [memory budgets](modding/budgets.md).
+
 ## Implementation
 
 The Gradle project and Java activity are in `android/`; native entry and JNI glue
@@ -43,5 +53,7 @@ Storage Access Framework to access the selected disc image. Log output goes to
 logcat under the `p4pc` tag and to the app's `files/boot.log`; the run before is kept as
 `boot.prev.log` (`boot.unclean.log` when it did not end by itself). The launcher's
 **Export logs** button saves the logs, the settings without paths and the device facts as
-one zip through the system file dialog (`LogExport.java`, `LogBundle.java`);
-[diagnostics](platform/diagnostics.md) lists what the logs hold.
+one zip through the system file dialog (`LogExport.java`, `LogBundle.java`); after a native crash the launcher shows a **Save crash report** banner (not a dialog) that
+saves the same zip, with a hint to attach it to a GitHub issue and a button to the Downloads folder. The launcher also checks GitHub Releases for a newer version about once a
+day (`UpdateCheck.java`; **Check for updates once a day** turns it off; there is no store to update the app): the app's only network use, which needs the `INTERNET` permission,
+sends no identifier, and ends with the launcher. [diagnostics](platform/diagnostics.md) lists what the logs hold and has the [privacy note](platform/diagnostics.md#privacy).

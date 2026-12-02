@@ -21,16 +21,34 @@ static void digest_hex(const uint8_t digest[32], char out[65])
     out[64] = 0;
 }
 static int load_literals(const char *directory, const char *executable,
-    P4GoldenModeIdentityArtifacts *out, char exe_digest[65], char *reason, size_t capacity)
+    const P4GoldenCachePaths *literal_paths, P4GoldenModeIdentityArtifacts *out,
+    char exe_digest[65], char *reason, size_t capacity)
 {
     size_t count, pe_count = 0;
     const P4GoldenLiteralSource *sources = p4_golden_image_literal_sources(&count);
     P4GoldenPEDataSpan spans[P4_GOLDEN_LITERAL_SOURCE_COUNT];
-    for (size_t i = 0; i < count; ++i) if (sources[i].section[0])
+    for (size_t i = 0; i < count; ++i) if (sources[i].section[0] && sources[i].span_payload == SIZE_MAX)
         spans[pe_count++] = (P4GoldenPEDataSpan){sources[i].section, sources[i].sha256,
             sources[i].offset, sources[i].read_size, sources[i].output_offset};
     if (p4_golden_exp_image_read(executable, out->experience, spans, pe_count,
         out->literal_bytes, sizeof out->literal_bytes, exe_digest, reason, capacity)) return -1;
+    P4GoldenImageSpanCache input = {0};
+    const P4GoldenImageSpanPlan *plan = p4_golden_image_literal_span_plan();
+    int loaded = literal_paths ?
+        p4_golden_image_spans_open(&input, plan, literal_paths, reason, capacity) :
+        p4_golden_image_spans_read(&input, plan, directory, reason, capacity);
+    if (loaded) return -1;
+    for (size_t i = 0; i < count; ++i) if (sources[i].span_payload != SIZE_MAX) {
+        const P4GoldenLiteralSource *s = sources + i;
+        const uint8_t *bytes = p4_golden_image_spans_payload(&input, s->span_payload, s->read_size);
+        if (!bytes || s->output_offset > sizeof out->literal_bytes ||
+            s->read_size > sizeof out->literal_bytes - s->output_offset) {
+            p4_golden_image_spans_close(&input);
+            return fail(reason, capacity, "invalid verified literal input extent");
+        }
+        memcpy(out->literal_bytes + s->output_offset, bytes, s->read_size);
+    }
+    p4_golden_image_spans_close(&input);
     for (size_t i = 0; i < count; ++i) if (sources[i].section[0]) {
         const P4GoldenLiteralSource *s = sources + i;
         if (s->output_offset > sizeof out->literal_bytes ||
@@ -97,6 +115,7 @@ done:
 int p4_golden_mode_identity_load(P4GoldenModeIdentity *out, P4GoldenModeIdentityArtifacts *artifacts,
                                  const char *directory, const P4GoldenSource *source,
                                  const P4GoldenExtraSource *extra, const P4GoldenDomainMap *map,
+                                 const P4GoldenCachePaths *literal_paths,
                                  char *reason, size_t capacity)
 {
     static const char *const names[] = {
@@ -113,7 +132,7 @@ int p4_golden_mode_identity_load(P4GoldenModeIdentity *out, P4GoldenModeIdentity
         strcmp(directory, source->directory) ||
         (size_t)snprintf(executable, sizeof executable, "%s/P4G.exe", directory) >= sizeof executable)
         return fail(reason, capacity, "invalid Golden identity inputs");
-    if (load_literals(directory, executable, &built, exe_digest, reason, capacity) ||
+    if (load_literals(directory, executable, literal_paths, &built, exe_digest, reason, capacity) ||
         p4_golden_levels_read(executable, built.levels, expected, reason, capacity) ||
         p4_golden_inheritance_load(directory, map, built.inheritance, sizeof built.inheritance,
                                    &built.inheritance_size, reason, capacity) ||

@@ -533,9 +533,10 @@ local function tuning(): Tuning
     return tuningData
 end
 
--- The baseline the enemy rows come from: p4pc.golden (a companion) publishes
--- its admitted groups; without it, or with its ENEMIES group off, the rows are
--- retail and only the retail-fit overrides apply.
+-- The baseline the enemy rows come from: a package with id p4pc.golden (a
+-- companion) may publish its admitted groups; without it, or with its ENEMIES
+-- group off, the rows are retail and only the retail-fit overrides apply. No
+-- bundled package publishes it now (the PS2-mode Golden overlay was removed).
 local goldenEnemies = false
 do
     local groups = p4.contract.read("p4pc.golden", "groups")

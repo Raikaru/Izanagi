@@ -15,7 +15,7 @@ static const P4GoldenCacheIdentityEntry versions[] = {
     {"converter:cache-publisher", "2"}, {"converter:cached-declarations", "1"},
     {"converter:cmm-rankup", "1"}, {"converter:declarations", "2"},
     {"converter:domain-map", "1"}, {"converter:exp-pe", "1"},
-    {"converter:fusion", "1"}, {"converter:golden-ai", "1"},
+    {"converter:expanded-declarations", "1"}, {"converter:fusion", "1"}, {"converter:golden-ai", "1"},
     {"converter:image-bind", "2"}, {"converter:inheritance", "1"},
     {"converter:item-runtime", "1"}, {"converter:l1-ledger", "1"},
     {"converter:level-source", "1"}, {"converter:model-rows", "1"},

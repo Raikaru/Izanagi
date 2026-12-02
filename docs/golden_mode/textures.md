@@ -73,8 +73,12 @@ tables or records. Caller-supplied atlases override the default completely.
 TMX halfword +0x02 equal to 1 scales logical SPR source corners by 2.
 Lookup returns physical pixel corners while retaining logical destination sizes
 and positioning. Flip bits come from entry +0x18. Sprite and texture indices
-are zero-based. The atlas converter identity is `spr0-tmx-dds-bc1237@3`;
-older unscaled crops cannot be reused. Synthetic 128x128 vectors cover both
+are zero-based. The atlas converter identity is `spr0-tmx-dds-bc1237@4`;
+older unscaled crops or incomplete badge sets cannot be reused. M9 retains
+all 22 item selectors and all 27 in-domain arcana badges, plus a transparent
+no-draw resource. Native UI drawing uses the retained logical dimensions and
+offsets rather than the HD crop's physical pixel size.
+Synthetic 128x128 vectors cover both
 scale rules, exact crops, flips and scaled bounds.
 
 ### Codec variants (support, not an install-usage claim)
@@ -105,7 +109,31 @@ are numeric, not source-text checks. GL seam tests check exact uploaded mip
 bytes, sRGB internal format, rejected input and no GL work in PS2 mode.
 
 The item selector uses the spec's ordered 22 masks (not PS2 modes). Arcana
-24/25/26/27 select 0x6c/0x251/0x252/0x253; the caller supplies the independently
-bound special state, which maps 25 to 26. Data lookup does not infer that
-Switch flag 0x815 and Steam state bit storage are interchangeable. Text and
-skill-help rendering remain M8b/M9; no ID-608 out-of-bounds behavior is emulated.
+24/25/26/27 select 0x6c/0x251/0x252/0x253. The native badge consumer samples
+live `datGetFlag(0x815)` for arcana 25 on each draw, selecting 26 when set:
+committed P9 evidence `d619f1721dd2ab3ac6cc57cc5522042f46646112`
+proves that Steam state +0x100 bit 0x200000 is that same flag and identifies
+the default owner `c_main01x2.spr`. M9 does not add flag writers or latch a
+save/new-game state.
+
+The existing item, camp/shop queue and persona badge consumers route
+Golden shared as well as expanded IDs through owned resource references.
+The synchronous draw pins the admitted image generation and releases it
+on success or failure. Physical crop dimensions determine sampling;
+retained logical offsets/dimensions determine destination geometry and
+badge centering. Existing vertical tweens, caller colour/opacity and
+subsequent persona/level art are preserved. PS2 branches retain their
+original flag classifier and sprite banks.
+
+The integrated consumers are the translated default-bank paths, not a
+new Steam UI record/override loader. Generic SPR lookup continues to
+honour an explicitly supplied atlas; no arbitrary caller-owned Steam
+record or override resource is inferred from a PS2 texture handle.
+Text and skill-help refusals are documented in `text.md`.
+
+The owner-local Steam witness also feeds flags from all 2,560 hash-verified
+English `init/itemtbl.bin` rows through the production selector. Every
+nonnegative result must have a successfully decoded admitted atlas crop;
+-1 remains the specified no-draw. Its metadata receipt records all item IDs
+by selected sprite, including the 1,024 expanded rows, without copying item
+names, flags or pixels into the repository.

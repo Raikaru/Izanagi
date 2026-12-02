@@ -54,7 +54,7 @@ Primary sizeA4; prefix through5F is common above.
 | 71..73 | padding | Preserve |
 | 74,78,7C | f32 each | Logical-surface X/Y and camera-depth offsets |
 | 80,84,88 | f32 each | Local rotation X/Y/Z arguments |
-| 8C | u32 | Effect duration, zero unbounded |
+| 8C | u32 raw bits | Duration, zero unbounded; update/draw use unsigned view, callback uses signed view |
 | 90 | u8 | Inverted model40C bit0 setting: zero sets, nonzero clears |
 | 91 | u8 | Blend-enable selector |
 | 92..93 | padding | Preserve |
@@ -63,7 +63,7 @@ Primary sizeA4; prefix through5F is common above.
 
 Native sizeC8: logical X/Y00/04, advance latch08,parentColor0C,copied primary10,modelB8,cycleModeC0. Create362440 uses model bridge flags4 and registers model callback362BF0 with this instance. CycleMode is true exactly when both signed interval values are nonnegative and end>=start.
 
-Update362760 samples actual model animation frame f through38A7B0. Let next=trunc(f+0.5*step). If duration!=0 and duration<u32(trunc(f)+1), return. If cycleMode and next>cycleEnd-1-0.2, seek cycleStart-0.5*step+0.2. If !cycleMode and cycleEnabled!=0 and cycleStart<=next<cycleEnd, seek cycleEnd-0.5*step+0.2. Set advanceLatch=1 on every nonfinished path. Draw362880 accepts duration==0 or actual model frame<=duration, evaluates common keys using that frame, binds render-work, submits, then clears the latch. Reset362750 seeks model0; it has no separate effect clock. Copy362620 recreates the model, reinstalls362BF0 and the primary90/94 flag policy, and recomputes cycleMode.
+Update362760 samples actual model animation frame f through38A7B0. Let next=ceil(f+0.5*step), confirmed by FRINTP. If duration!=0 and duration<u32(floor(f)+1), return(FRINTM/FCVTZU). If cycleMode and next>cycleEnd-1-0.2, seek cycleStart-0.5*step+0.2. If !cycleMode and cycleEnabled!=0 and cycleStart<=next<cycleEnd, seek cycleEnd-0.5*step+0.2. Set advanceLatch=1 on every nonfinished path. Draw362880 compares actual model frame with unsigned duration(UCVTF); callback362BF0 instead uses signed duration(SCVTF). Both allow raw zero; keys use truncation toward zero. Bind render-work, submit, then clear the latch. Reset362750 seeks model0; it has no separate effect clock. Copy362620 recreates the model, reinstalls362BF0 and primary90/94 flag policy, and recomputes cycleMode. The [affine/timing addendum](m8f-affine-math.md) supersedes misleading integer aliases in pseudocode.
 
 Draw clears408 bit100. If primary91!=0 and(primary94==0 or primary94<=254), set408 mask18; otherwise clear18. Nonzero model1008 overrides and clears18. These are explicit source state transitions, not a backend-agnostic claim that every model material is translucent.
 
@@ -76,7 +76,7 @@ The reference logical surface is **960x540**, not the current framebuffer dimens
 - Uniform local scale=(scalarCurve/10)*(2*hx/960).
 - Camera-space position=(2*hx*(0.5-(instanceX+offsetX)/960),2*hy*(0.5-(instanceY+offsetY)/540),z+offsetZ).
 
-The local matrix is initialized by339660 with the primary80 X rotation, then applies nonzero primary84/88 Y/Z rotations using the M8c SDK matrix-composition convention. Apply uniform scale, compose with the camera matrix via338AC0, rotate the camera-space position by its3x3 through33DCC0 and add camera translation. Set model matrix38AA10 and refresh388EB0/38AA30. Do not replace the source depth constants31/65535/+100 with a guessed orthographic projection. Exact engine-camera facade and composition adapter remains O03/O04 until tied to the renderer's established M8c convention; the wire interpretation, logical reference dimensions and source numeric formula are closed here.
+The local matrix is initialized by339660 with primary80 X rotation, then postmultiplies nonzero primary84/88 Y/Z rotations. These angles are degrees. Postmultiply uniform scale(mode2), then multiply by the active camera frame's world matrix from334800→3369D0. Transform the camera-space position through its3x3 and add translation. Set model matrix38AA10 and refresh388EB0/38AA30. The [affine adapter](m8f-affine-math.md) now gives full row-vector product, rotation, scale, helper-ID lookup and camera world/local getter semantics; source composition is no longer OPEN. Do not replace depth constants31/65535/+100 with guessed orthographic projection.
 
 ## Render layers and integration boundaries
 
@@ -84,4 +84,4 @@ The local matrix is initialized by339660 with the primary80 X rotation, then app
 
 The registration table86FAD0 uses128-byte rows: create+00,combined update/draw+08,update+10,draw+18,destroy+20,clone+28,copy+30,reset+38,position+40,orientation+48,scalarScale+50,vectorScale+58,color+60. Combined+08 is not reset. Model phase roots361D70/362350/362010/362070/361E60/361E90/361F50/362000; Helper367FE0/3688D0/368480/3687C0/368200/368270/3682C0/368420; Drawable362440/362AE0/362760/362880/362570/3625A0/362620/362750.
 
-Steam parser/dispatch crosswalk and hashes remain in [effect grammar](m8f-effect-grammar.md). This continuation was checked against ordinary Switch1.2 NSO code, never protector code, and against exact declared Steam descriptor spans. Runtime layer/backend/camera binding, material sub-pipelines, legacy model formats and model-attached AMD EFFECT_* interpretation remain separately explicit OPENs rather than invisible fallbacks.
+Steam parser/dispatch crosswalk and hashes remain in [effect grammar](m8f-effect-grammar.md). This continuation was checked against ordinary Switch1.2 NSO code, never protector code, and exact declared Steam spans. [AMD EFFECT_* framing/lifetime](m8f-amd-effects.md) and [source affine/camera adapters](m8f-affine-math.md) now close those earlier source gaps. Runtime layer/backend qualification, material sub-pipelines, remaining TRCK/ADDMOT/EDGE render controls and legacy model formats remain explicit OPENs, not invisible fallbacks.

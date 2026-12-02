@@ -10,6 +10,7 @@ import unittest
 from unittest import mock
 
 import event_scene_state as gate
+import scene_fov_check
 
 METADATA = Path(__file__).resolve().parent / "fixtures/event_scene_synthetic.json"
 
@@ -66,10 +67,10 @@ class EventSceneStateTest(unittest.TestCase):
                 self.put(0x1002324, "<I", 0x1002400)
                 self.put(0x1002404, "<2I", 0x0003000D, event["portrait"])
 
-    def check(self, name, nearby=False, *, state_only=False):
+    def check(self, name, nearby=False, *, state_only=False, cutscene_aspect=None):
         self.snapshot.write_bytes(self.ram)
         with contextlib.redirect_stdout(io.StringIO()):
-            gate.check(self.snapshot, name, METADATA, nearby, state_only=state_only)
+            gate.check(self.snapshot, name, METADATA, nearby, state_only=state_only, cutscene_aspect=cutscene_aspect)
 
     def test_exact_camera_and_wrong_weather(self):
         self.scene("rain")
@@ -77,6 +78,39 @@ class EventSceneStateTest(unittest.TestCase):
         self.put(0x1000028, "<h", 0)
         with self.assertRaisesRegex(ValueError, "weather"):
             self.check("rain")
+
+    def test_matched_cutscene_view_window_in_the_wide_picture(self):
+        # The values the 16:9 Velvet Room dialogue gate observed with video.cutscene_fov = matched (PCSX2's FOV / 1.2578125).
+        retail = [0.694072306, 0.520554245]
+        view = gate.matched_view(retail, 16 / 9)
+        self.assertAlmostEqual(view[0], 0.534993768, places=6)
+        self.assertAlmostEqual(view[1], 0.401245356, places=6)
+        self.assertAlmostEqual(view[0] / view[1], retail[0] / retail[1], places=9)
+        # 4:3 is untouched; a wider aspect keeps the width the 16:9 patch shows, so it crops more.
+        self.assertEqual(gate.matched_view(retail, 4 / 3), retail)
+        self.assertLess(gate.matched_view(retail, 21 / 9)[1], view[1])
+        # Never wider than the scene's own view.
+        self.assertEqual(gate.matched_view(retail, 1.3), retail)
+
+    def test_matched_fov_is_the_rule_the_scene_fov_gate_judges(self):
+        for fov in (20.0, 35.0, 55.0, 90.0, 120.0, 169.0, 171.0, 0.0):
+            for aspect in (1.0, 4 / 3, 1.3, 1.6, 16 / 9, 2.0, 21 / 9, 32 / 9):
+                self.assertAlmostEqual(gate._matched_fov(fov, aspect), scene_fov_check.expected(fov, aspect, "matched"), places=9)
+
+    def test_cutscene_aspect_judges_the_matched_view_not_the_retail_one(self):
+        self.scene("rain")
+        expected = json.loads(METADATA.read_text())["rain"]["vw"]
+        self.check("rain")
+        self.put(0x1000168, "<2f", *gate.matched_view(expected, 16 / 9))
+        self.check("rain", cutscene_aspect=16 / 9)
+        with self.assertRaisesRegex(ValueError, "view.0."):
+            self.check("rain")
+        with self.assertRaisesRegex(ValueError, "view.0."):
+            self.check("rain", cutscene_aspect=21 / 9)
+        # The retail window at 16:9 is the unmatched (video.cutscene_fov = wide) camera: it must not pass the matched check.
+        self.put(0x1000168, "<2f", *expected)
+        with self.assertRaisesRegex(ValueError, "matched cutscene FOV"):
+            self.check("rain", cutscene_aspect=16 / 9)
 
     def test_exact_camera_rejects_other_heading(self):
         self.scene("rain")

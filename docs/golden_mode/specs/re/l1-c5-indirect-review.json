@@ -2,15 +2,15 @@
   "proof_id": "L1-C5-indirect-review-20261113",
   "boundary": "Static partition/loader research only. OPEN rows are not source proofs or absence proofs. Two rows transferred to c6 excluded; Main-transferred626fe0 included.",
   "counts": {
-    "PROVEN": 61,
-    "OPEN-retain": 16,
+    "PROVEN": 68,
+    "OPEN-retain": 9,
     "PROVEN-code": 0,
     "PROVEN-layout": 0,
     "D10a": 0,
     "D10b": 0,
     "D10c": 0,
-    "qualified_ps2_partition_bytes": 57223,
-    "open_ps2_partition_bytes": 2043,
+    "qualified_ps2_partition_bytes": 57751,
+    "open_ps2_partition_bytes": 1515,
     "current_assigned_objects": 77,
     "current_assigned_ps2_bytes": 59266
   },
@@ -1049,11 +1049,11 @@
     {
       "address": "0x00626520",
       "size": 16,
-      "decision": "OPEN-retain",
+      "decision": "PROVEN",
       "false_pointer_rejections": [],
       "numeric_leads_not_proof": true,
-      "reason": "Actual dereference/typed field and corresponding Golden reader remain unproved. Retain OPEN; no-reference and inferred module names do not establish absence.",
-      "next_operation": "Trace actual enclosing object and loader before selecting Golden module; qualify full logical field/index domain and source extent.",
+      "reason": "Stand By is the actual aliased native caption: real type0x507 packet constructor/callback, unit-class/flags duration branch and both localized pointer loaders establish this field. All9 actual Steam variants and native alias selectors are sealed; no old ordinal or16-byte window copy.",
+      "next_operation": "Bind real native type0x507 unit/selector, language, UI text state, float clock and owned packet/render lifetime; M6c source-only, frozen M6b unchanged.",
       "raw_pointer_parent_leads": [
         {
           "storage": "0x62658c",
@@ -1064,16 +1064,30 @@
             "func_00202180"
           ]
         }
-      ]
+      ],
+      "group": "localized-native-battle-caption",
+      "proof": "l1-c5-localized-battle-captions-proof.json",
+      "runtime_status": "pending-seam",
+      "ps2_alias_selectors": [
+        8,
+        11
+      ],
+      "native_alias_selectors": [
+        8,
+        9,
+        13
+      ],
+      "old_live_bytes": 9,
+      "old_zero_alignment_bytes": 7
     },
     {
       "address": "0x00626530",
       "size": 16,
-      "decision": "OPEN-retain",
+      "decision": "PROVEN",
       "false_pointer_rejections": [],
       "numeric_leads_not_proof": true,
-      "reason": "Actual dereference/typed field and corresponding Golden reader remain unproved. Retain OPEN; no-reference and inferred module names do not establish absence.",
-      "next_operation": "Trace actual enclosing object and loader before selecting Golden module; qualify full logical field/index domain and source extent.",
+      "reason": "Analysis is the actual native Analyze caption, not the unrelated MSG.TBL skill-name fragment: real type0x507 packet constructor/callback, unit-class/flags duration branch and both localized pointer loaders establish this field. All9 actual Steam variants and native alias selectors are sealed; no old ordinal or16-byte window copy.",
+      "next_operation": "Bind real native type0x507 unit/selector, language, UI text state, float clock and owned packet/render lifetime; M6c source-only, frozen M6b unchanged.",
       "raw_pointer_parent_leads": [
         {
           "storage": "0x626594",
@@ -1084,7 +1098,19 @@
             "func_00202180"
           ]
         }
-      ]
+      ],
+      "group": "localized-native-battle-caption",
+      "proof": "l1-c5-localized-battle-captions-proof.json",
+      "runtime_status": "pending-seam",
+      "ps2_alias_selectors": [
+        10
+      ],
+      "native_alias_selectors": [
+        11,
+        12
+      ],
+      "old_live_bytes": 9,
+      "old_zero_alignment_bytes": 7
     },
     {
       "address": "0x00626fe0",
@@ -1273,11 +1299,11 @@
     {
       "address": "0x00636d90",
       "size": 32,
-      "decision": "OPEN-retain",
+      "decision": "PROVEN",
       "false_pointer_rejections": [],
       "numeric_leads_not_proof": true,
-      "reason": "Actual dereference/typed field and corresponding Golden reader remain unproved. Retain OPEN; no-reference and inferred module names do not establish absence.",
-      "next_operation": "Trace actual enclosing object and loader before selecting Golden module; qualify full logical field/index domain and source extent.",
+      "reason": "Actual encoded Save failed text field at old23-entry ShdWindow index8 maps to native46-entry index19 through real IO/constructor/locale/behavior/render consumers. Complete nine Steam locale variants, including platform-changed locale3 encoding, are sealed; not a32-byte binary/English-only copy.",
+      "next_operation": "Bind actual M6c native save status, index19, real locale/font/input/window state and complete variable-length text with owned render/task lifetimes; no frozen M6b acceptance change.",
       "raw_pointer_parent_leads": [
         {
           "storage": "0x6371d0",
@@ -1291,16 +1317,23 @@
             "func_0025e8f0"
           ]
         }
-      ]
+      ],
+      "group": "localized-native-window-prompt",
+      "proof": "l1-c5-localized-window-prompts-proof.json",
+      "runtime_status": "pending-seam",
+      "old_entry_index": 8,
+      "native_entry_index": 19,
+      "old_live_bytes": 20,
+      "old_zero_alignment_bytes": 12
     },
     {
       "address": "0x00636de0",
       "size": 32,
-      "decision": "OPEN-retain",
+      "decision": "PROVEN",
       "false_pointer_rejections": [],
       "numeric_leads_not_proof": true,
-      "reason": "Actual dereference/typed field and corresponding Golden reader remain unproved. Retain OPEN; no-reference and inferred module names do not establish absence.",
-      "next_operation": "Trace actual enclosing object and loader before selecting Golden module; qualify full logical field/index domain and source extent.",
+      "reason": "Actual encoded Load this file text field at old23-entry ShdWindow index11 maps to native46-entry index20 through real selected-slot validity/confirmation/locale/behavior/render consumers. Native locale strings reach42B and require the complete native variable-length field, not old32-byte storage.",
+      "next_operation": "Bind actual M6c selected slot/mode/validity, index20, real yes/no/cancel/default selection, locale/font/window state and native text/render/task lifetimes.",
       "raw_pointer_parent_leads": [
         {
           "storage": "0x6371e8",
@@ -1314,16 +1347,23 @@
             "func_0025e8f0"
           ]
         }
-      ]
+      ],
+      "group": "localized-native-window-prompt",
+      "proof": "l1-c5-localized-window-prompts-proof.json",
+      "runtime_status": "pending-seam",
+      "old_entry_index": 11,
+      "native_entry_index": 20,
+      "old_live_bytes": 23,
+      "old_zero_alignment_bytes": 9
     },
     {
       "address": "0x00636e40",
       "size": 32,
-      "decision": "OPEN-retain",
+      "decision": "PROVEN",
       "false_pointer_rejections": [],
       "numeric_leads_not_proof": true,
-      "reason": "Actual dereference/typed field and corresponding Golden reader remain unproved. Retain OPEN; no-reference and inferred module names do not establish absence.",
-      "next_operation": "Trace actual enclosing object and loader before selecting Golden module; qualify full logical field/index domain and source extent.",
+      "reason": "Actual encoded Load failed text field at old23-entry ShdWindow index14 maps to native46-entry index23 through real normal/quick load outcome/constructor/locale/behavior/render consumers. Complete nine actual Steam encoded field variants are sealed; no old ordinal or NSO payload reuse.",
+      "next_operation": "Bind actual M6c load completion/error, index23, real locale/font/confirmation/window state, asynchronous readiness and owned render/task lifetimes.",
       "raw_pointer_parent_leads": [
         {
           "storage": "0x637200",
@@ -1337,16 +1377,23 @@
             "func_0025e8f0"
           ]
         }
-      ]
+      ],
+      "group": "localized-native-window-prompt",
+      "proof": "l1-c5-localized-window-prompts-proof.json",
+      "runtime_status": "pending-seam",
+      "old_entry_index": 14,
+      "native_entry_index": 23,
+      "old_live_bytes": 20,
+      "old_zero_alignment_bytes": 12
     },
     {
       "address": "0x0063a880",
       "size": 352,
-      "decision": "OPEN-retain",
+      "decision": "PROVEN",
       "false_pointer_rejections": [],
       "numeric_leads_not_proof": true,
-      "reason": "mt_scene contour data has a candidate enclosing pointer-table owner63a330; full shape count, per-shape vertex extents and actual indexed geometry consumer have not been recovered. A near-equal352-byte window is not structural proof.",
-      "next_operation": "Trace actual enclosing object and loader before selecting Golden module; qualify full logical field/index domain and source extent.",
+      "reason": "Actual19count/source-pointer tables identify shared43float2 points at shape8 outline/closing and shape9 special,344live+8alignment. Golden shape9 keeps a43-point reader; shape8 positively uses native92-vertex/321-index geometry. Both source roles and typed consumer split are sealed, not admitted from byte similarity.",
+      "next_operation": "Bind real shape/task/render-node input and the context-split native point/mesh consumers, transformations, render-state and buffer lifetimes through M6c; frozen M6b acceptance unchanged.",
       "raw_pointer_parent_leads": [
         {
           "storage": "0x63aa74",
@@ -1356,6 +1403,23 @@
           "consumers": [
             "func_00267b20"
           ]
+        }
+      ],
+      "group": "contextual-native-contour-bank",
+      "proof": "l1-c5-contour-role-split-proof.json",
+      "runtime_status": "pending-seam",
+      "selected_live_bytes": 344,
+      "selected_zero_alignment_bytes": 8,
+      "source_pointer_aliases": [
+        {
+          "index": 17,
+          "shape": 8,
+          "role": "outline-and-closing"
+        },
+        {
+          "index": 18,
+          "shape": 9,
+          "role": "special-single-pass"
         }
       ]
     },
@@ -1957,11 +2021,11 @@
     {
       "address": "0x0064b090",
       "size": 48,
-      "decision": "OPEN-retain",
+      "decision": "PROVEN",
       "false_pointer_rejections": [],
       "numeric_leads_not_proof": true,
-      "reason": "Actual dereference/typed field and corresponding Golden reader remain unproved. Retain OPEN; no-reference and inferred module names do not establish absence.",
-      "next_operation": "Trace actual enclosing object and loader before selecting Golden module; qualify full logical field/index domain and source extent.",
+      "reason": "Actual old64-entry quest-title pointer bank[47], named native cmpQuestItem.ctd getter and real notice variable0 consumer establish native index47. Golden English is The Shichiri Beach Guardian, not the old Samegawa wish title. All9 complete Steam64/128-byte fields are sealed; M2 offset3718 is a different-record padding/cross-record window.",
+      "next_operation": "Bind actual native quest index47 and all69 fields through real locale-selected camp archive/title getter and notice state; no old Samegawa title, old64 bound, old display ordinal or48-byte copy. M6c only.",
       "raw_pointer_parent_leads": [
         {
           "storage": "0x64b29c",
@@ -1972,7 +2036,14 @@
             "func_00354490"
           ]
         }
-      ]
+      ],
+      "group": "native-localized-quest-title",
+      "proof": "l1-c5-quest-title-field-proof.json",
+      "runtime_status": "pending-seam",
+      "logical_index": 47,
+      "native_record_count": 69,
+      "old_live_bytes": 38,
+      "old_zero_alignment_bytes": 10
     },
     {
       "address": "0x0064e9e0",

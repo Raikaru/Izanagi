@@ -41,9 +41,24 @@ For the PS2 noninterference witness only, a non-release native build may set
 `P4PC_GOLDEN_VFS_DORMANT=1`. The archives are registered in a dormant slot
 that VFS lookup never consults; this does not admit Golden mode or enable a
 PS2 fallback in release builds.
-The boot capability ledger also refuses unimplemented Golden BF commands,
-Golden script features and native asset families. Their presence in a static
-census is not evidence of dynamic reachability or implemented behaviour.
+## Gated refusals (owner ruling G-D1, 2026-11-26)
+
+An unimplemented capability that only some scripts, assets or actions need no longer stops the boot. These capabilities are *gated*: boot proceeds, logs `Golden capability gated`, and the item that needs the capability is refused where it is loaded or executed, with one logged line per distinct item (`p4pc: Golden gate: refused <subject>: <capability> (<detail>)`). Nothing is ever served or run wrongly: refusing is the only outcome.
+
+| Gated capability | Where it refuses |
+| --- | --- |
+| Golden BF command compatibility | Golden VFS open of a `.bf` script (`golden_bf_scan.h`): any call to a command the live PS2 tables do not implement refuses the whole script. The twelve Golden-only AI commands count as implemented only for battle scripts. Golden-only field/event/facility commands count as implemented only when `golden_bf_field.c` registers them: the PS2 interpreter override (`overrides/0029ad40.c`, `scrOpCallCommand`) keeps the retail path for every id the PS2 table implements and, in Golden mode only, looks the rest up in that table (the PS2 tables have four groups and are never rewritten). Debug builds only: `P4PC_GOLDEN_BF_RUNTIME_GATE=1` loads a script that still calls unimplemented commands as a labelled diagnostic; the interpreter then stops the session by name when (and only when) it executes one. |
+| Golden script feature compatibility | Same scan: non-PS2 opcodes (12, >= 35) or malformed FLW0 framing. |
+| Golden stage-A shortcuts | Listed in [golden-stage-a-deviations.md](golden-stage-a-deviations.md): blank debug atlas, save stamps, party visibility, transition tasks, and the battle voice partitions. |
+| Golden save stamps (BF 144..147, stage (a) deviation) | The day-schedule script's `GameStamp`/`GameStamp2` save prompts are skipped: 144/146 start and 145/147 continue at once, as if the player gave up. No save is offered and none is written until the Golden save UI exists (`golden_bf_field.c`; spec `specs/re/bf-scheduler-save-commands-i386.md`). |
+| Golden field transition and party commands (BF 4147, 16385..16387, stage (a) deviation) | 4147 (party visibility refresh) does nothing because no Golden field actor list exists in the PS2 guest; the "another world" transition tasks (16385 start, 16386 absent query, 16387 end) run to completion inside their commands: the transition flag is set and cleared, no screen fade is drawn (`golden_bf_field.c`; specs `bf-scheduler-save-commands-i386.md`, `bf-facility-another-world-i386.md`). |
+| native Golden asset families | Golden VFS open of SPR, ENV, FBN, HBN, MAP, FLD, CMR, PM1, PM2, PM3, PLG and CTB files (no native reader yet; the PS2 readers would misparse them). Debug builds only: `P4PC_GOLDEN_FAMILY_PASS=SPR,ENV` passes named families through as a labelled diagnostic. |
+| M8f-res:battle-common-14A8-1490 | Casting a Golden-only skill (port id at or above 576) and the BED400 common-resource owner abort with the named reason; retail skills cast unchanged. |
+| R7a-dep:M11-skill-card-UI-U1-U4, R7a-dep:M11-return-field-flow | Using a skill-card item aborts with the named reason. |
+| R7a-dep:shop-permissions-context-flags-U2-U3-U5 | Contextual item actions stay refused (`P4_ITEM_ACTION_ERROR`). |
+| P10-dep:E2-forced-retry-liveness | Not exercised by a normally reachable encounter; the unproven forced-mode loop is a documented residual risk, bounded by the Golden hang watchdog: after the first game frame, a frame counter that does not move for 120 s (`P4PC_GOLDEN_WATCHDOG_SECONDS`, 0 disables) stops the session with `p4pc: Golden watchdog: no game frame ...` and exit status 86 instead of a silent freeze. |
+
+A capability whose absence would change table content (EFFECT0/MODEL0 rows, name widths, expanded enemy/item model sources, names, the M6 binder, the image supplier ledger) stays boot-required. `p4_golden_mode_capability_available(name)` reports whether a gated capability has a registered adapter. A static census is not evidence of dynamic reachability or implemented behaviour.
 
 ## Native textures and atlas data
 
@@ -92,6 +107,28 @@ The capability ledger keeps EFFECT0 Golden rows (472×12) and MODEL0 Golden rows
 and expanded item models have separate refusals and owners. The image supplier
 ledger is a required capability: every M2 `golden_check` object must have one
 supplied value or an explicit per-object retention decision.
+### Expanded declaration rows (stage A1)
+
+`golden_expanded.c` registers the three adapters that stood between the table milestones and a Golden boot
+(`expanded enemy model sources`, `expanded item models`, `expanded entity names and descriptions`):
+
+- **R5.** Every Golden-only enemy (IDs 336..367) is declared with `P4_ENEMY_MODEL_SOURCE_NATIVE`: its model is its own
+  Golden model (`model/pack/em%03X`, selected by the enemy ID, M8c3's route), never a retail stand-in. Only the
+  `golden-mode` owner of an opted-in registry can name it (`p4_game_enemies_allow_native_models`); mods and PS2
+  declarations still need a retail model row. The install ships packs for IDs 0x150..0x164 only; an enemy whose
+  model is absent is refused by name by the native model route when it spawns. The MODEL1 rows travel as
+  `decl/enemy-model`.
+- **R7b.** The measured build has no Golden-only weapon: the 1,024 Golden-only item rows are kinds 6, 7, 8 and 9
+  (256 each), so no weapon model needs a mapping. The adapter proves that from the converted rows and refuses a
+  kind-0 row among the expanded IDs instead of guessing a model. Retail weapon rows keep their own model route.
+- **R8.** `decl/text` carries the NAME of every Golden-only skill (48), enemy (32) and item (1,024), converted from
+  the fixed-width banks (printable ASCII, validated by the text registry). The registries also require a DESCRIPTION
+  row, and the PS2 text registry cannot carry Golden's help text (M9 owns that routing), so the registry row is the
+  empty string: nothing is drawn from the registry for Golden-only help, and no text is invented.
+
+`tests/golden_expanded_test.c` covers the producers on synthetic banks; `golden_expanded_steam_test` runs them against
+the installed Steam build on the owner PC (skips without `P4PC_GOLDEN_STEAM`).
+
 The data-driven AICALC9/10 admission validates its six raw AI dependencies and
 programs and requires the M7a SKILL1 projection. Its registration does not
 satisfy the independent M6b image-supplier ledger or other Golden refusals.
@@ -104,7 +141,7 @@ The approved-output assembler prepares the retail prefixes of ITEM, SKILL and UN
 
 MODEL0 remains one byte-identical 11×382 backing block through the cache and packed guest loader. Golden-only consumers select the widened stride, 32 motion records and the kind byte at `+0x17C`; PS2 keeps its original layout. Hit-ordinal reads remain unchecked against row boundaries, retaining motion, tail and next-row aliases in the actual guest backing. Motion timing retains binary32 arithmetic and defined AArch64 float-to-integer behavior. Extra animation assets remain M8c's responsibility.
 
-Golden passive SKILL0 `FF` is signed NONE, transported as `FFFFFFFF` and serialized back to `FF`; its auxiliary byte is preserved. Inheritance bucket 18 is a separate namespace, not semantic element 18. Only an inactive `golden-mode` source-owned declaration receives this explicit sentinel admission; arbitrary authored and non-Golden declarations still require a registered element. Inactive Golden semantic definitions expose no active metadata row.
+Golden passive SKILL0 `FF` is signed NONE, transported as `FFFFFFFF` and serialized back to `FF`; its auxiliary byte is preserved. Inheritance bucket 18 is a separate namespace, not semantic element 18. Only a `golden-mode` source-owned declaration receives this explicit sentinel admission (the passives and the Golden-only actives that the install ships without an element: 25 of the 32 added actives, measured on the Steam build); arbitrary authored and non-Golden declarations still require a registered element. Inactive Golden semantic definitions expose no active metadata row.
 
 The full EFFECT0 and SKILL1 rows are copied from verified cache extras before cache buffers are released. The native completion fence publishes their sidecar only after checking the PS2-shaped prefixes; EFFECT accessors use an allocated contiguous native guest block, retaining unchecked surrounding-memory reads. Result markers have action-address/UID lifetimes, distinct from PS2 reaction, reflection and message fields. Packet delay sidecars preserve values above32767 through native allocation, stepping and release; ordinary signed16 delays need no sidecar allocation and the non-Golden branch is unchanged.
 
@@ -205,8 +242,8 @@ an image-manifest/cache-key digest in the actual builder's native source ledger
 before seal. Binding requires that exact sealed builder and its native-use
 context, rehashes every object, validates destination bounds and overlap, installs
 widened banks, backs up and writes fixed guest ranges, and authenticates readback
-before marking the exact issued native origin used. It runs after ELF load and
-table seal but before exposure or any guest entry. A second bind is refused.
+before marking the exact issued native origin used. It runs after image creation
+and table seal but before exposure or any guest entry. A second bind is refused.
 Failure or pre-exposure rollback restores the image and clears widened banks;
 explicit post-drain teardown releases retained bytes. PS2 does not capture or
 register an image origin, and binding in PS2 mode is a no-op.
@@ -395,3 +432,117 @@ selection, speaker and control-token views, native FNT glyph decoding and
 metrics, and a Golden-only RGBA page-rendering seam. The English path does not
 reuse the PS2 RAW space/glyph mapping. No payload or system font is shipped.
 M9 still owns UI consumer routing, dynamic controls and R8 admission.
+
+## Composed-image admission (M10)
+
+Golden startup selects `golden_composed`, not the PS2 ELF loader or the player
+disc picker. Before source/package preparation it irreversibly forbids physical
+disc indexing, including inherited `P4PC_ISO`, explicit mounts and development
+hybrid requests. PS2 startup keeps its original ELF/disc branch.
+
+`tools/golden_mode/image_manifest.py` joins M2 metadata, committed symbol words,
+active pinned decomp C definitions, the committed cohort-4 route ledger, and
+an exact committed L0 source ledger. Its output is
+`golden_image_manifest.inc` plus metadata-only
+`config/golden_image_manifest.json`. Every unresolved object retains its exact
+address, extent, owner and named dependency; an M2 supplier label is not bytes.
+Unconditional fixed-width C initializers require exact named extents. Symbol
+zeros require M1's code-only class and exact M2 function/label/zero counts.
+The 6,384-byte SDK data extent comes only from explicit assembly data directives
+in committed decomp `e76a002052a72861c05f40278d860b8e87dd179a`.
+
+The original raw L0 source admissions at
+`8792254dc1b3f6ffe28490f2df794ab3c3e41f89` cover 313 whole Steam spans
+(5,196 destination bytes). The selected source ledger is
+`76ffcc63c54e1ae4f19197e379c90f9283a1c18c`; structural, code and removal
+proofs retain their actual native seams instead of becoming raw suppliers.
+Generation never reads an executable, ELF, disc or private RE evidence.
+The runtime cache verifies the complete pinned loose file or decompressed
+terminal member, then every whole span. Offsets are file/member offsets, not
+RVAs; nested names retain their parent chain. Partial matches, layouts,
+pointers and OPEN candidates supply no raw bytes. Steam-derived bytes are
+never compiled or distributed; source provenance remains separate from
+runtime qualification.
+
+The global DEBUG control certificate published at
+`d1ad8f0c1a29e1b3830f67211badb7af2aa356ac` validates all six owner proofs and
+both census seals from that unchanged source tree, independent of selected
+rows. Wholly admission-covered M2 objects are omitted from runtime image,
+cache targets, fixups and dependency closure without changing their audit
+identity or source-class census. Larger real suppliers refuse; descriptor
+stride never invents a data extent. Bare `DEBUG` and malformed/unsealed
+controls fail `golden-debug-exclusion-contract-invalid`. Forbidden byte access
+fails `golden-debug-exclusion-row-access`; excluded ordinary functions and
+original scoped sequence IDs fail `golden-debug-exclusion-dispatch` before
+body, hook/bypass or task side effects. Unrelated Golden namespaces, evidence
+witnesses and original PS2 execution are not blanket-disabled. Immutable
+compiled entry guards must exactly cover the validated policy before Golden
+ingestion/dispatch. Exact proof text is metadata, replayed offline at build
+time without Git or game files.
+
+The image cache reuses the existing verified, atomic private-cache backend
+under SDL preference identity `p4pc/Persona4Image`, distinct from M6's
+`p4pc/Persona4` table family so pruning one cannot evict the other. Its key
+includes complete offset-domain hashes and the compiled plan/schema; one
+packed object avoids one file/allocation per span. Warm loads recheck each
+span against its compiled hash as well as the generic cache seals.
+
+The provider validates every extent and names every missing code-reference
+dependency before opening any installation file or touching the arena.
+Only after this preflight and source verification does it zero RAM and copy
+committed/static and verified Steam bytes to retail addresses. M6/M6b ranges
+come from the actual compiled binder registry, not a duplicate list. They are
+only reservations until the loader's mandatory final check verifies the sealed
+table/image cohort. Source-plan membership alone never permits publication.
+Refusal never invokes the ELF loader; selecting composition permanently
+forbids direct ELF fallback and all physical-disc/hybrid requests, including
+release builds. Section-write authorization is not broadened.
+
+### Diagnostic PS2 fill (debug builds only, owner decision D-C)
+
+A build without `NDEBUG` may, when `P4PC_GOLDEN_DIAG_PS2_ELF` names the developer's own PS2 executable (the
+`SLUS_217.82` file, never a disc, an ISO or `P4PC_ISO`), fill the guest-image objects that no Golden source, M6/M6b
+binder reservation or gated reservation supplies yet from that file's loadable segments, so Golden gameplay can be
+witnessed before the supplier list is empty. It is the last resort of the suppliers, an object must lie wholly in one
+loadable segment, and the debug-control row check still refuses a forbidden row. The boot prints a banner, the loader
+reports `run_mode=golden-diagnostic-ps2-fill reference_eligible=false`, and `p4_golden_diag_ps2_active()` says so.
+Release builds compile none of it (not even the variable's name), and the PS2 retained values still need their own
+decision before they may ship (D-A). The diagnostic does not lift any other refusal: the table adapters, the gated
+BF/asset families and every capability above stay as they are, so it brings the boot forward only by the image
+objects. Evidence from such a run is a development witness, never a receipt for a Golden claim.
+
+The manifest is deliberately not a successful Golden boot: exact named
+`pending:M6b`, `pending:L0`, `pending:M8d2`,
+`pending:M8c3-ingame-amd`, `pending:M8g-spr` and the battle-root dependency
+`M8f-res:battle-common-14A8-1490` remain refused until their real owning
+implementations qualify. No source-buffer readiness substitutes for these.
+
+`golden_loader_policy` exercises the production loader's control flow with
+synthetic dependencies: Golden composition instead of ELF loading, no-argument
+disc-picker bypass, configuration/source/seal refusal, and unchanged PS2
+fallback. Separate request-log fixtures instrument the production image/VFS
+open boundaries, including release objects. Refusal, success and forbidden
+fallback each use a fresh startup process: Win32 maps its EE page once, not via
+an in-process image reload. Native image diagnostics have
+exact-caller CRT review in `config/crt_host_adapters.json`; this grants no
+game-parser, guest CRT value or file-reader permission to the composed provider.
+
+The cohort-4 resource API captures Golden identities at submission, keeps
+pending requests independent, owns source bytes until final release, publishes
+only at the scheduler frame boundary, and resolves exact English/base CPK
+member chains and parent-qualified ARC members. NPC variants and boss-end cues
+implement the committed exact-seam addendum. The E826 request remains E826;
+there is no E862 alias, old-name disc fallback, cue-to-AWB-index assumption or
+authored silence. Source readiness does not attest asset-format compatibility:
+the full native consumer/ACB playback and owning-task integration must qualify
+before the corresponding M6b directory seam can be marked bound.
+
+
+Golden's raw `SYSTEM/Voice` setting uses `[system] voice` in the same per-user
+INI lifecycle as other native settings. Its absent-setting default is zero;
+nonzero values are preserved as u32 rather than inferred from English text
+locale. Golden boot hydrates it, and a successful setter persists before
+publishing state. Malformed values refuse instead of silently selecting a
+language. Pending resource identities retain the raw Voice value captured by
+their owning task; changing settings does not rewrite in-flight identities.
+

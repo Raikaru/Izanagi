@@ -7,7 +7,7 @@ f32 datScriptCalcFloat(u32 term, s32 parameter)
 static f32 p4_calc_float(u32 term, s32 parameter,
     const P4GameActionFrame *p4_frame, const P4GameAffinityQuery *p4_query)
 {
-    f32 result;
+    f32 result = 0.0f;
     u16 *unit;
     u8 *command;
     s32 affinityPercent;

@@ -65,10 +65,13 @@ static char *manifest(const P4GoldenCacheIdentity *id, char key[65])
 static int join(char out[PATH_CAP], const char *a, const char *b)
 {
 #ifdef _WIN32
-    int n = snprintf(out, PATH_CAP, "%s\\%s", a, b);
+    const char *separator = "\\";
 #else
-    int n = snprintf(out, PATH_CAP, "%s/%s", a, b);
+    const char *separator = "/";
 #endif
+    size_t length = strlen(a);
+    int n = snprintf(out, PATH_CAP, "%s%s%s", a,
+                     length && (a[length-1] == '/' || a[length-1] == '\\') ? "" : separator, b);
     return n > 0 && n < PATH_CAP ? 0 : -1;
 }
 static char fold(char c)

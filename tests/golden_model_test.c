@@ -90,6 +90,23 @@ static void graph_vectors(void)
     uint8_t neck[100]={0}; memcpy(neck,"CHNK",4); w32(neck+4,1); memcpy(neck+8,"NECK_BENDER",11); w32(neck+24,0x2d0); w32(neck+28,68);
     w32(neck+32,1); memcpy(neck+36,"neck.GMO",8); w32(neck+68,32); memcpy(neck+72,gmo,28);
     assert(p4_golden_model_parse(neck,sizeof neck,&m,error,sizeof error)); /* declared GMO is truncated */
+    /* An AMD carrying an EFFECT_EPL adjunct next to its MODEL_DATA: the static check refuses it (M8f U11) unless the field-scenery stage-A switch is set. */
+    {
+        uint32_t fx=fixture(0,0,0x103); static uint8_t effect_amd[65536 + 128]; memset(effect_amd,0,sizeof effect_amd);
+        memcpy(effect_amd,"CHNK",4); w32(effect_amd+4,2);
+        memcpy(effect_amd+8,"MODEL_DATA",10); w32(effect_amd+24,0x101); w32(effect_amd+28,fx); memcpy(effect_amd+32,b,fx);
+        uint32_t at=32+fx; memcpy(effect_amd+at,"EFFECT_EPL",10); w32(effect_amd+at+16,0x2e0); w32(effect_amd+at+20,4); w32(effect_amd+at+24,0x11223344);
+        P4GoldenModelScene es={0};
+        assert(!p4_golden_model_scene(effect_amd,at+28,&es,error,sizeof error));
+        assert(p4_golden_model_static_check(&es,error,sizeof error) && strstr(error,"effect adjunct"));
+        assert(p4_golden_model_ignore_effect_adjuncts(1)==0);
+        error[0]=0; int refused=p4_golden_model_static_check(&es,error,sizeof error);
+        assert(!strstr(error,"effect adjunct"));
+        (void)refused;
+        assert(p4_golden_model_ignore_effect_adjuncts(0)==1);
+        assert(p4_golden_model_static_check(&es,error,sizeof error) && strstr(error,"effect adjunct"));
+        p4_golden_model_scene_free(&es);
+    }
     P4GoldenVertexLayout layout; assert(!p4_golden_model_layout(2|(2<<5)|(2<<7)|(1<<9)|(5<<14),3,0,&layout)); assert(layout.stride==22);
     assert(!p4_golden_model_layout(2|(2<<5)|(2<<7),3,3,&layout)); assert(layout.uv_sets==4 && layout.position==22 && layout.stride==28);
 }

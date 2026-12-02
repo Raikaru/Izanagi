@@ -3,7 +3,7 @@
 Golden mode milestone 1 measures the user's own install: names, sizes, hashes
 and format signatures. These readers parse in memory and return metadata; the
 callers never write payload bytes anywhere. The formats are the ones the C
-reader already implements (include/p4pc/golden_source.h, docs/modding/golden.md):
+reader already implements (include/p4pc/golden_source.h):
 
 - CRI CPK: a "CPK " chunk whose @UTF header names the TOC; the "TOC " chunk's
   @UTF table has one row per member (DirName, FileName, FileSize, ExtractSize,

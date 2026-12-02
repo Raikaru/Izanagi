@@ -9,8 +9,14 @@ enabled = example.one, example.two
 load_order = example.two, example.one
 ```
 
+A mod that no longer ships stays out of the way: `p4pc.golden` (the PS2-mode Golden overlay, removed in favour of
+Golden mode) is dropped from `enabled` and `load_order` when the INI is read, so an old INI that named it starts
+normally. The INI is rewritten without it the next time the mod list is changed.
+
 By default the installation root is `mods/` beside that INI, on Windows, Linux,
-macOS, Android and iOS. `[mods] directory` selects another root; `P4PC_MOD_DIR` overrides
+macOS, Android and iOS. On Android that is `mods/` inside the app's private
+files, which no file manager can reach: install mods with the launcher's
+**Import mod** button instead ([Android install](start/install.md#android)). `[mods] directory` selects another root; `P4PC_MOD_DIR` overrides
 it. An explicit directory is interpreted as a host path, relative to the working
 directory when not absolute. `P4PC_MODS=0` overrides all configuration and disables
 mods; `1` permits the configured enabled list but does not enable installed mods.
@@ -21,8 +27,11 @@ Synthetic unit fixtures stage their own bounded inputs without player settings.
 
 Mods made for this port ship read-only in the game program's own `mods/`
 directory (`SDL_GetBasePath()`: beside the Windows exe, `usr/bin/mods` in the
-Linux AppImage, `Contents/Resources/mods` in the macOS app; the Android package
-ships none). The MODS catalog lists them beside the player's installations and
+Linux AppImage, `Contents/Resources/mods` in the macOS app). The Android APK
+carries the same tree as assets and the app unpacks it, read-only, to
+`files/bundled-mods` in its private storage on the first start after an
+install or update; the launcher passes that folder as `P4PC_BUNDLED_MOD_DIR`,
+so everything below holds there too. The MODS catalog lists them beside the player's installations and
 the enabled list finds them, but installation never enables one and nothing
 writes `p4pc.ini` for them. A valid player installation with the same id hides
 the shipped copy, both in the catalog and at startup, and is reported: the

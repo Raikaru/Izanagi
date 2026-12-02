@@ -6,6 +6,9 @@
 # retail image, never committed; `systems_gate.sh --make-ref <p4pc> <scenario>` writes it from the current build).
 #   scenario fusion      Velvet Room > Fuse Personas > Normal Spread; stop at the first selection list
 #   scenario compendium  Velvet Room > Check Compendium > View Compendium
+#   scenario compendium_pages  Velvet Room > View Compendium, then the description page (L1/R1), skill info and list of five Personas in turn; no reference image: the walk must finish and the game survive (public issue 20)
+#   scenario compendium_desc  Velvet Room > View Compendium > Pixie's page, L1 to the description page; no reference image: tests/compendium_desc_check.py judges the frame (name plate, text box, 3D model; public issue 20)
+#   scenario velvet_menu  Velvet Room's command menu ("What will you do?"), frame 3899 of the compendium walk; no reference image: tests/velvet_menu_check.py looks for the highlighted row's flourish
 #   scenario club        Navigator > club > stage steps > floor-selection prompt
 #   scenario minimap     Marukyu 1F, standing in the first room: the minimap (explored cells, player arrow, enemy dots, stairs star) in the corner. The whole frame is compared, so ctest passes a limit of 0.7 percent
 #   scenario game1f      Rise's navigator > Go to the game: Void Quest's entry room, its CHECK, 1F
@@ -18,6 +21,10 @@
 . "$(dirname "$0")/input_guard.sh"
 
 make=0
+noref=
+check=
+checkargs=
+nodone=
 if [ "$1" = "--make-ref" ]; then make=1; shift; fi
 prog=$1
 scenario=$2
@@ -26,6 +33,9 @@ goal=-1:-1
 case $scenario in
     fusion) script=apollo_velvet_fusion_gate.txt; gate=4400 ;;
     compendium) script=apollo_velvet_compendium_gate.txt; gate=4300 ;;
+    compendium_pages) script=apollo_velvet_compendium_pages.txt; gate=14000; noref=1 ;;
+    velvet_menu) script=apollo_velvet_compendium_gate.txt; gate=3900; noref=1; nodone=1; check=velvet_menu_check.py ;;
+    compendium_desc) script=apollo_velvet_compendium_desc.txt; gate=5700; noref=1; check=compendium_desc_check.py; checkargs=--model-right ;;
     club) script=apollo_club_floor_menu_gate.txt; gate=5950 ;;
     minimap) script=apollo_club_1f.txt; gate=8300; refname=systems_minimap_async ;;
     game1f) script=apollo_game_1f_gate.txt; gate=6000; refname=systems_game1f_faced ;; # its enemies steer by their facing: the reference is from the build where walkers face their way
@@ -48,18 +58,27 @@ if [ ! -d "$saves" ]; then
     exit 77
 fi
 ref=${P4PC_REF_DIR:-$(dirname "$P4PC_ISO")/refs}/${4:-${refname:-systems_$scenario}}.rgb
-if [ $make = 0 ]; then
+if [ -n "$noref" ] && [ $make = 1 ]; then
+    echo "systems_gate: $scenario has no reference image" >&2
+    exit 2
+fi
+if [ -n "$noref" ]; then
+    :
+elif [ $make = 0 ]; then
     sh "$(dirname "$0")/../tools/ref_guard.sh" --file "$ref" || exit 1
 elif [ -e "$ref" ]; then
     echo "ref_guard: refusing to overwrite $ref; generate into a fresh P4PC_REF_DIR, then stage a new filename for the cutover" >&2
     exit 1
 fi
 here=$(cd "$(dirname "$0")" && { pwd -W 2>/dev/null || pwd; })
+check_dir=$(CDPATH= cd -- "$(dirname "$0")" && pwd)   # the check runs under the MSYS python3 on Windows: an MSYS path, not pwd -W's drive path
 . "$(dirname "$0")/artifacts.sh"
 gate_artifacts_begin p4pc_systems_gate || exit 1
 mkdir -p "$work/card/mc0" && cp -r "$saves"/. "$work/card/mc0/" || exit 1
 cd "$work" || exit 1
-if [ $make = 1 ]; then
+if [ -n "$noref" ]; then
+    export P4PC_WALK_LOG=1   # the log's `walk script done` line proves every press ran
+elif [ $make = 1 ]; then
     mkdir -p "$(dirname "$ref")"
     export P4PC_CAPTURE_RGB="$ref"
 else
@@ -73,5 +92,12 @@ grep -a "new-game gate\|p4pc turbo:" "$work/boot.log" | tail -n 4
 if [ $rc -ne 0 ]; then
     echo "systems_gate: $scenario: p4pc exited $rc"
     tail -n 20 "$work/boot.log"
+fi
+if [ $rc -eq 0 ] && [ -n "$noref" ] && [ -z "$nodone" ] && ! grep -aq 'walk script done' "$work/boot.log"; then
+    echo "systems_gate: $scenario: the walk did not finish before the gate"
+    exit 1
+fi
+if [ $rc -eq 0 ] && [ -n "$check" ]; then
+    python3 "$check_dir/$check" "$work/gate_$((gate - 1)).png" $checkargs || rc=$?
 fi
 exit $rc

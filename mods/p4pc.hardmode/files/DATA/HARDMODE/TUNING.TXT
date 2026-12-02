@@ -312,8 +312,8 @@ none.304 = 1
 
 # Per-enemy overrides replace a class or epoch value for one enemy ID and one
 # difficulty (`<mode>.<field>`, fields as above plus damage). `golden.` before
-# the key applies it instead while p4pc.golden's ENEMIES group gives the enemy
-# Golden's row; a retail-fit value never applies to a Golden row. The retail
+# the key applies it instead when the enemy baseline is Golden's row (a
+# p4pc.golden companion publishes it; none is bundled now); a retail-fit value never applies to a Golden row. The retail
 # rows are hard mode's qualified baseline; every `golden.` value is
 # experimental (v1 preview, 2026-11-10).
 

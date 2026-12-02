@@ -42,6 +42,48 @@ destination locals retain the retail 64-bit width and narrow only at original us
 return bits, destination bytes/canaries, end/consumed counts and guest errno;
 it never substitutes native calls inside the retail execution.
 
+## Float exceptions (`P4PC_FPTRAP`)
+
+The EE has no NaN, no Inf and no float exceptions, so a host SSE operation that raises one means either an EE-emulation
+helper doing it on purpose (the host adder overflowing to +-FLT_MAX under round toward zero, a clamped divide, the libm
+translations) or a place where the port computes what the PS2 never would: a float-to-int conversion of an out-of-range
+value, a division by an uninitialised value, a host-only matrix. `P4PC_FPTRAP=log` (Linux x86-64 only; every other build
+ignores it) unmasks invalid-operation, divide-by-zero and overflow on the game thread (`P4PC_FPTRAP_KINDS=invalid,div0,overflow`
+selects among them) and catches the SIGFPE (`src/platform/ee_float.c`, end of file): it records the faulting instruction and its
+caller, lets that one instruction complete with the exceptions masked (a single-step) and re-arms the trap, so a run lists every
+site instead of stopping at the first. Rows (`p4pc: fptrap: ... site=exe+0x.. caller=exe+0x.. hits=N prog=NAME`) print as sites
+first appear and again, with counts, at exit; `P4PC_FPTRAP_LOG=<file>` appends them to a file. `P4PC_FPTRAP=abort` hands the
+first site in the executable to the crash handler instead, which is the mode for a program that has been cleaned up. Another
+thread inherits the unmasked state from its creator; when it faults outside the executable (a GL driver, llvmpipe's generated
+code, FFmpeg) it is switched back to masked for good, and a library fault on the game thread is attributed to its nearest
+caller in the executable.
+
+The CI flavour is the environment, not a build: a Linux x86-64 test run with `P4PC_FPTRAP=log` set (every test and scene walk inherits it)
+runs the whole suite with the trap on, and `P4PC_FPTRAP_LOG=<file>` collects every process's rows (CTest keeps the output of failing tests only). The
+differential harnesses `ovdiff*` and `mipsdiff*` install their own SIGFPE handler after start-up, so they report a driver's or a fuzzed call's float
+exception as their own crash: leave them out of a trapped run. `python tools/fptrap_report.py --bin <build dir> <LastTest.log>`
+resolves the offsets with `llvm-symbolizer` (inlined frames included) and sorts the sites into *expected* (innermost frame in the EE
+numerics listed in `config/fptrap_expected.json`), *driver* (a fault inside the GL driver or a media library), *packed* and *suspects*; for an expected
+site, the callers it prints are the guest functions whose adds and divides overflowed. A packed site (`packed=1`: the instruction is a packed SSE
+operation) is listed apart because the exception can come from a lane the compiler padded with zeros or leftovers (an `unpcklps`-built operand into a
+`divps` is the usual shape: the first scenes64 run saw 214 such sites with 331 M hits and 66 scalar sites with 8,654), so only a **scalar** site that is neither
+expected nor a driver is a suspect, and the exit status counts those: it exits 1 while one exists. `tests/fptrap_test.py` pins the behaviour with a program built
+against `ee_float.c`: every kind reported once per site, the run continuing with the masked results, re-arming, the abort mode, kind
+selection, the library and other-thread cases and the log file.
+## No fused multiply-add
+
+The EE multiplies and adds in separate, individually rounded operations, so a compiler must not contract
+`a * b + c` into one fused instruction. Every target is built with `-ffp-contract=off`, and the build checks the
+result instead of trusting the flag: `tools/check_no_fma.py` (policy `config/no_fma.json`) disassembles the objects
+with `llvm-objdump` and fails on `fmadd`/`fmsub`/`fnmadd`/`fnmsub`/`fmla`/`fmls` (AArch64: Android, macOS arm64,
+Linux AArch64) or `vfmadd*`/`vfmsub*`/`vfnmadd*`/`vfnmsub*` (x86-64: Linux, Windows). The check is a build step
+(`p4nofma_*` beside the CRT audit in `cmake/sources/020-crt.cmake`) over the rewritten decomp units, the port
+sources and the EE launcher objects of every 64-bit profile, so a dropped flag, a new target or a changed toolchain
+breaks the build. A scan that sees too few float instructions (an empty list, a stripped file, an objdump that cannot
+read the architecture) fails as well, never passes. Vendored libraries (SDL, FFmpeg, the C library) are outside it.
+`tests/no_fma_test.py` pins the parser on canned listings and, where `clang` is installed, compiles the same function
+for AArch64, x86-64 with FMA hardware and macOS arm64 to show that the flag changes the object.
+
 ## fp-bit ABI
 
 `src/platform/ps2_fpbit.c` implements `__pack_f` (`0044db98`), `__unpack_f` (`0044dc50`),

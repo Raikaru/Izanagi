@@ -6,7 +6,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifndef P4CFG_CONSOLE
 #include <SDL3/SDL.h>
+#endif
 #include "p4pc/hostpath.h"
 
 #define MAX_ENTRIES 96
@@ -30,13 +32,19 @@ static const struct {
 } kEnv[] = {
     {"video.fullscreen", "P4PC_FULLSCREEN"}, {"video.width", "P4PC_WINDOW_W"}, {"video.height", "P4PC_WINDOW_H"}, {"video.vsync", "P4PC_VSYNC"},
     {"video.resolution", "P4PC_RESOLUTION"}, {"video.fit", "P4PC_PRESENT_FIT"}, {"video.present", "P4PC_PRESENT"}, {"audio.volume", "P4PC_VOLUME"},
+    {"audio.latency", "P4PC_AUDIO_LATENCY"},
+    {"video.cutscene_fov", "P4PC_CUTSCENE_FOV"},
     {"input.deadzone", "P4PC_STICK_DEADZONE"},
     {"video.aspect", "P4PC_ASPECT"},
-    {"video.movie_fit", "P4PC_MOVIE_FIT"},
+    {"video.movie_fit", "P4PC_MOVIE_FIT"}, {"video.dynamic", "P4PC_DYNRES"}, {"video.feedback", "P4PC_FEEDBACK"},
     {"lockstep.directory", "P4PC_LOCKSTEP_DIR"}, {"lockstep.hotkey", "P4PC_LOCKSTEP_HOTKEY"}, {"lockstep.interval", "P4PC_LOCKSTEP_INTERVAL"},
     {"game.mode", "P4PC_MODE"},
+    {"movie.hwdecode", "P4PC_MOVIE_HWDECODE"}, {"movie.hwverify", "P4PC_MOVIE_HWVERIFY"}, {"movie.gpuscale", "P4PC_MOVIE_GPUSCALE"},
+    {"movie.gpu", "P4PC_MOVIE_GPU"},
+    {"updates.check", "P4PC_UPDATE_CHECK"},
 };
 
+#ifndef P4CFG_CONSOLE
 const char *p4cfg_template(void)
 {
     return "# Persona 4 PC settings. Delete a line to get its default; P4PC_* environment variables override this file (docs/platform/settings.md).\n"
@@ -56,12 +64,15 @@ const char *p4cfg_template(void)
            "height = 960\n"
            "# auto: wait for the display's vertical blank when it runs at 60 Hz, else pace by the clock; on: always wait for the display; off: never.\n"
            "vsync = auto\n"
-           "# Internal rendering resolution: native (fitted output pixels), WxH, or scale:N (1 to 8 times the original).\n"
-           "resolution = scale:1\n"
+           "# Internal rendering resolution: native (fitted output pixels), native:N (native, at most N times the original), WxH, or scale:N (1 to 8 times the original).\n"
+           "# Left out (the default): native:3 on a computer, native:2 on a phone. Test and harness runs always draw at scale:1.\n"
+           "# resolution = native:3\n"
            "# 4:3: original picture; 16:9: wider horizontal view; auto: match the window without stretching the interface.\n"
            "aspect = 4:3\n"
            "# Movies only: bars keeps the original picture; zoom fills uniformly and crops centrally; stretch fills non-uniformly.\n"
            "movie_fit = bars\n"
+           "# Enhanced resolutions only: native keeps the previous-frame copy that the afterimage and haze effects blend in at the original 640x448 sample grid (as the PS2 drew it, and cheaper); full copies it at the render resolution.\n"
+           "feedback = native\n"
            "# How the picture fills the window: 4:3 (bars), integer (4:3 at a whole multiple of 640x480 that fits, bars), stretch (the whole window).\n"
            "fit = 4:3\n"
            "# blit: draw offscreen and fit to the window (needed for scale, resizing, fit); direct: draw into the window as is; auto: blit when this file asks for it.\n"
@@ -70,6 +81,9 @@ const char *p4cfg_template(void)
            "[audio]\n"
            "# 0 to 100.\n"
            "volume = 100\n"
+           "# normal: the ordinary output path with the system's own buffer (the default). low: the fastest path the phone offers, the least delay; some phones crackle on it.\n"
+           "# safe: normal plus extra audio queued ahead of the speaker (a little more delay).\n"
+           "# latency = normal\n"
            "\n"
            "[input]\n"
            "# Optional extra stick dead zone (0 to 50 percent); the game already has its own.\n"
@@ -120,6 +134,10 @@ const char *p4cfg_template(void)
            "enabled =\n"
            "# Packages default to packs/ beside this file; P4PC_PACK_DIR overrides packs.directory.\n"
            "\n"
+           "[updates]\n"
+           "# 1: look on GitHub once a day for a newer release and say so in the in-game Config (SUPPORT). One request, nothing about you is sent; 0 never asks.\n"
+           "check = 1\n"
+           "\n"
            "[lockstep]\n"
            "# Sessions are started by the lockstep developer tooling. F9 marks the exact game frame for both sides.\n"
            "# directory is set by the launcher; leave unset for normal play without recording.\n"
@@ -129,10 +147,13 @@ const char *p4cfg_template(void)
 
 static int sVideoDone;
 static P4CfgVideo sVideo;
+#endif
 
 void p4cfg_clear(void)
 {
+#ifndef P4CFG_CONSOLE
     sVideoDone = 0;
+#endif
     sCount = 0;
     sLoaded = 0;
     sPath[0] = '\0';
@@ -178,6 +199,71 @@ static void put(const char *key, const char *val)
         snprintf(sEntries[sCount].key, KEY_LEN, "%s", key);
         snprintf(sEntries[sCount].val, VAL_LEN, "%s", val);
         sCount++;
+    }
+}
+
+/* Mod ids that no longer ship. A settings file (or a saved mod list) may still
+ * name one in mods.enabled or mods.load_order; it is dropped as the file is
+ * read, so such a file loads as if the mod had never been enabled. The file is
+ * rewritten without it the next time the player changes the mod list. */
+static const char *const kRetiredMods[] = {"p4pc.golden"};
+
+static int retiredMod(const char *id, size_t size)
+{
+    size_t i;
+
+    for (i = 0; i < sizeof kRetiredMods / sizeof kRetiredMods[0]; i++) {
+        if (strlen(kRetiredMods[i]) == size && memcmp(kRetiredMods[i], id, size) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void dropRetiredMods(const char *key)
+{
+    int k;
+
+    for (k = 0; k < sCount; k++) {
+        char kept[VAL_LEN];
+        size_t used = 0;
+        int dropped = 0;
+        const char *c;
+
+        if (strcmp(sEntries[k].key, key) != 0) {
+            continue;
+        }
+        for (c = sEntries[k].val; *c != '\0';) {
+            const char *end = strchr(c, ',');
+            const char *first = c, *last;
+
+            end = end != NULL ? end : c + strlen(c);
+            last = end;
+            while (first < last && isspace((unsigned char)*first)) {
+                first++;
+            }
+            while (last > first && isspace((unsigned char)last[-1])) {
+                last--;
+            }
+            if (last > first && retiredMod(first, (size_t)(last - first))) {
+                dropped = 1;
+            } else if (last > first) {
+                size_t size = (size_t)(last - first);
+
+                if (used != 0) {
+                    kept[used++] = ',';
+                }
+                memcpy(kept + used, first, size);
+                used += size;
+            }
+            c = *end != '\0' ? end + 1 : end;
+        }
+        kept[used] = '\0';
+        if (dropped) {
+            fprintf(stderr, "p4pc: settings: %s: dropped a mod that no longer ships\n", key);
+            snprintf(sEntries[k].val, VAL_LEN, "%s", kept);
+        }
+        return;
     }
 }
 
@@ -232,8 +318,11 @@ void p4cfg_parse_text(const char *text)
             put(full, v);
         }
     }
+    dropRetiredMods("mods.enabled");
+    dropRetiredMods("mods.load_order");
 }
 
+#ifndef P4CFG_CONSOLE
 int p4cfg_player_run(void)
 {
     static const char *const kTest[] = {"P4PC_TURBO",      "P4PC_VIRTUAL_CLOCK", "P4PC_HIDDEN_WINDOW", "P4PC_AUTOPRESS", "P4PC_AUTOPRESS_NEWGAME",
@@ -255,6 +344,7 @@ int p4cfg_player_run(void)
     return !(drv != NULL && (strcmp(drv, "offscreen") == 0 || strcmp(drv, "dummy") == 0));
 }
 
+#endif
 void p4cfg_load(void)
 {
     const char *over;
@@ -272,6 +362,7 @@ void p4cfg_load(void)
     if (over != NULL && over[0] != '\0') {
         snprintf(sPath, sizeof sPath, "%s", over);
     } else {
+#ifndef P4CFG_CONSOLE
         char *pref = SDL_GetPrefPath("p4pc", "Persona4");
 
         if (pref == NULL) {
@@ -279,6 +370,9 @@ void p4cfg_load(void)
         }
         snprintf(sPath, sizeof sPath, "%sp4pc.ini", pref);
         SDL_free(pref);
+#else
+        return; /* The console entry point owns explicit configuration selection. */
+#endif
     }
     f = p4_host_fopen(sPath, "rb");
     if (f != NULL) {
@@ -294,6 +388,7 @@ void p4cfg_load(void)
         }
         return;
     }
+#ifndef P4CFG_CONSOLE
     if (over == NULL && p4cfg_player_run()) {
         /* the first run of a player: write the file (and use it), so the settings can be found */
         f = p4_host_fopen(sPath, "wb");
@@ -307,6 +402,7 @@ void p4cfg_load(void)
             return;
         }
     }
+#endif
     sPath[0] = '\0';
 }
 
@@ -322,7 +418,11 @@ int p4cfg_refresh_startup(void)
     int failed=ferror(file)||extra!=EOF;
     if(fclose(file))failed=1;
     if(failed){free(text);return -1;}
-    text[size]=0;p4cfg_parse_text(text);sVideoDone=0;free(text);
+    text[size]=0;p4cfg_parse_text(text);
+#ifndef P4CFG_CONSOLE
+    sVideoDone=0;
+#endif
+    free(text);
     return 0;
 }
 
@@ -422,6 +522,7 @@ const char *p4cfg_str(const char *key, const char *def)
 }
 
 
+#ifndef P4CFG_CONSOLE
 static int clampInt(int v, int lo, int hi)
 {
     return v < lo ? lo : (v > hi ? hi : v);
@@ -451,6 +552,22 @@ static int resolutionEnd(const char *end)
     return *end == '\0' || *end == ';' || *end == '#';
 }
 
+/* The resolution of a run that names none (no file entry, no P4PC_RESOLUTION). Only a player gets a better one: a test or harness run keeps
+ * scale:1, the baseline the gates measure. A player follows the drawable (native) up to a cap: a computer P4CFG_DESKTOP_RESOLUTION_CAP_STR times the original,
+ * a phone P4CFG_PHONE_RESOLUTION_CAP_STR, because the GPU is the budget (docs/platform/video_presentation.md has the measurements behind the numbers). */
+const char *p4cfg_default_resolution(int player, int device)
+{
+    if (!player) return NULL;
+    return device ? "native:" P4CFG_PHONE_RESOLUTION_CAP_STR : "native:" P4CFG_DESKTOP_RESOLUTION_CAP_STR;
+}
+
+void p4cfg_cap_native(int cap, unsigned baseWidth, unsigned *w, unsigned *h)
+{
+    if (cap <= 0) return;
+    if (*w > baseWidth * (unsigned)cap) *w = baseWidth * (unsigned)cap;
+    if (*h > 448u * (unsigned)cap) *h = 448u * (unsigned)cap;
+}
+
 static void videoResolution(P4CfgVideo *video, const char *v)
 {
     char *end;
@@ -458,11 +575,20 @@ static void videoResolution(P4CfgVideo *video, const char *v)
 
     video->resolution = P4CFG_RESOLUTION_SCALE;
     video->scale = 1;
+    video->nativeCap = 0;
     video->renderWidth = video->renderHeight = 0;
     if (v == NULL || v[0] == '\0') return;
     if (strncmp(v, "native", 6) == 0 && resolutionEnd(v + 6)) {
         video->resolution = P4CFG_RESOLUTION_NATIVE;
         return;
+    }
+    if (strncmp(v, "native:", 7) == 0) {
+        w = strtoul(v + 7, &end, 10);
+        if (v[7] >= '1' && v[7] <= '8' && end == v + 8 && resolutionEnd(end)) {
+            video->resolution = P4CFG_RESOLUTION_NATIVE;
+            video->nativeCap = (int)w;
+            return;
+        }
     }
     if (strncmp(v, "scale:", 6) == 0) {
         w = strtoul(v + 6, &end, 10);
@@ -484,7 +610,7 @@ static void videoResolution(P4CfgVideo *video, const char *v)
             }
         }
     }
-    fprintf(stderr, "p4pc: invalid video.resolution '%s': expected native, WxH (1..16384), or scale:1..8; using scale:1\n", v);
+    fprintf(stderr, "p4pc: invalid video.resolution '%s': expected native, native:1..8, WxH (1..16384), or scale:1..8; using scale:1\n", v);
 }
 
 static void readVideo(P4CfgVideo *video, const char *resolution)
@@ -499,15 +625,20 @@ static void readVideo(P4CfgVideo *video, const char *resolution)
     video->fullscreen = device || boolValue(p4cfg_get("video.fullscreen"), 0);
     video->width = clampInt(p4cfg_int("video.width", 640), 160, 16384);
     video->height = clampInt(p4cfg_int("video.height", 448), 112, 16384);
-    videoResolution(video, resolution);
+    videoResolution(video, resolution != NULL && resolution[0] != '\0' ? resolution : p4cfg_default_resolution(p4cfg_player_run(), device));
     v = p4cfg_get("video.aspect");
     video->aspect = v != NULL && strcmp(v, "16:9") == 0 ? P4CFG_ASPECT_16_9 :
                     v != NULL && strcmp(v, "auto") == 0 ? P4CFG_ASPECT_AUTO : P4CFG_ASPECT_4_3;
     v = p4cfg_get("video.movie_fit");
     video->movieFit = v != NULL && strcmp(v, "zoom") == 0 ? P4CFG_MOVIE_ZOOM :
                       v != NULL && strcmp(v, "stretch") == 0 ? P4CFG_MOVIE_STRETCH : P4CFG_MOVIE_BARS;
+    v = p4cfg_get("video.cutscene_fov");
+    video->cutsceneFov = v == NULL || strcmp(v, "wide") != 0;
     v = p4cfg_get("video.vsync");
     video->vsync = v == NULL || SDL_strcasecmp(v, "auto") == 0 ? 2 : boolValue(v, 2);
+    v = p4cfg_get("video.feedback");
+    video->feedbackNative = v == NULL || SDL_strcasecmp(v, "full") != 0;
+    video->dynamic = boolValue(p4cfg_get("video.dynamic"), 0) && video->resolution == P4CFG_RESOLUTION_SCALE && video->scale >= 2;
     v = p4cfg_get("video.fit");
     video->fit = device ? P4CFG_FIT_4_3 : P4CFG_FIT_STRETCH;
     if (v != NULL) {
@@ -545,6 +676,7 @@ static void readVideo(P4CfgVideo *video, const char *resolution)
         video->height = 448;
         video->fullscreen = 0;
         video->scale = 1;
+        video->dynamic = 0;
     }
 }
 
@@ -688,3 +820,4 @@ int p4cfg_set_str(const char *key, const char *value)
     const P4CfgChange change = {key, value};
     return p4cfg_set_batch(&change, 1);
 }
+#endif

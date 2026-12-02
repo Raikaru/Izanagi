@@ -41,6 +41,28 @@ foreach(shufflePattern 0 1 2 3 4)
     set_tests_properties(shuffle_gate_${shufflePattern}_${shuffleVariant} PROPERTIES SKIP_RETURN_CODE 77 LABELS "gl;scenes" TIMEOUT 600)
   endforeach()
 endforeach()
+# The Arcana Chance (public issue 19): the Persona card of pattern 0 turns into the Devil's Arcana card, which the game then spins upright or reversed
+# by a rotation quaternion built from an axis and an angle (func_003dc740). The generated mirror called it with the mode and the angle swapped in
+# the units that declare the mode first, so the quaternion was never built and the card stayed flat; the gate fails when the card never turns.
+add_test(NAME shuffle_gate_arcana COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/shuffle_gate.sh" $<TARGET_FILE:p4pc> 0:0)
+set_tests_properties(shuffle_gate_arcana PROPERTIES SKIP_RETURN_CODE 77 LABELS "gl;scenes" TIMEOUT 600 ENVIRONMENT "P4PC_SHUFFLE_ARCANA=15")
+# The same Shuffle Time, forced by P4PC_POKE instead of the harness's own table rewrite (src/platform/battle_harness.c, the port's twin of retail's savestate
+# patch / the retail hook's `--poke`): the items are the comparison tooling's (chance 100 percent, the pattern and variant weights of every decade, the flags), the gate only
+# watches (`:poke`). They steer the game's own rolls to the same pattern and variant in the port and in retail, which is what the retail-vs-port Shuffle Time scenes
+# rely on.
+set(pokeShuffle_0_1 "0x00763aa0:6464646464,0x0064e610:6400000000640000000064000000006400000000640000000064000000006400000000640000000064000000006400000000,0x0064e650:006400006400006400006400006400006400006400006400006400006400,0x0079b450|=0x00030000")
+set(pokeShuffle_3_3 "0x00763aa0:6464646464,0x0064e610:0000006400000000640000000064000000006400000000640000000064000000006400000000640000000064000000006400,0x0064e670:00000064000000640000006400000064000000640000006400000064000000640000006400000064,0x0079b450|=0x00050000")
+set(pokeShuffle_4_2 "0x00763aa0:6464646464,0x0064e610:0000000064000000006400000000640000000064000000006400000000640000000064000000006400000000640000000064,0x0064e6a0:000064000064000064000064000064000064000064000064000064000064,0x0079b450|=0x00090000")
+foreach(pokeCase 0_1 3_3 4_2)
+  string(REPLACE "_" ":" pokeSpec "${pokeCase}")
+  add_test(NAME shuffle_gate_poke_${pokeCase} COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/shuffle_gate.sh" $<TARGET_FILE:p4pc> ${pokeSpec}:poke)
+  set_tests_properties(shuffle_gate_poke_${pokeCase} PROPERTIES SKIP_RETURN_CODE 77 LABELS "gl;scenes" TIMEOUT 600
+    ENVIRONMENT "P4PC_POKE=${pokeShuffle_${pokeCase}}")
+endforeach()
+# Shuffle Time card glow (public issue 18, tests/shuffle_card_gate.sh): the draw log of the card phase shows the card panel's additive layers
+# at the game's partial, animated alpha (peak 152 of 255), not at full strength, which is how the retail card frame reads (Slime art luma 88, port 91).
+add_test(NAME shuffle_card_gate COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/shuffle_card_gate.sh" $<TARGET_FILE:p4pc> 0:first)
+set_tests_properties(shuffle_card_gate PROPERTIES SKIP_RETURN_CODE 77 LABELS "gl;scenes" TIMEOUT 600)
 # The command menu of the Shadow Yosuke fight (encounter 512, the corpus battle-floor-a savestate's stage f222) against the PCSX2 frame: the same
 # stage, hero and menu; the boss's pose and the film grain differ. refs/p4-battle-floor-a.rgb beside the retail image. The presses end at flip 1200 so
 # the menu stays up; the virtual clock makes the frame repeat.
@@ -81,6 +103,18 @@ add_test(NAME systems_velvet_fusion COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/syst
 set_tests_properties(systems_velvet_fusion PROPERTIES SKIP_RETURN_CODE 77 LABELS "gl;scenes" TIMEOUT 1200)
 add_test(NAME systems_velvet_compendium COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/systems_gate.sh" $<TARGET_FILE:p4pc> compendium)
 set_tests_properties(systems_velvet_compendium PROPERTIES SKIP_RETURN_CODE 77 LABELS "gl;scenes" TIMEOUT 1200)
+# The Compendium's Persona pages (public issue 20: L1 to the description page crashed the game): five Personas, each opened, flipped to its description
+# page and back with L1/R1, its skill info opened and closed. No reference image: the whole walk must run and the game survive.
+add_test(NAME systems_velvet_compendium_pages COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/systems_gate.sh" $<TARGET_FILE:p4pc> compendium_pages)
+set_tests_properties(systems_velvet_compendium_pages PROPERTIES SKIP_RETURN_CODE 77 LABELS "gl;scenes" TIMEOUT 1200)
+# The same page's description side (L1 on Pixie): the frame must show the name plate, the dark text box with the description and the Persona model (an untextured
+# translucent panel that wrote Z once left the page empty). The viewer judges it (tests/compendium_desc_check.py); retail-measured limits.
+add_test(NAME systems_velvet_compendium_desc COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/systems_gate.sh" $<TARGET_FILE:p4pc> compendium_desc)
+set_tests_properties(systems_velvet_compendium_desc PROPERTIES SKIP_RETURN_CODE 77 LABELS "gl;scenes" TIMEOUT 1200)
+# The Velvet Room's command menu: the highlighted row ends in a flourish (the alpha-test regression of the description page dropped it with every other
+# untextured translucent panel that wrote Z; tests/velvet_menu_check.py).
+add_test(NAME systems_velvet_menu COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/systems_gate.sh" $<TARGET_FILE:p4pc> velvet_menu)
+set_tests_properties(systems_velvet_menu PROPERTIES SKIP_RETURN_CODE 77 LABELS "gl;scenes" TIMEOUT 1200)
 # A registered native page flow hosted by the Velvet fusion task's own title-mode Config child (mod-witness lane).
 add_test(NAME settings_host_velvet COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/settings_host_velvet_gate.sh" $<TARGET_FILE:p4pc>
   "${CMAKE_BINARY_DIR}/settings_host_velvet")
@@ -139,7 +173,7 @@ add_test(NAME scene_resolution_title1277_cells COMMAND sh "${CMAKE_CURRENT_SOURC
 set_tests_properties(scene_resolution_title1366_cells scene_resolution_title1277_cells
   PROPERTIES SKIP_RETURN_CODE 77 LABELS "gl;scenes" TIMEOUT 600 ENVIRONMENT "P4PC_TITLE_EDGES=1")
 add_test(NAME scene_resolution_field1366 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/scene_mad.sh" $<TARGET_FILE:p4pc_viewer>
-  "${CMAKE_BINARY_DIR}/resolution_field1366.png" field:7:2 p4-resolution-field1366-sf 0.5
+  "${CMAKE_BINARY_DIR}/resolution_field1366.png" field:7:2 p4-resolution-field1366-sf-dual-ft 0.5
   P4PC_RESOLUTION=1366x768 P4PC_DRAW_WINDOW=4)
 set_tests_properties(scene_resolution_field1366 PROPERTIES SKIP_RETURN_CODE 77 LABELS "gl;scenes" TIMEOUT 600)
 add_test(NAME scene_resolution_fog4k COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/battle_mad.sh" $<TARGET_FILE:p4pc>

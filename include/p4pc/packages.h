@@ -109,6 +109,14 @@ int p4_package_installations_scan(const P4PackageClient *client, const char *roo
 int p4_package_installations_scan_bundled(const P4PackageClient *client, const char *root, const char *bundled_root,
                                           P4PackageInstallationVisitor visitor, void *user);
 
+/* Validates one package folder the way startup does before any handler or script runs (manifest, required capabilities,
+ * file inventory) without staging, publishing or enabling it. 0, or -1 and a bounded reason naming the manifest line or
+ * the package entry. *info (may be NULL) is zeroed, then filled as soon as the manifest parses, so a refusal that
+ * comes later (capabilities, files) can still name the mod (info->id[0] set). For importers (the Android launcher); handler/script refusals still
+ * come only at startup. */
+int p4_package_check_directory(const P4PackageClient *client, const char *directory, P4PackageInfo *info,
+                               char *reason, size_t capacity);
+
 typedef enum P4PackageBootPhase {
     P4_PACKAGE_BOOT_SCHEMA = 0,
     P4_PACKAGE_BOOT_TABLES = 100,

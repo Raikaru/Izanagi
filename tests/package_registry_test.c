@@ -67,6 +67,17 @@ static int bundled_installation(const P4PackageInstallation *entry, void *user)
     }
     return 0;
 }
+static const P4PackageClient *check_client;
+static void check_directory_entry(const char *name, void *user)
+{
+    char path[1200], reason[512];
+    P4PackageInfo info;
+    if (!strcmp(name, ".") || !strcmp(name, "..")) return;
+    snprintf(path, sizeof path, "%s/%s", (const char *)user, name);
+    memset(&info, 0, sizeof info);
+    int rc = p4_package_check_directory(check_client, path, &info, reason, sizeof reason);
+    printf("check=%s rc=%d id=%s reason=%s\n", name, rc, info.id, reason);
+}
 static int prepare(void *user)
 {
     CHECK(user == &prepares);
@@ -485,11 +496,20 @@ int main(int argc, char **argv)
     if (!strcmp(mode, "bundled-manifests")) {
         /* argv[2] is the repository's own mods folder: every shipped manifest must pass the real parser, and then stage. */
         CHECK(p4_package_installations_scan(&mod_client, argv[2], bundled_installation, &installations) == 0);
-        CHECK(installations >= 8 && !bundled_refused);
+        CHECK(installations >= 7 && !bundled_refused);
         CHECK(p4_package_registry_load_bundled(&mods, &mod_client, "absent-not-scanned", argv[2], bundled_ids) == 0);
         CHECK(p4_package_registry_count(mods) == (size_t)installations);
         p4_package_registry_retire();
         printf("bundled manifests: %d scanned, %d refused, %s\n", installations, bundled_refused, failures ? "FAIL" : "PASS");
+        return failures ? 1 : 0;
+    }
+    if (!strcmp(mode, "check-directory")) {
+        /* argv[2]: a folder of candidate mods. Each is judged by the importer's check (the Android launcher's "Import mod"): the real
+         * manifest parser, the capabilities it requires and the whole file inventory; nothing is staged or published. */
+        check_client = &mod_client;
+        CHECK(p4_os_list_dir(argv[2], check_directory_entry, argv[2]) == 0);
+        CHECK(!p4_packages_count() && !prepares && !publishes);
+        printf("check-directory: %s\n", failures ? "FAIL" : "PASS");
         return failures ? 1 : 0;
     }
     if (!strcmp(mode, "catalog")) {

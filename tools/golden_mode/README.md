@@ -157,4 +157,109 @@ provider and consumer contracts remain pending for M6c-2 or the named owner.
 `l1-pending.json` reports non-disjoint blocker counts and exact address sets
 separately for the 585 pending supplies and the 219 non-supply obligations.
 It is not permission to treat a Steam-span dependency as consumer closure.
+
+The M6c-2 intake is frozen at `fbfe48967`; the generated census is authoritative
+for this cut and retains explicit pending consumer and resource-route contracts.
+L1 executable spans with qualified raw offsets use the M10 span reader with a
+native-only plan. Its cache is isolated in `Persona4L1`; verified source bytes
+still require the existing sealed M6 binder before publication. An admitted
+source does not establish a consumer, lifetime, or resource-route contract.
+The literal capability refuses boot while any admitted source has a pending
+runtime seam; diagnostics name each blocker and return the first pending name.
 `golden_exp` exercises both data sections using synthetic PE fixtures.
+
+## Composed image manifest (M10)
+
+`image_manifest.py` joins M2 metadata, committed symbol words, active pinned
+decomp definitions, cohort-4 routes and an exact committed L0 ledger. It never
+opens an ELF, disc, Steam executable, NSO or private RE notes. Supplier labels
+alone do not supply bytes. The historical C map is not an initializer; only
+unconditional file-scope fixed-width integer definitions with exact named
+extents qualify. Symbol zeros require measured M1/M2 word coverage.
+
+```sh
+python tools/golden_mode/image_manifest.py \
+  --typed <M2>/typed/typed.jsonl --fnptr config/retail_fnptr_words.txt \
+  --decomp decomp \
+  --routes <spec-checkout>/docs/golden_mode/specs/re/l1-image-literals.jsonl \
+  --sdk-git <decomp-Git-repository> \
+  --sdk-commit e76a002052a72861c05f40278d860b8e87dd179a \
+  --l0-git <port-Git-repository> \
+  --l0-commit 76ffcc63c54e1ae4f19197e379c90f9283a1c18c \
+  --debug-basis-commit d1ad8f0c1a29e1b3830f67211badb7af2aa356ac \
+  --out src/platform/golden/golden_image_manifest.inc \
+  --closure config/golden_image_manifest.json
+python tools/golden_mode/image_manifest.py \
+  --check-closure config/golden_image_manifest.json \
+  --allow-pending M6b --allow-pending L0 --allow-pending M8d2 \
+  --allow-pending M8c3-ingame-amd --allow-pending M8g-spr \
+  --allow-pending M8f-res:battle-common-14A8-1490
+```
+
+SDK input is committed explicit `.word` assembly data, never instructions.
+`l0_spans.py` joins the complete sealed source census and admits only the
+whole-span raw source contract. OPEN candidates, partial spans, differing
+layouts and pointer conversions are not memcpy suppliers. Structural/code/
+removal entries retain `pending:L0` and their actual `required_seams` until
+the specified native consumers/converters qualify. Source-domain identities,
+raw offsets, complete extents and hashes are emitted as metadata;
+Steam-derived payloads are not. Exact repeated source intervals share a single
+packed cache payload. `source_category` preserves the census origin; admitted
+objects additionally carry `runtime_source` and `steam_source`.
+
+`DEBUG-UNREACHABLE` is the only exclusion class (`DEBUG` is rejected). The
+shared `re_spec_debug.py` validator checks exact committed proof/dependency
+hashes, complete caller/dispatch graphs, known readers and full extents.
+Validated exclusions retain census/proof metadata as `excluded-never-executed`,
+but emit no image object, payload, zero supplier or cache target. They are
+counted separately, never as supplied bytes. Other real suppliers may not cover
+an actual excluded admission through a larger window. Descriptor stride is
+dispatch geometry, never an invented data-allocation extent.
+Golden pointer-fixup plan construction likewise omits excluded words before
+forming a pointer or reading them; the shared PS2 fixup table is unchanged.
+
+The mandatory global control certificate loads all six sealed owner proofs
+and both common censuses from proof tree `76ffcc63`, independently of selected
+L0 rows. Its later publication does not upgrade that data pin or the frozen L1
+cut. Exact proof/certificate text and hashes are retained as metadata so build
+tools can replay validation offline, without Git or game files. Every wholly
+admission-covered M2 object is omitted from image/providers/dependency closure;
+its audit identity and source-class census remain unchanged. Partial real
+suppliers refuse instead of slicing or filling. `debug_basis.py` validates this
+basis before either image emission or mandatory entry-guard generation.
+
+`debug_policy.py` emits immutable deny ranges, every ordinary closure node
+(including nested launcher registration), and only the validated original
+sequence namespace. `debug_guards.py` injects mandatory guards after mod-hook
+instrumentation, before either the body or optional hook/bypass can run.
+Direct/native/callback/computed/inlined entries therefore share admission.
+Descriptor contexts are not function PCs; shared dispatchers, state witnesses
+and unrelated Golden IDs are not blanket-disabled. A compiled guard census
+must exactly match image policy before ingestion or Golden dispatch. The three
+stable refusals are `golden-debug-exclusion-contract-invalid`,
+`golden-debug-exclusion-row-access` and `golden-debug-exclusion-dispatch`.
+Original PS2 mode bypasses these Golden-only guards.
+
+Guest TUs include only scalar `golden_debug_entry.h`; native policy records
+stay outside the guest layout census, just like the mod entry/bridge split.
+
+At runtime `golden_image_spans.c` verifies each complete loose-file/terminal-
+member domain and every span before atomic user-cache publication. Warm
+reads recheck compiled span hashes. The independent SDL `Persona4Image`
+preference identity prevents the existing cohort-pruning cache backend from
+evicting M6's table cache. Neither path is a distributable image payload.
+
+`--check-closure` prints every exact missing code-referenced object. It fails
+unless each is one of the explicitly allowed named milestone dependencies;
+omitting the allowances remains a strict failure. Allowed pending objects
+are not ready, zero-filled substitutes, or permission to boot. Production
+boot still refuses until actual sources and native owning seams qualify.
+Synthetic `golden_image_spans` and `golden_l0_spans` tests cover cold/warm
+verification, cross-block spans, nested CPK/BIN identity, stale/missing input,
+partial/range refusal, a forged generic cache index, and exact image bytes.
+
+The native `golden_debug` driver is an ordinary host test. Its automatically
+cloned `golden_debug64`/`golden_debug64w` variants run in the corresponding ABI
+scopes; only the Python-only `golden_debug_codegen` also carries `port64`.
+This avoids selecting an unbuilt narrow driver during a port64-only build.
+

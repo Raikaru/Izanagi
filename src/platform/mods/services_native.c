@@ -149,7 +149,8 @@ int p4_mod_services_native_calendar_next(int16_t *date, uint8_t *slot)
  *   0x602 (1538): sdl03_20_PM_B .. sdl03_21_AM_A, the last day, when only the
  *                 farewell branches run ("There's no reason for you to be here")
  * From 8/24 these are the only afternoons whose free field carries an
- * obligation; docs/modding/golden.md (Bike rides) lists what the other
+ * obligation; the retired Golden overlay's notes (git show
+ * 0f117fabd4:docs/modding/golden.md, Bike rides) list what the other
  * scheduler procedures test. */
 #define D_00637348 P4_GARRAY(char, 0x00637348u)   /* "sdlScheduler" (cldScheduler.c) */
 int p4_mod_services_native_calendar_hold(void)

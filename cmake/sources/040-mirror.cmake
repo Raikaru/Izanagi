@@ -49,6 +49,12 @@ add_custom_command(
     "${CMAKE_SOURCE_DIR}/config/passthrough_calls.txt" "${CMAKE_SOURCE_DIR}/config/passthrough_calls_manual.txt"
     "${CMAKE_SOURCE_DIR}/tools/gen_port.py"
     "${CMAKE_SOURCE_DIR}/tools/mod_codegen.py"
+    "${CMAKE_SOURCE_DIR}/tools/golden_mode/debug_guards.py"
+    "${CMAKE_SOURCE_DIR}/tools/golden_mode/debug_policy.py"
+    "${CMAKE_SOURCE_DIR}/tools/golden_mode/debug_basis.py"
+    "${CMAKE_SOURCE_DIR}/tools/golden_mode/re_spec_debug.py"
+    "${CMAKE_SOURCE_DIR}/config/golden_image_manifest.json"
+    "${CMAKE_SOURCE_DIR}/include/p4pc/golden_debug_entry.h"
     "${CMAKE_SOURCE_DIR}/include/p4pc/libc_rename.h"
   VERBATIM
   COMMENT "Mirroring the decomp (gen_port mirror)")

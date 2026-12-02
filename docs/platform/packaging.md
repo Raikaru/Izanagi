@@ -18,7 +18,9 @@ The CI images are cached in the container registry, keyed by a hash of `ci/Docke
 Every package carries the committed `mods/` tree (bundled mods, present but
 disabled) where the game's `SDL_GetBasePath()` points: beside the exe on Windows,
 `usr/bin/mods` in the AppImage, `Contents/Resources/mods` in the macOS app. The
-Android package ships none ([bundled mods](../modding/files.md)).
+Android APK and AAB carry the same tree as `assets/mods` (staged by
+`tools/android_ci_run.sh`) and the app unpacks it on its first start after an
+install or update ([bundled mods](../modding/files.md)).
 
 ## Windows
 

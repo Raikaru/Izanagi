@@ -34,9 +34,11 @@
  *            0xa0 note off  {set, tone, 0}
  *            0xb0 control   {set, tone, control 0x0e or 0x0f, vlq time, u16 value}
  *            0xc0 meta      {0x7f}: a marker, no effect; {0x00|0x01, loop id, u16 offset, u8 repeats}: a
- *                           loop end: jumps to the status byte at (offset - 8) of the event bytes (the offset
- *                           counts from the header's event size word, 8 bytes before the events), for the
- *                           number of repeats (0: for ever); the target's own delta is not waited for
+ *                           loop end: jumps to `offset` counted from the first byte of the sequence header
+ *                           (MODSESQ adds it to the sequence's address: event byte offset - 0x10), for the
+ *                           number of repeats (0: for ever). Kind 1 lands on a status byte and does not wait
+ *                           for a delta first; kind 0 lands on a delta byte and waits it. The disc's one loop
+ *                           (comse 0/10) is kind 1 and jumps back to the 0x7f marker at the head of its events
  *            0xff end */
 #ifndef P4PC_HD_BANK_H
 #define P4PC_HD_BANK_H
@@ -86,6 +88,8 @@ void p4hd_adsr_to_env(uint16_t adsr1, uint16_t adsr2, P4SndEnv *env);
 typedef struct P4SqSeq {
     uint8_t vol, pan;
     uint16_t ticks_per_sec;
+    uint32_t head;         /* the header's size (0x10 on the disc): a loop end's offset counts from the header's first byte, so it is
+                              head + the position in `events` */
     uint32_t len;
     const uint8_t *events; /* points into the P4Sq image */
 } P4SqSeq;
@@ -118,7 +122,7 @@ typedef struct P4SqEvent {
     int loop_kind;       /* meta 0 or 1: a loop end; -1 for every other event (the 0x7f marker too) */
     int loop_id;         /* the loop's number: loops are counted per id */
     int loop_reps;       /* repeats (0: for ever) */
-    uint32_t loop_offset; /* where it jumps back to, in event bytes from the first event */
+    uint32_t loop_offset; /* where it jumps back to, counted from the first byte of the sequence header (P4SqSeq.head + the event byte) */
 } P4SqEvent;
 
 /* Reads the event at *pos (advancing it). Returns 1 for an event, 0 at the end of the data,

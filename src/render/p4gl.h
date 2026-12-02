@@ -121,10 +121,26 @@ float p4gl_aspect_width(void);
 /* Nominal 1x storage/sample grid; the game's coordinate width stays 640. */
 uint32_t p4gl_aspect_native_width(void);
 void p4gl_aspect_camera_begin(void *camera);
+/* Field of view (degrees) of an event camera for the wide picture (video.cutscene_fov; src/render/p4gl_camera.c). */
+float p4gl_scene_fov(float fov);
 void p4gl_aspect_camera_end(void *camera);
 /* Original window for pixel-aspect layout calculations, not world projection. */
 float p4gl_camera_retail_view_x(const void *camera);
-enum { P4GL_LAYOUT_CENTER, P4GL_LAYOUT_LEFT, P4GL_LAYOUT_RIGHT, P4GL_LAYOUT_FILL, P4GL_LAYOUT_ZOOM };
+/* OPEN: centred at the 4:3 scale like CENTER but not clipped to the 4:3 canvas, for screens whose decoration and list
+ * animations run past the original edges (the memory-card screen). */
+enum { P4GL_LAYOUT_CENTER, P4GL_LAYOUT_LEFT, P4GL_LAYOUT_RIGHT, P4GL_LAYOUT_FILL, P4GL_LAYOUT_ZOOM, P4GL_LAYOUT_OPEN, P4GL_LAYOUT_TV, P4GL_LAYOUT_PARTY };
+/* Per-element layout of one Im2D draw inside a producer that mixes full-screen effects with ordinary 4:3 interface: the
+ * ordering-table callback `key` (queue or node, retail address), the scope's layout, the bound raster's size (0 when
+ * untextured), the draw's bounding box (x0, y0, x1, y1 in virtual coordinates) and vertex count. Returns the layout to use. */
+int p4gl_layout_element(uint32_t key, int layout, int rasterWidth, int rasterHeight, const float box[4], int vertexCount);
+/* Where a layout puts the 4:3 canvas x range [x0, x1] (0..640) in the target, as fractions of the target width (0..1), at the current aspect. */
+void p4gl_layout_span(int layout, float x0, float x1, float span[2]);
+/* The aspect factor the camera's view window gets inside its update (1 for cameras that stay retail); for game code that reads the window outside one. */
+float p4gl_camera_wide_scale(const void *camera);
+/* Where the battle party portraits (P4GL_LAYOUT_PARTY) put the retail canvas y `y` of party slot `slot` (0 = the first member), in 0..448 canvas units. */
+float p4gl_layout_party_y(int slot, float y);
+/* The party slot (0..) of a portrait draw whose retail bounding box is `y0`..`y1`. */
+int p4gl_layout_party_slot(float y0, float y1);
 void p4gl_layout_begin(uint32_t callback, unsigned command);
 /* Explicit Im2D layer policy; restored by the same balanced layout_end. */
 void p4gl_layout_push(int layout);
@@ -231,6 +247,10 @@ void p4gl_raster_content_reset(void);
  * bytes), converted by the exact integer GPU shader.
  * Returns 0, or -1 when the platform/converter or GL pass cannot support it: the caller uses the reference CPU converter. */
 int p4gl_raster_set_yuv420(P4RwRaster *raster, const uint8_t *const plane[3], const int32_t stride[3], int32_t width, int32_t height);
+/* Golden's movie picture: the srcw x srch display crop of three 8-bit 4:2:0 planes, scaled to the raster's size and converted to RGBA with
+ * libswscale's SWS_BILINEAR kernels (src/render/p4gl_yuv.c) in the stream's matrix (0 BT.601, 1 BT.709, 2 BT.2020 non-constant) and range
+ * (full_range 1: full, 0: limited); full range RGB out. Returns 0, or -1 when the GL pass cannot do it: the caller scales on the CPU. */
+int p4gl_raster_set_yuv420_scaled(P4RwRaster *raster, const uint8_t *const plane[3], const int32_t stride[3], int32_t srcw, int32_t srch, int matrix, int full_range);
 /* The GL texture of a raster that has no CPU pixels, created like p4gl_raster_set_rgba does (the image at the top-left of a transparent
  * black power-of-two texture) when it has none; 0 for an unknown raster. For render passes that write the image. */
 uint32_t p4gl_raster_image_texture(P4RwRaster *raster);

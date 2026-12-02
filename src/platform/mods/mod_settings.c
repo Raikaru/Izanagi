@@ -332,15 +332,43 @@ static int collect(const P4PackageInstallation *source, void *userdata)
         return -1;
     }
     if (source->diagnostic && source->diagnostic[0]) {
-        size_t size = strlen(source->diagnostic);
+        /* "mod.ini line 7: reason": the player needs the file and the line as much as the reason. */
+        const char *manifestName = catalog->collecting_kind == P4_PACKAGE_ENGINE_PACK ? "pack.ini" : "mod.ini";
+        size_t size = strlen(manifestName) + strlen(source->diagnostic) + 32;
         if (size >= P4_SETTINGS_PAGE_DETAIL_MAX / 4)
             return error("Package diagnostic exceeds native page bounds.");
         item.diagnostic = malloc(size + 1);
         if (!item.diagnostic) return error("Package diagnostic allocation failed.");
-        memcpy(item.diagnostic, source->diagnostic, size + 1);
+        if (source->line) snprintf(item.diagnostic, size + 1, "%s line %u: %s", manifestName, source->line, source->diagnostic);
+        else snprintf(item.diagnostic, size + 1, "%s: %s", manifestName, source->diagnostic);
     }
     catalog->items[catalog->count++] = item;
     return 0;
+}
+/* An invalid package has no id: it is named by its folder, and said why in its own words. */
+static const char *folder_label(const HubInstallation *item)
+{
+    static char label[64];
+    const char *directory = item->info.directory, *name = directory;
+    for (const char *c = directory; *c; ++c)
+        if (*c == '/' || *c == '\\') name = c + 1;
+    size_t size = 0;
+    for (; name[size] && size < sizeof label - 1; ++size)
+        label[size] = (unsigned char)name[size] < 32 || (unsigned char)name[size] > 126 ? '?' : name[size];
+    label[size] = 0;
+    if (name[size] && size > 3) memcpy(label + size - 3, "...", 4);
+    if (!label[0]) snprintf(label, sizeof label, "(unnamed folder)");
+    return label;
+}
+static const char *invalid_help(const HubInstallation *item)
+{
+    static char help[P4_SETTINGS_PAGE_HELP_MAX];
+    size_t size = (size_t)snprintf(help, sizeof help, "Refused: %s. Open package information.",
+        item->diagnostic ? item->diagnostic : "unreadable package");
+    if (size >= sizeof help) size = sizeof help - 1;
+    for (size_t i = 0; i < size; ++i)
+        if ((unsigned char)help[i] < 32 || (unsigned char)help[i] > 126) help[i] = '?';
+    return help;
 }
 static int hub_opened(void *unused)
 {
@@ -413,7 +441,7 @@ static int hub_row(void *unused, int index, P4SettingsPageRow *out)
     if (item->valid)
         snprintf(rowLabel, sizeof rowLabel, "%s %s", pack ? "PACK" : "MOD", item->info.id);
     else
-        snprintf(rowLabel, sizeof rowLabel, "INVALID %s %u", pack ? "PACK" : "MOD", (unsigned)index + 1);
+        snprintf(rowLabel, sizeof rowLabel, "INVALID %s %s", pack ? "PACK" : "MOD", folder_label(item));
     out->key = rowKey;
     out->label = rowLabel;
     out->value = !item->valid ? "INVALID" :
@@ -421,6 +449,7 @@ static int hub_row(void *unused, int index, P4SettingsPageRow *out)
     out->help = item->shadows[0] ? "Your installation replaces the copy shipped with the game. Open package information." :
         item->bundled ? "Shipped with the game. Open package information and settings." :
         "Open package information and settings.";
+    if (!item->valid) out->help = invalid_help(item);
     out->kind = P4_SETTINGS_PAGE_ACTION;
     return 0;
 }
@@ -763,11 +792,12 @@ static int installation_row(void *unused, int index, P4SettingsPageRow *out)
         out->key = keys[index];
         out->help = "Changes take effect after restart.";
         if (index == 0) {
-            snprintf(rowLabel, sizeof rowLabel, "PACK %s", item->valid ? item->info.id : "INVALID METADATA");
+            snprintf(rowLabel, sizeof rowLabel, "PACK %s", item->valid ? item->info.id : folder_label(item));
             out->label = rowLabel;
             out->kind = P4_SETTINGS_PAGE_INFO;
         } else if (index == 1) {
             out->label = !item->valid ? "INVALID MANIFEST" : item->active ? "ACTIVE PACKAGE" : "NOT ACTIVE";
+            if (!item->valid) out->help = invalid_help(item);
             out->kind = P4_SETTINGS_PAGE_INFO;
         } else if (index == 2) {
             out->label = "ENABLED AFTER RESTART";
@@ -799,11 +829,12 @@ static int installation_row(void *unused, int index, P4SettingsPageRow *out)
         out->help = "Changes take effect after restart.";
         if (index == 0) {
             snprintf(rowLabel, sizeof rowLabel, "MOD %s",
-                item->valid ? item->info.id : "INVALID METADATA");
+                item->valid ? item->info.id : folder_label(item));
             out->label = rowLabel;
             out->kind = P4_SETTINGS_PAGE_INFO;
         } else if (index == 1) {
             out->label = !item->valid ? "INVALID MANIFEST" : item->active ? "ACTIVE PACKAGE" : "NOT ACTIVE";
+            if (!item->valid) out->help = invalid_help(item);
             out->kind = P4_SETTINGS_PAGE_INFO;
         } else if (index == 2) {
             out->label = "ENABLED AFTER RESTART";

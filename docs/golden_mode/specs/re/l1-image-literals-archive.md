@@ -23,17 +23,17 @@ historical count agree. `no lead` and `no variant lead` are different categories
 
 | Decision class | Objects | Bytes |
 |---|---:|---:|
-| PROVEN | 149 | 23,795 |
-| PROVEN-code | 24 | 6,061 |
+| PROVEN | 199 | 25,143 |
+| PROVEN-code | 50 | 6,169 |
 | PROVEN-layout (Main-authorized local proof) | 3 | 56 |
 | D10a INFERRED-from-BBV with check | 0 | 0 |
 | D10b published facts | 0 | 0 |
-| D10c positively no counterpart | 129 | 33,554 |
-| OPEN-retain | 151 | 6,061 |
+| D10c positively no counterpart | 147 | 33,890 |
+| OPEN-retain | 57 | 4,269 |
 
-**Merged decision census:**149 data mappings are PROVEN,24 objects have
-PROVEN-code constants and three objects are PROVEN-layout;151 rows remain OPEN.
-The129 D10c rows have positive source-owned replacement/absence contracts,
+**Merged decision census:**199 data mappings are PROVEN,50 objects have
+PROVEN-code constants and three objects are PROVEN-layout;57 rows remain OPEN.
+The147 D10c rows have positive source-owned replacement/absence contracts,
 including22 directory representations; they are not dead-asset permissions.
 Source mappings and replacement-route obligations remain pending-seam;
 GoldenM6b/M10 must implement and qualify their contracts before runtime closure.
@@ -50,7 +50,7 @@ All 456 records keep the primary schema (`address`, `size`, `symbol`, `decision`
 
 - `scope`: archive-variant or no-variant-lead; partial archive candidates belong to the latter.
 - `structural_evidence`: observed member loader/typed reader where known, explicitly separate from
-  `object_correspondence_proven` and `layout_delta_proven`: claims for149 PROVEN,24 PROVEN-code and three PROVEN-layout rows; D10c has separate positive replacement proof.
+  `object_correspondence_proven` and `layout_delta_proven`: claims for199 PROVEN,50 PROVEN-code and three PROVEN-layout rows; D10c has separate positive replacement proof.
 - `candidate.census`: observed member framing/size/hash/signature. This is source identification,
   **not** evidence that the member supplies the PS2 object.
 - `candidate.offset_basis`: offset in the decoded leaf member, not a CPK offset. `probe_size` is the
@@ -61,9 +61,9 @@ All 456 records keep the primary schema (`address`, `size`, `symbol`, `decision`
   Existing symbols and consumer names are preserved; consumers are M2 static leads, not a complete
   computed-address reference proof.
 
-The151 OPEN rows have no approved Golden source. The176 source-qualified
+The57 OPEN rows have no approved Golden source. The252 source-qualified
 rows supply data mappings or embedded-code constants, logical shape and
-`required_seams`;129 D10c rows instead require
+`required_seams`;147 D10c rows instead require
 their explicit replacement routes. Old M2 candidates remain historical
 provenance. No decision permits copying an unqualified heuristic byte window.
 
@@ -196,8 +196,8 @@ These are heuristic destinations, not approved suppliers. All counts are PS2 inv
 ## Per-object index
 
 The machine-readable record is authoritative for the full candidate offset, member hash, unproven
-layout delta, decision, required seams and exact proof path. Seventeen entries
-are PROVEN, one PROVEN-layout and twelve D10c; 426 remain OPEN-retain.
+layout delta, decision, required seams and exact proof path. The current supplement has
+199 PROVEN,50 PROVEN-code,3 PROVEN-layout and147 D10c;57 remain OPEN-retain.
 `none` below means no original M2 candidate, not no proven source. Known symbols
 are preserved in the JSONL.
 

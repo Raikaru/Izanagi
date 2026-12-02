@@ -17,6 +17,7 @@
 
 #include "mwply.h"
 #include "p4snd.h"
+#include "p4pc/game_mode.h"
 
 #define MOVIE_RING_FRAMES 0x8000
 #define PULL_FRAMES 2048
@@ -75,6 +76,14 @@ static void movie_tick(double seconds)
     void *h = p4pc_movie_audio_current();
 
     (void)seconds;
+    if (p4_game_mode() == P4_GAME_MODE_GOLDEN) {
+        if (h != M.h) {
+            /* Skip/destroy cuts queued Golden audio immediately. Reusing a
+             * guest handle for another movie never inherits the old ring. */
+            drop_voice();
+            M.h = NULL;
+        }
+    }
     if (h != M.h) {
         /* a different movie, or none: the old one is cut off only once its buffer has played */
         if (M.voice != NULL && (h != NULL || p4snd_stream_data(M.voice) == 0)) {

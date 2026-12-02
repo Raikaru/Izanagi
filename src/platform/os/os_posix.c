@@ -489,6 +489,24 @@ int p4_os_list_dir_utf8(const char *path, void (*visit)(const char *name, void *
 int p4_os_rmdir(const char *path) { return rmdir(path); }
 int p4_os_rename(const char *from, const char *to) { return rename(from, to); }
 int p4_os_replace_file(const char *from, const char *to) { return rename(from, to); }
+int p4_os_pread(FILE *stream, void *dst, size_t n, long long offset) {
+    unsigned char *out = dst;
+    const int fd = stream != NULL ? fileno(stream) : -1;
+    if (fd < 0) return -2;
+    while (n != 0) {
+        const ssize_t got = pread(fd, out, n, (off_t)offset);
+        if (got < 0) {
+            if (errno == EINTR) continue;
+            if (errno == ESPIPE) return -2;
+            if (errno == 0) errno = EIO;
+            return -1;
+        }
+        if (got == 0) { errno = EIO; return -1; }
+        out += got; n -= (size_t)got; offset += got;
+    }
+    return 0;
+}
+
 int p4_os_sync_file(FILE *stream) { return fflush(stream) || fsync(fileno(stream)) ? -1 : 0; }
 int p4_os_replace_file_durable(const char *from, const char *to)
 {

@@ -24,7 +24,9 @@
 #include "p4gl_profile.h"
 #include "p4gl_readback.h"
 #include "p4gl_rt.h"
+#include "p4gl_surface.h"
 #include "p4gl_comparison_evidence.h"
+#include "p4gl_dynres.h"
 #include "../viewer/p4png.h"
 
 static P4GlContext sContext;
@@ -117,6 +119,48 @@ static void updateAspect(SDL_Window *window)
     p4gl_aspect_set(mode == P4CFG_ASPECT_4_3 ? 1.0f : aspect * 0.75f);
 }
 
+/* Dynamic resolution (video.dynamic, p4gl_dynres.h): off unless dynresConfigure turned it on for a scale:2..8 run. While on, the scale of the render target is
+ * sDyn.milli/1000 instead of video->scale; the GPU's time per frame comes from the render thread's timestamps (p4gl_rt_gpu_timer_read). */
+static int sDynOn;
+static uint64_t sDynBudgetNs; /* the budget the setting asked for; sDyn.targetNs is that, lowered while the device runs hot (p4gl_dynres_thermal) */
+static P4GlDynRes sDyn;
+static unsigned sDynSerial, sDynSkip;
+static unsigned sDynPrevMilli; /* the scale before the resize whose verdict (p4gl_readback_resize_result) is pending */
+static int sDynChecking, sDynSync; /* sDynSync: P4PC_DYNRES_SYNC, the resize waits for the render thread as it used to */
+
+/* The device is hot (status: Android's AThermal scale): keep the GPU's share of the frame smaller, so the controller lowers the scale before the system
+ * throttles. Light heat changes nothing; moderate takes 15 % off the budget, severe 30 %, critical and worse 45 %. Only while dynamic resolution is on. */
+void p4gl_dynres_thermal(unsigned status)
+{
+    static const unsigned kPercent[] = {100u, 100u, 85u, 70u, 55u};
+
+    if (!sDynOn || sDynBudgetNs == 0) return;
+    sDyn.targetNs = sDynBudgetNs * kPercent[status > 4u ? 4u : status] / 100u;
+}
+
+__attribute__((noinline)) static void dynresConfigure(const P4CfgVideo *video)
+{
+    const char *ms = getenv("P4PC_DYNRES_MS");
+    double budget = ms != NULL && ms[0] != '\0' ? atof(ms) : 22.0;
+
+    sDynOn = 0;
+    sDynChecking = 0;
+    sDynSync = getenv("P4PC_DYNRES_SYNC") != NULL;
+    if (!video->dynamic) return;
+    if (budget < 4.0 || budget > 100.0) budget = 22.0;
+    if (!p4gl_rt_wanted()) {
+        fprintf(stderr, "p4gl: video.dynamic needs the render thread (it times the GPU there); the resolution stays at scale:%d\n", video->scale);
+        return;
+    }
+    p4gl_dynres_init(&sDyn, 1000u, (unsigned)video->scale * 1000u, (uint64_t)(budget * 1e6));
+    sDynBudgetNs = sDyn.targetNs;
+    sDynOn = 1;
+    sDynSerial = 0;
+    sDynSkip = 4;
+    p4gl_rt_gpu_timer_enable(1);
+    fprintf(stderr, "p4gl: dynamic resolution on: scale 1 to %d, GPU budget %.1f ms per frame\n", video->scale, budget);
+}
+
 static int renderSize(SDL_Window *window, const P4CfgVideo *video, uint32_t *w, uint32_t *h)
 {
     updateAspect(window);
@@ -127,12 +171,16 @@ static int renderSize(SDL_Window *window, const P4CfgVideo *video, uint32_t *w, 
         fitRect(ww, wh, video->fit, &x, &y, &width, &height);
         *w = (uint32_t)width;
         *h = (uint32_t)height;
+        /* native:N never draws above N times the original (the GPU is the budget); the blit stretches it to the fitted rectangle */
+        p4cfg_cap_native(video->nativeCap, p4gl_aspect_native_width(), w, h);
     } else if (video->resolution == P4CFG_RESOLUTION_EXPLICIT) {
         *w = (uint32_t)video->renderWidth;
         *h = (uint32_t)video->renderHeight;
     } else {
-        *w = p4gl_aspect_native_width() * (unsigned)video->scale;
-        *h = 448u * (unsigned)video->scale;
+        const unsigned milli = sDynOn ? sDyn.milli : (unsigned)video->scale * 1000u;
+
+        *w = p4gl_dynres_pixels(p4gl_aspect_native_width(), milli);
+        *h = p4gl_dynres_pixels(448u, milli);
     }
     return *w > 0 && *h > 0;
 }
@@ -141,7 +189,8 @@ static void resolutionFormat(char *out, size_t capacity, void *unused)
 {
     const P4CfgVideo *video = p4cfg_video();
     (void)unused;
-    if (video->resolution == P4CFG_RESOLUTION_NATIVE) p4pc_ee_snprintf(out, capacity, "native");
+    if (video->resolution == P4CFG_RESOLUTION_NATIVE && video->nativeCap > 0) p4pc_ee_snprintf(out, capacity, "native:%d", video->nativeCap);
+    else if (video->resolution == P4CFG_RESOLUTION_NATIVE) p4pc_ee_snprintf(out, capacity, "native");
     else if (video->resolution == P4CFG_RESOLUTION_EXPLICIT)
         p4pc_ee_snprintf(out, capacity, "%dx%d", video->renderWidth, video->renderHeight);
     else p4pc_ee_snprintf(out, capacity, "scale:%d", video->scale);
@@ -150,7 +199,7 @@ static void resolutionFormat(char *out, size_t capacity, void *unused)
 static void resolutionAdjust(int direction, void *unused)
 {
     static const char *const choices[] = {"scale:1", "scale:2", "scale:3", "scale:4",
-        "scale:5", "scale:6", "scale:7", "scale:8", "native", "1366x768",
+        "scale:5", "scale:6", "scale:7", "scale:8", "native:2", "native", "1366x768",
         "1920x1080", "2560x1440", "3840x2160"};
     const int count = (int)(sizeof choices / sizeof choices[0]);
     char current[48];
@@ -236,11 +285,12 @@ extern int p4_battle_sim_renderless;
 extern int p4_battle_sim_graphics_open(void);
 
 /* The render thread (p4gl_rt.h) takes the game thread's float mode (the EE's: llvmpipe's colour rounding follows it, and so do the scene gates' pixels) and a
- * driver that changes it is put back at the end of each frame as on the game thread (p4pc_fpu_check). On by default in player runs on the desktop and Android;
- * macOS and iOS (Cocoa, ANGLE on Metal) have not been tried. P4PC_RENDER_THREAD=0|1 decides otherwise. */
+ * driver that changes it is put back at the end of each frame as on the game thread (p4pc_fpu_check). On by default in player runs on the desktop (macOS
+ * included: gles_context_smoke_rt runs the thread on ANGLE's Metal back end and on Apple's OpenGL in the macOS CI) and Android; iOS (the port's own EGL on a
+ * CAMetalLayer) has no device to try it on. P4PC_RENDER_THREAD=0|1 decides otherwise. */
 static void renderThreadPolicy(void)
 {
-#if defined(__APPLE__)
+#if defined(__APPLE__) && defined(P4PC_GL_VIA_EGL)
     p4gl_rt_set_default(0);
 #else
     p4gl_rt_set_default(p4cfg_player_run());
@@ -319,6 +369,7 @@ int p4gl_context_open(void)
 
         sTestLossFrame = getenv("P4PC_TEST_CONTEXT_LOSS") != NULL ? (unsigned)atoi(getenv("P4PC_TEST_CONTEXT_LOSS")) : 0u;
         updateAspect(window);
+        dynresConfigure(video);
         if (((want != NULL && want[0] == '1') || sPresentBlit) && p4gl_readback_framebuffer() == 0) {
             if (!renderSize(window, p4cfg_video(), &w, &h) || p4gl_readback_target_create(w, h, 640, 448) != 0) return -1;
             sOffscreen = 1;
@@ -371,6 +422,8 @@ static int context_recover(int adopt)
     SDL_Window *window = p4pc_pad_sdl_window();
     uint32_t w = 0, h = 0;
     uint32_t virtualWidth = 0, virtualHeight = 0;
+    const uint64_t began = p4_os_now_ns();
+    uint64_t loaded;
 
     if (window == NULL || sContext == NULL) {
         return -1;
@@ -396,6 +449,7 @@ static int context_recover(int adopt)
         sContext = NULL;
         return -1;
     }
+    loaded = p4_os_now_ns();
     setSwapInterval();
     p4gl_gl_context_reset();
     if (w > 0 && h > 0 && p4gl_readback_target_create(w, h, virtualWidth, virtualHeight) != 0) {
@@ -407,9 +461,82 @@ static int context_recover(int adopt)
     p4gl_im3d_context_lost();
     p4gl_atomic_context_lost();
     p4gl_raster_context_lost();
-    fprintf(stderr, "p4gl: GL context replaced%s; textures uploaded again\n", adopt ? " by SDL" : "");
+    fprintf(stderr, "p4gl: GL context replaced%s; textures uploaded again (%u us in all, %u us of it loading the GL functions and probing)\n", adopt ? " by SDL" : "",
+            (unsigned)((p4_os_now_ns() - began) / 1000u), (unsigned)((loaded - began) / 1000u));
     p4gl_rt_start(window, sContext);
     return 0;
+}
+
+/* Once a frame (dynamic resolution on): feeds the newest GPU time to the controller and, when it moves the scale, resizes the render target as the window
+ * resizing of `native` does, between frames. The first results after a resize still describe the old size and are skipped. */
+__attribute__((noinline)) static void dynresFrame(SDL_Window *window)
+{
+    uint64_t ns = 0;
+    unsigned serial = 0;
+    const int got = p4gl_rt_gpu_timer_read(&ns, &serial);
+
+    if (sDynChecking) {
+        /* the render thread's verdict on the last resize (it was recorded, not waited for): a target that is no good is replaced by the previous size, once */
+        int ok = 1;
+        unsigned status = 0, error = 0;
+
+        if (p4gl_readback_resize_result(&ok, &status, &error)) {
+            sDynChecking = 0;
+            if (!ok) {
+                uint32_t w = 0, h = 0;
+
+                fprintf(stderr, "p4gl: the resized render target is not usable (framebuffer status 0x%x, GL error 0x%x)\n", status, error);
+                sDyn.milli = sDynPrevMilli;
+                sDynOn = 0;
+                p4gl_rt_gpu_timer_enable(0);
+                fprintf(stderr, "p4gl: dynamic resolution off: the resized render target failed; back to scale %.3f\n", (double)sDyn.milli * 1e-3);
+                if (renderSize(window, p4cfg_video(), &w, &h) && p4gl_readback_resize_nowait(w, h) == 0) {
+                    p4gl_readback_viewport();
+                }
+                return;
+            }
+        }
+    }
+    if (got < 0 || (got == 0 && !p4gl_rt_active())) {
+        fprintf(stderr, "p4gl: dynamic resolution off: the GPU cannot be timed here; the scale stays at %u/1000\n", sDyn.milli);
+        sDynOn = 0;
+        p4gl_rt_gpu_timer_enable(0);
+        return;
+    }
+    if (got == 0 || serial == sDynSerial) {
+        return;
+    }
+    sDynSerial = serial;
+    if (sDynSkip != 0) {
+        sDynSkip--;
+        return;
+    }
+    {
+        const unsigned before = sDyn.milli;
+        const unsigned windows = sDyn.windows;
+        const int changed = p4gl_dynres_frame(&sDyn, ns);
+
+        if (sDyn.windows != windows && getenv("P4PC_DYNRES_LOG") != NULL) {
+            fprintf(stderr, "p4gl: dynamic resolution window %u: mean GPU %.2f ms at scale %.3f\n", sDyn.windows, (double)sDyn.lastAvgNs * 1e-6, (double)before * 1e-3);
+        }
+        if (changed) {
+            uint32_t w = 0, h = 0;
+            const float previous = p4gl_aspect_width();
+
+            if (renderSize(window, p4cfg_video(), &w, &h) && (sDynSync ? p4gl_readback_configure(1, w, h) : p4gl_readback_resize_nowait(w, h)) == 0) {
+                p4gl_readback_viewport();
+                sDynPrevMilli = before;
+                sDynChecking = !sDynSync;
+                sDynSkip = 4;
+                fprintf(stderr, "p4gl: dynamic resolution %ux%u (scale %.3f, was %.3f): GPU %.1f ms\n", (unsigned)w, (unsigned)h, (double)sDyn.milli * 1e-3,
+                        (double)before * 1e-3, (double)ns * 1e-6);
+            } else {
+                p4gl_aspect_set(previous);
+                sDyn.milli = before;
+                fprintf(stderr, "p4gl: dynamic resolution: cannot resize the render target to %ux%u\n", (unsigned)w, (unsigned)h);
+            }
+        }
+    }
 }
 
 /* P4PC_CAPTURE_FRAMES=a,b,c with P4PC_CAPTURE_PNG=path (a printf pattern with one %d, default
@@ -862,16 +989,32 @@ int p4gl_context_menu_position(float x, float y, float *menuX, float *menuY)
 }
 
 /* SDL_GL_SwapWindow, and the recovery when EGL says the context is lost (EGL_CONTEXT_LOST at eglSwapBuffers: Android took the GPU away, ANGLE lost its device). */
+static P4GlSurfaceHealth sSurface; /* the game thread's, for a run without a render thread (the render thread keeps its own: p4gl_rt.c) */
+
 static void swapWindow(SDL_Window *window)
 {
     if (p4gl_rt_active()) {
         p4gl_rt_swap(window); /* the render thread swaps; a lost context shows at the next present (p4gl_rt_context_lost) */
         return;
     }
+    if (p4gl_surface_wanted(&sSurface)) {
+        /* The app resumed or a swap failed: bind the context to the window's current surface, and keep trying while there is none yet (p4gl_surface.h). */
+        const int made = sContext != NULL && p4gl_win_make_current(window, sContext);
+        const int result = p4gl_surface_bound(&sSurface, made, made && p4gl_win_has_surface());
+
+        if (result == P4GL_SURFACE_CONTEXT_FAILED) {
+            context_recover(0);
+        }
+    }
     if (p4gl_profile_pass != NULL) p4gl_profile_frame_end(sPresented);
     const uint64_t swap_start = p4gl_gl_hitch_begin();
+    const uint64_t latCall = p4gl_rt_stage_hook != NULL ? p4_os_now_ns() : 0;
     const int swapped = p4gl_win_swap(window);
+    if (p4gl_rt_stage_hook != NULL) {
+        p4gl_rt_stage_hook(P4GL_RT_STAGE_INLINE, latCall, p4_os_now_ns());
+    }
     if (swap_start) p4gl_gl_hitch_api("swap_window_api", swap_start, 0, 0, 0);
+    p4gl_surface_swapped(&sSurface, swapped);
     if (!swapped) {
         const char *err = p4gl_win_error();
 
@@ -896,6 +1039,7 @@ static int applySettings(const P4CfgVideo *video, const char *resolution)
     uint32_t w = 0, h = 0;
     const float previousAspect = p4gl_aspect_width();
     if (window == NULL || sContext == NULL) return -1;
+    dynresConfigure(video);
 #if !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_IOS)
     int oldWidth = 0, oldHeight = 0;
     const int oldFullscreen = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
@@ -920,6 +1064,7 @@ static int applySettings(const P4CfgVideo *video, const char *resolution)
 
 failed:
     p4gl_aspect_set(previousAspect);
+    dynresConfigure(p4cfg_video());
 #if !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_IOS)
     if (oldFullscreen != ((SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0) &&
         !SDL_SetWindowFullscreen(window, oldFullscreen != 0))
@@ -959,9 +1104,13 @@ void p4gl_context_present(void)
         if (p4gl_rt_active() && p4gl_rt_context_lost()) {
             context_recover(0); /* the render thread's swap found the context lost */
         }
-        if (p4pc_pad_sdl_take_foreground() && p4gl_rt_active()) {
-            p4gl_rt_rebind(); /* a new window surface after a pause: the context is bound to it again, by the render thread */
-            setSwapInterval();
+        if (p4pc_pad_sdl_take_foreground()) {
+            if (p4gl_rt_active()) {
+                p4gl_rt_rebind(); /* a new window surface after a pause: the context is bound to it again, by the render thread (and again at each swap until there is one) */
+                setSwapInterval();
+            } else {
+                p4gl_surface_resumed(&sSurface);
+            }
         }
         if (p4pc_pad_sdl_take_device_reset()) {
             context_recover(1); /* SDL made a new context for the resumed window */
@@ -1055,6 +1204,7 @@ void p4gl_context_present(void)
             }
             p4gl_readback_viewport();
         }
+        if (sDynOn && sOffscreen) dynresFrame(window);
         if (sTestLossFrame != 0 && frame == sTestLossFrame) {
             context_recover(0);
         }

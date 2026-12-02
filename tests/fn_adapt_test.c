@@ -98,6 +98,46 @@ int main(void)
         CHECK(f(2.0, a, 0.5) == 14.5);
     }
 
+    /* the cache of answers (P4PC_FN_CACHE): every (address, call-site signature) pair answers the same asked again (a hit), with the cache off, and after the tables
+     * changed under a cached answer (a registration of the address, an unknown address that becomes known) */
+    {
+        static const uint32_t addrs[] = {0x00480000u, 0x00480010u, 0x00480020u, 0x00480030u, 0x00480040u, 0x00497ce0u};
+        static const uint32_t sigs[] = {
+            P4_SIG(2, 0, 0, 0, 0, 0, 0, 0) | P4_SIGX(1) | P4_SIGXR, P4_SIG(2, 0, 1, 0, 0, 0, 0, 0) | P4_SIGX(1) | P4_SIGXR, P4_SIG(3, 0, 0, 0, 0, 0, 0, 0) | P4_SIGX(1),
+            P4_SIG(2, 0, 0, 0, 0, 0, 0, 0) | P4_SIGX(0), P4_SIG(3, 0, 0, 0, 0, 0, 0, 0) | P4_SIGX(0) | P4_SIGX(2) | P4_SIGXR, 0u,
+            P4_SIG(4, 1, 1, 1, 1, 0, 0, 0)};
+        void *first[6][7];
+        unsigned i, j;
+
+        for (i = 0; i < 6; i++) {
+            for (j = 0; j < 7; j++) {
+                first[i][j] = p4_fn_g2h_sig(addrs[i], sigs[j]);
+                CHECK(p4_fn_g2h_sig(addrs[i], sigs[j]) == first[i][j]);         /* the second ask is a cache hit */
+            }
+        }
+        p4_fn_cache_enable(0);
+        for (i = 0; i < 6; i++) {
+            for (j = 0; j < 7; j++) {
+                CHECK(p4_fn_g2h_sig(addrs[i], sigs[j]) == first[i][j]);         /* the tables alone give the same answers (adapters are reused) */
+            }
+        }
+        p4_fn_cache_enable(1);
+        CHECK(p4_fn_g2h_sig(0x00480050u, sigs[1]) == (void *)(uintptr_t)(0xDEAD000000000000ull | 0x00480050u));   /* unknown: the tagged non-pointer, never cached */
+        p4_fn_register_sig(0x00480050u, (void *)scale_of, "xpx");
+        CHECK(p4_fn_g2h_sig(0x00480050u, sigs[1]) == (void *)scale_of);         /* known now */
+        p4_fn_register_sig(0x00480050u, (void *)blend, "xxpx");
+        CHECK(p4_fn_g2h_sig(0x00480050u, sigs[1]) != (void *)scale_of);         /* registered again: the cached answer is gone */
+        CHECK(p4_fn_g2h_sig(0x00480000u, sigs[1]) == (void *)scale_of);
+        /* registering the same function and signature again (p4_fn_h2g_sig does it on every call) leaves every answer as it was */
+        p4_fn_register_sig(0x00480000u, (void *)scale_of, "xpx");
+        p4_fn_register_sig(0x00480010u, (void *)sum_mid, "ipxp");
+        for (i = 0; i < 4; i++) {
+            for (j = 0; j < 7; j++) {
+                CHECK(p4_fn_g2h_sig(addrs[i], sigs[j]) == first[i][j]);
+            }
+        }
+    }
+
     if (fails) return 1;
     printf("fn_adapt_test: ok\n");
     return 0;

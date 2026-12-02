@@ -39,7 +39,8 @@ uint16_t p4_game_skill_endurance_sentinel(void);
  * (skill/%03X.se, 0x001F7D90/0x001F7E30) a cast uses: the ID itself for retail
  * IDs and for any ID no package registers, an added skill's effect_source
  * otherwise; an added skill without one refuses the session (fail-closed, not
- * a missing-file hang). */
+ * a missing-file hang). Golden mode refuses pending:M8f-res:skill-cast until
+ * the real Golden renderer/owner is qualified; wire decode alone cannot lift it. */
 uint32_t p4_game_skill_effect(uint32_t id);
 int p4_game_skills_expanded(void);
 int32_t p4_game_skill_inheritance_rate(uint32_t id);

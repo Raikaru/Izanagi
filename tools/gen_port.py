@@ -2736,6 +2736,125 @@ def override_signature(body, addr8):
 
 
 
+def _param_classes(args):
+    """The integer/float class sequence of a parameter list: `F` for a float or double passed by value, `G` for the rest."""
+    seq = []
+    for param in _split_params(args):
+        if param == "void" or param == "...":
+            continue
+        seq.append("F" if re.search(r"\b(?:f32|float|double|f64)\b", param) and "*" not in param and "[" not in param else "G")
+    return "".join(seq)
+
+
+def _declares_reordered_classes(decl, sig):
+    """Whether the declaration `decl` of an overridden function names the same number of parameters as the override's signature `sig`
+    in another integer/float order. MWCC on the PS2 assigns the two classes to registers independently, so the decomp declares
+    `f(void *, void *, s32 mode, f32 angle)` in one unit and `f(void *, void *, f32 angle, s32 mode)` in another and calls each as it
+    declares; on x86 the order is the stack or register order. That declaration is the only record of the caller's order: it is kept
+    for align_prototypes_with_definitions, which reorders it and every call of the unit into the definition's order. Rewriting it to
+    the override's signature here would leave the calls in the old order (func_003dc740's callers in the Shuffle Time card spin
+    passed the mode as the angle and the angle as the mode)."""
+    dm = re.search(r"\((.*)\)\s*;", decl, re.S)
+    sm = re.search(r"\((.*)\)\s*$", sig, re.S)
+    if dm is None or sm is None:
+        return False
+    declared, defined = _param_classes(dm.group(1)), _param_classes(sm.group(1))
+    return len(declared) == len(defined) and declared != defined and sorted(declared) == sorted(defined)
+
+
+def _argument_order(declared, defined):
+    """new_args[order[k]] = args[k]: the permutation that takes the argument list of a prototype with the class sequence
+    `declared` to the sequence `defined` (the k-th parameter of a class goes to the k-th slot of that class), as
+    align_prototypes_with_definitions applies it."""
+    slots, order, taken = {}, [], {}
+    for k, c in enumerate(defined):
+        slots.setdefault(c, []).append(k)
+    for c in declared:
+        idx = taken.get(c, 0)
+        order.append(slots[c][idx])
+        taken[c] = idx + 1
+    return order
+
+
+_OVERRIDE_DECL = r"(?m)^[ \t]*(?:extern[ \t]+)?(?!return\b|else\b|case\b)(?:[A-Za-z_]\w*[ \t\*]+)+%s[ \t]*\(([^;{}]*)\)[ \t]*;"
+
+
+def _declarations_and_calls(text, name):
+    """([class sequence of each prototype of `name`], [argument texts of each call of `name`]) of a unit's text."""
+    stripped = _strip_literals(text)
+    declarations = list(re.finditer(_OVERRIDE_DECL % re.escape(name), stripped))
+    spans = [m.span() for m in declarations]
+    calls = []
+    for m in re.finditer(r"\b" + re.escape(name) + r"[ \t\n]*\(", stripped):
+        if any(a <= m.start() < b for a, b in spans):
+            continue
+        arg_spans, _ = _split_args_at(stripped, m.end() - 1)
+        calls.append([re.sub(r"\s+", "", text[a:b]) for a, b in arg_spans])
+    return [_param_classes(m.group(1)) for m in declarations], calls
+
+
+def verify_override_argument_order(mirror, root, decomp):
+    """Build-time check of the class of mixed integer/float address-named overrides (func_003dc740: a quaternion from an axis and an
+    angle). A decomp unit declares and calls such a function in its own integer/float order (MWCC assigns the two register classes
+    independently); the mirror declares the override's order. For every unit whose own declaration differs from the override's
+    the mirror's calls must be the unit's calls with their arguments permuted into the override's order, call for call: an
+    argument left in the old position is a float passed where the override reads an integer, silently, on every host.
+    Returns the number of calls checked; a disagreement fails the mirror."""
+    signatures = {}
+    for f in sorted((root / "overrides").glob("*.c")):
+        m = OVERRIDE_RE.match(f.name)
+        if m is None:
+            continue
+        sig = override_signature(f.read_text(encoding="utf-8"), m[1])
+        if sig is None:
+            continue
+        classes = _param_classes(re.search(r"\((.*)\)\s*$", sig[1], re.S).group(1))
+        if "F" in classes and "G" in classes:
+            signatures[sig[0]] = classes
+    checked, problems = 0, []
+    for path in sorted((mirror / "src").rglob("*.c")):
+        rel = path.relative_to(mirror).as_posix()
+        original = decomp / rel
+        if not original.is_file():
+            continue
+        mirrored_text = path.read_text(encoding="utf-8", errors="surrogateescape")
+        names = [n for n in signatures if n in mirrored_text]
+        if not names:
+            continue
+        original_text = original.read_text(encoding="utf-8", errors="surrogateescape")
+        for name in names:
+            defined = signatures[name]
+            old_decls, old_calls = _declarations_and_calls(original_text, name)
+            new_decls, new_calls = _declarations_and_calls(mirrored_text, name)
+            same_arity = [d for d in old_decls if len(d) == len(defined)]
+            if not same_arity or all(d == defined for d in same_arity):
+                continue
+            declared = next(d for d in same_arity if d != defined)
+            if sorted(declared) != sorted(defined):
+                continue
+            order = _argument_order(declared, defined)
+            for d in new_decls:
+                if d != defined:
+                    problems.append(f"{rel}: {name} is still declared as ({d}), the override takes ({defined})")
+            if len(old_calls) != len(new_calls):
+                problems.append(f"{rel}: {name} has {len(old_calls)} calls in the decomp and {len(new_calls)} in the mirror")
+                continue
+            for k, (old, new) in enumerate(zip(old_calls, new_calls)):
+                if len(old) != len(order):
+                    problems.append(f"{rel}: {name} call {k + 1} passes {len(old)} arguments, the prototype has {len(order)}")
+                    continue
+                expected = [None] * len(old)
+                for i, dst in enumerate(order):
+                    expected[dst] = old[i]
+                checked += 1
+                if new != expected:
+                    problems.append(f"{rel}: {name} call {k + 1}: the decomp passes ({', '.join(old)}) in the order ({declared}), the override reads ({defined}), "
+                                    f"the mirror passes ({', '.join(new)})")
+    if problems:
+        die("override argument order: " + "; ".join(problems))
+    return checked
+
+
 def apply_overrides(root, mirror_root, units):
     """Splice overrides/<addr8>.c over their marked definitions, leaving each marker
     directly before the override's own body (settle_override_marker)."""
@@ -2871,7 +2990,7 @@ def apply_overrides(root, mirror_root, units):
             for name, sig in signatures.items():
                 if name in new:
                     new = re.sub(r"(?m)^([ \t]*)(?:extern[ \t]+)?(?!return\b|else\b|case\b)(?:[A-Za-z_]\w*[ \t\*]+)+" + re.escape(name) + r"[ \t]*\([^;{}]*\)[ \t]*;",
-                                 lambda mm, s=sig: mm[1] + "extern " + s + ";", new)
+                                 lambda mm, s=sig: mm[0] if _declares_reordered_classes(mm[0], s) else mm[1] + "extern " + s + ";", new)
             if new != t:
                 texts[q] = new
 
@@ -3822,6 +3941,8 @@ def generate_mirror(a):
     print(f"gen_port: mirror: gave {protos} unprototyped declarations their definition's prototype in {proto_files} "
           f"files ({ret_fixed} return classes fixed), declared {implicit} implicit callees, left {proto_skipped} "
           f"functions unprototyped (build/gen/prototype_report.txt)")
+    argument_calls = verify_override_argument_order(stage, ROOT, decomp)
+    print(f"gen_port: mirror: checked {argument_calls} calls of mixed integer/float overridden functions against the decomp's argument order")
     narrow, narrow_files, narrow_defs = contracts.run(align_narrow_returns, stage)
     print(f"gen_port: mirror: gave {narrow} declarations the narrow return type of their definition ({narrow_defs} s8/s16/u8/u16 functions) in {narrow_files} files")
     dup_fns, dup_files = contracts.run(drop_duplicate_promoted_definitions, stage, units)
@@ -3842,7 +3963,12 @@ def generate_mirror(a):
               f"own {owned_addrs} retail addresses; stripped {stripped} definitions at them from other units; "
               f"{len(plan['units'])} replaced units not compiled")
     import mod_codegen
-    hooks = mod_codegen.instrument(stage, compiled, build, sys.modules[__name__], a.mod_hooks)
+    from golden_mode import debug_guards
+    debug_plan = debug_guards.load_plan(ROOT / "config/golden_image_manifest.json")
+    hooks = mod_codegen.instrument(stage, compiled, build, sys.modules[__name__], a.mod_hooks,
+                                    debug_guards.registry_source(debug_plan), debug_guards.bridge_entries(debug_plan))
+    denied = debug_guards.instrument(stage, compiled, sys.modules[__name__], debug_plan)
+    print(f"gen_port: mirror: enforced {denied} immutable Golden debug entry guards")
     print(f"gen_port: mirror: emitted {hooks} typed mod entry guards after the reviewed mirror passes")
     publish_mirror(stage, build / "decomp")
     shutil.rmtree(stage)

@@ -45,6 +45,8 @@ def default_t32(t64):
 # the i386 oracle of the layout assertions; P4_PORT32_TARGET overrides the target (the Android build: --target=i686-linux-android24, whose headers the NDK has)
 T32 = (shlex.split(os.environ["P4_PORT32_TARGET"]) if os.environ.get("P4_PORT32_TARGET") else default_t32(T64)) + \
     ["-m32", "-malign-double", "-mfpmath=sse", "-msse2"]
+# the reads of uninitialised locals and the missing return values every unit reports (tools/uninit_guard.py)
+UNINIT_WARNINGS = ("-Wuninitialized", "-Wsometimes-uninitialized", "-Wreturn-type")
 # the diagnostics that mean an integer stands for a pointer or the reverse: none may be left in the rewritten mirror
 PTRINT_ERRORS = ["-Werror=pointer-to-int-cast", "-Werror=int-to-pointer-cast", "-Werror=int-conversion",
                  "-Werror=void-pointer-to-int-cast", "-Werror=int-to-void-pointer-cast"]
@@ -316,14 +318,26 @@ def cmd_build(a):
     # -w silences warnings, so the -Werror categories are enabled explicitly
     cc = [x for x in cc if x != "-w"] + ["-Wno-everything", "-Wpointer-to-int-cast", "-Wint-to-pointer-cast", "-Wint-conversion",
                                           "-Wvoid-pointer-to-int-cast", "-Wint-to-void-pointer-cast"]
+    # Every unit reports its reads of uninitialised locals and its missing return values, in every build (tools/uninit_guard.py compares them with
+    # config/uninit_expected.txt): clang treats such a read as undefined and may delete the code that depends on it
+    # (public issue 20). The diagnostics are retained beside the object for that guard and not echoed.
+    cc += list(UNINIT_WARNINGS)
     if a.auto_init:
-        cc += [f"-ftrivial-auto-var-init={a.auto_init}", "-Wuninitialized", "-Wsometimes-uninitialized"]
+        cc += [f"-ftrivial-auto-var-init={a.auto_init}"]
+    stack_scan = getattr(a, "stack_scan", None)   # (callers that build their own namespace predate the option)
+    if stack_scan:
+        cc += STACK_SCAN_FLAGS
+    if stack_scan == "trap":
+        # No runtime library: every failed check is an inline trap, so the crash handler's instruction address (-g1 lines) names the access.
+        cc += ["-fsanitize=array-bounds,local-bounds", "-fsanitize-trap=array-bounds,local-bounds"]
     with build_cache.timed("unit.compile", source=path, output=a.out) as trace:
         p = subprocess.run(cc, capture_output=True, text=True, errors="replace")
         trace["returncode"] = p.returncode
-    if a.auto_init:
-        # Keep each current unit's diagnostics across incremental nightly builds.
-        write_if_changed(a.out + ".uninitialized", p.stderr)
+    if stack_scan:
+        # Indexing past a local or member array that the MWCC frame let pass (tools/stack_scan.py reads these files).
+        write_if_changed(a.out + ".stackscan", p.stderr)
+    # Keep each current unit's diagnostics across incremental builds (the nightly logic comparison and the guard read them).
+    write_if_changed(a.out + ".uninitialized", p.stderr)
     if a.auto_init and p.stderr and not p.returncode:
         sys.stderr.write(p.stderr)  # Keep source-line candidates for the nightly logic comparison.
     if p.returncode:
@@ -331,6 +345,13 @@ def cmd_build(a):
         sys.exit(p.returncode)
     if not a.keep_i:
         os.remove(out_i)
+
+
+# The compile-time half of the stack-layout scan (tools/stack_scan.py): clang decides these from the translation unit alone, so the unit's own
+# diagnostics are the evidence. -Warray-bounds also covers a constant index into an array member and, at -O2, loop-carried indices it can bound.
+STACK_SCAN_FLAGS = ["-Warray-bounds", "-Warray-bounds-pointer-arithmetic", "-Wsizeof-pointer-memaccess", "-Wsizeof-array-argument",
+                    "-Wmemset-transposed-args", "-Wsizeof-array-div", "-Wstring-plus-int", "-Wdangling", "-Wreturn-stack-address",
+                    "-Wlocal-type-template-args"]
 
 
 def census_line(census):
@@ -559,6 +580,8 @@ def main():
             s.add_argument("--abi")
             s.add_argument("--opt", default="O0")
             s.add_argument("--auto-init", choices=("pattern", "zero"), help="initialize rewritten mirror locals too; retain uninitialized-use diagnostics")
+            s.add_argument("--stack-scan", nargs="?", const="warn", choices=("warn", "trap"),
+                           help="array-bound diagnostics (tools/stack_scan.py) kept in <out>.stackscan; trap also compiles the checks in: an out-of-range array access traps (ud2)")
             s.add_argument("--launcher", default="", help="command that wraps the final compile (ccache; ee_float_cc.py), words joined by '|'")
             s.add_argument("--check", action="store_true", help="P4_GUEST_CHECK: faults on a host pointer stored in guest memory")
             s.add_argument("--keep-i", action="store_true")

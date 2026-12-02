@@ -15,10 +15,17 @@ add_executable(content_mips_test content_mips_test.c
   "${CMAKE_SOURCE_DIR}/src/render/p4content_mips.c")
 target_include_directories(content_mips_test PRIVATE "${CMAKE_SOURCE_DIR}/src/render")
 add_test(NAME content_mips COMMAND content_mips_test)
+add_executable(dynamic_resolution_test dynamic_resolution_test.c)
+target_include_directories(dynamic_resolution_test PRIVATE "${CMAKE_SOURCE_DIR}/src/render")
+target_link_libraries(dynamic_resolution_test m)
+add_test(NAME dynamic_resolution COMMAND dynamic_resolution_test)
 add_executable(alpha_pass_cull_test alpha_pass_cull_test.c)
 target_include_directories(alpha_pass_cull_test PRIVATE "${CMAKE_SOURCE_DIR}/src/render")
 target_link_libraries(alpha_pass_cull_test m)
 add_test(NAME alpha_pass_cull COMMAND alpha_pass_cull_test)
+add_executable(program_cache_test program_cache_test.c)
+target_include_directories(program_cache_test PRIVATE "${CMAKE_SOURCE_DIR}/src/render")
+add_test(NAME program_cache COMMAND program_cache_test)
 add_executable(content_image_test content_image_test.c
   "${CMAKE_SOURCE_DIR}/src/platform/mods/p4content_image.c"
   "${CMAKE_SOURCE_DIR}/third_party/miniz/miniz.c"
@@ -70,6 +77,10 @@ target_compile_definitions(gles_context_smoke PRIVATE ${P4_PORT_DEFINES})
 target_link_libraries(gles_context_smoke m ${P4_SDL3_LIB})
 add_test(NAME gles_context_smoke COMMAND gles_context_smoke "${CMAKE_BINARY_DIR}/gles_context_smoke.png")
 set_tests_properties(gles_context_smoke PROPERTIES SKIP_RETURN_CODE 77 LABELS "gl" TIMEOUT 120)
+# The same with the render thread (p4gl_rt.c): the context handed to it, the picture drawn through it, frames swapped by it, and the context replaced
+# as after a loss. This is what the macOS CI runs on ANGLE's Metal back end (docs/platform/render_thread.md).
+add_test(NAME gles_context_smoke_rt COMMAND "${CMAKE_COMMAND}" -E env P4PC_RENDER_THREAD=1 $<TARGET_FILE:gles_context_smoke> "${CMAKE_BINARY_DIR}/gles_context_smoke_rt.png")
+set_tests_properties(gles_context_smoke_rt PROPERTIES SKIP_RETURN_CODE 77 LABELS "gl" TIMEOUT 120)
 
 # OpenGL 3.3 device path, offscreen: a retail TMX through RASTERCREATE/LOCK/UNLOCK, an Im2D quad
 # into a readback FBO, a pixel check and a PNG. Links the same objects as p4pc_viewer. Skipped
@@ -138,3 +149,6 @@ target_link_libraries(sky_vector_vu0_test m ${P4_SDL3_LIB} ${P4_FFMPEG_LIBS})
 p4_ps2_exe(sky_vector_vu0_test)
 add_test(NAME sky_vector_vu0 COMMAND sky_vector_vu0_test)
 set_tests_properties(sky_vector_vu0 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+add_executable(cell_index_test cell_index_test.c)
+target_link_libraries(cell_index_test m)
+add_test(NAME cell_index COMMAND cell_index_test)

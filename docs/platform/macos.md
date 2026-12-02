@@ -171,7 +171,9 @@ GitHub's runners are virtual machines without a display, a GPU of their own, con
    other platforms'.
 4. **Audio output** (Core Audio through SDL): the tests use SDL's dummy driver.
 5. **The player path end to end**: Finder start, the disc dialog, a full boot and play from a real disc image, saves, and
-   performance and pacing at 60 Hz on real hardware (including ProMotion displays).
+   performance and pacing at 60 Hz on real hardware (including ProMotion displays). The [render thread](render_thread.md) is on by
+   default in a player run, on the strength of `gles_context_smoke_rt` (the context handed to the thread, frames swapped by it, the context
+   replaced, on ANGLE's Metal back end and on Apple's OpenGL); a visible window, a resize, fullscreen and a real GPU have not run it.
 6. **Gatekeeper and quarantine** on a downloaded zip: the runners build the zip but never download it.
 7. **Intel Macs with AMD or Intel GPUs**, and macOS 12/13 (the runners are macOS 15 and newer).
 8. **ANGLE's `gl` back end** (`P4PC_ANGLE=gl` gets no EGL display on the runners), and Apple's desktop OpenGL beyond the smoke.

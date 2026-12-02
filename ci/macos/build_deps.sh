@@ -117,7 +117,7 @@ fi
 
 # ---- FFmpeg (LGPL): the same decoders and options as ci/win32/build_deps.sh, with the architecture's assembly (NEON on arm64, the
 # x86 SIMD through the nasm above on Intel), as on Linux and Windows.
-FFMPEG_OPTS="--enable-decoder=mpeg2video --enable-parser=mpegvideo --enable-decoder=adpcm_adx --enable-decoder=hca"
+FFMPEG_OPTS="--enable-decoder=mpeg2video --enable-parser=mpegvideo --enable-decoder=adpcm_adx --enable-decoder=hca --enable-decoder=vp9"
 asm=
 [ "$arch" = x86_64 ] && asm=--x86asmexe=$prefix/nasm/bin/nasm
 if [ ! -f "$prefix/lib/libavcodec.dylib" ] || [ "$(cat "$prefix/ffmpeg.opts" 2>/dev/null)" != "$FFMPEG_OPTS $asm" ] ||

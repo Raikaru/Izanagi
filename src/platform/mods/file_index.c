@@ -92,9 +92,15 @@ typedef struct Scan {
     int exposed;
     int *failed;
 } Scan;
+static char lastFailure[320];
+const char *p4_package_files_last_failure(void) { return lastFailure; }
 static void failure(Scan *scan, const char *path, const char *reason)
 {
     fprintf(stderr, "p4pc: mods: %s: %s: %s\n", scan->owner, path, reason);
+    /* The player sees the entry inside the package, not the host path. */
+    size_t root = strlen(scan->root);
+    const char *shown = !strncmp(path, scan->root, root) && path[root] == '/' ? path + root + 1 : path;
+    snprintf(lastFailure, sizeof lastFailure, "%s: %s", shown, reason);
     *scan->failed = 1;
 }
 static int empty_prebuild(const char *path, const char *name)
@@ -155,6 +161,7 @@ P4PackageFiles *p4_package_files_create(const char *root, const char *owner, uns
     if (!root || !owner || flags & ~(P4_PACKAGE_FILES_CASEFOLD | P4_PACKAGE_FILES_DISC_TREE | P4_PACKAGE_FILES_PROVIDER) ||
         memory_limit < sizeof(P4PackageFiles) || !p4_os_is_dir_nofollow(root)) return NULL;
     int tracked = (flags & P4_PACKAGE_FILES_PROVIDER) != 0;
+    lastFailure[0] = 0;
     P4PackageFiles *files = tracked ? p4_package_metadata_alloc(sizeof *files, 1) : calloc(1, sizeof *files);
     if (!files) return NULL;
     files->limit = memory_limit;
@@ -173,6 +180,8 @@ P4PackageFiles *p4_package_files_create(const char *root, const char *owner, uns
         if (!compare_entry(&files->entries[i - 1], &files->entries[i])) {
             fprintf(stderr, "p4pc: mods: %s: canonical path collision: %s / %s\n", owner,
                     files->entries[i - 1].name.text, files->entries[i].name.text);
+            snprintf(lastFailure, sizeof lastFailure, "two files differ only in letter case: %s / %s",
+                     files->entries[i - 1].name.text, files->entries[i].name.text);
             goto fail;
         }
     }
@@ -296,6 +305,10 @@ int p4_package_file_view_entry(const P4PackageFileView *view, size_t position,
     *relative = view_relative(view, name);
     return *relative ? 0 : 1;
 }
+static void view_note(const char *entry, const char *reason)
+{
+    snprintf(lastFailure, sizeof lastFailure, "%s: %s", entry, reason);
+}
 int p4_package_file_view_init(P4PackageFileView *view, P4PackageFiles *files,
                               const char *prefix, unsigned flags)
 {
@@ -314,17 +327,20 @@ int p4_package_file_view_init(P4PackageFileView *view, P4PackageFiles *files,
         const Entry *entry = &files->entries[i];
         const char *relative = view_relative(&candidate, entry->name.text);
         if (!relative) continue;
-        if (strlen(relative) >= KEY_MAX) return -1;
+        if (strlen(relative) >= KEY_MAX) { view_note(entry->name.text, "path is 512 bytes or longer"); return -1; }
         if ((flags & P4_PACKAGE_FILES_DISC_TREE) && !strchr(relative, '/') && !entry->directory) return -1;
         const char *component = relative;
         for (const char *p = relative;; ++p) {
             if (*p != '/' && *p != '\0') {
                 unsigned char c = (unsigned char)*p;
                 if (c < 32 || c >= 127 || strchr(":;\\\\", c) ||
-                    (!(flags & P4_PACKAGE_FILES_CASEFOLD) && c >= 'a' && c <= 'z')) return -1;
+                    (!(flags & P4_PACKAGE_FILES_CASEFOLD) && c >= 'a' && c <= 'z')) {
+                    view_note(entry->name.text, "replacement file names must be uppercase ASCII letters, digits or . _ - (no : ; or backslash)");
+                    return -1;
+                }
                 continue;
             }
-            if (p == component) return -1;
+            if (p == component) { view_note(entry->name.text, "empty path component"); return -1; }
             if (!*p) break;
             component = p + 1;
         }

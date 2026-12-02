@@ -10,6 +10,8 @@
 #include "p4pc/golden_items.h"
 #include "p4pc/golden_encounter_rates.h"
 #include "golden_icons.h"
+#include "golden_expanded.h"
+#include "p4pc/golden_composed.h"
 #include "../config/p4cfg.h"
 #include "p4pc/frame_timing.h"
 #include "p4pc/golden_battle_rows_native.h"
@@ -26,6 +28,7 @@ static void release_source(void *context)
     if (s->release_outputs) s->release_outputs(s);
     p4_golden_mode_outputs_free(&s->outputs);
     SDL_free(s->preference_directory);
+    SDL_free(s->icon_preference_directory);
     p4_golden_mode_projection_free(&s->projection);
     p4_golden_extra_free(&s->extra);
     p4_golden_free(&s->source);
@@ -54,16 +57,33 @@ static int prepare(void *context, char *reason, size_t capacity)
     }
     if (p4_golden_domain_map_build(&s->map, &shape, reason, capacity) ||
         p4_golden_load(&s->source, s->directory, reason, capacity) ||
-        p4_golden_extra_load(&s->extra, s->directory, reason, capacity) ||
-        p4_golden_mode_identity_load(&s->identity, &s->artifacts, s->directory,
-                                     &s->source, &s->extra, &s->map, reason, capacity)) return -1;
+        p4_golden_extra_load(&s->extra, s->directory, reason, capacity)) return -1;
+    /* L1 inputs and the M10 image have independent identities/owners. Never
+     * share a cache root whose pruning could evict the other publication. */
+    char *literal_preference = SDL_GetPrefPath("p4pc", "Persona4L1");
+    const char *program = SDL_GetBasePath();
+    if (!literal_preference || !program) {
+        SDL_free(literal_preference);
+        if (reason && capacity) snprintf(reason, capacity, "cannot locate L1 input cache or program directory");
+        return -1;
+    }
+    const P4GoldenCachePaths literal_paths = {literal_preference, s->directory, program, NULL};
+    int loaded = p4_golden_mode_identity_load(&s->identity, &s->artifacts, s->directory,
+        &s->source, &s->extra, &s->map, &literal_paths, reason, capacity);
+    SDL_free(literal_preference);
+    if (loaded) return -1;
     if (p4_golden_mode_project(&s->map, &s->source, &s->projection, reason, capacity)) return -1;
     if (p4_golden_mode_outputs_prepare(&s->outputs, &s->map, &s->source, &s->extra,
                                        &s->projection, &s->artifacts, reason, capacity)) return -1;
     s->preference_directory = SDL_GetPrefPath("p4pc", "Persona4");
-    const char *program = SDL_GetBasePath();
+    program = SDL_GetBasePath();
     if (!s->preference_directory || !program) {
         if (reason && capacity) snprintf(reason, capacity, "cannot locate user cache or program directory");
+        return -1;
+    }
+    s->icon_preference_directory = SDL_GetPrefPath("p4pc", "Persona4Icons");
+    if (!s->icon_preference_directory) {
+        if (reason && capacity) snprintf(reason, capacity, "cannot locate the icon cache directory");
         return -1;
     }
     s->paths = (P4GoldenCachePaths){s->preference_directory, s->directory, program, NULL};
@@ -100,7 +120,7 @@ static int prepare_image(void *context, char *reason, size_t capacity)
 static int prepare_literals(void *context, char *reason, size_t capacity)
 {
     (void)context;
-    return p4_golden_image_literal_prepare(reason, capacity);
+    return p4_golden_image_literal_prepare_ex(p4_golden_diag_ps2_active(), reason, capacity);
 }
 static int prepare_names(void *context, char *reason, size_t capacity)
 {
@@ -143,6 +163,55 @@ static int model_rows(void *context, char *reason, size_t capacity)
     if (reason && capacity) snprintf(reason, capacity, "Golden MODEL0 raw backing is unavailable");
     return -1;
 }
+/* R5: every Golden-only enemy presents its own native model; the MODEL1 rows travel as the declared model bank. */
+static int expanded_enemy_models(void *context, char *reason, size_t capacity)
+{
+    P4GoldenModeSources *s = context;
+    uint8_t *sources = NULL; size_t size = 0;
+    if (!s) goto invalid;
+    const P4GoldenExtraTable *model = &s->extra.tables[P4_GOLDEN_EXTRA_MODEL];
+    if (p4_golden_expanded_enemy_sources(&s->map, model, &sources, &size, reason, capacity)) return -1;
+    s->outputs.owned[15] = sources;
+    if (p4_golden_mode_outputs_set(&s->outputs, "decl/enemy-model-source", sources, size) ||
+        p4_golden_mode_outputs_set(&s->outputs, "decl/enemy-model", (uint8_t *)model->spans[1].bytes,
+                                   model->spans[1].size)) goto invalid;
+    return 0;
+invalid:
+    if (reason && capacity) snprintf(reason, capacity, "Golden enemy model declaration rows are unavailable");
+    return -1;
+}
+/* R7b: the measured build has no Golden-only weapon, so no weapon model needs a mapping. */
+static int expanded_item_models(void *context, char *reason, size_t capacity)
+{
+    const P4GoldenModeSources *s = context;
+    if (!s) {
+        if (reason && capacity) snprintf(reason, capacity, "Golden item rows are unavailable");
+        return -1;
+    }
+    return p4_golden_expanded_item_models(&s->map, s->projection.item_metadata.data,
+                                          s->projection.item_metadata.size, reason, capacity);
+}
+/* R8: names (and the registry's empty descriptions) of every Golden-only skill, enemy and item. */
+static int expanded_text(void *context, char *reason, size_t capacity)
+{
+    P4GoldenModeSources *s = context;
+    uint8_t *text = NULL; size_t size = 0;
+    if (!s) goto invalid;
+    if (p4_golden_expanded_text(&s->map, &s->projection, &text, &size, reason, capacity)) return -1;
+    s->outputs.owned[16] = text;
+    if (p4_golden_mode_outputs_set(&s->outputs, "decl/text", text, size)) goto invalid;
+    return 0;
+invalid:
+    if (reason && capacity) snprintf(reason, capacity, "Golden declaration text is unavailable");
+    return -1;
+}
+/* The adapter-set outputs live in `tables`; `extra` only names the objects the cache publication fills later. */
+static const P4GoldenCacheTable *output_table(const P4GoldenModeSources *s, const char *name)
+{
+    for (size_t i = 0; i < s->outputs.table_count; ++i)
+        if (s->outputs.tables[i].name && !strcmp(s->outputs.tables[i].name, name)) return &s->outputs.tables[i];
+    return NULL;
+}
 static int effect_rows(void *context, char *reason, size_t capacity)
 {
     P4GoldenModeSources *s = context;
@@ -150,12 +219,9 @@ static int effect_rows(void *context, char *reason, size_t capacity)
         const P4GoldenExtraTable *effect = &s->extra.tables[P4_GOLDEN_EXTRA_EFFECT];
         if (effect->span_count == 1 && effect->spans[0].bytes &&
             effect->spans[0].size == 472u * 12u) {
-            for (size_t i = 0; i < s->outputs.extra_count; ++i)
-                if (!strcmp(s->outputs.extra[i].name, "rows/effect0") &&
-                    s->outputs.extra[i].data &&
-                    s->outputs.extra[i].size == effect->spans[0].size &&
-                    !memcmp(s->outputs.extra[i].data, effect->spans[0].bytes,
-                            effect->spans[0].size)) return 0;
+            const P4GoldenCacheTable *rows = output_table(s, "rows/effect0");
+            if (rows && rows->data && rows->size == effect->spans[0].size &&
+                !memcmp(rows->data, effect->spans[0].bytes, effect->spans[0].size)) return 0;
         }
     }
     if (reason && capacity) snprintf(reason, capacity, "Golden EFFECT0 full-row publication mismatch");
@@ -188,10 +254,8 @@ static int widened_flags(void *context, char *reason, size_t capacity)
         if (row[0] != native[0] || memcmp(row + 4, native + 1, 3) ||
             memcmp(row + 8, native + 4, 36)) goto invalid;
     }
-    for (size_t i = 0; i < s->outputs.extra_count; ++i)
-        if (!strcmp(s->outputs.extra[i].name, "rows/skill1") &&
-            s->outputs.extra[i].size == raw->size &&
-            !memcmp(s->outputs.extra[i].data, raw->bytes, raw->size)) return 0;
+    const P4GoldenCacheTable *rows = output_table(s, "rows/skill1");
+    if (rows && rows->data && rows->size == raw->size && !memcmp(rows->data, raw->bytes, raw->size)) return 0;
 invalid:
     if (reason && capacity) snprintf(reason, capacity, "Golden SKILL1 native projection or full flags/padding sidecar mismatch");
     return -1;
@@ -232,6 +296,9 @@ int p4_golden_mode_sources_register(void)
     if (p4_golden_mode_adapter_register("image supplier ledger", prepare_literals)) return -1;
     if (p4_golden_mode_adapter_register("passive skill semantic elements", passive_elements)) return -1;
     if (p4_golden_mode_adapter_register("MODEL0 Golden rows (11x382)", model_rows)) return -1;
+    if (p4_golden_mode_adapter_register("expanded enemy model sources", expanded_enemy_models)) return -1;
+    if (p4_golden_mode_adapter_register("expanded item models", expanded_item_models)) return -1;
+    if (p4_golden_mode_adapter_register("expanded entity names and descriptions", expanded_text)) return -1;
     if (p4_golden_mode_adapter_register("widened skill flags", widened_flags)) return -1;
     if (p4_golden_mode_adapter_register("EFFECT0 Golden rows (472x12)", effect_rows)) return -1;
     if (p4_golden_mode_adapter_register("R2 EFFECT0 packet timing", effect_timing)) return -1;

@@ -75,8 +75,8 @@ const api_check_scripts = [_][]const u8{
     "examples/mods/p4pc.example/main.luau",       "mods/p4pc.challenge/main.luau",
     "tests/mod_fixtures/game_services/main.luau", "tests/mod_fixtures/calendar_pass/main.luau",
     "mods/p4pc.practice/main.luau",               "mods/p4pc.hardmode/main.luau",
-    "mods/p4pc.golden/main.luau",                 "mods/p4pc.randomizer/main.luau",
-    "mods/p4pc.qol/main.luau",                    "tests/mod_fixtures/ui_overlay/main.luau",
+    "mods/p4pc.randomizer/main.luau",             "mods/p4pc.qol/main.luau",
+    "tests/mod_fixtures/ui_overlay/main.luau",
     "tests/mod_fixtures/ui_native_row/main.luau", "tests/mod_fixtures/formula_stages/main.luau",
     "tests/mod_fixtures/data_rebalance/data.luau", "tests/mod_fixtures/data_rebalance/main.luau",
 };
@@ -181,28 +181,6 @@ pub fn register(b: *std.Build, graph: *const core.Graph, all: *Step, options: Op
             tests.append(a, withModel(.{ .name = n(b, "mod_api_check", sfx), .argv = api.items, .labels = host, .timeout = 60, .env = &env_script }, model)) catch @panic("OOM");
             tests.append(a, withModel(.{ .name = n(b, "mod_hook_cost", sfx), .argv = dupe(a, &.{ .runner, .{ .target = luau_exe }, .{ .lit = "--hook-cost" }, .{ .bin = b.fmt("hook-cost-data{s}", .{sfx}) } }), .labels = perf, .timeout = 120, .env = &env_vm }, model)) catch @panic("OOM");
         }
-    }
-    // tools/luau is independent of P4PC_MOD_SUPPORT. With no Wine its 64w
-    // profile keeps the executable but returns before registering runtime tests.
-    for ([_]core.Model{ .i386, .m64, .m64w }) |model| {
-        if (!core.luauProfile(graph, model) or (model == .m64w and options.mod_wine.len == 0)) continue;
-        const labels: []const []const u8 = switch (model) {
-            .i386 => &.{"host"},
-            .m64 => &.{ "host", "port64" },
-            .m64w => &.{ "host", "port64win" },
-        };
-        tests.append(a, .{
-            .name = b.fmt("mod_golden_station{s}", .{model.suffix()}),
-            .argv = dupe(a, &.{ .runner, .{ .target = b.fmt("luau_script_runner{s}", .{model.suffix()}) },
-                .{ .src = "tests/mod_golden_station_fixture.luau" },
-                .{ .src = "mods/p4pc.golden/main.luau" },
-                .{ .src = "tests/mod_golden_station_test.luau" } }),
-            .labels = labels,
-            .timeout = 30,
-            .env = &.{},
-            .luau_dir = true,
-            .model = model,
-        }) catch @panic("OOM");
     }
     return emit(b, graph, all, options, tests.items);
 }

@@ -14,6 +14,24 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 ZIG = os.environ.get("P4_ZIG") or shutil.which("zig")
+
+
+def scaled(seconds):
+    """A limit on a child that only has to tell stuck from slow: stretched with the host's load, never shortened.
+
+    CI hosts run tests at low priority beside builds (load several times the core count); a fixed limit then fails
+    a run for a change that did nothing wrong. P4PC_TEST_TIMEOUT_SCALE pins the factor.
+    """
+    pinned = os.environ.get("P4PC_TEST_TIMEOUT_SCALE")
+    if pinned:
+        return seconds * max(1.0, float(pinned))
+    try:
+        load = os.getloadavg()[0]
+    except (AttributeError, OSError):
+        load = 0.0
+    return seconds * min(24.0, max(4.0, 2.0 * load / (os.cpu_count() or 1)))
+
+
 FRAGMENTS = (
     "250-tools-private.cmake", "252-orchestrator-private.cmake", "260-platform-checks-private.cmake",
     "251-captures.cmake", "253-client-wait.cmake", "254-derived-artifacts.cmake",
@@ -35,6 +53,22 @@ SCRIPTS = {
 
 @unittest.skipUnless(ZIG, "P4_ZIG or zig is required")
 class ToolGraphTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # The first `zig build` of a fresh container compiles the build runner and std into Zig's global cache
+        # (about 2 minutes on a loaded CI host, 1 s afterwards). Pay that once here, under its own limit, so no
+        # test's `zig build` limit or the suite's CTest TIMEOUT is spent on a cold toolchain.
+        warm = tempfile.mkdtemp(prefix="zig-tool-graph-warm-")
+        cls.addClassCleanup(shutil.rmtree, warm, True)
+        Path(warm, "build.zig").write_text(
+            "const std = @import(\"std\");\npub fn build(b: *std.Build) void { _ = b.step(\"warm\", \"warm\"); }\n",
+            encoding="utf-8")
+        result = subprocess.run([ZIG, "build", "warm", "-j1", "--summary", "none"], cwd=warm,
+                                env=dict(os.environ, ZIG_LOCAL_CACHE_DIR=str(Path(warm, ".zig-cache"))),
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=scaled(600))
+        if result.returncode != 0:
+            raise RuntimeError("zig build could not warm its cache:\n" + result.stdout)
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="zig-tool-graph-")
         self.addCleanup(self.temp.cleanup)
@@ -94,7 +128,7 @@ pub fn build(b: *std.Build) void {
     def build(self, name):
         return subprocess.run([ZIG, "build", "zig-tool-test-" + name, "-j1", "--summary", "none"], cwd=self.root,
                               env=dict(os.environ, ZIG_LOCAL_CACHE_DIR=str(self.root / ".zig-cache")),
-                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=300)
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=scaled(300))
 
     def assert_executed(self, name):
         result = self.build(name)
@@ -123,7 +157,7 @@ pub fn build(b: *std.Build) void {
         def probe(*flags):
             result = subprocess.run([ZIG, "build", *flags, "-j1", "--summary", "none"], cwd=self.root,
                                     env=dict(os.environ, ZIG_LOCAL_CACHE_DIR=str(self.root / ".zig-cache")),
-                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=300)
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=scaled(300))
             self.assertEqual(result.returncode, 0, result.stdout)
             rows = [line.split()[1:] for line in result.stdout.splitlines() if line.startswith("P4_OPTIMIZATION ")]
             self.assertEqual(len(rows), 1, result.stdout)
@@ -233,7 +267,7 @@ pub fn build(b: *std.Build) void {
             stage = self.root / "export-output"
             exported = subprocess.run([sys.executable, str(ROOT / "tools/public_export.py"), "export", "HEAD",
                                        "--repo", str(fixture), "--no-patches", "--stage", str(stage)],
-                                      capture_output=True, text=True, timeout=120)
+                                      capture_output=True, text=True, timeout=scaled(120))
             self.assertEqual(exported.returncode, 0, exported.stderr)
             marker = stage / "tree/zigbuild/public-export-mode.txt"
         self.assertTrue(marker.is_file(), "the real export must supply its mode marker")

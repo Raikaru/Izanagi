@@ -93,6 +93,7 @@ void p4pc_rng_value(uint32_t draw, uint32_t value) {
 void p4pc_platform_init(void) {
     p4cfg_load();
     p4snd_set_user_volume((float)p4cfg_float("audio.volume", 100.0) / 100.0f);
+    p4snd_set_latency(p4cfg_get("audio.latency")); /* before the device opens (the first sound) */
     /* On a virtual clock the SPU2's playing time is the kernel's VBLANK periods (kernel_thread.c). */
     p4pc_vblank_period_hook = p4snd_virtual_tick;
     /* Paced practice play (p4pc_pace_request): audio follows the VBLANK periods, muted. */

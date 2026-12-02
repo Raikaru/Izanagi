@@ -56,8 +56,9 @@ typedef struct P4AtomicVertex {
     float nrm[3];
     float uv[2];
     uint8_t rgba[4];
+    float uv2[2]; /* the second UV set (RpGeometry/RpWorldSector texCoords[1]); the first when the geometry has one set */
 } P4AtomicVertex;
-_Static_assert(sizeof(P4AtomicVertex) == 36, "P4AtomicVertex layout");
+_Static_assert(sizeof(P4AtomicVertex) == 44, "P4AtomicVertex layout");
 
 typedef struct P4AtomicCacheEntry {
     int valid;
@@ -66,28 +67,34 @@ typedef struct P4AtomicCacheEntry {
     const void *normals;
     const void *prelit;
     const void *uv;
+    const void *uv2;
     const void *triangles;
     int32_t numVertices;
     int32_t numTriangles;
     int32_t numMaterials;
     GLuint vbo;
     GLuint ibo;
-    GLuint vao; /* the entry's vertex array: its two buffers and the four attribute pointers, bound by one call (0: P4PC_ATOMIC_VAO=0) */
+    GLuint vao; /* the entry's vertex array: its two buffers and the five attribute pointers, bound by one call (0: P4PC_ATOMIC_VAO=0) */
     uint32_t *ranges; /* per material bucket (numMaterials + 1): first index, index count */
     uint8_t *alphaRange; /* per material bucket: the smallest and largest vertex alpha of its triangles (alpha-test pass culling) */
     uint8_t skinAlphaLo, skinAlphaHi; /* the same over the whole mesh, of the last skinned upload */
     uint8_t modelEdgeCount, modelBasis[2]; /* 0: unprepared; 255: invalid mask */
     uint8_t modelEdges[8][3]; /* vertex pair, crop kind */
+    /* what a skinned upload does not recompute each frame: the vertices' texture coordinates and colours (pose-invariant) as uv (8 bytes) + rgba (4) + uv2 (8) per vertex, with the
+     * source bytes they were made from (uv, uv2, then prelit) and the lit mode, so that a changed source (the game rewriting its prelit colours) is noticed and rebuilt */
+    uint8_t *skinStatic, *skinSrc;
+    uint8_t skinLit, skinHasUv, skinHasUv2, skinHasPrelit, skinStaticLo, skinStaticHi;
+    uint16_t hashNext; /* the next entry of this entry's hash chain, as index + 1 (0: the end), see cache_lookup_or_build */
 } P4AtomicCacheEntry;
 
 /* The per-draw values of both shaders, packed in one vec4 array so that a draw costs one glUniform4fv instead of about a dozen uniform calls (the GL driver pays
  * per call, and on the render thread per recorded call). The macros keep the shaders' code as it was; every value is the float it was before (integers
  * and flags travel as small exact floats). Layout (sD below): 0-3 mvp columns, 4-6 normal matrix columns, 7-9 world rotation columns, 10 model uv xyz + lit mode,
  * 11 ambient + textured, 12 light 0 direction + border mode, 13 light 1 direction + lit, 14 light 0 colour + date, 15 light 1 colour + alpha function, 16 material colour,
- * 17 fog colour + fog on, 18 light direction + alpha reference, 19 fog start, fog end, alpha invert, 20-22 the material's UV transform columns (RpMatFX). */
-#define P4_ATOMIC_PACKED_COUNT 23
+ * 17 fog colour + fog on, 18 light direction + alpha reference, 19 fog start, fog end, alpha invert, second UV set on (the dual-texture pass), 20-22 the material's UV transform columns (RpMatFX). */
+#define P4_ATOMIC_PACKED_COUNT 24
 #define P4_ATOMIC_PACKED_UNIFORMS \
-    "uniform vec4 uD[23];\n" \
+    "uniform vec4 uD[24];\n" \
     "#define uMvp mat4(uD[0], uD[1], uD[2], uD[3])\n" \
     "#define uNrm mat3(uD[4].xyz, uD[5].xyz, uD[6].xyz)\n" \
     "#define uWorldRot mat3(uD[7].xyz, uD[8].xyz, uD[9].xyz)\n" \
@@ -111,13 +118,17 @@ typedef struct P4AtomicCacheEntry {
     "#define uFogStart uD[19].x\n" \
     "#define uFogEnd uD[19].y\n" \
     "#define uAlphaInvert int(uD[19].z)\n" \
-    "#define uUvM mat3(uD[20].xyz, uD[21].xyz, uD[22].xyz)\n"
+    "#define uUseUv2 int(uD[19].w)\n" \
+    "#define uUvM mat3(uD[20].xyz, uD[21].xyz, uD[22].xyz)\n" \
+    "#define uEnvMap int(uD[23].x)\n" \
+    "#define uEnvColor uD[23].y\n"
 
 static const char kAtomicVertexSource[] =
     "layout(location = 0) in vec3 aPos;\n"
     "layout(location = 1) in vec3 aNrm;\n"
     "layout(location = 2) in vec2 aUv;\n"
     "layout(location = 3) in vec4 aCol;\n"
+    "layout(location = 4) in vec2 aUv2;\n"
     P4_ATOMIC_PACKED_UNIFORMS
     "out vec3 vNrm;\n"
     "out vec2 vUv;\n"
@@ -130,8 +141,10 @@ static const char kAtomicVertexSource[] =
     "    /* The retail vertex fog byte is linear in depth and clamped per vertex; the GS interpolates it affinely in screen space (like the colour below). */\n"
     "    vFog = clamp((uFogEnd - gl_Position.w) / max(uFogEnd - uFogStart, 1e-3), 0.0, 1.0) * gl_Position.w;\n"
     "    vNrm = uNrm * aNrm;\n"
-    "    vUv = (uUvM * vec3(aUv, 1.0)).xy;\n"
+    "    vUv = (uUvM * vec3(uUseUv2 != 0 ? aUv2 : aUv, 1.0)).xy;\n"
     "    if (uModelUv.x > 1.0) vUv = aUv * uModelUv.x + uModelUv.yz;\n"
+    "    /* The RpMatFX environment-map pass looks its texture up by the camera-space normal. */\n"
+    "    if (uEnvMap != 0) vUv = vec2(0.5 + 0.5 * vNrm.x, 0.5 - 0.5 * vNrm.y);\n"
     "    vCol = aCol;\n"
     "    if (uLitMode != 0) {\n"
     "        /* RenderWare lighting of a lit geometry: the prelit colour plus the ambient light and the directional\n"
@@ -148,6 +161,15 @@ static const char kAtomicVertexSource[] =
     "}\n";
 
 static const char kAtomicFragmentSource[] =
+    "#ifdef A_RUNTIME\n"
+    "#define A_DATE (uDate != 0)\n"
+    "#define A_MODELUV (uModelUv.x > 1.0)\n"
+    "#define A_TEX (uTextured != 0)\n"
+    "#define A_BORDER (uBorder != 0)\n"
+    "#define A_ALPHA (uAlphaFunc != 0)\n"
+    "#define A_LIT (uLit != 0)\n"
+    "#define A_FOG (uFogOn != 0)\n"
+    "#endif\n"
     "in vec3 vNrm;\n"
     "in vec2 vUv;\n"
     "in vec4 vCol;\n"
@@ -169,29 +191,39 @@ static const char kAtomicFragmentSource[] =
     "}\n"
     "out vec4 fragColor;\n"
     "void main() {\n"
-    "    if (uDate != 0) {\n"
+    "    if (A_DATE) {\n"
     "        bool set = texelFetch(uDest, ivec2(gl_FragCoord.xy), 0).a >= (254.5 / 255.0);\n"
     "        if (set != (uDate == 2)) discard;\n"
     "    }\n"
     "    /* Expanded portrait masks may sample beyond their image, never tile it. */\n"
-    "    if (uModelUv.x > 1.0 && (any(lessThan(vUv, vec2(0.0))) || any(greaterThan(vUv, vec2(1.0))))) discard;\n"
+    "    if (A_MODELUV && (any(lessThan(vUv, vec2(0.0))) || any(greaterThan(vUv, vec2(1.0))))) discard;\n"
     "    vec4 c = (vCol / vFogZ) * uMatColor;\n"
-    "    if (uTextured != 0) {\n"
-    "        if (uModelUv.x > 1.0) {\n"
+    "    if (uEnvMap != 0) c = vec4(vec3(uEnvColor), 1.0);\n"
+    "    /* The GS interpolates and holds the vertex colour in whole steps of 1/128 (0x80 is 1.0): the texture stage multiplies the texel by that integer and\n"
+    "     * shifts, so the colour the shader got as a float loses the fraction before it meets the texel. */\n"
+    "    c.rgb = floor(c.rgb * 128.0 + 1.0 / 64.0) / 128.0;\n"
+    "    if (A_TEX) {\n"
+    "        if (A_MODELUV) {\n"
     "            vec2 halfTexel = 0.5 / vec2(textureSize(uTex, 0));\n"
     "            c *= texture(uTex, clamp(vUv, halfTexel, vec2(1.0) - halfTexel));\n"
-    "        } else c *= (uBorder != 0) ? p4SampleBorder(uTex, vUv, uBorder) : texture(uTex, vUv);\n"
+    "        } else c *= A_BORDER ? p4SampleBorder(uTex, vUv, uBorder) : texture(uTex, vUv);\n"
     "    }\n"
-    "    if (uAlphaFunc != 0 && alphaPasses(c.a) == (uAlphaInvert != 0)) {\n"
+    "    if (A_ALPHA && alphaPasses(c.a) == (uAlphaInvert != 0)) {\n"
     "        discard;\n"
     "    }\n"
-    "    if (uLit != 0) {\n"
+    "    if (A_LIT) {\n"
     "        float d = max(dot(normalize(vNrm), uLightDir), 0.0);\n"
     "        c.rgb *= 0.35 + 0.65 * d;\n"
     "    }\n"
-    "    if (uFogOn != 0) {\n"
-    "        c.rgb = mix(uFogColor, c.rgb,\n"
-    "                    clamp(vFog / vFogZ, 0.0, 1.0));\n"
+    "    if (A_FOG) {\n"
+    "        /* The GS's fog stage works on the 8-bit colour the texture stage left (truncated) and the 8-bit fog byte F: C = FOGCOL + ((C - FOGCOL) * F >> 8), the\n"
+    "         * shift flooring. Nothing is exact even at F = 255 (every vertex inside the fog plane): one step and 1/256 of the colour are lost, which the retail\n"
+    "         * frames show as the port being 2 to 3 of 255 brighter than them on every lit 3D surface. The result is written as a whole step and 1/128 so that a\n"
+    "         * context that truncates the float colour keeps it. */\n"
+    "        vec3 c8 = floor(clamp(c.rgb, 0.0, 1.0) * 255.0 + 1.0 / 512.0);\n"
+    "        float f8 = floor(clamp(vFog / vFogZ, 0.0, 1.0) * 255.0 + 0.5);\n"
+    "        vec3 fc8 = floor(uFogColor * 255.0 + 0.5);\n"
+    "        c.rgb = (fc8 + floor((c8 - fc8) * f8 / 256.0) + 1.0 / 128.0) / 255.0;\n"
     "    }\n"
     "#ifdef P4_ROUND_BIAS\n"
     "    c.rgb = p4GsTruncate(c.rgb);\n"
@@ -214,28 +246,48 @@ void p4gl_atomic_set_viewer_light(int on)
 
 static P4AtomicCacheEntry sCache[P4_ATOMIC_CACHE_SIZE];
 static uint32_t sCacheNext;
+/* The lookup table of sCache: chains of entries by the hash of (verts, triangles, numVertices), heads as index + 1. The linear scan of all
+ * 512 entries on every draw (about 230 draws a frame) was a few percent of a phone's game thread. The slot an entry is built into
+ * (round robin) and so the eviction order are unchanged, so is the entry a lookup finds. */
+#define P4_ATOMIC_HASH_SIZE 1024
+static uint16_t sCacheHash[P4_ATOMIC_HASH_SIZE];
 static int sReady;
 static GLuint sVao;
+/* The fragment shader is built per draw state (A_DATE, A_MODELUV, A_TEX, A_BORDER, A_ALPHA, A_LIT, A_FOG: each 0 or 1): the draws of a frame use a handful of the 128, and a
+ * program without the branches of the others needs fewer registers and runs more fragments at once. Built the first time a draw needs one (the binary cache keeps it). */
+typedef struct AtomicProgram {
+    GLuint program;
+    GLint locD; /* uD[0]: the packed per-draw values (P4_ATOMIC_PACKED_UNIFORMS) */
+    int sentValid;
+    float sent[23][4]; /* what the program holds */
+} AtomicProgram;
+static AtomicProgram sPrograms[129]; /* 128 draw states, and [128]: the one program that branches at run time (P4PC_ATOMIC_VARIANTS=0) */
+static int sProgramKey = -1; /* the variant in use */
+static int sVariants = -1;    /* P4PC_ATOMIC_VARIANTS=0 builds one program with every branch (the shader before) */
 static GLuint sProgram;
-static GLint sLocD; /* uD[0]: the packed per-draw values (P4_ATOMIC_PACKED_UNIFORMS) */
 static float sD[P4_ATOMIC_PACKED_COUNT][4]; /* what the draw wants */
-static float sDSent[P4_ATOMIC_PACKED_COUNT][4]; /* what the program holds */
-static int sDSentValid;
 static int sModelUvActive;
 static float sModelAnchor[4][2];
 static unsigned sModelAnchorValid;
 
-static GLint sLocTexture;
-static GLint sLocDest;
+
+/* The bits of the draw state that the fragment shader is built for. They are read as the shader reads them (int() of a float truncates). */
+static int variant_key(const float d[P4_ATOMIC_PACKED_COUNT][4])
+{
+    return ((int)d[14][3] != 0) | (d[10][0] > 1.0f ? 2 : 0) | ((int)d[11][3] != 0 ? 4 : 0) | ((int)d[12][3] != 0 ? 8 : 0) | ((int)d[15][3] != 0 ? 16 : 0) |
+           ((int)d[13][3] != 0 ? 32 : 0) | ((int)d[17][3] != 0 ? 64 : 0);
+}
+
+static int program_select(int key);
 
 /* Sends the packed per-draw values when they differ from what the program holds (one call; the draw's own order of setting them does not matter). */
-static int d_differs(void)
+static int d_differs(const float d[P4_ATOMIC_PACKED_COUNT][4], const AtomicProgram *prog)
 {
     for (size_t i = 0; i < sizeof sD / sizeof(uint64_t); i++) {
         uint64_t a, b;
 
-        memcpy(&a, (const uint8_t *)sD + i * sizeof a, sizeof a);
-        memcpy(&b, (const uint8_t *)sDSent + i * sizeof b, sizeof b);
+        memcpy(&a, (const uint8_t *)d + i * sizeof a, sizeof a);
+        memcpy(&b, (const uint8_t *)prog->sent + i * sizeof b, sizeof b);
         if (a != b) {
             return 1; /* bit patterns, so -0 and +0 differ as they would to the shader */
         }
@@ -245,10 +297,21 @@ static int d_differs(void)
 
 static void d_flush(void)
 {
-    if (!sDSentValid || d_differs()) {
-        p4gl_glUniform4fv(sLocD, P4_ATOMIC_PACKED_COUNT, &sD[0][0]);
-        memcpy(sDSent, sD, sizeof sD);
-        sDSentValid = 1;
+    AtomicProgram *prog;
+    int key;
+
+    if (sVariants < 0) {
+        sVariants = p4gl_gl_feature("P4PC_ATOMIC_VARIANTS");
+    }
+    key = sVariants ? variant_key(sD) : 128;
+    if (key != sProgramKey && !program_select(key)) {
+        return;
+    }
+    prog = &sPrograms[sProgramKey];
+    if (!prog->sentValid || d_differs(sD, prog)) {
+        p4gl_glUniform4fv(prog->locD, P4_ATOMIC_PACKED_COUNT, &sD[0][0]);
+        memcpy(prog->sent, sD, sizeof sD);
+        prog->sentValid = 1;
     }
 }
 
@@ -290,39 +353,57 @@ static float f32_at(const void *base, size_t off)
     return value;
 }
 
-static GLuint compile_stage(GLenum type, const char *source)
+/* Builds (once) and uses the program of a draw state (variant_key). The defines go to the compiler as separate pieces of source: no text is joined here. */
+static int program_select(int key)
 {
-    return p4gl_gl_compile_shader(type, source, "atomic");
+    static const char *const kDefine[7][2] = {
+        {"#define A_DATE false\n", "#define A_DATE true\n"}, {"#define A_MODELUV false\n", "#define A_MODELUV true\n"}, {"#define A_TEX false\n", "#define A_TEX true\n"},
+        {"#define A_BORDER false\n", "#define A_BORDER true\n"}, {"#define A_ALPHA false\n", "#define A_ALPHA true\n"}, {"#define A_LIT false\n", "#define A_LIT true\n"},
+        {"#define A_FOG false\n", "#define A_FOG true\n"}};
+    AtomicProgram *prog = &sPrograms[key];
+
+    if (prog->program == 0) {
+        const char *pieces[7];
+        static const char *const kNames[] = {"uD[0]", "uTex", "uDest"};
+        GLint loc[3];
+
+        for (int i = 0; i < 7; i++) {
+            pieces[i] = kDefine[i][(key >> i) & 1];
+        }
+        if (key == 128) {
+            pieces[0] = "#define A_RUNTIME 1\n";
+        }
+        prog->program = p4gl_gl_build_program_defs(kAtomicVertexSource, kAtomicFragmentSource, "atomic", pieces, key == 128 ? 1 : 7);
+        if (prog->program == 0) {
+            return 0;
+        }
+        p4gl_gl_uniform_locations(prog->program, 3, kNames, loc);
+        prog->locD = loc[0];
+        prog->sentValid = 0; /* a new program holds zeros */
+        p4gl_glUseProgram(prog->program);
+        p4gl_glUniform1i(loc[1], 0);
+        p4gl_glUniform1i(loc[2], 1);
+    }
+    sProgramKey = key;
+    sProgram = prog->program;
+    p4gl_glUseProgram(sProgram);
+    return 1;
 }
 
 static int ensure_ready(void)
 {
-    GLuint vs;
-    GLuint fs;
-    GLint ok = 0;
-
     if (sReady) {
         return 1;
     }
-    vs = compile_stage(GL_VERTEX_SHADER, kAtomicVertexSource);
-    fs = compile_stage(GL_FRAGMENT_SHADER, kAtomicFragmentSource);
-    if (vs == 0 || fs == 0) {
+    if (sVariants < 0) {
+        sVariants = p4gl_gl_feature("P4PC_ATOMIC_VARIANTS");
+    }
+    sD[20][0] = 1.0f; sD[20][1] = 0.0f; sD[20][2] = 0.0f; sD[20][3] = 0.0f;
+    sD[21][0] = 0.0f; sD[21][1] = 1.0f; sD[21][2] = 0.0f; sD[21][3] = 0.0f;
+    sD[22][0] = 0.0f; sD[22][1] = 0.0f; sD[22][2] = 1.0f; sD[22][3] = 0.0f;
+    if (!program_select(sVariants ? 0 : 128)) {
         return 0;
     }
-    sProgram = p4gl_glCreateProgram();
-    p4gl_glAttachShader(sProgram, vs);
-    p4gl_glAttachShader(sProgram, fs);
-    p4gl_glLinkProgram(sProgram);
-    p4gl_glGetProgramiv(sProgram, GL_LINK_STATUS, &ok);
-    if (!ok) {
-        fprintf(stderr, "p4gl_atomic: program link failed\n");
-        return 0;
-    }
-
-    sLocD = p4gl_glGetUniformLocation(sProgram, "uD[0]");
-    sLocTexture = p4gl_glGetUniformLocation(sProgram, "uTex");
-    sLocDest = p4gl_glGetUniformLocation(sProgram, "uDest");
-    sDSentValid = 0; /* a new program holds zeros */
 
     p4gl_glGenVertexArrays(1, &sVao);
     p4gl_glBindVertexArray(sVao);
@@ -330,13 +411,8 @@ static int ensure_ready(void)
     p4gl_glEnableVertexAttribArray(1);
     p4gl_glEnableVertexAttribArray(2);
     p4gl_glEnableVertexAttribArray(3);
+    p4gl_glEnableVertexAttribArray(4);
 
-    p4gl_glUseProgram(sProgram);
-    p4gl_glUniform1i(sLocTexture, 0);
-    p4gl_glUniform1i(sLocDest, 1);
-    sD[20][0] = 1.0f; sD[20][1] = 0.0f; sD[20][2] = 0.0f; sD[20][3] = 0.0f;
-    sD[21][0] = 0.0f; sD[21][1] = 1.0f; sD[21][2] = 0.0f; sD[21][3] = 0.0f;
-    sD[22][0] = 0.0f; sD[22][1] = 0.0f; sD[22][2] = 1.0f; sD[22][3] = 0.0f;
     sReady = 1;
     return 1;
 }
@@ -357,12 +433,40 @@ static void entry_attribs(void)
                                (const void *)offsetof(P4AtomicVertex, uv));
     p4gl_glVertexAttribPointer(3, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(P4AtomicVertex),
                                (const void *)offsetof(P4AtomicVertex, rgba));
+    p4gl_glVertexAttribPointer(4, 2, GL_FLOAT, GL_FALSE, sizeof(P4AtomicVertex),
+                               (const void *)offsetof(P4AtomicVertex, uv2));
 }
 
-static void cache_free_entry(P4AtomicCacheEntry *e)
+static uint32_t cache_hash(const void *verts, const void *triangles, int32_t numVertices)
+{
+    uint64_t h = (uint64_t)(uintptr_t)verts * 0x9E3779B97F4A7C15ull;
+
+    h ^= (uint64_t)(uintptr_t)triangles * 0xC2B2AE3D27D4EB4Full;
+    h ^= (uint64_t)(uint32_t)numVertices * 0x165667B19E3779F9ull;
+    return (uint32_t)(h >> 40) & (P4_ATOMIC_HASH_SIZE - 1u);
+}
+
+static inline __attribute__((always_inline)) void cache_unlink(const P4AtomicCacheEntry *e)
+{
+    uint16_t *link = &sCacheHash[cache_hash(e->verts, e->triangles, e->numVertices)];
+
+    while (*link != 0) {
+        P4AtomicCacheEntry *c = &sCache[*link - 1u];
+
+        if (c == e) {
+            *link = c->hashNext;
+            return;
+        }
+        link = &c->hashNext;
+    }
+}
+
+static inline __attribute__((always_inline)) void cache_free_entry(P4AtomicCacheEntry *e)
 {
     if (e->valid) {
         GLuint buffers[2];
+
+        cache_unlink(e);
 
         if (e->vao != 0 && sVaoPoolCount < P4_ATOMIC_CACHE_SIZE) {
             sVaoPool[sVaoPoolCount++] = e->vao;
@@ -372,6 +476,8 @@ static void cache_free_entry(P4AtomicCacheEntry *e)
         p4gl_glDeleteBuffers(2, buffers);
         free(e->ranges);
         free(e->alphaRange);
+        free(e->skinStatic);
+        free(e->skinSrc);
     }
     memset(e, 0, sizeof *e);
 }
@@ -381,17 +487,21 @@ void p4gl_atomic_context_lost(void)
     for (int i = 0; i < P4_ATOMIC_CACHE_SIZE; i++) {
         if (sCache[i].valid) {
             free(sCache[i].alphaRange);
+            free(sCache[i].skinStatic);
+            free(sCache[i].skinSrc);
             free(sCache[i].ranges); /* the buffers went with the context: no glDeleteBuffers, the names are other objects' now */
         }
         memset(&sCache[i], 0, sizeof sCache[i]);
     }
     sCacheNext = 0;
+    memset(sCacheHash, 0, sizeof sCacheHash);
     sVaoPoolCount = 0;
     sVao = 0;
     sProgram = 0;
     sModelUvActive = 0;
     sModelAnchorValid = 0;
-    sDSentValid = 0;
+    memset(sPrograms, 0, sizeof sPrograms);
+    sProgramKey = -1;
     sReady = 0;
 }
 
@@ -409,10 +519,12 @@ typedef struct {
     const void *mesh;      /* the sector's RpMeshHeader, NULL for a geometry */
     const void *prelit;
     const void *uv;
+    const void *uv2;
     const void *verts;
     const void *normals;
     int32_t flags;
     uint32_t locked;
+    uint16_t *lockedAddr; /* RpGeometry.lockedSinceLastInst of a geometry (NULL for a sector), cleared once the cache entry has taken the vertices */
     const void *matBase; /* material k is the guest pointer at matBase + matStride * k + matOff */
     size_t matStride;
     size_t matOff;
@@ -446,10 +558,12 @@ static void view_of_geometry(P4GeomView *v, const void *geometry, const void *mo
     v->triangles = ptr_at(geometry, P4_GEOM_TRIANGLES);
     v->prelit = ptr_at(geometry, P4_GEOM_PRELIT);
     v->uv = ptr_at(geometry, P4_GEOM_TEXCOORDS);
+    v->uv2 = ptr_at(geometry, P4_GEOM_TEXCOORDS + 4);
     v->verts = ptr_at(morph, P4_MORPH_VERTS);
     v->normals = ptr_at(morph, P4_MORPH_NORMALS);
     v->flags = i32_at(geometry, P4_GEOM_FLAGS);
     v->locked = u16_at(geometry, P4_GEOM_LOCKED);
+    v->lockedAddr = (uint16_t *)(uintptr_t)((const uint8_t *)geometry + P4_GEOM_LOCKED);
     v->matBase = ptr_at(geometry, P4_GEOM_MATERIALS);
     v->matStride = sizeof(uint32_t);
 }
@@ -465,6 +579,7 @@ static int view_of_sector(P4GeomView *v, const void *sector)
     v->verts = ptr_at(sector, P4_SECTOR_VERTICES);
     v->normals = ptr_at(sector, P4_SECTOR_NORMALS);
     v->uv = ptr_at(sector, P4_SECTOR_TEXCOORDS);
+    v->uv2 = ptr_at(sector, P4_SECTOR_TEXCOORDS + 4);
     v->prelit = ptr_at(sector, P4_SECTOR_PRELIT);
     if (mesh == NULL || v->numVertices <= 0 || v->verts == NULL) {
         return 0;
@@ -689,6 +804,7 @@ static int build_entry(P4AtomicCacheEntry *e, const P4GeomView *g)
         } else {
             memset(v->uv, 0, 8);
         }
+        memcpy(v->uv2, g->uv2 ? (const uint8_t *)g->uv2 + (size_t)i * 8u : (const uint8_t *)v->uv, 8);
         vertex_colour(v->rgba, g->prelit, i, geometry_lit(g));
     }
 
@@ -755,6 +871,7 @@ static int build_entry(P4AtomicCacheEntry *e, const P4GeomView *g)
         p4gl_glEnableVertexAttribArray(1);
         p4gl_glEnableVertexAttribArray(2);
         p4gl_glEnableVertexAttribArray(3);
+        p4gl_glEnableVertexAttribArray(4);
         entry_attribs(); /* the array buffer bound last is this entry's vertex buffer */
     }
     e->vao = vao;
@@ -769,6 +886,7 @@ static int build_entry(P4AtomicCacheEntry *e, const P4GeomView *g)
     e->normals = g->normals;
     e->prelit = g->prelit;
     e->uv = g->uv;
+    e->uv2 = g->uv2;
     e->triangles = g->triangles;
     e->locked = g->locked;
     e->modelEdgeCount = 0;
@@ -798,10 +916,12 @@ static P4AtomicCacheEntry *cache_lookup_or_build(const P4GeomView *g)
     uint32_t slot;
     int i;
 
-    for (i = 0; i < P4_ATOMIC_CACHE_SIZE; i++) {
-        e = &sCache[i];
+    const uint32_t bucket = cache_hash(g->verts, g->triangles, g->numVertices);
+
+    for (i = sCacheHash[bucket]; i != 0; i = e->hashNext) {
+        e = &sCache[i - 1];
         if (e->valid && e->verts == g->verts && e->normals == g->normals && e->prelit == g->prelit &&
-            e->uv == g->uv && e->triangles == g->triangles && e->numVertices == g->numVertices &&
+            e->uv == g->uv && e->uv2 == g->uv2 && e->triangles == g->triangles && e->numVertices == g->numVertices &&
             e->numTriangles == g->numTriangles && e->numMaterials == g->numMaterials &&
             e->locked == g->locked) {
             return e;
@@ -815,6 +935,15 @@ static P4AtomicCacheEntry *cache_lookup_or_build(const P4GeomView *g)
     if (!build_entry(e, g)) {
         cache_free_entry(e);
         return NULL;
+    }
+    e->hashNext = sCacheHash[bucket];
+    sCacheHash[bucket] = (uint16_t)(slot + 1u);
+    if (g->lockedAddr != NULL) {
+        /* RenderWare clears lockedSinceLastInst when it instances the geometry, which the retail pipe does on every draw; here the cache entry is the instance.
+         * Cleared, the next RpGeometryLock of an effect that rewrites its vertices every frame (the strike star and rays, 30 + 30 + 2 atomics of line vertices)
+         * changes the key and the entry is rebuilt; left set, the key never changed and the first frame's vertices were drawn for ever. */
+        *g->lockedAddr = 0;
+        e->locked = 0;
     }
     return e;
 }
@@ -867,7 +996,86 @@ static void mat_mul(const float *a, const float *b, float *out)
     }
 }
 
+/* The static part of a skinned vertex (texture coordinates, colour) of the entry, kept while its sources are the bytes it was made from. */
+static inline __attribute__((always_inline)) int bytes_equal(const uint8_t *a, const uint8_t *b, size_t n)
+{
+    size_t i;
+    uint8_t diff = 0;
+
+    for (i = 0; i < n; i++) {
+        diff |= (uint8_t)(a[i] ^ b[i]);
+    }
+    return diff == 0;
+}
+
+static inline __attribute__((always_inline)) int skin_static_current(const P4AtomicCacheEntry *e, int32_t numVertices, const uint8_t *uv, const uint8_t *uv2, const uint8_t *prelit, int lit)
+{
+    const size_t uvBytes = uv != NULL ? (size_t)numVertices * 8u : 0u;
+    const size_t uv2Bytes = uv2 != NULL ? (size_t)numVertices * 8u : 0u;
+    const size_t preBytes = prelit != NULL ? (size_t)numVertices * 4u : 0u;
+
+    return e->skinStatic != NULL && e->skinSrc != NULL && e->skinLit == (uint8_t)lit && e->skinHasUv == (uv != NULL) && e->skinHasUv2 == (uv2 != NULL) &&
+           e->skinHasPrelit == (prelit != NULL) && (uvBytes == 0 || bytes_equal(e->skinSrc, uv, uvBytes)) &&
+           (uv2Bytes == 0 || bytes_equal(e->skinSrc + uvBytes, uv2, uv2Bytes)) &&
+           (preBytes == 0 || bytes_equal(e->skinSrc + uvBytes + uv2Bytes, prelit, preBytes));
+}
+
+/* The static bytes of a vertex are its uv, rgba and uv2, the contiguous run of P4AtomicVertex from `uv` on. */
+#define P4_SKIN_STATIC_BYTES 20u
+_Static_assert(offsetof(P4AtomicVertex, rgba) == offsetof(P4AtomicVertex, uv) + 8 && offsetof(P4AtomicVertex, uv2) == offsetof(P4AtomicVertex, rgba) + 4 &&
+               sizeof(P4AtomicVertex) == offsetof(P4AtomicVertex, uv2) + 8, "skin static run");
+
+static inline __attribute__((always_inline)) void skin_static_build(P4AtomicCacheEntry *e, int32_t numVertices, const uint8_t *uv, const uint8_t *uv2, const uint8_t *prelit, int lit)
+{
+    const size_t uvBytes = uv != NULL ? (size_t)numVertices * 8u : 0u;
+    const size_t uv2Bytes = uv2 != NULL ? (size_t)numVertices * 8u : 0u;
+    const size_t preBytes = prelit != NULL ? (size_t)numVertices * 4u : 0u;
+    uint8_t aLo = 255, aHi = 0;
+    int32_t i;
+
+    free(e->skinStatic);
+    free(e->skinSrc);
+    e->skinStatic = malloc((size_t)numVertices * P4_SKIN_STATIC_BYTES);
+    e->skinSrc = malloc(uvBytes + uv2Bytes + preBytes + 1u);
+    if (e->skinStatic == NULL || e->skinSrc == NULL) { /* no memory: the vertices are made every frame */
+        free(e->skinStatic);
+        free(e->skinSrc);
+        e->skinStatic = e->skinSrc = NULL;
+        return;
+    }
+    for (i = 0; i < numVertices; i++) {
+        uint8_t *o = e->skinStatic + (size_t)i * P4_SKIN_STATIC_BYTES;
+        float t[2] = {0.0f, 0.0f};
+
+        if (uv != NULL) {
+            memcpy(t, uv + (size_t)i * 8u, 8);
+        }
+        memcpy(o, t, 8);
+        vertex_colour(o + 8, prelit, i, lit);
+        memcpy(o + 12, uv2 != NULL ? uv2 + (size_t)i * 8u : (const uint8_t *)t, 8);
+        aLo = o[11] < aLo ? o[11] : aLo;
+        aHi = o[11] > aHi ? o[11] : aHi;
+    }
+    if (uvBytes != 0) {
+        memcpy(e->skinSrc, uv, uvBytes);
+    }
+    if (uv2Bytes != 0) {
+        memcpy(e->skinSrc + uvBytes, uv2, uv2Bytes);
+    }
+    if (preBytes != 0) {
+        memcpy(e->skinSrc + uvBytes + uv2Bytes, prelit, preBytes);
+    }
+    e->skinLit = (uint8_t)lit;
+    e->skinHasUv = uv != NULL;
+    e->skinHasUv2 = uv2 != NULL;
+    e->skinHasPrelit = prelit != NULL;
+    e->skinStaticLo = aLo;
+    e->skinStaticHi = aHi;
+}
+
 /* Rebuilds the entry's vertex buffer from the skinned geometry. Returns 1 when the skin applied. */
+static int sSkinFast = -1;
+
 static int skin_upload(P4AtomicCacheEntry *e, const void *geometry, const void *morph, const void *skin,
                        const void *hier)
 {
@@ -884,14 +1092,17 @@ static int skin_upload(P4AtomicCacheEntry *e, const void *geometry, const void *
     const uint8_t *normals = ptr_at(morph, P4_MORPH_NORMALS);
     const uint8_t *uv = ptr_at(geometry, P4_GEOM_TEXCOORDS);
     const uint8_t *prelit = ptr_at(geometry, P4_GEOM_PRELIT);
+    const uint8_t *uv2;
     static float bones[P4_MAX_BONES][16];
     int32_t i;
     int32_t k;
     int32_t usable;
     uint8_t aLo = 255, aHi = 0;
+    int lit, useStatic, haveNormals;
     P4GeomView gv;
 
     view_of_geometry(&gv, geometry, morph);
+    uv2 = gv.uv2;
     if (numBones <= 0 || numNodes <= 0 || skinToBone == NULL || indices == NULL || weights == NULL || nodes == NULL ||
         verts == NULL || numVertices <= 0) {
         return 0;
@@ -911,6 +1122,16 @@ static int skin_upload(P4AtomicCacheEntry *e, const void *geometry, const void *
             return 0;
         }
     }
+    if (sSkinFast < 0) {
+        sSkinFast = p4gl_gl_feature("P4PC_SKIN_FAST"); /* 0: the vertex colours, texture coordinates and normals of every vertex are made every frame, as they were */
+    }
+    haveNormals = normals != NULL || !sSkinFast; /* without normals the vertex's normal is zero, nothing to blend (the shader reads none) */
+    lit = geometry_lit(&gv);
+    useStatic = sSkinFast && numVertices == e->numVertices;
+    if (useStatic && !skin_static_current(e, numVertices, uv, uv2, prelit, lit)) {
+        skin_static_build(e, numVertices, uv, uv2, prelit, lit);
+    }
+    useStatic = useStatic && e->skinStatic != NULL;
     for (i = 0; i < numVertices; i++) {
         P4AtomicVertex *v = &scratch[i];
         float p[3];
@@ -936,30 +1157,43 @@ static int skin_upload(P4AtomicCacheEntry *e, const void *geometry, const void *
             acc[0] += w[k] * (p[0] * m[0] + p[1] * m[4] + p[2] * m[8] + m[12]);
             acc[1] += w[k] * (p[0] * m[1] + p[1] * m[5] + p[2] * m[9] + m[13]);
             acc[2] += w[k] * (p[0] * m[2] + p[1] * m[6] + p[2] * m[10] + m[14]);
-            v->nrm[0] += w[k] * (n[0] * m[0] + n[1] * m[4] + n[2] * m[8]);
-            v->nrm[1] += w[k] * (n[0] * m[1] + n[1] * m[5] + n[2] * m[9]);
-            v->nrm[2] += w[k] * (n[0] * m[2] + n[1] * m[6] + n[2] * m[10]);
+            if (haveNormals) {
+                v->nrm[0] += w[k] * (n[0] * m[0] + n[1] * m[4] + n[2] * m[8]);
+                v->nrm[1] += w[k] * (n[0] * m[1] + n[1] * m[5] + n[2] * m[9]);
+                v->nrm[2] += w[k] * (n[0] * m[2] + n[1] * m[6] + n[2] * m[10]);
+            }
             wsum += w[k];
         }
         if (wsum > 0.0f) {
             v->pos[0] = acc[0] / wsum;
             v->pos[1] = acc[1] / wsum;
             v->pos[2] = acc[2] / wsum;
-            v->nrm[0] /= wsum;
-            v->nrm[1] /= wsum;
-            v->nrm[2] /= wsum;
+            if (haveNormals) {
+                v->nrm[0] /= wsum;
+                v->nrm[1] /= wsum;
+                v->nrm[2] /= wsum;
+            }
         } else {
             memcpy(v->pos, p, 12);
             memcpy(v->nrm, n, 12);
+        }
+        if (useStatic) {
+            memcpy(v->uv, e->skinStatic + (size_t)i * P4_SKIN_STATIC_BYTES, P4_SKIN_STATIC_BYTES); /* uv, rgba, uv2: the vertex's last 20 bytes */
+            continue;
         }
         if (uv != NULL) {
             memcpy(v->uv, uv + (size_t)i * 8u, 8);
         } else {
             v->uv[0] = v->uv[1] = 0.0f;
         }
-        vertex_colour(v->rgba, prelit, i, geometry_lit(&gv));
+        memcpy(v->uv2, uv2 != NULL ? uv2 + (size_t)i * 8u : (const uint8_t *)v->uv, 8);
+        vertex_colour(v->rgba, prelit, i, lit);
         aLo = v->rgba[3] < aLo ? v->rgba[3] : aLo;
         aHi = v->rgba[3] > aHi ? v->rgba[3] : aHi;
+    }
+    if (useStatic) {
+        aLo = e->skinStaticLo;
+        aHi = e->skinStaticHi;
     }
     e->skinAlphaLo = aLo;
     e->skinAlphaHi = aHi;
@@ -1261,6 +1495,194 @@ static void matfx_uv_columns(const void *mat)
             return;
         }
     }
+}
+
+/* The dual-texture effect of RpMatFX (effect kinds 4 and 6): the material draws its triangles a second time with another texture, over the first. The slot
+ * tagged type 4 holds the RwTexture at +0 and the RwBlendFunction pair at +4 and +8 (the game's walls use SRCALPHA / INVSRCALPHA); kind 6 keeps the second
+ * texture's own UV transform in the UV-transform slot at +4. The retail pipe emits it as a second batch of the same triangles (GS draws 2674 and 2689 of
+ * the Dojima living room): the shared 128x128 wall-shadow texture over every wall. uv holds that transform as the packed columns (rows 20-22 of sD). */
+#define P4_MATFX_DUALTEXTURE 4
+
+static void bind_material(const void *mat);
+
+static int matfx_dual(const void *mat, const void **texture, uint32_t *src, uint32_t *dst, float uv[3][2])
+{
+    const uint8_t *rec = matfx_record(mat);
+    int32_t effects;
+    int slot;
+    int found = 0;
+
+    if (rec == NULL) {
+        return 0;
+    }
+    effects = i32_at(rec, P4_MATFX_EFFECTS);
+    if (effects != P4_MATFX_DUALTEXTURE && effects != P4_MATFX_DUALUVTRANSFORM) {
+        return 0;
+    }
+    uv[0][0] = 1.0f; uv[0][1] = 0.0f;
+    uv[1][0] = 0.0f; uv[1][1] = 1.0f;
+    uv[2][0] = 0.0f; uv[2][1] = 0.0f;
+    for (slot = 0; slot < 2; slot++) {
+        const uint8_t *entry = rec + (size_t)slot * P4_MATFX_SLOT_SIZE;
+        const int32_t type = i32_at(entry, P4_MATFX_SLOT_TYPE);
+
+        if (type == P4_MATFX_DUALTEXTURE) {
+            *texture = ptr_at(entry, 0);
+            *src = (uint32_t)i32_at(entry, 4);
+            *dst = (uint32_t)i32_at(entry, 8);
+            found = *texture != NULL;
+        } else if (type == P4_MATFX_UVTRANSFORM && effects == P4_MATFX_DUALUVTRANSFORM) {
+            const uint8_t *m = ptr_at(entry, 4);
+
+            if (m != NULL) {
+                uv[0][0] = f32_at(m, 0);  uv[0][1] = f32_at(m, 4);
+                uv[1][0] = f32_at(m, 16); uv[1][1] = f32_at(m, 20);
+                uv[2][0] = f32_at(m, 48); uv[2][1] = f32_at(m, 52);
+            }
+        }
+    }
+    return found;
+}
+
+/* RwBlendFunction (rwplcore.h) to a GL factor. */
+static GLenum rw_blend_factor(uint32_t f)
+{
+    switch (f) {
+    case 1: return GL_ZERO;
+    case 2: return GL_ONE;
+    case 3: return GL_SRC_COLOR;
+    case 4: return GL_ONE_MINUS_SRC_COLOR;
+    case 5: return GL_SRC_ALPHA;
+    case 6: return GL_ONE_MINUS_SRC_ALPHA;
+    case 7: return GL_DST_ALPHA;
+    case 8: return GL_ONE_MINUS_DST_ALPHA;
+    case 9: return GL_DST_COLOR;
+    case 10: return GL_ONE_MINUS_DST_COLOR;
+    default: return GL_SRC_ALPHA_SATURATE;
+    }
+}
+
+/* Draws the material's dual-texture pass over the triangles just drawn (the index range first .. first + count): the second texture and UV set, the
+ * material's blend pair, no alpha test, no DATE and no depth write. The caller's state (packed values, texture, blend, depth mask) is restored. */
+static void draw_dual_pass(const void *mat, uint32_t first, uint32_t count, int32_t alphaFunc)
+{
+    const void *dualTexture = NULL;
+    uint32_t dualSrc = 0, dualDst = 0;
+    float dualUv[3][2];
+    const void *dualRaster;
+    float saved[3][4];
+    float savedFlags[4];
+
+    if (!matfx_dual(mat, &dualTexture, &dualSrc, &dualDst, dualUv)) {
+        return;
+    }
+    dualRaster = ptr_at(dualTexture, P4_TEXTURE_RASTER);
+    if (dualRaster == NULL || !p4gl_texture_bind_sampler(P4_H2G(dualRaster), (uint32_t)i32_at(dualTexture, P4_TEXTURE_SAMPLER))) {
+        bind_material(mat); /* the failed bind may have changed the bound texture */
+        return;
+    }
+    memcpy(saved, sD[20], sizeof saved);
+    memcpy(savedFlags, sD[12], sizeof savedFlags);
+    memcpy(sD[20], dualUv, sizeof dualUv[0]);
+    memcpy(sD[21], dualUv[1], sizeof dualUv[1]);
+    memcpy(sD[22], dualUv[2], sizeof dualUv[2]);
+    sD[12][3] = (float)p4gl_texture_border_mode();
+    sD[11][3] = 1.0f;
+    sD[15][3] = 0.0f; /* no alpha test */
+    sD[14][3] = 0.0f; /* no DATE */
+    sD[19][3] = 1.0f; /* the second UV set */
+    d_flush();
+    p4gl_glEnable(GL_BLEND);
+    p4gl_glBlendEquation(GL_FUNC_ADD);
+    p4gl_glBlendFuncSeparate(rw_blend_factor(dualSrc), rw_blend_factor(dualDst), GL_ONE, GL_ZERO);
+    p4gl_glDepthMask(GL_FALSE);
+    p4gl_glDrawElements(GL_TRIANGLES, (GLsizei)count, GL_UNSIGNED_INT, (const void *)(uintptr_t)(first * sizeof(uint32_t)));
+    sD[19][3] = 0.0f;
+    sD[14][3] = (float)p4gl_sky_date();
+    sD[15][3] = (float)alphaFunc;
+    memcpy(sD[20], saved, sizeof saved);
+    memcpy(sD[12], savedFlags, sizeof savedFlags);
+    bind_material(mat); /* the base texture, its transform and colour for the next range */
+    if (p4gl_render_state_or(P4GL_RS_VERTEXALPHAENABLE, 0u) != 0u) {
+        p4gl_sky_apply_blend();
+    } else {
+        p4gl_glDisable(GL_BLEND);
+    }
+    p4gl_glDepthMask(p4gl_render_state_or(P4GL_RS_ZWRITEENABLE, 1u) != 0u ? GL_TRUE : GL_FALSE);
+}
+
+/* The environment-map effect of RpMatFX (effect kind 2): the material draws its triangles a second time with the environment texture, added to the frame
+ * (ALPHA (Cs - 0) * FIX + Cd, FIX 0x80), no alpha test, fog to black, the texture looked up by the camera-space normal and tinted by the effect's coefficient. The
+ * record's slot tagged type 2 holds the frame at +0 (none here), the texture at +4, the coefficient at +8, and the GS ALPHA register and FIX the pipe uses at +0x28
+ * and +0x2C. The pass matters less for its colour than for its depth: it has no alpha test, so it writes depth over every pixel of the triangles, which the first
+ * pass does not when its fragments fail the test under AFAIL FB_ONLY / RGB_ONLY. The rainy-morning umbrella canopies (GEQUAL 0x5f over alpha 0x39, RGB_ONLY, coefficient
+ * 0.1; GS draws 10568 and 10588 of the 04/28 road) are drawn that way, and the walls drawn after them painted over them without it. */
+#define P4_MATFX_ENVMAP 2
+#define P4_MATFX_ENV_ALPHA 0x28
+#define P4_MATFX_ENV_FIX 0x2C
+#define P4_GS_ALPHA_ADD_FIX 0x68u
+
+static int matfx_env(const void *mat, const void **texture, float *coefficient)
+{
+    const uint8_t *rec = matfx_record(mat);
+    int slot;
+
+    if (rec == NULL || i32_at(rec, P4_MATFX_EFFECTS) != P4_MATFX_ENVMAP) {
+        return 0;
+    }
+    for (slot = 0; slot < 2; slot++) {
+        const uint8_t *entry = rec + (size_t)slot * P4_MATFX_SLOT_SIZE;
+
+        if (i32_at(entry, P4_MATFX_SLOT_TYPE) == P4_MATFX_ENVMAP) {
+            *texture = ptr_at(entry, 4);
+            *coefficient = f32_at(entry, 8);
+            /* only the additive pass the game's materials use: ALPHA (Cs - 0) * FIX + Cd with FIX 0x80 */
+            return *texture != NULL && ((uint32_t)i32_at(entry, P4_MATFX_ENV_ALPHA) & 0xFFu) == P4_GS_ALPHA_ADD_FIX && i32_at(entry, P4_MATFX_ENV_FIX) == 0x80;
+        }
+    }
+    return 0;
+}
+
+static void draw_env_pass(const void *mat, uint32_t first, uint32_t count, int32_t alphaFunc)
+{
+    const void *envTexture = NULL;
+    const void *envRaster;
+    float coefficient = 0.0f;
+    float savedFog[3];
+
+    if (!matfx_env(mat, &envTexture, &coefficient)) {
+        return;
+    }
+    envRaster = ptr_at(envTexture, P4_TEXTURE_RASTER);
+    if (envRaster == NULL || !p4gl_texture_bind_sampler(P4_H2G(envRaster), (uint32_t)i32_at(envTexture, P4_TEXTURE_SAMPLER))) {
+        bind_material(mat);
+        return;
+    }
+    memcpy(savedFog, sD[17], sizeof savedFog);
+    sD[11][3] = 1.0f;
+    sD[12][3] = (float)p4gl_texture_border_mode();
+    sD[14][3] = 0.0f; /* no DATE */
+    sD[15][3] = 0.0f; /* no alpha test */
+    sD[17][0] = sD[17][1] = sD[17][2] = 0.0f; /* the pass fogs to black (FOGCOL 0) */
+    sD[23][0] = 1.0f;
+    sD[23][1] = 0.5f * coefficient; /* the pipe's vertex colour: 0x06 of 0x80 for the coefficient 0.1 */
+    d_flush();
+    p4gl_glEnable(GL_BLEND);
+    p4gl_glBlendEquation(GL_FUNC_ADD);
+    p4gl_glBlendFuncSeparate(GL_ONE, GL_ONE, GL_ONE, GL_ZERO);
+    p4gl_glDepthMask(p4gl_render_state_or(P4GL_RS_ZWRITEENABLE, 1u) != 0u ? GL_TRUE : GL_FALSE);
+    p4gl_glDrawElements(GL_TRIANGLES, (GLsizei)count, GL_UNSIGNED_INT, (const void *)(uintptr_t)(first * sizeof(uint32_t)));
+    sD[23][0] = 0.0f;
+    sD[14][3] = (float)p4gl_sky_date();
+    sD[15][3] = (float)alphaFunc;
+    memcpy(sD[17], savedFog, sizeof savedFog);
+    bind_material(mat);
+    if (p4gl_render_state_or(P4GL_RS_VERTEXALPHAENABLE, 0u) != 0u) {
+        p4gl_sky_apply_blend();
+    } else {
+        p4gl_glDisable(GL_BLEND);
+    }
+    p4gl_glDepthMask(p4gl_render_state_or(P4GL_RS_ZWRITEENABLE, 1u) != 0u ? GL_TRUE : GL_FALSE);
 }
 
 static char sLogMat[160];
@@ -1646,6 +2068,10 @@ int p4gl_atomic_draw(void *atomic)
             }
             p4gl_glDepthMask(p4gl_render_state_or(P4GL_RS_ZWRITEENABLE, 1u) != 0u ? GL_TRUE : GL_FALSE);
             sD[19][2] = 0.0f;
+        }
+        if (mat != NULL) {
+            draw_dual_pass(mat, e->ranges[2u * b], count, fbOnly ? fbFunc : p4gl_sky_alpha_func());
+            draw_env_pass(mat, e->ranges[2u * b], count, fbOnly ? fbFunc : p4gl_sky_alpha_func());
         }
     }
     p4gl_frame_mask_restore();

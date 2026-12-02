@@ -9,8 +9,8 @@ def utf(columns, rows, name='table', extra_work=0):
         offset = len(strings)
         strings.extend(value.encode('ascii') + b'\0')
         return offset
-    widths = {'u8': 1, 'u16': 2, 'u32': 4, 'str': 4, 'blob': 8}
-    types = {'u8': 0, 'u16': 2, 'u32': 4, 'str': 10, 'blob': 11}
+    widths = {'u8': 1, 'u16': 2, 'i16': 2, 'u32': 4, 'f32': 4, 'str': 4, 'blob': 8}
+    types = {'u8': 0, 'u16': 2, 'i16': 3, 'u32': 4, 'f32': 8, 'str': 10, 'blob': 11}
     schema = bytearray()
     for column, kind in columns:
         schema += bytes([0x50 | types[kind]]) + struct.pack('>I', string(column))
@@ -23,7 +23,7 @@ def utf(columns, rows, name='table', extra_work=0):
             if kind == 'str': body += struct.pack('>I', string(value))
             elif kind == 'blob':
                 body += struct.pack('>II', len(pool), len(value)); pool.extend(value)
-            else: body += struct.pack({'u8': '>B', 'u16': '>H', 'u32': '>I'}[kind], value)
+            else: body += struct.pack({'u8': '>B', 'u16': '>H', 'i16': '>h', 'u32': '>I', 'f32': '>f'}[kind], value)
     table_name = string(name)
     ro = 24 + len(schema); so = ro + len(body); do = so + len(strings)
     header = struct.pack('>HHIIIHHI', 1, ro, so, do, table_name, len(columns) + extra_work,
@@ -74,7 +74,7 @@ def awb(entries, offset_width=4, id_width=2, subkey=0):
 def acb(audio=None, streaming=False, extra_work=0, cycle=False, layers=1, sample_limit=None, loop_range=None,
         events=None, sequence_type=0, weights=None, seq_command=None, track_commands=None,
         synth_command=None, nested_synth=False, ratio=100, pallet=65535, omit_type=False,
-        sequence_fields=(), sequences=1, codec=2):
+        sequence_fields=(), sequences=1, codec=2, aisac_graphs=None, old_aisac=False, aisac_overrides=None):
     """Named-column port fixture profile, not a claimed complete retail schema."""
     audio = hca() if audio is None else audio
     samples = 4 * 1024 - 128 - 64 if sample_limit is None else sample_limit
@@ -89,6 +89,10 @@ def acb(audio=None, streaming=False, extra_work=0, cycle=False, layers=1, sample
         if command is not None:
             command_rows.append(dict(Command=command))
         track_rows.append(dict(EventIndex=i,CommandIndex=index))
+    track_columns=[('EventIndex','u16'),('CommandIndex','u16')]
+    if aisac_graphs is not None:
+        track_columns.append(('LocalAisacs','blob'))
+        for i,row in enumerate(track_rows): row['LocalAisacs']=b'\0\0' if i == 0 else b''
     synth_rows = [dict(ReferenceItems=struct.pack('>HH', 2 if cycle else 1, 0) * layers,
                        Type=0,CommandIndex=65535 if synth_command is None else 0)]
     if nested_synth:
@@ -119,7 +123,7 @@ def acb(audio=None, streaming=False, extra_work=0, cycle=False, layers=1, sample
                                    ExtensionData=0 if loop_range else 65535)]),
         'SynthTable': utf(synth_columns,synth_rows),
         'SequenceTable': utf(sequence_columns,[sequence_row]*sequences),
-        'TrackTable': utf([('EventIndex','u16'),('CommandIndex','u16')],track_rows),
+        'TrackTable': utf(track_columns,track_rows),
         'TrackEventTable': utf([('Command','blob')],[dict(Command=program) for program in events]),
         'AwbFile': b'' if streaming else awb([(77,audio)])
     }
@@ -132,7 +136,28 @@ def acb(audio=None, streaming=False, extra_work=0, cycle=False, layers=1, sample
     if loop_range:
         tables['WaveformExtensionDataTable'] = utf([('LoopStart','u32'),('LoopEnd','u32')],
                                                   [dict(LoopStart=loop_range[0],LoopEnd=loop_range[1])])
-    return utf([(key,'blob') for key in tables],[tables],name='Header',extra_work=extra_work)
+    if aisac_graphs is not None:
+        tables['Version']=0x01350000 if old_aisac else 0x01400000
+        columns=[('Id','i16'),('Type','u8'),('ControlId','u16'),('RandomRange','f32'),
+                 ('AutoModulationIndex','u16'),('GraphIndexes','blob'),('DefaultControlFlag','u8'),
+                 ('DefaultControl','f32'),('GraphBitFlag','u8'),('GraphTypeIndexes','blob')]
+        controller=dict(Id=0,Type=1,ControlId=2000 if old_aisac else 0,RandomRange=0.,
+                        AutoModulationIndex=65535,GraphIndexes=b''.join(struct.pack('>H',i) for i in range(len(aisac_graphs))),
+                        DefaultControlFlag=0,DefaultControl=0.,GraphBitFlag=0,GraphTypeIndexes=bytes(len(aisac_graphs)))
+        if not old_aisac:
+            columns.extend([('ControlType','u8'),('Guid','blob'),('PreviewWork','u8')])
+            controller.update(ControlType=2,Guid=bytes(16),PreviewWork=0)
+        controller.update(aisac_overrides or {})
+        tables['AisacTable']=utf(columns,[controller],name='Aisac')
+        graph_rows=[]
+        for kind,controls,destinations in aisac_graphs:
+            graph_rows.append(dict(Type=kind,Controls=struct.pack('>'+'f'*len(controls),*controls),
+                Destinations=struct.pack('>'+'h'*len(destinations),*destinations),
+                Curve=struct.pack('>'+'H'*len(controls),*([100]*len(controls))),
+                ControlWorkArea=-999.,DestinationWorkArea=321.))
+        tables['GraphTable']=utf([('Type','u16'),('Controls','blob'),('Destinations','blob'),
+            ('Curve','blob'),('ControlWorkArea','f32'),('DestinationWorkArea','f32')],graph_rows,name='Graph')
+    return utf([(key,'u32' if key == 'Version' else 'blob') for key in tables],[tables],name='Header',extra_work=extra_work)
 
 
 def note(synth=0):

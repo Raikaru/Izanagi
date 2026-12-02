@@ -243,6 +243,22 @@ static FnEnt *fwd, *rev;       /* fwd keyed by addr (0 = empty), rev keyed by fn
 static size_t cap, used;
 static uint32_t next_handle = HANDLE_BASE;
 
+/* A direct-mapped cache of the answers of p4_fn_g2h_sig (guest code address, call-site signature) -> the function or adapter to call. Every indirect call through a function
+ * word asks, and an answer costs a probe of the retail-address map, a look at whether the function already is an adapter and a probe of the (function, call-site signature)
+ * map: about 5 percent of the game thread of North Shopping on the Galaxy S20+. The answer is a pure function of the tables (registrations, aliases, the adapter pool, which
+ * only ever grows and never changes an answer), so a registration or alias empties the cache, and an address the tables do not know is never cached (it is the
+ * tagged non-pointer). Single threaded like the tables themselves. P4PC_FN_CACHE=0 (src/crt.c) turns it off. */
+typedef struct { uint32_t addr, declared; void *fn; } FnCacheEnt;
+#define FN_CACHE_SLOTS 2048u
+static FnCacheEnt fn_cache[FN_CACHE_SLOTS];
+static int fn_cache_on = 1;
+
+void p4_fn_cache_enable(int on)
+{
+    fn_cache_on = on;
+    memset(fn_cache, 0, sizeof fn_cache);
+}
+
 static size_t hash_u32(uint32_t a) { return (size_t)((a * 2654435761u) >> 7); }
 static size_t hash_ptr(const void *p) { uint64_t v = (uint64_t)(uintptr_t)p; return (size_t)((v * 0x9E3779B97F4A7C15ull) >> 40); }
 
@@ -260,9 +276,24 @@ static void table_put(uint32_t addr, void *fn, uint32_t sig)
     rev[i].addr = addr;
 }
 
+static const FnEnt *fwd_find(uint32_t a);
+
+/* registering what the tables already hold changes nothing: p4_fn_h2g_sig registers on every call, so only a registration that differs may empty the cache */
+static int table_has(uint32_t addr, void *fn, uint32_t sig)
+{
+    const FnEnt *e = fwd_find(addr);
+    size_t i;
+
+    if (!e || e->fn != fn || (sig && e->sig != sig) || !cap) return 0;
+    for (i = hash_ptr(fn) & (cap - 1); rev[i].fn; i = (i + 1) & (cap - 1))
+        if (rev[i].fn == fn) return rev[i].addr == addr;
+    return 0;
+}
+
 static void fn_register(uint32_t addr, void *fn, uint32_t sig)
 {
     if (!addr || !fn) return;
+    if (!table_has(addr, fn, sig)) memset(fn_cache, 0, sizeof fn_cache);
     if (!cap || used * 2 >= cap) {
         FnEnt *of = fwd;
         size_t ocap = cap;
@@ -322,6 +353,7 @@ void p4_fn_alias(uint32_t addr, void *fn)
     }
     aliasv[n_aliasv].fn = fn;
     aliasv[n_aliasv++].addr = addr;
+    memset(fn_cache, 0, sizeof fn_cache);
 }
 
 static uint32_t alias_addr(const void *f)
@@ -636,9 +668,18 @@ void *p4_fn_g2h_sig(uint32_t a, uint32_t declared)
 {
     void *fn;
     uint32_t target;
+    FnCacheEnt *c;
     if (!a) return NULL;
+    c = &fn_cache[(((a * 2654435761u) ^ (declared * 0x85EBCA6Bu)) >> 21) & (FN_CACHE_SLOTS - 1u)];
+    if (c->addr == a && c->declared == declared) return c->fn;      /* a != 0: an empty slot never matches */
     if (!fn_find(a, &fn, &target)) return (void *)(uintptr_t)(FN_TAG | a);
-    return fn_for_sig(fn, target, declared);
+    fn = fn_for_sig(fn, target, declared);
+    if (fn_cache_on) {
+        c->addr = a;
+        c->declared = declared;
+        c->fn = fn;
+    }
+    return fn;
 }
 
 void *p4_fn_adapt(const void *fn, const char *own, const char *declared)

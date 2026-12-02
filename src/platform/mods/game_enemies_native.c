@@ -94,7 +94,8 @@ uint32_t p4_game_enemies_native_model(uint32_t id)
     }
     if (!(presented[id >> 3] & (1u << (id & 7u)))) {
         presented[id >> 3] |= (uint8_t)(1u << (id & 7u));
-        fprintf(stderr, "p4pc: added enemy %u presents retail model %u\n", (unsigned)id, (unsigned)model);
+        if (model == id) fprintf(stderr, "p4pc: added enemy %u presents its own native model\n", (unsigned)id);
+        else fprintf(stderr, "p4pc: added enemy %u presents retail model %u\n", (unsigned)id, (unsigned)model);
     }
     return model;
 }

@@ -5,7 +5,7 @@
 #include "p4pc/content_digest.h"
 #include "p4pc/resource_ref.h"
 #include "p4pc/golden_cache.h"
-#define P4_GOLDEN_ICON_COUNT 27u
+#define P4_GOLDEN_ICON_COUNT 50u /* no-draw, 22 item masks, arcana 1..27 */
 typedef struct P4GoldenIconImage {
     char key[96];
     P4ContentSource source;
@@ -14,6 +14,12 @@ typedef struct P4GoldenIconImage {
     uint32_t width,height;
     P4ContentFingerprint identity;
 } P4GoldenIconImage;
+/* Physical cache pixels and logical SPR destination geometry are distinct. */
+typedef struct P4GoldenIconLayout {
+    uint32_t pixels_w, pixels_h;
+    int32_t offset_x, offset_y, width, height;
+} P4GoldenIconLayout;
+int p4_golden_icons_layout(int sprite, P4GoldenIconLayout *out);
 int p4_golden_icons_register(P4GameMode mode);
 /* Worker conversion only: writes a complete M5 object set, but grants no
  * runtime admission. The production adapter independently pins its source. */

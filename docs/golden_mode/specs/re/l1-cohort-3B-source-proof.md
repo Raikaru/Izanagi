@@ -8,7 +8,7 @@ Five PROVEN objects / 152 PS2 bytes: `00629640`, `006296b0`, `00629700`, `0063b5
 
 These are task-name prefixes, not work-layout equivalence. Result constructors widen allocations and render nodes; the Golden party panel expands to 0x4290 bytes. Preserve guest task lifetime, callbacks and retained partition tails; every constructor, name lookup and native/inlined copy must use the same installed Golden prefix. All five remain `pending-seam`; no runtime closure is claimed.
 
-The other 26 currently owned objects / 1,940 bytes remain OPEN-retain. No module-label, no-reference or byte-similarity admission is authorized.
+The other 11 currently owned objects / 1,356 bytes remain OPEN-retain: seven `debug-launcher` rows / 868 bytes are held for Main's cross-cohort policy decision, and four other rows / 488 bytes still need qualified source proof. No module-label, no-reference or byte-similarity admission is authorized.
 
 ## Weapon dated-dialogue batch
 
@@ -16,13 +16,13 @@ The other 26 currently owned objects / 1,940 bytes remain OPEN-retain. No module
 
 The semantic seam must use the explicit Golden count, required-flag polarity, inclusive April-based day-index dates, two-pass seen-flag behavior and actual Golden BMD message IDs. Do not copy 528 bytes over 448, scan a nonexistent Golden sentinel, retain the separate PS2 message-0 first-visit path, or remap already-Golden table IDs again. Gift/material precedence and the c5 message-bank lifetime seam remain required.
 
-Current-owned source totals: 9 PROVEN / 828 bytes; 10 PROVEN-code / 10,372 bytes; 31 D10c / 2,301 bytes; 26 OPEN-retain / 1,940 bytes. All fifty decisions remain `pending-seam`. The transferred 132-byte row is excluded from these totals.
+Current-owned source totals: 11 PROVEN / 876 bytes; 10 PROVEN-code / 10,372 bytes; 44 D10c / 2,837 bytes; 11 OPEN-retain / 1,356 bytes. All sixty-five decisions remain `pending-seam`. The transferred 132-byte row is excluded from these totals.
 
 ## Event-player and request-cache batch
 
 `0063c368` (24 bytes) and `007116d0` (32 bytes) are PROVEN task-name/diagnostic prefixes. `l1-cohort-3B-event-cache-proof.json` contains the bounded Steam data spans and ordinary NSO event registration/loader/teardown and archive parsing/cache insertion/failure witnesses.
 
-The request cache grows from 256 to 512 slots and changes record stride; only its failure-message source is admitted. `007116f0`, the auxiliary archive-registration diagnostic, remains OPEN: identical PS2 helper shapes do not pair its separate Golden caller. The event task similarly expands its work and loader states; do not infer layout equivalence.
+The request cache grows from 256 to 512 slots and changes record stride; only its failure-message source is admitted. The auxiliary `007116f0` was outside this frozen batch's admission; the separate complete shared-cache/producer proof below now qualifies its actual unified Golden consumer. The event task similarly expands its work and loader states; do not infer layout equivalence.
 
 ## Path tangent epsilon
 
@@ -174,4 +174,90 @@ Main explicitly admits `00756900` (64 bytes) as diagnostic-only D10c. `l1-cohort
 
 The proof's `native-obligation` note assigns this actual pool and its validation/state/errors/lifetimes to native audio backend M8d2; it is **not** a PROVEN-code image-data row. Preserve the platform delta: NSO uses `0x108` bytes per fader, Steam `0x138`, both with eight bytes of pool alignment overhead. Never truncate the additional `0x30` PC bytes or retain the ACS message as a fake native error implementation.
 
-All sixteen hashed readable ordinary Steam sections lack the old literal/text; `.arch` is untouched and excluded. Actual fading and failures must remain, not no-op or fake-success constructors. Original PS2 behavior is unchanged; runtime qualification remains pending. The other three ACS diagnostics remain OPEN until separately paired.
+All sixteen hashed readable ordinary Steam sections lack the old literal/text; `.arch` is untouched and excluded. Actual fading and failures must remain, not no-op or fake-success constructors. Original PS2 behavior is unchanged; runtime qualification remains pending. The other three ACS diagnostics were OPEN at that batch boundary; the later sound-creator and server/VHL proofs below separately supersede those provisional labels.
+
+## Replaced ACS sound-creator local diagnostic
+
+Main explicitly admits `00756bb0` (56 bytes) as diagnostic-only D10c. `l1-cohort-3B-acssnd-diagnostic-proof.json` records the complete old `4be418` non-null/`0xd0`-work guard and sound initializer, and the actual new AtomEx constructor NSO `3c2a70` paired with ordinary Steam `60f198` by all three exact work/ring-creation diagnostics and real construction flow. Playback-start `3c3be0` is not misidentified as a constructor.
+
+The `native-obligation` note assigns actual work calculation/size/alignment, optional allocation, two real ring/control creations, 2-channel/48000 Hz defaults, global player list, `E2010021522` / `-3`, playback and failure/resource lifetimes to native audio backend M8d2. The new error code is not supplied as image data; validation and real native errors remain.
+
+All sixteen hashed readable ordinary Steam sections lack the old literal/text; `.arch` is untouched and excluded. Do not retain the ACS work record, fake successful creation or silence playback. Original PS2 behavior is unchanged; runtime qualification is pending. ACSSVR/VHL were OPEN at that batch boundary; their separately paired proof below supersedes those provisional labels.
+
+## Removed standalone PL2 adapter diagnostics
+
+Main explicitly admits `0075c4a8` (40 bytes), `0075c4d0` (40 bytes), `0075c520` (48 bytes), and `0075c578` (48 bytes) as diagnostic-only D10c / 176 bytes. `l1-cohort-3B-pl2-diagnostics-proof.json` seals each complete old work/parameter guard and its real owning path: `4bde38` selects PL2, `4d3c08` reserves `0x400` encoder work and creates stereo ADXT, and `4eb020` attaches the encoder and rewrites four global legacy decode hooks.
+
+Actual Golden GenericPlayer, concrete registered ADX/HCA interfaces and game-selected NN-audio / independently paired Steam WASAPI replace that old ADXT/global-hook backend. Complete old/native constructor bodies and hash-pinned real registration/output programs are included. All sixteen hashed readable ordinary Steam sections lack each old literal/text; `.arch` is untouched and excluded. Main requires no separate surround-stage pairing for these diagnostic objects.
+
+The `native-obligation` note assigns **whether Golden exposes an output/surround mode, and how it maps**, to native audio backend M8d2. These rows imply no such mapping, stereo-only restriction or removal of genuine native surround/DSP. Keep real codecs, mixing, device output, buffers, errors and lifetimes; no fake attachment, silence or no-op audio. Original PS2 PL2 behavior is unchanged; runtime qualification remains pending.
+
+## Replaced MFCI memory-file diagnostics
+
+Main explicitly admits `0075bf00`, `0075bf20`, and `0075bf40` (32 bytes each) as diagnostic-only D10c / 96 bytes under positive MFCI → native CRI FS memory-device replacement. `l1-cohort-3B-mfci-memory-device-proof.json` establishes the actual old owner from interface `738d00`, whose slots 6/7/8 bind seek `4ea210`, tell `4ea2d0` and read `4ea308`, plus shared error callback and 17-byte memory address/size parser. The old `dvci.c` marker is misleading: this binary reader copies memory, zero-fills a tail and updates its cursor; it does not perform DVD reads.
+
+Actual native module initialization registers builtin memory device 7 through `438d90`, getter `439a10` and CRIFSMEM classifier `438ef0`. Real provider selection, 64-bit URI parser, pooled memory-file open/size/bounded-read/close/completion and actual AWB memory input are included. Ordinary Steam `6d00dc`/`6d36b8`/`6d05dc`/`6c5b9c` independently pair the registration, prefix, all three parser errors and actual memory-I/O callbacks; exact nineteen-slot interface snapshots are sealed.
+
+All sixteen hashed readable ordinary Steam sections lack each old literal/text; `.arch` is untouched and excluded. The `native-obligation` note preserves real native errors, bounded reads, transferred counts/completion, 64-bit values, handle lifetimes and underlying-memory ownership. Do not fake files, successful opens or data, suppress errors or free caller-owned buffers. Original PS2 MFCI behavior is unchanged; runtime qualification remains pending.
+
+## Replaced ACS server/VHL local diagnostics
+
+Under Main's standing complete-owner / positive-paired-replacement / sixteen-section-absence rule, `00757330` and `007574d0` (56 bytes each) are diagnostic-only D10c / 112 bytes. `l1-cohort-3B-acssvr-vhl-diagnostics-proof.json` seals old server creation/init/scheduled `adxcs_exec_svr` update and its concrete ownership of VHL, whose initializer embeds and creates an actual `0x44`-byte ACSFDR. This is not a module-label inference or a claim of new individual owner rulings.
+
+Actual native AtomEx service initialization NSO `3e0f08` / ordinary Steam `60c138` positively pairs work/ring errors, real allocation/services and pooled faders. Native `3e13ec` is the actual periodically invoked audio update. Native `3c46c8` / Steam `617564` and attachment `3e225c` / `64d760` concretely replace the old server/VHL/embedded-fader graph with real pooled, directly attached player faders and callbacks. Complete owner/service/update/attachment bodies are included.
+
+All sixteen hashed readable ordinary Steam sections lack both old literal/texts; `.arch` is untouched and excluded. Native audio backend M8d2 owns real server/fader execution, validation/errors, platform layouts and lifetimes, and any actual voice-highlight/playback policy. These diagnostic rows imply no old 30/60/120 frame-default mapping or compatible ACS API. No fake creates, no-op servers/fades or dropped/silent audio; original PS2 behavior is unchanged. Runtime qualification remains pending.
+
+## Expanded native unsupported-format diagnostic
+
+Main explicitly admits `00758a40` (40 bytes) as **D10c, not PROVEN**. `l1-cohort-3B-adxsjd-expanded-diagnostic-proof.json` seals old ADXSJD owner `4cddc0`, new GenericPlayer owner `3b4a0c`, actual NSO handler `3b3708` and independently paired ordinary Steam `62a50c`. Golden supplies a different 126-byte `E2009010901` format with header-word/size/address arguments, not the old zero-vararg object or ABI.
+
+Exact source: Steam 10836033 `.sdata` RVA `8c0ae0`, file offset `9172704`, 126 bytes including NUL, SHA256 `fd56feb9d474aa0ea08d0228af3d17df93e85a372536374573038051a818df96`. The native-obligation requires **M8d2 to emit the actual expanded Golden message and its actual arguments from this span through the M10 Steam-span provider**. Never copy 126 bytes over 40 or use the old zero-vararg error call; genuine unsupported-format failure/state remains.
+
+All sixteen readable ordinary Steam sections are hashed and scanned: the old complete NUL literal is absent, but its **bare text is positively live** at `8c0aec` within the expanded message. This is Main's explicit expanded-replacement rule, not a fabricated bare-text absence or permission to suppress the native error. `.arch` is untouched and excluded; original PS2 behavior is unchanged. Runtime qualification remains pending.
+
+## Debug-launcher owner-policy hold
+
+Main explicitly keeps `005f55b0`, `005f5700`, `005f5730`, `005f5830`, `005f6020`, `00761624`, and `00763098` OPEN-retain under class `debug-launcher` (seven rows / 868 bytes); no qualified Golden debug-route proof exists. Main is collecting this class across cohorts for one policy decision and requests no further source-pairing effort here.
+
+`l1-cohort-3B-debug-launcher-hold.json` records old owner functions, known internal launcher/scene-cycling edges, complete raw direct-entry scans and existing compiler-formed callback addresses. In particular `190130` has an incoming call at `1706fc` outside the Kosaka launcher block; **do not infer debug-only or unreachable retail behavior**. A complete retail-root/debug-flag gate is not established.
+
+Steam's live `edit dungeon map` label lacks a qualified ordinary reader; the exact NSO `test` label belongs to an unrelated battle SOS placeholder. Neither bytes nor no-reference results close a row. Canonical/triage and the three existing owned archive duplicates carry the policy tag; `.arch` remains untouched. These are holds, not source or runtime admissions.
+
+## Replaced spline-control range diagnostic
+
+Main explicitly admits `0070af50` (32 bytes) as diagnostic-only D10c under the original NSO-sufficient diagnostic rule. `l1-cohort-3B-spline-control-diagnostic-proof.json` pairs complete old getter `3bb3a0` / setter `3bb4a0` to actual AwSpline getter `33d890` / setter `33d3c0`: the same nonnegative index, modes 1/2, count-minus-2/3 and 12-byte controls; the actual setter rebuilds coefficients through `33ca50`. Native OOB directly returns 0 without the old range message, while real null-argument assertions remain.
+
+All sixteen hashed readable ordinary Steam sections lack the old literal/text. **Steam reader is unlocated (`.arch` untouched)**; actual lowercase `awspline.c` source path at `94ea00` is context, not independent accessor proof. Main explicitly requires no independent Steam accessor for this diagnostic. The adjacent `33d960` is AwV2d normalization, not a guessed spline setter.
+
+The native-obligation preserves actual mode/count interpretation, bounds, 12-byte copies, coefficient rebuild/failure and OOB-0 semantics, assertions and control ownership. Do not fake successful mutation or infer portable work layout; original PS2 behavior is unchanged. NSO/private proof is static only; runtime qualification remains pending.
+
+## Replaced Rx immediate-primitive failure context
+
+Main explicitly admits `0070b0e0` (24 bytes) as diagnostic-only D10c under positive whole-GPU-backend replacement. `l1-cohort-3B-rx-im3d-diagnostic-proof.json` seals complete old callback `3cc250`, the independently proven NVN device/queue and Steam D3D11 import/failure-format evidence, and exact literal/text absence across all sixteen hashed readable ordinary Steam sections. An independent Steam immediate-primitive creator is not required for this diagnostic; `.arch` remains untouched.
+
+The NativeIm3D obligation is exact: requires count > 0; stores the pointer from batch+4 at +0x18; if !(flags@+0xc & 1), calls `887300(state 1, arg0)`. **No 12-byte copy or vertex-format/stride claim is made.** Native primitive drawing, state, real results/errors and resource lifetimes remain required; no fake successful callback or dropped primitives. Original PS2 behavior is unchanged; runtime qualification remains pending.
+
+## Concrete weapon-root event wait
+
+`00644e80` (24 bytes) is PROVEN. `l1-cohort-3B-weapon-wait-task-proof.json` proves the actual old `WEAPON STORE` descriptor and create/alive/destroy callbacks, registration at `2bdb50`, and event-side name lookup at `331680`. The sealed common-shop transfer proof supplies the old shared-controller to concrete weapon/item roots plus shared base-child ownership; this admission does not revise it.
+
+Golden's actual weapon event wait pairs at NSO `197f40` and Steam `.shared` `27d350`: fade amount 0 requests sequence 14 with delay 5; progress > 5 returns completion only when the concrete weapon root is absent. Registration and lookup independently use the complete 16-byte Steam `.xpdata` span RVA `a7a310`, `fcl_shop_weapon\0`, SHA256 `019afee7bec1043e854797a8c3c5ce11773765a5178e6aabdd9c406de8ac57f8`.
+
+Required seam: `golden-native-driver:shop-controller-identity`. Bind the actual concrete weapon root and its descriptor/callback-owned base child, resources, native update/draw/destruction and event integration. Do not redirect this wait to a global `fcl_shop_base`, infer old/new work-layout compatibility, or merely rename the old shared object while retaining its implementation. Only the bounded 16-byte source prefix is admitted in this 24-byte partition; all aliases and native/inlined/computed users remain required. Runtime qualification is pending.
+
+## Auxiliary registration shares the actual Golden cache
+
+`007116f0` (24 bytes) is PROVEN by `l1-cohort-3B-auxiliary-cache-message-proof.json`. This resolves the earlier distinct-helper blocker with concrete dataflow: old `456400` and the already paired `455d70` publish **the same physical cache `8c8780`**, with the same 256 slots, `0x94` stride, valid/owner/name/payload/size/zero fields and last-occupied-slot error predicate. Its complete auxiliary producer `456530` walks `0xfc`-byte names plus u32 sizes and 64-byte-rounded payloads. Golden `398090` positively implements that actual archive-registration program and shared error in its mutex-owned 512-slot/`0xa0` cache; no invented separate native auxiliary function is claimed.
+
+The complete 21-byte Golden value is `no space file list \n\0`, uniquely at Steam `.sdata` RVA `94e260` and identically consumed from NSO `5e840c`, SHA256 `801e2f7108370309ec5f21a664de5746e63975fd6298bb4c9599f3ebc9fbd53d`. The old 19-byte text omits the space/newline; **its bare text remains live within the Golden message**. This is a source-value change, not D10c or a false absence claim. Both error formats have zero varargs and the full 21 bytes fit the 24-byte partition.
+
+Required seam: `golden-native-driver:file-request-cache`. Hash-verify/copy the complete 21-byte prefix and route both old registrations, aliases, normalized file/member publication, allocation, ownership, synchronization and real failures through the native common cache/parser driver. Do not retain the old capacity/record layout, drop registrations or fabricate successful files. Independent Steam reader is explicitly unlocated; the unique complete span is identity evidence for the structurally proven NSO consumer. Original PS2 behavior is unchanged; runtime remains pending.
+
+## Final four source blockers — no admission
+
+`l1-cohort-3B-final-four-source-research.json` seals complete old readers and accurately bounded native candidates for `00710530` / 32 bytes (debug-font scheduler probe), `00712530` / 40 bytes (RW material-category ranking), `00752fd0` / 32 bytes (named external-mip alphabet), and `00760520` / 384 bytes (prefix of a 400-byte SFD global-default template). All four remain **OPEN-retain**; this is evidence for decision, not an authorization to retain old values in Golden mode.
+
+The font probe is reached by the real old retail initialization, loads/waits/destroys the scheduler request without consuming its buffer, and is not paired by the native calendar filename. The material evidence identifies actual GMO material/layer/custom-data policy, including `transAlgo=4` to native mode 6; it does not equate unresolved U05 enums with old `per3MatAlpha` or prove retirement of its aggregate rank table. The exact 32-byte alphabet at Steam `a222d0` belongs to the independently paired seven-digit codec, not a qualified mipmap-name reader; generic bytes do not close this row.
+
+The SFD evidence distinguishes the old `0x224`-byte singleton and 400-byte template copy from real native Mana global initialization, per-player reset and a separate platform-specific 48-byte thread/delegate record. Those are not an invented fieldwise layout conversion. Steam reset entry `6e7ab0` jumps to `.arch` RVA `33d64c20`; the excluded target was never decoded. Positive replacement candidates and exact remaining class questions are recorded, without claiming an owner ruling or runtime closure.

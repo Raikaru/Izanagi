@@ -7,6 +7,10 @@
  * It neither mounts/exposes override layers nor consumes candidate package
  * authority. Later sceCdInit uses this same selection/index without a rewalk.
  * No demand means the original mount path does no new allocation/stat work. */
+/* Irreversible Golden startup policy, set before source preparation/mount.
+ * Suppresses even an inherited P4PC_ISO and refuses explicit disc mounts.
+ * No development/release hybrid fallback can override this policy. */
+int vfs_source_forbid_disc(void);
 int vfs_source_prepare_selected(void);
 const char *vfs_source_selected_iso(void);
 int vfs_source_mount_selected(void);

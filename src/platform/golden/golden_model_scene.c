@@ -258,30 +258,35 @@ int p4_golden_model_pose(P4GoldenModelScene *s, const P4GoldenMotions *bank, uin
     }
     return 0;
 }
+static int ignore_effects;
+int p4_golden_model_ignore_effect_adjuncts(int ignore)
+{ int previous=ignore_effects; ignore_effects=ignore!=0; return previous; }
+int p4_golden_model_stage_a_lenient(void) { return ignore_effects; }
 int p4_golden_model_static_check(const P4GoldenModelScene *s, char *error, size_t capacity)
 {
     if(!s || !s->source.bytes) return fail(error,capacity,0,"missing Golden scene");
     const P4GoldenModel *m=&s->source;
     for(uint32_t i=0;i<m->count;++i) {
         const P4GoldenModelNode *n=&m->nodes[i];
-        if(n->type==P4_GM_MEMBER && n->name_size>=7 && !memcmp(m->bytes+n->name,"EFFECT_",7)) {
+        if(!ignore_effects && n->type==P4_GM_MEMBER && n->name_size>=7 && !memcmp(m->bytes+n->name,"EFFECT_",7)) {
             if(error && capacity) snprintf(error,capacity,"effect adjunct requires M8f U11: %.*s at +0x%x",(int)n->name_size,(const char *)m->bytes+n->name,n->offset);
             return -1;
         }
     }
     if(!s->mesh_count) return fail(error,capacity,0,"no static draw geometry");
+    unsigned dropped_layers=0, dropped_uv_sets=0, dropped_transforms=0;
     for(uint32_t i=0;i<s->mesh_count;++i) {
         const P4GoldenModelMesh *mesh=&s->meshes[i];
         uint32_t mat=mesh->material;
         const char *why=NULL;
-        if(mesh->uv_sets>1) why="additional UV layer binding U05";
-        if(p4_golden_model_child(m,mat,9,1)!=NONE) why="multiple material layers U05";
+        if(mesh->uv_sets>1) { if(ignore_effects) ++dropped_uv_sets; else why="additional UV layer binding U05"; }
+        if(p4_golden_model_child(m,mat,9,1)!=NONE) { if(ignore_effects) ++dropped_layers; else why="multiple material layers U05"; }
         uint32_t layer=p4_golden_model_child(m,mat,9,0);
         if(layer!=NONE) {
             uint32_t matrix=p4_golden_model_child(m,layer,0x809a,0);
             if(matrix!=NONE) {
                 const uint8_t *p=m->bytes+m->nodes[matrix].args;
-                for(unsigned j=0;j<16;++j) if(f32(p+4*j)!=(j%5==0?1.0f:0.0f)) why="nonidentity UV transform U05";
+                for(unsigned j=0;j<16;++j) if(f32(p+4*j)!=(j%5==0?1.0f:0.0f)) { if(ignore_effects) { ++dropped_transforms; break; } why="nonidentity UV transform U05"; }
             }
             uint32_t ref=p4_golden_model_child(m,layer,0x8091,0);
             if(ref!=NONE) {
@@ -296,5 +301,7 @@ int p4_golden_model_static_check(const P4GoldenModelScene *s, char *error, size_
             return -1;
         }
     }
+    if(dropped_layers || dropped_uv_sets || dropped_transforms)
+        fprintf(stderr,"Golden field model: %u secondary material layers, %u extra UV sets and %u UV transforms ignored (labelled stage-A deviation)%c",dropped_layers,dropped_uv_sets,dropped_transforms,10);
     return 0;
 }

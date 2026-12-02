@@ -31,8 +31,8 @@ mapping. Other player keys are:
 - `[game] mode` / `P4PC_MODE`: `ps2` (default) or `golden`. The Golden mode
   switch is reserved for the in-development Golden mode; it does not yet change startup.
 - `[golden] install`: the player's own Persona 4 Golden (Steam) folder for the
-  Golden mechanics mod; `P4PC_GOLDEN` overrides it. When neither is set, the
-  standard Steam libraries are searched. See [Golden mechanics](../modding/golden.md).
+  Golden mode; `P4PC_GOLDEN` overrides it. When neither is set, the
+  standard Steam libraries are searched. See [Golden mode](../golden_mode/README.md).
 - `[golden] hca_key`: private, user-supplied HCA key, 1–16 hexadecimal digits
   with optional `0x`; empty/zero means no key and keyed audio is refused.
   There is no key environment variable or bundled/derived key. Do not share
@@ -42,8 +42,20 @@ mapping. Other player keys are:
   Structured crash metadata never contains a config dump; raw OS register/
   stack diagnostics are not a secure-memory boundary.
   See [Golden audio](../golden_mode/audio.md).
+- `movie.hwdecode` / `P4PC_MOVIE_HWDECODE`: `auto` (default) or `off`. Android: decode Golden's VP9 movies on the hardware decoder when there is one, libavcodec
+  otherwise and if it fails. `movie.hwverify` / `P4PC_MOVIE_HWVERIFY`: pictures compared with libavcodec at the start (default 1, `-1` all, `0` none).
+  `movie.gpuscale` / `P4PC_MOVIE_GPUSCALE`: `auto` (on for Android), `on`, `off`; `movie.gpu` / `P4PC_MOVIE_GPU=0`: no GPU movie path at all.
+  See [movie player](../movie_player.md#7-goldens-movies-on-android-hardware-decode-and-gpu-scaling).
+- `[updates] check` / `P4PC_UPDATE_CHECK`: `1` (default) lets the game look on GitHub at most once a day for a newer release and say so in **Config > SUPPORT**;
+  `0` never connects. One request, no identifier, no telemetry: see [diagnostics](diagnostics.md#update-check) and its [privacy note](diagnostics.md#privacy). The
+  **SUPPORT** page (player runs only) also saves a crash report and has this setting as a toggle ([crash reports](diagnostics.md#crash-reports)).
 - `audio.volume` / `P4PC_VOLUME`: 0..100, default 100, applied to the device stream via
   `p4snd_set_user_volume`. Offline test renders do not observe device volume.
+- `audio.latency` / `P4PC_AUDIO_LATENCY`: `normal` (default), `low` or `safe`; read when the output device opens. `normal` is the ordinary output path with the system's own buffer
+  (Android: AAudio without its low-latency mode, about 40 ms on a Galaxy S20+, which is what most apps and emulators use). `low` asks the platform for its fastest path (Android:
+  AAudio low-latency, on most phones an exclusive MMAP stream with a 1 ms burst; 16 ms of SDL buffer): the least delay, and the path that crackled on a Realme 9 Pro (Snapdragon 695)
+  where an emulator on the same phone and speaker did not. `safe` (Android) is the OpenSL ES output with a fixed 40 ms buffer, a different driver stack again; where it does not open
+  the default path is used and the boot log says so. Other platforms ignore the setting.
 - `input.deadzone` / `P4PC_STICK_DEADZONE`: 0..50 percent, default 0.
 - `input.kb.<button>`: two SDL key-name slots, comma separated, or `none`.
 - `input.pad.<button>`: one SDL gamepad button name, or `none`.
@@ -135,7 +147,7 @@ In the field this follows the real Camp → System → Config task path and resp
 the game's own event, battle and flag-0x37 gates. A refused request is discarded,
 not forced or replayed later. Before the menu system is ready there is no fallback
 overlay. On Android the touch pad's labelled **CONFIG** pill (right side bar, below
-R2) sends F1; it is part of the Java pad overlay ([Android](../android.md)), not
+R1) sends F1 (with the pill hidden in the layout editor, holding two fingers on empty screen for a second does the same); it is part of the Java pad overlay ([Android](../android.md)), not
 drawn into the game image, so it never covers the retail HUD. Tap a row to select
 it and tap again to activate/change it; native arrows and optional vertical swipes
 scroll the list.

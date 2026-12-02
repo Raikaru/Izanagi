@@ -2,9 +2,10 @@
 #define P4GL_YUV_SHADER_H
 
 /* Exact pinned FFmpeg7.1.1 converter contracts, exhaustively checked by
- * movie_colour_test. Android's dependency build disables assembler on every ABI;
- * its generic C table arithmetic differs from both native SIMD kernels. */
-#if defined(__ANDROID__) || defined(P4GL_TEST_GENERIC_C)
+ * movie_colour_test. Android's dependency build (ci/android/build_deps.sh) enables the assembler on arm64-v8a and x86_64, where libswscale then runs the
+ * same NEON / x86 kernels as macOS and Linux; only the 32-bit ABIs are built without it, and their generic C table arithmetic differs from both native
+ * SIMD kernels. */
+#if defined(P4GL_TEST_GENERIC_C) || (defined(__ANDROID__) && !defined(__aarch64__) && !defined(__x86_64__))
 #define P4GL_YUV_INTEGER_SUPPORTED 1
 #define P4GL_YUV_MODEL 2
 #elif defined(__aarch64__) || defined(_M_ARM64)

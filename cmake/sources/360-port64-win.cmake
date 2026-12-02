@@ -54,6 +54,7 @@ if(P4_PORT64_LINK AND P4_PORT64W_OBJS AND EXISTS "${P4_WIN64_PREFIX}/lib")
   if(P4_MOD_CRT_DEP64w)
     add_custom_command(OUTPUT "${P4_CRT_native64w_STAMP}" APPEND DEPENDS ${P4_MOD_CRT_DEP64w})
   endif()
+  p4_no_fma_guard(native64w "$<TARGET_OBJECTS:p4port64w>;$<TARGET_OBJECTS:p4portee64w>")
   set(P4W_OBJS ${P4_PORT64W_OBJS} $<TARGET_OBJECTS:p4port64w> $<TARGET_OBJECTS:p4portee64w>)
   string(REPLACE ";" "\n" P4W_OBJ_LINES "${P4_PORT64W_OBJS}")
   file(GENERATE OUTPUT "${P4_GEN}/objects64w.txt"
@@ -72,13 +73,14 @@ if(P4_PORT64_LINK AND P4_PORT64W_OBJS AND EXISTS "${P4_WIN64_PREFIX}/lib")
             --host-name __ImageBase
             ${P4_MOD_HOST_ARGS64w} ${P4_MOD_CRT_PROJECT64w}
     DEPENDS p4decomp64w p4port64w p4portee64w ${P4W_OBJS} "${P4_G64}/abi.json"
-      "${P4_CRT_native64w_STAMP}"
+      "${P4_CRT_native64w_STAMP}" "${P4_NOFMA_native64w_STAMP}"
       "${P4_GEN}/units.txt" "${P4_GEN}/objects64w.txt" "${CMAKE_SOURCE_DIR}/tools/gen_port.py"
       "${CMAKE_SOURCE_DIR}/config/inactive_movie_decoder.json"
       "${CMAKE_SOURCE_DIR}/config/port_symbols.txt" "${CMAKE_SOURCE_DIR}/config/port_symbols_manual.txt"
       "${CMAKE_SOURCE_DIR}/config/port_owned.txt" "${CMAKE_SOURCE_DIR}/config/native_names.txt"
       "${CMAKE_SOURCE_DIR}/config/unbound_natives.txt" "${CMAKE_SOURCE_DIR}/include/p4pc/libc_rename.h"
       "${CMAKE_SOURCE_DIR}/config/call_traps.txt" "${CMAKE_SOURCE_DIR}/config/retail_fnptr_words.txt"
+      "${CMAKE_SOURCE_DIR}/config/host_symbols_allow.txt"
     VERBATIM
     COMMENT "Generating the Windows x64 port tables")
   set(P4W_OUT "${CMAKE_BINARY_DIR}/win64")

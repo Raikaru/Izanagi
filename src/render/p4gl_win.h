@@ -31,4 +31,28 @@ typedef SDL_GLContext P4GlContext;
 #define p4gl_win_error() SDL_GetError()
 #endif
 
+/* Is a drawable bound to the calling thread's context? A make-current that finds no window surface (Android, between the old surface going and the new one
+ * being made) still succeeds on a driver with surfaceless contexts, and everything drawn after it, and every swap, goes nowhere. */
+#if defined(SDL_PLATFORM_ANDROID) && !defined(P4PC_GL_VIA_EGL)
+#include <dlfcn.h>
+static inline int p4gl_win_has_surface(void)
+{
+    static void *(*current)(int);
+    static int resolved;
+
+    if (!resolved) {
+        void *lib;
+
+        resolved = 1;
+        *(void (**)(void))&current = SDL_EGL_GetProcAddress("eglGetCurrentSurface"); /* the system's libEGL gives extensions only, not its core entry points */
+        if (current == NULL && (lib = dlopen("libEGL.so", RTLD_NOW)) != NULL) {
+            *(void **)&current = dlsym(lib, "eglGetCurrentSurface");
+        }
+    }
+    return current == NULL || current(0x3059 /* EGL_DRAW */) != NULL;
+}
+#else
+#define p4gl_win_has_surface() 1
+#endif
+
 #endif

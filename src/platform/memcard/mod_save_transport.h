@@ -17,6 +17,9 @@ int p4_mod_save_transport_requires_stage(const char *card,const char *slot);
 int p4_mod_save_transport_begin(const char *card,unsigned slot,const void *image,size_t size,char *error,size_t cap);
 void p4_mod_save_transport_abort(void);
 int p4_mod_save_transport_saving(void);
+/* A live save that already wrote a retail file. A live save with nothing written (begin ran, the player declined the
+ * overwrite prompt, the guest never wrote) is abandoned: only its begin-time lock/stage is left. */
+int p4_mod_save_transport_in_flight(void);
 /*0=not this intent,+1=routed,-1=refused. All names are canonical card-relative
  * slot/file components, not guessed host paths. NULL file means slot directory. */
 int p4_mod_save_transport_route(const char *card,const char *slot,const char *file,char *out,size_t capacity);

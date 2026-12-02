@@ -66,9 +66,10 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
     set(P4_PORT64_ARCH "x86_64" CACHE STRING "architecture of the 64-bit build: x86_64 or aarch64 (cross; tests run under qemu-user)")
   endif()
   set(P4_TARGET_FLAGS -DP4_PC=1 -ffp-contract=off -D_FILE_OFFSET_BITS=64 -D_FORTIFY_SOURCE=0)
-  # Mach-O has no undefined weak symbols: kernel_thread.c's weak kwlnTaskDumpAll, absent from the platform unit tests, stays a lookup at
-  # load time that finds nothing (NULL), as it is on ELF; where the decomp defines it the link binds it as usual.
-  set(P4_TARGET_LINK_FLAGS -Wl,-U,_kwlnTaskDumpAll)
+  # Mach-O has no undefined weak symbols: kernel_thread.c's weak kwlnTaskDumpAll and p4cfg_player_run, absent from the platform unit
+  # tests, stay lookups at load time that find nothing (NULL), as they are on ELF; where the decomp or the platform defines them the
+  # link binds them as usual.
+  set(P4_TARGET_LINK_FLAGS -Wl,-U,_kwlnTaskDumpAll -Wl,-U,_p4cfg_player_run)
   set(P4_PORT_DEFINES _FILE_OFFSET_BITS=64)
   set(P4_OS_SRC "${CMAKE_SOURCE_DIR}/src/platform/os/os_posix.c")
   set(P4_PS2RAM_LINK_FLAGS)
@@ -128,6 +129,19 @@ set(P4_AUTO_INIT_ARGS)
 if(P4_AUTO_INIT)
   add_compile_options(-ftrivial-auto-var-init=${P4_AUTO_INIT} -Wuninitialized -Wsometimes-uninitialized)
   set(P4_AUTO_INIT_ARGS "--auto-init=${P4_AUTO_INIT}")
+endif()
+# P4_STACK_SCAN=warn|trap: compile the 64-bit mirror units with the array-bound diagnostics and keep each unit's in <object>.stackscan; tools/stack_scan.py
+# collects them (docs/platform/numeric_determinism.md is for floats; this is "Stack layout" in docs/porting.md). `warn` changes no object, only what the compiler
+# says about it. `trap` also compiles in -fsanitize=array-bounds,local-bounds as inline traps (no runtime library), so a run that indexes past a
+# local or member array stops at that instruction: for scanning runs only, never shipped. ON means warn. Empty (the default): off.
+set(P4_STACK_SCAN "" CACHE STRING "array-bound scan of the 64-bit mirror units: warn, trap or empty (off)")
+set(P4_STACK_SCAN_ARGS)
+if(P4_STACK_SCAN)
+  if(P4_STACK_SCAN STREQUAL "trap")
+    set(P4_STACK_SCAN_ARGS "--stack-scan=trap")
+  else()
+    set(P4_STACK_SCAN_ARGS "--stack-scan=warn")
+  endif()
 endif()
 if(P4_PORT64_ARCH STREQUAL "aarch64" AND NOT P4_ANDROID AND NOT P4_APPLE)
   set(P4_TARGET_LINK_FLAGS)   # (the i386 -m32 would turn an aarch64 link into a 32-bit ARM one)

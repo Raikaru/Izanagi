@@ -181,6 +181,13 @@ Known callback words are installed separately; recorded replay inputs and game
 address translation are unchanged. `ovdiff_synthetic_words[64]` covers the
 band boundaries and the observed image-alias value.
 
+A random case that passes a null pointer argument beside an integer argument inside the guest RAM band (`func_003bcbe0` case 36: `a0 = 0`,
+`a1 = 0x1c0040c`) is skipped before the native runs, on x86_64 only. A native that adds them forms the host address NULL + a guest address,
+which the 64-bit guest model has no meaning for; whether that address faults or reads and writes the harness's own `.data`/`.bss` depends on
+the size of the `ovdiff64` executable (it is linked at `0x400000`, so it covers the host range of the guest band). When the Golden literal
+manifest grew the initialised data past `0x1c0040c` the same case flipped from "inconclusive" to a spurious stub-call mismatch. The skip is by
+the shape of the case, so no executable layout changes the verdict; `ovdiff_synthetic_words64` covers the shapes that are and are not skipped.
+
 Global-window replay follows the two `[address,length]` descriptors in each
 record, including the 4640-byte GP/narrow-RW snapshots and 8192-byte full-page
 snapshots. The old fixed-size reader silently discarded every narrow snapshot;
@@ -243,6 +250,14 @@ the preserved contracts before accepting any generated change; then run the
 mirror without refresh. The focused AI and Fusion/Challenge regressions, all
 required target censuses, final-tip milestone scopes and real-game hardware
 witnesses remain separate checks. No qualification is implied here.
+
+A decomp unit declares and calls a function with mixed integer and float parameters in its own order (MWCC assigns the two register
+classes independently, so `f(dst, src, s32 mode, f32 angle)` and `f(dst, src, f32 angle, s32 mode)` are one call on the PS2). The mirror
+declares an address-named override (`overrides/func_XXXXXXXX`) in the override's order; a unit whose own declaration differs keeps it until
+`align_prototypes_with_definitions` has reordered the prototype and every call of the unit into the override's order. Every mirror build then
+checks (`verify_override_argument_order`) that, call for call, the mirror's arguments are the decomp's permuted into the override's order,
+and fails the mirror otherwise. Two overrides were affected when this was added: func_003dc740 (quaternion from an axis and an angle; the
+Shuffle Time Arcana Chance spin, battle formation rotations, the unit rotate packet) and func_003e9d50 (RwFrameRotate, a h_cdvd object).
 
 The post-pin argument audit starts with the actual preprocessed compilation units:
 `python tools/audit_prototypes.py --gen build/gen --classes --abi build/gen/obj64/abi.json --json build/call-classes.json`.
@@ -389,6 +404,7 @@ message or expected-output string.
 The ELF supplies all instructions, format strings and other retail data; the
 test commits none of those bytes.
 
+<!-- divergence: DIV-HOST-SFD-KEY-GUARD -->
 The native SFD condition getter (`00524ff8`) and setter (`00524d90`) accept
 only unsigned keys below `SFD_COND_NUM` (100). The mutable default table at
 guest `007458c0` remains guest-owned; valid keys keep their original default
@@ -798,4 +814,31 @@ available runtime corpus, since indirect calls are absent from a static
 `jal`/`j` closure. Earlier `exact` or benign labels are not carried forward
 without that revalidation; missing recordings or unimplemented native seams
 are stated explicitly rather than counted as exact.
+
+
+## Stack layout
+
+MWCC and clang lay out a function's frame differently: local order, padding, which locals live in registers. An access one element past a
+local array lands in a neighbour on MWCC and is harmless there; clang puts something else in that place (another local, a saved register), so
+the damage is host-only and appears far from its cause or on one target only. `P4_AUTO_INIT` (pattern against zero locals, the `logic64-init`
+receipt) finds reads of uninitialised locals; it does not find an overrun, and neither does the lockstep or a scene gate unless a walk happens to
+read the damaged neighbour. `tools/stack_scan.py` finds the access itself:
+
+- **Compile time.** `-DP4_STACK_SCAN=warn` compiles every rewritten mirror unit with clang's array-bound diagnostics (`-Warray-bounds`,
+  `-Warray-bounds-pointer-arithmetic`, `-Wsizeof-pointer-memaccess`, `-Wsizeof-array-argument`, `-Wmemset-transposed-args`, ...) and keeps each
+  unit's output in `<object>.stackscan` (`tools/port64/unit64.py --stack-scan`). `python tools/stack_scan.py report|check --build <dir>` lists them and
+  holds them to `config/stack_scan_baseline.txt`, where every finding is a decision (fixed in the decomp, or kept with its reason). A configured
+  tree registers the `stack_scan_check` test.
+- **Run time.** `-DP4_STACK_SCAN=trap` also compiles `-fsanitize=array-bounds,local-bounds` as inline traps. The CI images carry no sanitizer runtime
+  (no `libclang_rt` for Linux), and a trap needs none: a test or scene walk that indexes past a local or member array dies with SIGILL at that
+  instruction, and `python tools/stack_scan.py crashes <log>... --bin <build dir>` resolves the crash handler's `rip` to function and `file:line`
+  (`llvm-symbolizer`, the `-g1` line tables). A trap build is for scanning runs only; it changes the objects and is never shipped.
+  A full `x64` test run of a trap build (563 tests, 2026-11-28) reaches no trap in the game, scene and boot tests; its one trap is `ovdiff_subset64`, whose
+  differential fuzzes arguments: `func_003c2630` (`RpGeometryCreate`, `bageomet.c:2280`) indexes `geometry->texCoords[i]` by the texture-coordinate-set count
+  in its `format` argument, a random word there and at most 8 in the game. A trap build is therefore expected to fail that one test.
+
+What neither half sees: an overrun through a pointer that has lost its array (a `memcpy` with a wrong size into a local, a callee writing past a
+buffer it was handed), because the rewritten units hold guest addresses rather than C pointers. That needs AddressSanitizer's redzones, which the
+images cannot link today (a study image with `libclang-rt-dev` and a clang of the same major as the build's would, `ASAN_OPTIONS=detect_stack_use_after_return=0`
+so that locals stay in the guest stack).
 

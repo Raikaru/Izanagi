@@ -8,8 +8,10 @@
   block sizes, row counts and per-block equality with PS2 (metadata only).
 - PS2 layouts and roles: `config/game_tables.json` (physical banks), `include/p4pc/game_encounters.h`,
   `include/p4pc/game_items.h` (`P4ItemRow`), `include/p4pc/game_personas.h`, `include/p4pc/game_enemies.h`.
-- PS2-to-Golden row rules already proven in the port's Golden mechanics package:
-  `src/platform/golden/golden_tables.c` and [Golden mechanics](../../modding/golden.md).
+- PS2-to-Golden row rules proven by the retired PS2-mode Golden overlay (removed; its translation
+  code and `docs/modding/golden.md` are in history: `git show 0f117fabd4:src/platform/golden/golden_tables.c`
+  and `git show 0f117fabd4:docs/modding/golden.md`). Golden mode's own converters are
+  `src/platform/golden/golden_*_convert.c`.
 - Public: Amicitia wiki "Persona 4 Golden/data.cpk/battle/SKILL.TBL" (44-byte active rows, element IDs).
 
 ## Container
@@ -169,7 +171,7 @@ bytes 6..7 padding, then the same two 30-entry lists.
 | active skill rows | 0..439 | 0..471 | as above |
 | enemy | 0..335 | 0..367 | 336..367 are Golden-only |
 | persona | 0..255 | 0..255 | same domain; Golden fills PS2 blank IDs and third-tier party rows |
-| formation | 0..911 | 0..943 | Golden renumbered random formations (see Golden mechanics) |
+| formation | 0..911 | 0..943 | Golden renumbered random formations (see the retired overlay notes in `git show 0f117fabd4:docs/modding/golden.md`) |
 | selector / weighted / record group | 160 / 56 / 75 | 180 / 68 / 84 | extra rows serve Golden-only floors |
 | item | 0..1535 | 0..2559 | 1536..2559 are Golden-only |
 
@@ -200,7 +202,8 @@ Golden content) moves every bank of a widened domain together.
 ## Test vectors
 
 The containers' vectors cover these files' framing ([Containers](containers.md)); the conversion rules
-are exercised by `tests/golden_source_test.c` (skill rows, passive shift, weighted-group repack) on
+are exercised by the Golden-mode converters' tests (`tests/golden_skill_convert_test.c`,
+`tests/golden_encounter_convert_test.c` and the other `tests/golden_*_convert_test.c`) on
 synthetic tables.
 
 ```golden-vector

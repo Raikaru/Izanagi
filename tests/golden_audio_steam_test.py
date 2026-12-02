@@ -19,6 +19,14 @@ import census_scripts
 import formats
 import inventory
 
+# Compact UTF-8 JSON sorted (path, cue ID) keys from the pre-default census.
+RAW_LOOP_KEYS_SHA256='ccb3e628e1f0292abd4f1eddd130faace16f3cb34a4bc9920d2663574d15cbe8'
+RAW_LOOP_FALLBACK='fallback:raw-single-HCA-dsp-pending'
+
+
+def refusal_id(reason):
+    return ':'.join(reason.split(':')[:2]) if reason.startswith('pending:') else reason.split(':',1)[0]
+
 
 def main(command):
     install = os.environ.get('P4PC_GOLDEN_STEAM')
@@ -63,6 +71,7 @@ def main(command):
     env = dict(os.environ,P4PC_CONFIG='none',P4PC_MODE='golden',P4PC_INPUT='script')
     counts=collections.Counter(); tables=collections.Counter(); candidates=[]; errors=[]
     wave_counts=collections.Counter(); cue_graphs=[]; playback_outcomes=collections.Counter(); named_refusals=collections.Counter()
+    fallback_outcomes=collections.Counter(); fallback_refusal_ids=collections.Counter()
     acf_paths=('data.cpk::sound/adx2/common.acf','data_cri/sound/adx2/common.acf')
     acf_bytes={path:extract(path) for path in acf_paths}
     with (output/'census-driver.log').open('wb') as log:
@@ -101,11 +110,24 @@ def main(command):
                             if not cue.get('start',{}).get('ok'):
                                 errors.append({'path':row['path'],'cue_id':cue['id'],
                                                'reason':'closed plan failed native start: '+str(cue.get('start'))})
-                            playback_outcomes['empty' if not playback['count'] and not playback['frames'] else 'playable_start_proven']+=1
+                                playback_outcomes['start_failed']+=1
+                            elif playback.get('fallback'):
+                                label=playback['fallback']; pending=playback.get('refusal_id')
+                                if (label!=RAW_LOOP_FALLBACK or pending!='pending:A5-loop-stop' or
+                                    playback.get('proven') is not False or cue['start'].get('proven') is not False or
+                                    cue['start'].get('fallback')!=label or cue['start'].get('refusal_id')!=pending):
+                                    raise AssertionError(('fallback lost its unproven refusal',cue))
+                                playback_outcomes['fallback_legacy_dry_loop_unproven']+=1
+                                fallback_outcomes[label]+=1;fallback_refusal_ids[pending]+=1
+                            else:
+                                if not playback.get('proven') or not cue['start'].get('proven'):
+                                    raise AssertionError(('ordinary cue lacks qualification status',cue))
+                                playback_outcomes['empty' if not playback['count'] and not playback['frames'] else 'playable_start_proven']+=1
                         else:
                             if not playback.get('reason'): raise AssertionError('unnamed cue refusal')
-                            label='pending:M8d3-dsp' if playback['reason'].startswith('pending:M8d3-dsp:') else playback['reason'].split(':',1)[0]
-                            playback_outcomes['pending:M8d3-dsp' if label=='pending:M8d3-dsp' else 'refused_named_spec_gap']+=1
+                            reason=playback['reason']
+                            label=refusal_id(reason)
+                            playback_outcomes['refused_named_spec_gap']+=1
                             named_refusals[label]+=1
                         if len(cue['waves'])==1 and cue['waves'][0]['codec']==2 and cue['length_ms'] != 0:
                             candidates.append({'path':row['path'],'cue':cue})
@@ -117,13 +139,38 @@ def main(command):
              'objects':len(selected),'counts':dict(counts),'tables':dict(tables),'errors':errors,
              'cue_wave_counts':dict(sorted(wave_counts.items())),'cue_graphs':cue_graphs,
              'playback_outcomes':dict(playback_outcomes),'named_refusals':dict(named_refusals),'witnesses':[]}
+    receipt['fallback_outcomes']=dict(fallback_outcomes)
+    receipt['fallback_refusal_ids']=dict(fallback_refusal_ids)
+    receipt['unproven_total']=sum(named_refusals.values())+sum(fallback_outcomes.values())
     receipt['acf_sources']=[{'path':path,'sha256':by_path[path]['sha256']} for path in acf_paths]
     receipt['preconditions']={'cri_player_category_controls':'unity','wet_dsp_state':'initially clear',
                               'category_admission':'idle, producer-serialized start/destroy',
-                              'single_wave_loop_policy':'existing explicit one-shot caller policy',
-                              'multi_wave_loops':'A5 refusal'}
+                              'single_wave_loop_policy':'raw-single-HCA-dsp-pending; authored DSP omitted; unproven',
+                              'multi_wave_loops':'pending:A5-loop-stop'}
     (output/'audio-receipt.json').write_text(json.dumps(receipt,indent=2))
     if rc or errors: raise RuntimeError('native census errors: '+str(errors[:10]))
+    baseline_path=os.environ.get('P4PC_GOLDEN_AUDIO_BASELINE')
+    if baseline_path:
+        baseline_bytes=Path(baseline_path).read_bytes();baseline=json.loads(baseline_bytes)
+        old={(g['path'],g['id']):g for g in baseline['cue_graphs']}
+        current={(g['path'],g['id']):g for g in cue_graphs}
+        audible={k for k,g in old.items() if g['playback']['ok'] and g['playback']['count']}
+        lost=[k for k in sorted(audible) if not current[k]['playback']['ok'] or not current[k]['start']['ok']]
+        expected={(g['path'],g['id']) for g in cue_graphs
+                  if len(g['waves'])==1 and g['waves'][0]['loop'] and
+                  (g['playback'].get('fallback')==RAW_LOOP_FALLBACK or
+                   g['playback'].get('reason','').startswith('pending:A5-loop-stop'))}
+        fingerprint=hashlib.sha256(json.dumps(sorted(expected),separators=(',',':')).encode()).hexdigest()
+        actual={k for k,g in current.items() if g['playback'].get('fallback')==RAW_LOOP_FALLBACK}
+        multi=current[('data.cpk::sound/adx2/bgm/snd00_bgm.acb',382)]['playback']
+        if (lost or actual!=expected or fingerprint!=RAW_LOOP_KEYS_SHA256 or
+            multi['ok'] or not multi.get('reason','').startswith('pending:A5-loop-stop')):
+            raise AssertionError(('raw fallback/audibility regression',lost,sorted(expected-actual),
+                                  sorted(actual-expected),fingerprint,multi))
+        receipt['legacy_compatibility']={'baseline_sha256':hashlib.sha256(baseline_bytes).hexdigest(),
+            'prior_audible_starts':len(audible),'lost_audible_starts':0,'unproven_fallbacks':len(actual),
+            'fallback_keys_sha256':fingerprint,'port_default':'raw-single-HCA-dsp-pending',
+            'fallback_keys':[{'path':path,'cue_id':cue} for path,cue in sorted(actual)]}
     expected_wave_counts={0:707,1:2563,2:183,3:123,4:25,5:23,6:2,7:2,8:2,11:1}
     if dict(wave_counts)!=expected_wave_counts:
         raise AssertionError(('cue graph wave census',dict(wave_counts),expected_wave_counts))
@@ -168,7 +215,7 @@ def main(command):
                 run=subprocess.run(command+[operation,str(acb),bank_path,str(cue['id']),str(category),str(wav_path),primary_acf],
                                    capture_output=True,env=env,timeout=600)
                 if operation=='--mix' and not cue['playback']['ok']:
-                    gap='pending:M8d3-dsp' if cue['playback']['reason'].startswith('pending:M8d3-dsp:') else cue['playback']['reason'].split(':',1)[0]
+                    gap=refusal_id(cue['playback']['reason'])
                     if not run.returncode or wav_path.exists() or gap not in run.stderr.decode(errors='replace'):
                         raise AssertionError('unapproved full cue did not refuse under its named gap')
                     witnesses[operation]={'refused':True,'named_refusal':cue['playback']['reason']}
@@ -176,13 +223,21 @@ def main(command):
                 if run.returncode: raise RuntimeError(run.stderr.decode(errors='replace'))
                 result=json.loads(run.stdout)
                 if result['rms']<=1 or not math.isfinite(result['rms']): raise AssertionError('silent/nonfinite Steam decode')
-                expected_seconds=w['samples']/w['rate'] if operation=='--cue-decode' else cue['playback']['frames']/48000
-                if abs(result['seconds']-expected_seconds)>1/result['rate']+1e-6: raise AssertionError('waveform/plan duration mismatch')
+                tail=operation=='--mix' and any(
+                    n.get('dsp',False) and (n.get('lower',0)!=0 or n.get('upper',1)!=1 or
+                                          any(n.get('sends',[0]*8)[1:3]))
+                    for n in cue['playback'].get('notes',[]))
+                expected_seconds=w.get('source_frames',w['samples'])/w['rate'] if operation=='--cue-decode' else cue['playback']['frames']/48000
+                if tail:
+                    if result['frames'] < math.ceil(cue['playback']['frames']/256)*256 or result['frames']%256:
+                        raise AssertionError('DSP WAV omitted native chunks or a required voice bound')
+                elif abs(result['seconds']-expected_seconds)>1/result['rate']+1e-6:
+                    raise AssertionError('waveform/plan duration mismatch')
                 with wave.open(str(wav_path),'rb') as wav:
                     if wav.getnframes()!=result['frames'] or wav.getframerate()!=result['rate']: raise AssertionError('WAV header mismatch')
                 result.update(wav=name,sha256=hashlib.sha256(wav_path.read_bytes()).hexdigest())
                 witnesses[operation]=result
-            if category == 0 and cue['playback']['ok']:
+            if category == 0 and cue['playback']['ok'] and not any(n.get('dsp') for n in cue['playback']['notes']):
                 # Compare actual post-wrap samples against the same stream's
                 # first pass. At 48kHz there is no resampling phase ambiguity.
                 name='loop-mixer-0.wav'; wav_path=output/name
@@ -207,10 +262,10 @@ def main(command):
                 wav_path=output/'loop-mixer-0.wav'
                 run=subprocess.run(command+['--mix-loop',str(acb),bank_path,str(cue['id']),str(category),str(wav_path),primary_acf],
                                    capture_output=True,env=env,timeout=600)
-                gap='pending:M8d3-dsp' if cue['playback']['reason'].startswith('pending:M8d3-dsp:') else cue['playback']['reason'].split(':',1)[0]
+                gap='pending:A5-loop-stop' if cue['playback']['ok'] else refusal_id(cue['playback']['reason'])
                 if not run.returncode or wav_path.exists() or gap not in run.stderr.decode(errors='replace'):
                     raise AssertionError('unapproved BGM loop did not retain its explicit refusal')
-                witnesses['--mix-loop']={'refused':True,'named_refusal':cue['playback']['reason']}
+                witnesses['--mix-loop']={'refused':True,'named_refusal':run.stderr.decode(errors='replace').strip()}
             receipt['witnesses'].append({'category':category,'source':hit['path'],'source_sha256':hashlib.sha256(source).hexdigest(),
                                          'bank_sha256':bank_sha,'cue':cue,'outputs':witnesses})
         receipt['multiwave_witnesses']=[]
@@ -220,7 +275,7 @@ def main(command):
             if not plan['ok'] or plan['count']<2 or not hit.get('start',{}).get('ok'):
                 raise AssertionError(('approved multi-wave graph is not playable',source_path,plan,hit.get('start')))
             by_index={w['index']:w for w in hit['waves']}
-            ends=[note['start_frame']+(by_index[note['index']]['samples']*48000+by_index[note['index']]['rate']-1)//by_index[note['index']]['rate']
+            ends=[note['start_frame']+(by_index[note['index']].get('source_frames',by_index[note['index']]['samples'])*48000+by_index[note['index']]['rate']-1)//by_index[note['index']]['rate']
                   for note in plan['notes']]
             if plan['frames']!=max(ends): raise AssertionError('multi-wave max-end bound mismatch')
             if cue_id==1:
@@ -255,6 +310,80 @@ def main(command):
                 raise AssertionError('common dry ACF variants produced different PCM')
             receipt['multiwave_witnesses'].append({'source':source_path,'source_sha256':by_path[source_path]['sha256'],
                                                    'cue_id':cue_id,'plan':plan,'outputs':outputs})
+        profiles={
+            'standard-spatial':lambda n:n.get('dsp',False),
+            'voice-filter':lambda n:n.get('lower',0)!=0 or n.get('upper',1)!=1,
+            'BUS1-Reverb':lambda n:n.get('sends',[0]*8)[1]>0,
+            'BUS2-filter-chain':lambda n:n.get('sends',[0]*8)[2]>0,
+            'time-AISAC':lambda n:n.get('graphs',0)>0,
+            'finite-HCA-EOF':None,
+        }
+        receipt['dsp_witnesses']=[]
+        for profile,predicate in profiles.items():
+            hits=[g for g in cue_graphs if g['playback']['ok'] and g['playback']['count']
+                  and 2400<=g['playback']['frames']<=1440000
+                  and (any(w.get('source_frames',w['samples'])<w['samples'] for w in g['waves'])
+                       if predicate is None else any(n.get('dsp',False) and predicate(n)
+                                                     for n in g['playback']['notes']))]
+            if not hits:
+                receipt['dsp_witnesses'].append({'profile':profile,'eligible_measured_cues':0})
+                continue
+            hit=min(hits,key=lambda g:g['playback']['frames'])
+            if profile=='standard-spatial':
+                hit=next(g for g in hits if g['path']=='data.cpk::sound/adx2/comse/snd04_comse.acb' and g['id']==10009)
+            if profile=='time-AISAC':
+                hit=next(g for g in hits if g['path']=='data.cpk::skill/0A5.pac::0A5.acb' and g['id']==1)
+            acb=temp/'dsp.acb';acb.write_bytes(extract(hit['path']))
+            bank_path='-'
+            if any(w['streaming'] for w in hit['waves']):
+                bank=temp/'dsp.awb';bank.write_bytes(extract(hit['path'][:-4]+'.awb'));bank_path=str(bank)
+            outputs={}
+            for operation,label in (('--dry-mix','before'),('--mix','after')):
+                name='dsp-'+profile+'-'+label+'.wav';wav_path=output/name
+                run=subprocess.run(command+[operation,str(acb),bank_path,str(hit['id']),'1',str(wav_path),primary_acf],
+                                   capture_output=True,env=env,timeout=600)
+                if run.returncode: raise RuntimeError(run.stderr.decode(errors='replace'))
+                pcm=json.loads(run.stdout)
+                if not math.isfinite(pcm['rms']) or pcm['rms']<=1:
+                    raise AssertionError(('non-audible DSP witness',profile,label,pcm))
+                with wave.open(str(wav_path),'rb') as wav:
+                    if (wav.getnframes(),wav.getframerate(),wav.getnchannels())!=(pcm['frames'],48000,2):
+                        raise AssertionError('DSP witness header/PCM mismatch')
+                outputs[label]={**pcm,'wav':name,'sha256':hashlib.sha256(wav_path.read_bytes()).hexdigest()}
+            if profile!='finite-HCA-EOF' and outputs['before']['sha256']==outputs['after']['sha256']:
+                raise AssertionError(('DSP path unchanged',profile))
+            receipt['dsp_witnesses'].append({'profile':profile,'eligible_measured_cues':len(hits),
+                'source':hit['path'],'source_sha256':by_path[hit['path']]['sha256'],
+                'cue_id':hit['id'],'plan':hit['playback'],'outputs':outputs})
+        # No measured cue need feed BUS1/BUS2. These explicitly overridden
+        # test routes exercise the real decoder + complete native bus engine;
+        # they do not claim authored wet routes or lift any refusal.
+        hit=next(g for g in cue_graphs if g['path']=='data.cpk::skill/0A5.pac::0A5.acb' and g['id']==1)
+        if not hit['playback']['ok'] or not hit.get('start',{}).get('ok'):
+            raise AssertionError('diagnostic route source is not fully qualified')
+        acb=temp/'route.acb';acb.write_bytes(extract(hit['path']))
+        bank_path='-'
+        if any(w['streaming'] for w in hit['waves']):
+            bank=temp/'route.awb';bank.write_bytes(extract(hit['path'][:-4]+'.awb'));bank_path=str(bank)
+        receipt['diagnostic_bus_witnesses']=[]
+        for bus in (1,2):
+            outputs={}
+            for operation,label in (('--mix','before'),('--mix-BUS'+str(bus),'after')):
+                name='diagnostic-BUS'+str(bus)+'-'+label+'.wav';wav_path=output/name
+                run=subprocess.run(command+[operation,str(acb),bank_path,str(hit['id']),'1',str(wav_path),primary_acf],
+                                   capture_output=True,env=env,timeout=600)
+                if run.returncode: raise RuntimeError(run.stderr.decode(errors='replace'))
+                pcm=json.loads(run.stdout)
+                if not math.isfinite(pcm['rms']) or pcm['rms']<=1:
+                    raise AssertionError(('silent diagnostic bus',bus,label,pcm))
+                with wave.open(str(wav_path),'rb') as wav:
+                    if (wav.getnframes(),wav.getframerate(),wav.getnchannels())!=(pcm['frames'],48000,2):
+                        raise AssertionError('diagnostic bus WAV header mismatch')
+                outputs[label]={**pcm,'wav':name,'sha256':hashlib.sha256(wav_path.read_bytes()).hexdigest()}
+            if outputs['after']['frames']<=outputs['before']['frames']:
+                raise AssertionError('diagnostic effect state did not drain its tail')
+            receipt['diagnostic_bus_witnesses'].append({'bus':bus,'authored_route':False,
+                'source':hit['path'],'cue_id':hit['id'],'plan':hit['playback'],'outputs':outputs})
         # The measured explicit voice banks contain ADX, not HCA and no ACB.
         # Exercise a real English voice entry through the native AWB reader
         # and the already-shipped unchanged ADX decoder, as Main ruled.

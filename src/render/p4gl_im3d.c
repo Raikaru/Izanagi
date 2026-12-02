@@ -8,7 +8,9 @@
  * RwIm3DRender* call between Transform and End draws from that buffer with its own program.
  * Triangles and native-density lines are clipped by the GPU; scaled lines are clipped before
  * expanding to virtual-pixel-wide quads, since GLES only guarantees one-physical-pixel lines.
- * ALLOPAQUE forces alpha to 1. The uv are always read from the vertex, whatever the VERTEXUV flag says: the
+ * ALLOPAQUE (a hint that the vertices are opaque) does not change the alpha: the vertex alpha is blended as the vertex carries it, because the game
+ * hands ALLOPAQUE vertices with real alpha (the Persona cards of Shuffle Time and the social-link panels draw their glow layers with ALPHA 0x48
+ * at vertex alpha 76 and an animated level; forcing 1 made those layers three times too bright, issue 18). The uv are always read from the vertex, whatever the VERTEXUV flag says: the
  * retail PS2 vertex always carries them and the sky pipeline passes them through (P4's shadow
  * projection passes flags without the bit and still needs its texcoords; sky2hook measured the
  * flag-gated read as worse, src/pipelines/im3d/im3d.cpp). Vertex colour modulates the texel of the
@@ -33,7 +35,6 @@
 #define P4_IM3D_VERTEX_BYTES 36u
 #define P4_IM3D_OFF_COLOR 12u
 #define P4_IM3D_OFF_UV 28u
-#define P4_IM3D_ALLOPAQUE 2u
 
 /* RwPrimitiveType (decomp/include/rw/sky2/rwplcore.h). */
 #define P4_PRIM_LINELIST 1
@@ -136,6 +137,7 @@ int p4gl_im3d_transform(const void *verts, uint32_t numVerts, const void *ltm, u
     float mvp[16];
     uint32_t i;
 
+    (void)flags; /* the Transform flags carry nothing the clip-space copy needs (ALLOPAQUE leaves the alpha alone, see the header) */
     sCount = 0;
     sUploaded = 0;
     if (camera == NULL) {
@@ -169,7 +171,7 @@ int p4gl_im3d_transform(const void *verts, uint32_t numVerts, const void *ltm, u
         out->col[0] = v[P4_IM3D_OFF_COLOR + 0] / 255.0f;
         out->col[1] = v[P4_IM3D_OFF_COLOR + 1] / 255.0f;
         out->col[2] = v[P4_IM3D_OFF_COLOR + 2] / 255.0f;
-        out->col[3] = (flags & P4_IM3D_ALLOPAQUE) ? 1.0f : v[P4_IM3D_OFF_COLOR + 3] / 255.0f;
+        out->col[3] = v[P4_IM3D_OFF_COLOR + 3] / 255.0f;
         out->uv[0] = f32_at(v, P4_IM3D_OFF_UV);
         out->uv[1] = f32_at(v, P4_IM3D_OFF_UV + 4);
     }
@@ -183,36 +185,16 @@ void p4gl_im3d_end(void)
     sUploaded = 0;
 }
 
-static GLuint compile_stage(GLenum type, const char *source)
-{
-    return p4gl_gl_compile_shader(type, source, "Im3D");
-}
-
 static int ensure_ready(void)
 {
-    GLuint vs;
-    GLuint fs;
-    GLint ok = 0;
-
     if (sReady) {
         return 1;
     }
     if (sFailed || p4gl_glCreateShader == NULL) {
         return 0;
     }
-    vs = compile_stage(GL_VERTEX_SHADER, kIm3DVertexSource);
-    fs = compile_stage(GL_FRAGMENT_SHADER, kIm3DFragmentSource);
-    if (vs == 0 || fs == 0) {
-        sFailed = 1;
-        return 0;
-    }
-    sProgram = p4gl_glCreateProgram();
-    p4gl_glAttachShader(sProgram, vs);
-    p4gl_glAttachShader(sProgram, fs);
-    p4gl_glLinkProgram(sProgram);
-    p4gl_glGetProgramiv(sProgram, GL_LINK_STATUS, &ok);
-    if (!ok) {
-        fprintf(stderr, "p4gl_im3d: program link failed\n");
+    sProgram = p4gl_gl_build_program(kIm3DVertexSource, kIm3DFragmentSource, "Im3D");
+    if (sProgram == 0) {
         sFailed = 1;
         return 0;
     }
@@ -262,7 +244,8 @@ static GLenum prim_mode(int32_t primType)
     }
 }
 
-/* P4PC_GS_LOG (docs/renderer_port.md 11): the clip-space vertices' screen box, the draw's texture and ALPHA / TEST (its own for PTank, the game's otherwise). */
+/* P4PC_GS_LOG (docs/renderer_port.md 11): the clip-space vertices' screen box, the draw's texture and ALPHA / TEST (its own for PTank, the game's otherwise), and for
+ * the game's draws the first vertex's RGBA (the colour the GS dump's draw list shows; tests/shuffle_card_gate.sh reads the alpha of the card layers). */
 static void im3d_gs_log(const P4ClipVertex *v, uint32_t n, const P4ClipDrawParams *dp, GLenum mode, int32_t count)
 {
     float box[4] = { 1e9f, 1e9f, -1e9f, -1e9f };
@@ -284,6 +267,11 @@ static void im3d_gs_log(const P4ClipVertex *v, uint32_t n, const P4ClipDrawParam
         box[0] = box[1] = box[2] = box[3] = 0.0f;
     }
     rgba[0] = dp->color[0] * 255.0f; rgba[1] = dp->color[1] * 255.0f; rgba[2] = dp->color[2] * 255.0f; rgba[3] = dp->color[3] * 255.0f;
+    if (!dp->own && n > 0) { /* the game's draws: the first vertex's colour under the material colour, as the GS dump's RGBAQ shows it */
+        for (i = 0; i < 4; i++) {
+            rgba[i] = v[0].col[i] * dp->color[i] * 255.0f;
+        }
+    }
     p4gl_gs_log_draw(dp->own ? "ptank" : "im3d", (int)mode, (int)count, box, 0, rgba, dp->raster, dp->own ? (dp->blend ? dp->alpha : 0u) : p4gl_sky_alpha_raw(),
                      dp->own ? dp->test : p4gl_sky_test_raw(), dp->own ? (unsigned)dp->zTest : (unsigned)p4gl_render_state_or(P4GL_RS_ZTESTENABLE, 1u),
                      dp->own ? (unsigned)dp->zWrite : (unsigned)p4gl_render_state_or(P4GL_RS_ZWRITEENABLE, 0u));

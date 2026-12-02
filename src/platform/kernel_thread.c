@@ -32,6 +32,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
 
 #include "p4pc/guest.h"
 #include "p4pc/os.h"
@@ -186,18 +189,29 @@ static int kt_virtual_clock(void) {
  *           time of the ones after it. Lateness above KT_CARRY_MAX_NS resynchronises to now instead of replaying the
  *           lost time (a hitch, a load). The audio is the real device's, as in legacy. */
 #define KT_CARRY_MAX_NS (3u * 16666667ull)
+#if defined(__APPLE__)
+/* ld64 refuses an undefined weak reference, which is how the platform unit tests (they keep the host clock) lack p4cfg_player_run: a weak definition gives
+ * them the answer "not a player run", and the real one (src/platform/config/p4cfg.c) replaces it in the player. */
+__attribute__((weak)) int p4cfg_player_run(void) {
+    return 0;
+}
+#define KT_PLAYER_RUN() p4cfg_player_run()
+#else
 extern int p4cfg_player_run(void) __attribute__((weak)); /* absent from the platform unit tests: they keep the host clock */
+#define KT_PLAYER_RUN() (p4cfg_player_run != NULL ? p4cfg_player_run() : -1)
+#endif
 static uint64_t kt_cy_host, kt_cy_sched; /* host time at which scheduler time kt_cy_sched is due */
 static uint64_t kt_cy_resyncs, kt_cy_late_max, kt_cy_sleeps;
+static uint64_t kt_cy_wake_n, kt_cy_wake_sum, kt_cy_wake_max, kt_cy_spin_sum; /* the waits that slept: how late the host woke (past the sleep's end, before the spin), and the spin after */
 
 static int kt_carry(void) {
     static int mode = -1;
     if (mode < 0) {
         const char *e = getenv("P4PC_PACING");
-#if defined(__APPLE__)
-        mode = 0; /* not tried on macOS and iOS */
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+        mode = 0; /* not tried on iOS */
 #else
-        mode = p4cfg_player_run != NULL && p4cfg_player_run(); /* a player run carries; test and harness runs keep the host clock */
+        mode = KT_PLAYER_RUN() > 0; /* a player run carries; test and harness runs keep the host clock */
 #endif
         if (e != NULL && e[0] != '\0')
             mode = strcmp(e, "carry") == 0 || strcmp(e, "1") == 0;
@@ -205,7 +219,7 @@ static int kt_carry(void) {
             mode = 0;
         if (!kt_virtual_clock())
             fprintf(stderr, "p4pc: frame pacing %s (P4PC_PACING=%s, player run %d, SDL_AUDIODRIVER=%s)\n", mode ? "carry" : "legacy", e != NULL && e[0] != '\0' ? e : "unset",
-                    p4cfg_player_run != NULL ? p4cfg_player_run() : -1, getenv("SDL_AUDIODRIVER") != NULL ? getenv("SDL_AUDIODRIVER") : "unset");
+                    KT_PLAYER_RUN(), getenv("SDL_AUDIODRIVER") != NULL ? getenv("SDL_AUDIODRIVER") : "unset");
     }
     return mode;
 }
@@ -398,12 +412,71 @@ static int kt_next_due(uint64_t *due) {
     return have;
 }
 
+/* The tail of a wait for a tick that the host spins instead of sleeping, so that a sleep that wakes a little late still serves the tick at its time.
+ * It used to be 300 us of an empty loop at each of the 60 ticks a second: a core held awake and clocked up for 1.8 % of every second, for a precision
+ * the carried clock does not need (a tick served 100 us late is repaid by the sleep before the next one) and the legacy clock cannot show. The tail is
+ * now KT_SPIN_NS (50 us; 300 us on macOS) and spins with the CPU's pause hint; P4PC_SPIN_US=<0..2000> sets it (0 = sleep only), for measurement. */
+#ifdef __MACH__
+#define KT_SPIN_NS 300000u /* no timer has been measured on a Mac: the old tail stays */
+#else
+#define KT_SPIN_NS 50000u
+#endif
+static uint64_t kt_spin_ns(void) {
+    static int64_t tail = -1;
+    if (tail < 0) {
+        const char *e = getenv("P4PC_SPIN_US");
+        int64_t us = 0;
+        tail = KT_SPIN_NS;
+        if (e != NULL && e[0] >= '0' && e[0] <= '9') {
+            for (; *e >= '0' && *e <= '9' && us <= 2000; e++)
+                us = us * 10 + (*e - '0');
+            if (us <= 2000)
+                tail = us * 1000;
+        }
+    }
+    return (uint64_t)tail;
+}
+
+/* While p4pc_clock_hold is set (a phone whose frames are close to the 60 Hz tick: p4pc/clock_hold.h) a wait of up to KT_HOLD_MAX_NS is spun whole instead of slept:
+ * a sleeping core looks idle to the frequency governor, which then picks a clock for the 40 % it saw rather than the 100 % the frame needs, and a frame that
+ * passes one tick takes three. Anything longer than that (a loading screen, a pause) sleeps as before. */
+#define KT_HOLD_MAX_NS 40000000u
+static uint64_t kt_wait_spin(uint64_t wait_ns) {
+    if (p4pc_clock_hold != 0 && wait_ns <= KT_HOLD_MAX_NS)
+        return wait_ns + 1u;
+    return kt_spin_ns();
+}
+
+static inline void kt_relax(void) {
+#if defined(__x86_64__) || defined(__i386__)
+    __asm__ __volatile__("pause" ::: "memory");
+#elif defined(__aarch64__)
+    __asm__ __volatile__("yield" ::: "memory");
+#endif
+}
+
+/* The host clock the carried waits read and sleep on. NULL (always, in play) = p4_os_now_ns / p4_os_sleep_ns; tests/kernel_threads_test.c
+ * installs a fake clock for test_carry, so the host-time arithmetic is checked exactly and cannot be upset by a loaded machine. */
+uint64_t (*p4pc_kt_host_now)(void);
+void (*p4pc_kt_host_sleep)(uint64_t ns);
+
+static uint64_t kt_host_now(void) {
+    return p4pc_kt_host_now != NULL ? p4pc_kt_host_now() : p4_os_now_ns();
+}
+
+static void kt_host_sleep(uint64_t ns) {
+    if (p4pc_kt_host_sleep != NULL)
+        p4pc_kt_host_sleep(ns);
+    else
+        p4_os_sleep_ns(ns);
+}
+
 /* Carried time: the host serves the scheduler time `due` at its anchored instant, and no earlier. Late by more than
  * KT_CARRY_MAX_NS, or the first wait: anchor here. */
 static void kt_carry_wait(uint64_t due) {
-    const uint64_t spin = 300000u;
+    uint64_t spin = kt_spin_ns();
     const uint64_t rate = kt_pace_quarters ? kt_pace_quarters : 4u;
-    uint64_t host = p4_os_now_ns();
+    uint64_t host = kt_host_now();
     uint64_t target;
 
     if (kt_cy_host == 0) {
@@ -412,11 +485,28 @@ static void kt_carry_wait(uint64_t due) {
     }
     target = kt_cy_host + (due - kt_cy_sched) * 4u / rate;
     if (host < target) {
+        spin = kt_wait_spin(target - host);
         if (target - host > spin) {
-            p4_os_sleep_ns(target - host - spin);
+            uint64_t woke;
+            kt_host_sleep(target - host - spin);
             kt_cy_sleeps++;
+            woke = kt_host_now();
+            if (woke > target - spin) {
+                const uint64_t over = woke - (target - spin); /* past the end the sleep was asked for */
+                kt_cy_wake_sum += over;
+                if (over > kt_cy_wake_max)
+                    kt_cy_wake_max = over;
+            }
+            kt_cy_wake_n++;
         }
-        while (p4_os_now_ns() < target) {
+        {
+            const uint64_t from = kt_host_now();
+            uint64_t at = from;
+            while (at < target) {
+                kt_relax();
+                at = kt_host_now();
+            }
+            kt_cy_spin_sum += at - from;
         }
     } else {
         const uint64_t late = host - target;
@@ -433,32 +523,39 @@ static void kt_carry_wait(uint64_t due) {
 
 /* No thread is runnable: sleep until the next timer. With no timer pending, nothing can wake
  * the blocked thread, so that is a fatal deadlock. */
+static uint64_t kt_idle_ns; /* host time spent waiting for a timer in kt_idle (a real-time run only), for p4pc_flip_observer */
+
 static void kt_idle(void) {
     uint64_t due;
     uint64_t now;
+    uint64_t waited = 0;
     if (!kt_next_due(&due))
         kt_fatal("blocked with no runnable thread and no pending alarm or VBLANK handler");
     now = kt_now_ns();
     if (due > now) {
+        if (!kt_virtual_clock())
+            waited = p4_os_now_ns();
         if (kt_virtual_clock()) {
             kt_virtual_ns = due;
         } else if (kt_carry()) {
             kt_carry_wait(due);
         } else if (!kt_pace_quarters) {
-            const uint64_t spin = 300000u;
+            const uint64_t spin = kt_wait_spin(due - now);
             if (due - now > spin)
                 p4_os_sleep_ns(due - now - spin);
-            while (p4_os_now_ns() < due) {
-            }
+            while (p4_os_now_ns() < due)
+                kt_relax();
         } else {
             /* Paced: the scheduler interval in host time. */
-            const uint64_t spin = 300000u;
             const uint64_t wait = (due - now) * 4u / kt_pace_quarters;
+            const uint64_t spin = kt_wait_spin(wait);
             if (wait > spin)
                 p4_os_sleep_ns(wait - spin);
-            while (kt_now_ns() < due) {
-            }
+            while (kt_now_ns() < due)
+                kt_relax();
         }
+        if (waited != 0)
+            kt_idle_ns += p4_os_now_ns() - waited;
     }
 }
 
@@ -1231,7 +1328,12 @@ static void kt_pace_note(void) {
 
                 fprintf(stderr, "p4pc pace: carried time, %llu waits slept, %llu resyncs, a tick was %.3f ms late at most, %.3f ms behind the host now\n",
                         (unsigned long long)kt_cy_sleeps, (unsigned long long)kt_cy_resyncs, (double)kt_cy_late_max / 1e6, (double)(int64_t)(now - due) / 1e6);
+                fprintf(stderr, "p4pc pace: waits, %llu slept (tail %llu us): woke %.0f us late on average, %.0f us at most; spun %.0f us per wait\n",
+                        (unsigned long long)kt_cy_wake_n, (unsigned long long)(kt_spin_ns() / 1000u),
+                        kt_cy_wake_n ? (double)kt_cy_wake_sum / (double)kt_cy_wake_n / 1e3 : 0.0, (double)kt_cy_wake_max / 1e3,
+                        kt_cy_wake_n ? (double)kt_cy_spin_sum / (double)kt_cy_wake_n / 1e3 : 0.0);
                 kt_cy_late_max = 0;
+                kt_cy_wake_n = kt_cy_wake_sum = kt_cy_wake_max = kt_cy_spin_sum = 0;
             }
             sum = max = 0;
             n = late = 0;
@@ -1295,6 +1397,8 @@ void p4pc_wait_frame_boundary(void) {
 
 /* Player diagnostics (src/platform/diag/p4diag.c) times the flips from here; NULL, and never called, in every other run. */
 void (*p4pc_frame_hook)(unsigned flip);
+void (*p4pc_flip_observer)(unsigned flip, uint64_t work_ns);
+volatile int p4pc_clock_hold;
 
 void p4pc_vsync_wait(void) {
     kt_flips++;
@@ -1314,6 +1418,14 @@ void p4pc_vsync_wait(void) {
     kt_pace_note();
     if (p4pc_frame_hook != NULL)
         p4pc_frame_hook(kt_flips);
+    if (p4pc_flip_observer != NULL && !kt_virtual_clock()) {
+        static uint64_t lastNow, lastIdle;
+        const uint64_t now = p4_os_now_ns();
+        if (lastNow != 0 && now > lastNow + (kt_idle_ns - lastIdle))
+            p4pc_flip_observer(kt_flips, now - lastNow - (kt_idle_ns - lastIdle));
+        lastNow = now;
+        lastIdle = kt_idle_ns;
+    }
     #if defined(P4_MOD_GAME_BINDINGS) && defined(P4_MOD_GUARDS)
     if ((p4_mod_event_mask & P4_MOD_FRAME_START_BIT) | p4_mod_safe_point)
         p4_mod_event_frame(kt_flips);

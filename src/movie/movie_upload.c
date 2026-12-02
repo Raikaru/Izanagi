@@ -11,6 +11,9 @@
 
 #include "mpeg2_dec.h"
 #include "p4gl.h"
+#include "p4pc/game_mode.h"
+#include "p4pc/golden_movie.h"
+#include "../platform/config/p4cfg.h"
 
 /* Writes the macroblock-column RGB32 image src (mbw columns by mbh rows of 16x16 pixels) into
  * w x h pixels at dst, clipping what falls outside. */
@@ -64,6 +67,41 @@ static int gpu_convert(P4RwRaster *r, const P4Mpeg2Frame *pic) {
     return 1;
 }
 
+/* ---- Golden: scale and convert the picture on the GPU instead of libswscale -------------------------------------------------------------
+ * movie.gpuscale (P4PC_MOVIE_GPUSCALE) auto | on | off: auto is on for Android (libswscale's 1920x1080 to 640x448 RGBA is 14-25 ms on a little core, as much as
+ * decoding the picture in hardware leaves for the CPU) and off elsewhere, where the pictures stay byte for byte what libswscale makes; movie.gpu
+ * (P4PC_MOVIE_GPU=0) switches every GPU movie path off. The pass reads the held picture's three planes (src/render/p4gl_yuv.c). */
+enum { SPC_BT709 = 1, SPC_BT2020_NCL = 9 }; /* libavutil's AVCOL_SPC_* numbers, which P4Mpeg2Frame.colorspace carries */
+
+static int word_is(const char *a, const char *b) {
+    while (*a && *a == *b) { a++; b++; }
+    return *a == *b;
+}
+
+static int golden_gpu_scale(P4RwRaster *r, const P4Mpeg2Frame *pic) {
+    static int state; /* 0 not read, 1 on, -1 off */
+
+    if (state == 0) {
+        const char *mode = p4cfg_str("movie.gpuscale", "auto");
+        const char *gpu = p4cfg_str("movie.gpu", "1");
+#ifdef __ANDROID__
+        const int automatic = 1;
+#else
+        const int automatic = 0;
+#endif
+        state = word_is(gpu, "0") || word_is(mode, "off") || word_is(mode, "0") ? -1 : (word_is(mode, "on") || word_is(mode, "1") || automatic) ? 1 : -1;
+    }
+    if (state < 0 || pic->width <= 0 || pic->height <= 0) return 0;
+    {
+        const int matrix = pic->colorspace == SPC_BT709 ? 1 : pic->colorspace == SPC_BT2020_NCL ? 2 : 0;
+        const int32_t stride[3] = {pic->stride[0], pic->stride[1], pic->stride[2]};
+
+        if (p4gl_raster_set_yuv420_scaled(r, pic->plane, stride, pic->width, pic->height, matrix, pic->color_range == 2) != 0) return 0;
+    }
+    g_gpu_frames++;
+    return 1;
+}
+
 /* Pictures the GPU converted since the start (the tests check that the path they mean to test ran). */
 int p4pc_movie_upload_gpu_frames(void) { return g_gpu_frames; }
 
@@ -75,6 +113,22 @@ void p4pc_movie_upload(void *raster, uint32_t owner, int32_t mbw, int32_t mbh) {
     if (r == NULL || owner == 0 || r->width <= 0 || r->height <= 0) return;
     if (!p4gl_gl_draw_enabled()) return; /* nothing is drawn this frame (P4PC_TURBO=2): the picture would never be seen, and the next drawn frame uploads its own */
     pic = p4mpeg2_resolve_stamp((const void *)P4_G2H(owner));
+    if (p4_game_mode() == P4_GAME_MODE_GOLDEN && pic != NULL) {
+        static struct SwsContext *golden_colour;
+        /* The guest task owns a fixed 0x118000-byte image and PS2-sized raster/UVs.
+         * Keep its copy extent, but render the held native display crop with its
+         * own colour matrix, never through the PS2 IPU BT.601 converter. */
+        size_t need = (size_t)r->width * r->height * 4;
+        if (golden_gpu_scale(r, pic)) return;
+        if (need > cap) {
+            uint8_t *n = realloc(rgba, need);
+            if (!n) return;
+            rgba = n; cap = need;
+        }
+        if (p4_golden_movie_rgba(&golden_colour, pic, rgba, r->width, r->height) == 0)
+            p4gl_raster_set_rgba(r, rgba, r->width, r->height);
+        return;
+    }
     if (pic != NULL && pic->width == r->width && pic->height == r->height && gpu_convert(r, pic)) return;
     size_t bytes = (size_t)r->width * r->height * 4;
     if (bytes > cap) {

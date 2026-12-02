@@ -528,3 +528,185 @@ directory metadata along the positively established common-bank route.
 Golden debug/other live producers must request actual Golden bank/cue resources;
 an old triplet file open is not authorized and cannot qualify this seam.
 
+
+## Exact seam addendum: NPC variants and boss-end cues
+
+[Paired source receipt](l1-directory-route-seam-addendum-proof.json).
+This specifies the two previously named algorithms for M10. **No ledger rows,
+decisions, global counts or runtime qualifications change.** Offsets below
+are NSO native offsets or explicitly marked Steam RVAs. Runtime authors these
+as Golden constants and consumes Golden assets/state; it never reads the NSO.
+
+### NPC variant selection (`281430`)
+
+**Definition input.** Cached Golden `event/npc_def.dat`, sourced from
+`data.cpk::init.bin`, is 1,508 bytes, SHA-256
+`9a139fed1aa3e584e812654023df937eaf5bcc562fef64a6a4042f5be38a7885`.
+Its signed count at `+4` is375; records start at `+8`, stride4:
+`u16 npc_id; s16 mask`. Match the **first** record whose id equals the u16
+request id. No match, count<=0, or a matching signed mask<=0 selects variant0.
+Do not continue to a later duplicate after a nonpositive first match.
+Missing/unready definition data is not this default branch: the native reader
+expects a cached object and dereferences it; the port must fail closed rather
+than invent a zero-mask file. The actual masks in this Steam source are
+`5,10,15,20,21,42,48,53,63`.
+
+**Live inputs and exact producer.** For a positive mask `M`:
+
+1. Read `F0 = caba0((s16)c9d40())`.
+2. Only if `F0 & 1`, repeat those calls to obtain `F1`.
+3. Only if `(F0 & 1) && (F1 & 4)`, read `K = 1f0520()`.
+4. Final pair-side selection uses **F0 bit1**, not F1.
+
+`c9d40` returns the u16 pointed to by the day-pointer global `9b8950`;
+the caller sign-extends it. `caba0` returns only these three bits:
+
+| Bit | Exact predicate |
+| --- | --- |
+| `0x1` | `(u32)day_argument < 0x49 || (u32)(day_argument - 0xc0) < 0x16d` |
+| `0x2` | Actual Golden calendar row's byte0 is nonzero |
+| `0x4` | `275 <= signed_remainder(current_day,366) < 335` |
+
+For the last two predicates the helper rereads **signed** current day through
+`9b8950`; it does not index with an independently supplied argument. The
+calendar base is relocation `8808d8 -> 73f0d8`; byte0 is read at
+`base + 6*current_day`. Preserve its actual Golden value, not a guessed
+weather-name enum. Signed remainder truncates toward zero. **Do not apply
+year modulo before the bit0 comparisons.** The receipt checks all65,536
+signed16 inputs against the actual signed multiply/shift division and the
+bit2 branch reduction. None of this supplies or newly admits the still-OPEN
+calendar object: M10 must bind the actual Golden day/calendar producer.
+
+`1f0520` tests a precise current-field membership set. Relocation
+`880560 -> 792ab8` addresses a pointer to current field work. Read its
+u16 at `+0` and u16 at `+4`, then return1 iff that ordered pair appears
+among the42 u32/u32 records at `634d20`; otherwise return0.
+There is no range-based inference or substring test:
+
+```text
+(6,15), (6,18), (7,1), (7,4),
+(8,1), (8,2), (8,3), (8,4), (8,6), (8,7), (8,8), (8,9),
+(8,10), (8,12), (8,13), (8,14),
+(9,1), (9,2), (9,3), (9,4), (9,5),
+(10,1), (10,2), (10,3), (10,4), (10,5), (10,6),
+(11,1), (11,2), (12,2), (13,8), (13,9), (14,2),
+(17,1), (17,2), (17,3), (17,4), (17,5), (17,6),
+(18,1), (18,2), (18,3)
+```
+
+Capture these inputs from the owning **Golden** calendar/field lifecycle
+before queuing a model request. A coherent snapshot may supply both flag
+reads; if modelling the native reads separately, retain the F0/F1 distinction
+and conditional second/context reads. Do not substitute PS2 day rows,
+calendar selectors, field ids or a hardcoded indoor/outdoor boolean.
+
+**Group selection.** The three two-bit mask groups are `0x03` (shift0),
+`0x0c` (shift2), `0x30` (shift4). The exact ordered branches are:
+
+```text
+if !(F0 & 1):
+    s = 0 if (M & 0x03) else (2 if (M & 0x0c) else 4)
+else if !(F1 & 4):
+    s = 2 if (M & 0x0c) else (0 if (M & 0x03) else 4)
+else if K != 0:
+    s = 4 if (M & 0x30) else (2 if (M & 0x0c) else 0)
+else:
+    s = 2 if (M & 0x0c) else (4 if (M & 0x30) else 0)
+
+P = (M >> s) & 3
+if F0 & 2:
+    variant = s + 1 + ((P >> 1) & 1)
+else:
+    variant = s + 1 + (1 if (P & 1) == 0 else 0)
+```
+
+This is **not** “pick the first set bit.” The final rule is asymmetric:
+
+| Selected pair P | F0 bit1 clear | F0 bit1 set |
+| --- | --- | --- |
+| 0 | s+2 | s+1 |
+| 1 | s+1 | s+1 |
+| 2 | s+2 | s+2 |
+| 3 | s+1 | s+2 |
+
+The resulting variants are1..6 for a positive definition, or0 from the
+explicit default branch. Use `%snpc/n%d_%d` for id<`0xc50`, otherwise
+`%snpc2/n%d_%d`, with Golden prefix `model/`, request id and selected variant.
+The registered callback `280d60` subsequently appends `.AMD`; the helper
+itself does not. Keep the previously specified AMD/PAC/cache ownership.
+
+**Paired evidence boundary.** NSO `281474..28149c` establishes the
+id/signed-mask search, `2814a4..2814cc` and `281518..28157c` establish the
+conditional selectors/group branches, and `281580..2815a4` establishes the
+pair-side formula. `caba0..cacac` and `1f0520..1f0578` independently establish
+the producer semantics. Steam ordinary `.shared` cache consumers
+`3da355 -> 46fd20` and `3eb053/3eb05a -> 46fd20` name the actual
+`event/npc_def.dat` source. The entire336-byte field set equals Steam
+`.sdata` RVA `910980` (SHA-256
+`f38b1e71c673a0880e2cd1d774ff4a1605bdce33fd8eb1cba9f926fa7a45db8c`).
+The bounded2,196-byte calendar view also equals Steam `.xpdata` `a4f7e0`;
+that equality is not a proof of the full object's end. This is NSO code
+paired with actual Steam consumers/data, **not a claimed recovered Steam
+variant function body**. No protector `.arch` instructions were decoded.
+
+### Boss-end cue selection (`60a0`, table `629fcc`)
+
+**Producer.** `46d80` reads the current u16 boss identity from the owning
+Golden battle work, not an encounter number, directory index or NPC model id:
+relocation `880528 -> 885638`, dereference that global pointer, follow the
+pointer at root`+1230`, then read u16 at boss work`+10`.
+Bind the corresponding Golden current-boss producer and its lifecycle,
+not these NSO memory addresses or a PS2 struct offset.
+
+**All22 entries**, in order, u32 little-endian at `629fcc`, stride4:
+
+```text
+index:   0     1     2     3     4     5     6     7     8     9    10
+cue:   1903  1904  1905  1906  1903  1908  1909  1910  1911  1903  1913
+index:  11    12    13    14    15    16    17    18    19    20    21
+cue:   1914  1903  1903  1903  1903  1903  1903  1903  1903  1903  1916
+```
+
+The exact selection is:
+
+```text
+i = (u32)boss_id - 0x200
+if i <= 0x15 and ((0x00200def >> i) & 1) != 0:
+    submit actual CueId table[i] on channel 2 through 3a27d0
+return 1
+```
+
+Apply the unsigned bounds check **before** shifting/indexing.
+Mask-excluded or out-of-range ids submit **nothing**, not CueId1903.
+The function returns1 even when it plays nothing. Only these eleven ids
+pass; the other1903 entries in the complete table are not fallback requests:
+
+| Boss id | Index | CueId | Actual Steam cue name |
+| --- | --- | --- | --- |
+| 0200 | 0 | 1903 | EM100_END |
+| 0201 | 1 | 1904 | EM101_END |
+| 0202 | 2 | 1905 | EM102_END |
+| 0203 | 3 | 1906 | EM103_END |
+| 0205 | 5 | 1908 | EM105_END |
+| 0206 | 6 | 1909 | EM106_END |
+| 0207 | 7 | 1910 | EM107_END |
+| 0208 | 8 | 1911 | EM108_END |
+| 020a | 10 | 1913 | EM10A_END |
+| 020b | 11 | 1914 | EM10B_END |
+| 0215 | 21 | 1916 | EM10E_END |
+
+Boss ids above are hexadecimal. **Do not infer EM109/BOKO mappings from
+the holes or reinterpret0215 as the cue-name suffix.** Channel2 uses the
+previously specified live bank/Voice normalizer/readiness/lifetime contract;
+these are actual ACB CueIds, not AWB positions.
+
+**Paired evidence boundary.** NSO `60a8..60c4` proves getter, subtraction,
+unsigned bounds and mask; `60c8..60d8` proves base+scaled-u32 lookup,
+channel2 and playback call; `60dc..60e4` proves unconditional return1.
+The88-byte table SHA-256 and all22 values are recorded in the addendum
+receipt. Both actual Steam `snd00_bgm.acb` catalogs (base and `bgm_en`)
+contain every table value under the exact names above. That corroborates the
+Golden cue identity; the **dispatch and table layout are NSO-derived**.
+No equivalent ordinary Steam dispatch body/table layout was established,
+and this addendum does not claim one or decode `.arch` to supply it.
+

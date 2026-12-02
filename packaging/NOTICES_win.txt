@@ -14,7 +14,7 @@ FFmpeg libraries (avcodec-*.dll, avutil-*.dll, swscale-*.dll)
   later (licenses/FFmpeg-LGPL-2.1.txt). Modified from the release tarball
   ffmpeg-@FFMPEG_VER@.tar.xz (https://ffmpeg.org/releases/ffmpeg-@FFMPEG_VER@.tar.xz, sha256
   @FFMPEG_SHA@) with --disable-gpl --disable-nonfree and only these components
-  enabled: libavcodec (MPEG-2 video decoder and parser, ADX and HCA audio decoders) and
+  enabled: libavcodec (MPEG-2 video decoder/parser, VP9, ADX and HCA decoders) and
   libswscale. The HCA-only 32-byte window alignment fix is included under the
   same LGPL; no coefficients or arithmetic change. Complete sources are in
   source/ (ffmpeg-@FFMPEG_VER@.tar.xz, ci/win32/build_deps.sh and

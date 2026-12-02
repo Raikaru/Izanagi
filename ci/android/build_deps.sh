@@ -6,8 +6,9 @@
 #   sh ci/android/build_deps.sh <prefix> [abi]        abi: x86 (default), x86_64, arm64-v8a, armeabi-v7a
 #
 # <prefix>/<abi> receives include/ and lib/; <prefix>/sdl-java holds SDL's android-project (the Java classes). Needs the NDK
-# (ANDROID_NDK_HOME), curl, tar, xz, cmake, ninja, make, git, python3, flock and, for FFmpeg on x86 and x86_64, nothing else (asm is off:
-# it needs text relocations on 32-bit x86, which Android refuses for apps).
+# (ANDROID_NDK_HOME), curl, tar, xz, cmake, ninja, make, git, python3, flock and, for FFmpeg's x86_64 assembly, nasm. FFmpeg's assembly is on for arm64-v8a
+# (NEON) and x86_64 (both position independent: no text relocations) and off for the 32-bit ABIs (x86 needs text relocations, which Android refuses for
+# apps; the 32-bit ARM kernels are not used). src/render/p4gl_yuv_shader.h models the colour conversion libswscale then runs, per ABI.
 set -eu
 recipe_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 hca_patch=$recipe_dir/../ffmpeg-7.1.1-hca-window-alignment.patch
@@ -62,9 +63,13 @@ if [ ! -f "$out/lib/libSDL3.so" ]; then
   rm -rf "$prefix/sdl-java" && cp -r "$work/sdl/android-project" "$prefix/sdl-java"
 fi
 
-# ---- FFmpeg (LGPL): MPEG-2/parser, ADX, Golden HCA, libswscale; no libavformat.
-FFMPEG_OPTS="--enable-decoder=mpeg2video --enable-parser=mpegvideo --enable-decoder=adpcm_adx --enable-decoder=hca"
-if [ ! -f "$out/lib/libavcodec.so" ] || [ "$(cat "$out/ffmpeg.opts" 2>/dev/null)" != "$FFMPEG_OPTS" ] ||
+# ---- FFmpeg (LGPL): MPEG-2/parser, VP9, ADX, Golden HCA, libswscale; no libavformat.
+FFMPEG_OPTS="--enable-decoder=mpeg2video --enable-parser=mpegvideo --enable-decoder=adpcm_adx --enable-decoder=hca --enable-decoder=vp9"
+case $abi in
+  arm64-v8a|x86_64) ffasm= ;;
+  *) ffasm=--disable-asm ;;
+esac
+if [ ! -f "$out/lib/libavcodec.so" ] || [ "$(cat "$out/ffmpeg.opts" 2>/dev/null)" != "$FFMPEG_OPTS $ffasm" ] ||
    ! cmp -s "$hca_patch" "$out/ffmpeg-7.1.1-hca-window-alignment.patch"; then
   rm -f "$out"/lib/libavcodec-*.so "$out"/lib/libavutil-*.so "$out"/lib/libswscale-*.so # an earlier version of this script renamed them
   fetch "$FFMPEG_URL" "$FFMPEG_SHA" ffmpeg-$FFMPEG_VER.tar.xz
@@ -74,12 +79,12 @@ if [ ! -f "$out/lib/libavcodec.so" ] || [ "$(cat "$out/ffmpeg.opts" 2>/dev/null)
   (cd "$work/ffmpeg" && ./configure \
     --prefix="$out" --arch=$arch --target-os=android --enable-cross-compile --enable-pic \
     --cc="$cc" --ar=$tc/bin/llvm-ar --nm=$tc/bin/llvm-nm --ranlib=$tc/bin/llvm-ranlib --strip=$tc/bin/llvm-strip \
-    --disable-everything --disable-programs --disable-doc --disable-network --disable-autodetect --disable-asm \
+    --disable-everything --disable-programs --disable-doc --disable-network --disable-autodetect ${ffasm:+"$ffasm"} \
     --disable-avdevice --disable-avformat --disable-avfilter --disable-swresample \
     --enable-avcodec --enable-swscale $FFMPEG_OPTS \
     --enable-shared --disable-static --disable-debug --extra-cflags="-O2" \
   && make -j"$(nproc)" && make install) || { echo "build_deps: FFmpeg failed" >&2; exit 1; }
-  printf '%s' "$FFMPEG_OPTS" > "$out/ffmpeg.opts"
+  printf '%s' "$FFMPEG_OPTS $ffasm" > "$out/ffmpeg.opts"
   cp "$hca_patch" "$out/ffmpeg-7.1.1-hca-window-alignment.patch"
 fi
 

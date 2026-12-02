@@ -79,7 +79,9 @@ int p4_golden_mode_declare(P4GameMode mode, const P4GoldenDomainMap *map, const 
         /* effect_source zero means casts refuse, not an invented effect. */
     }
     for (uint32_t g = P4_ENEMY_RETAIL_ROWS; g < map->shape.enemies; ++g) {
-        if (g >= in->enemy_count || in->enemy_model_sources[g] >= P4_ENEMY_RETAIL_ROWS) goto malformed;
+        /* A source is a retail model row or NATIVE: the enemy's own Golden model, selected by its ID. */
+        if (g >= in->enemy_count || (in->enemy_model_sources[g] >= P4_ENEMY_RETAIL_ROWS &&
+                                     in->enemy_model_sources[g] != P4_ENEMY_MODEL_SOURCE_NATIVE)) goto malformed;
         P4GoldenDeclaredEnemy *row = &enemies[e++];
         row->golden_id = g;
         row->desc.schema = row->desc.revision = 1;

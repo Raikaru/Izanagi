@@ -54,20 +54,20 @@ is pending, or promote a heuristic candidate because guest writes succeed.
 
 | Scope | PROVEN | PROVEN-code | PROVEN-layout | D10a | D10b | D10c | OPEN-retain | Objects |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Executable: 585 variants + 2 partials | 392 | 14 | 5 | 0 | 0 | 82 | 94 | 587 |
-| Archive/no-lead supplement | 149 | 24 | 3 | 0 | 0 | 129 | 151 | 456 |
-| Canonical merged ledger | **541** | **38** | **8** | **0** | **0** | **211** | **245** | **1,043** |
+| Executable: 585 variants + 2 partials | 424 | 22 | 5 | 0 | 0 | 106 | 30 | 587 |
+| Archive/no-lead supplement | 199 | 50 | 3 | 0 | 0 | 147 | 57 | 456 |
+| Canonical merged ledger | **623** | **72** | **8** | **0** | **0** | **253** | **87** | **1,043** |
 
 Executable scope is 179,901 PS2 bytes. The canonical merged ledger contains
-541 PROVEN / 144,033 B, 38 PROVEN-code / 12,053 B, eight PROVEN-layout / 240 B,
-211 D10c / 78,039 B and 245 OPEN-retain / 15,063 B. These totals are
+623 PROVEN / 147,121 B, 72 PROVEN-code / 13,449 B, 8 PROVEN-layout / 240 B,
+253 D10c / 79,855 B and 87 OPEN-retain / 8,763 B. These totals are
 recomputed from the restored merged JSONL. Canonical and triage each contain
 1,043 unique rows; no parent source class regresses. Source-qualified rows
 and D10c replacement obligations remain pending-seam, not runtime bound.
 
-Cohorts 1–2 add thirty-seven PROVEN / 13,964 B, three PROVEN-code / 12 B
-and two D10c / 48 B this run: six mixed boss-camera banks, thirty-one typed
-string/table/field rows, three signed code coefficients and two replaced diagnostics.
+Cohorts 1–2 add 46 PROVEN / 14,024 B, 9 PROVEN-code / 36 B
+and two D10c / 48 B this run: six mixed boss-camera banks, 40 typed
+string/table/field/angle rows, qualified sine/orbit code constants and two replaced diagnostics.
 The 456-object supplement is merged by address, not concatenated.
 Scope membership follows that456-address inventory, not mutable candidate-container labels.
 See [impact triage](l1-image-literals-triage.md) for complete before/after
@@ -88,9 +88,13 @@ that a successful guest-memory copy proves changed gameplay.
 [action/encounter proof](l1-c5-action-encounter-labels-proof.json),
 [AI namespace proof](l1-c5-ai-condition-target-labels-proof.json),
 [result/shuffle proof](l1-c5-result-shuffle-resource-identities-proof.json),
-[native cue-bank proof](l1-c5-model-sound-cue-bank-proof.json) and
-[77-row review](l1-c5-indirect-review.json): **61 PROVEN /
-57,223 PS2 partition bytes**; **16 OPEN / 2,043 B** remain.
+[native cue-bank proof](l1-c5-model-sound-cue-bank-proof.json),
+[contour role-split proof](l1-c5-contour-role-split-proof.json),
+[localized prompt proof](l1-c5-localized-window-prompts-proof.json),
+[localized caption proof](l1-c5-localized-battle-captions-proof.json),
+[quest-title proof](l1-c5-quest-title-field-proof.json) and
+[77-row review](l1-c5-indirect-review.json): **68 PROVEN /
+57,751 PS2 partition bytes**; **9 OPEN / 1,515 B** remain.
 PROVEN-code, PROVEN-layout and D10a/b/c additions are zero.
 All admissions are **runtime pending-seam**, not runtime L1 closure.
 Cohort-5 proof-document `source_sha256` receipts hash **committed Git blob
@@ -262,7 +266,58 @@ audio/RNG/frame state, buffer sharing and teardown remain required seams.
 `00617461` crosses actor 8/9 and remains OPEN; missing `bc009` paths
 and repeated disabled cells do not prove its actor-9 part absent.
 
-Unproved label/contour mappings also remain OPEN; no no-reference result
+[Contour role-split proof](l1-c5-contour-role-split-proof.json) admits
+`0063a880` / 352 B: **43 float2 points / 344 live B + 8 zero alignment B**,
+not 44 points. The real 19-entry count/source tables alias index 17
+(shape 8 outline/closing) and index 18 (shape 9 special) to that bank;
+the outline helpers explicitly select `2*shape+1`, not the fill slot.
+Golden shape 9 still has the actual guarded 43-point reader, while shape 8
+uses native indexed geometry with **92 vertices / 321 primary indices**.
+The Steam descriptor and all native mesh buffers are sealed alongside the
+fixed shape-9 float bank. A simple matching-byte copy would leave the shape-8
+consumer wrong: real shape/task/render-node state, native transforms,
+contextual mesh routing and rendering lifetimes are mandatory pending seams.
+
+[Localized window-prompt proof](l1-c5-localized-window-prompts-proof.json)
+admits `00636d90`, `00636de0`, `00636e40` / 96 B. These are control-coded
+text fields, not coefficient arrays: the real 23-entry ShdWindow table
+and IO/state/render readers map old IDs **8/11/14 → 19/20/23** in Golden's
+46-entry, 16-byte namespace. All nine actual Steam locale variants are
+sealed; some exceed the old 32-byte storage, so native variable-length
+text/record/consumer binding is mandatory. Steam locale tables are
+noncontiguous; locale 3's selected encoded text differs from NSO and must
+use the actual Steam values and native charset/font producer.
+The ordinary Steam constructor agrees on 0x88 work, entry +C and real
+task callbacks; its update is a jump into `.arch`, whose body was **not**
+decoded. Full typed consumer/input/IO/locale proof comes from NSO.
+Real slot validity, save/load completion, confirmation result, locale,
+font, float clock, input and scheduler/render lifetime remain pending seams.
+
+[Localized battle-caption proof](l1-c5-localized-battle-captions-proof.json)
+admits `00626520` / `00626530` / 32 B through the actual type-`0x507`
+packet constructor and callback, not their old free-standing strings.
+Old `Stand By` aliases 8/11 become the native field aliased by 8/9/13;
+old `Analysis` is native **`Analyze`**, aliased by 11/12. The unrelated
+`MSG.TBL` skill-name window is rejected, including in the archived duplicate.
+Both actual localized loaders establish nine roots and a one-based
+17-entry native namespace; inserted aliases prohibit an old ordinal copy.
+All nine complete Steam text fields are sealed. Actual unit/class/flags,
+native selector, locale/encoding, float clock, UI state and packet/render
+lifetime remain mandatory M6c seams, with no frozen M6b acceptance change.
+
+[Quest-title field proof](l1-c5-quest-title-field-proof.json) admits
+`0064b090` / 48 B at actual old pointer-table index 47. The inferred
+`datMemberNameLabel` name is misleading: this is the quest-title bank.
+Golden's same logical field is **`The Shichiri Beach Guardian`**, not the
+old Samegawa wish text. The committed L0-C02 getter/parent proof is reused,
+with all nine actual Steam variants and independent NSO title/notice readers.
+Golden has 69 records of 64 or 128 bytes after a 16-byte header; its repeated
+header footer is not a seventieth name. M2 offset 3718 crosses other records,
+whereas this field starts at 3024 or 6032. Actual VM/internal quest index,
+locale/archive publication, native definitions, notice/window/encoding state
+and storage lifetime are mandatory; no 48-byte copy or old-title fallback.
+
+Unproved label mappings remain OPEN; no no-reference result
 is an absence proof.
 
 ## Presentation cohort 6: battle-camera banks
@@ -1167,7 +1222,7 @@ level-byte difficulty while still consuming its flagged-selector RNG draw.
 First publication: **15 PROVEN / 11,496 PS2 B**, no new code/layout/D10.
 Current cohort 1 cumulative: 4 PROVEN / 96 B,
 1 PROVEN-code / 32 B, 2 D10c / 48 B, 7 OPEN / 4,448 B.
-Cohort 2: 33 PROVEN / 13,868 B, 3 PROVEN-code / 12 B, 36 OPEN / 172 B.
+Cohort 2: 42 PROVEN / 13,928 B, 9 PROVEN-code / 36 B, 21 OPEN / 88 B.
 All admissions remain runtime pending-seam.
 
 The [calendar producer research](l1-calendar-weather-producers-research.json)
@@ -1179,6 +1234,75 @@ do not prove519/520calendar rows; physical extent and raw-day domains stay OPEN.
 `5E50D0` is five mixed calendar-animation initializers, not proven weapon data;
 `641AD0` is an old11-ID message map whose Golden child copies20words.
 Neither observed PS2 type alone admits a Golden supplier or guessed prefix.
+
+The [typed ribbon scalar proof](l1-ribbon-scalar-fields-proof.json) adds
+`761184`, `7611AC` and `7611BC`, three PROVEN/12B. Actual old494740
+and complete3456B ordinarySteam56A940 share three-vertex history/count/
+taper and eight cap roles; actual GP loads and native MULSS/MULPS
+establish rotation, wide-cap width and terminal tangent factors.
+Sources are964DC8/4B,964D70/4B and967AA0/16B. The last is four
+semantic0.85 lanes: expose a4B scalar view and preserve the coherent
+16B native broadcast, never copy16B into4B or call12B padding.
+Original494F0C uses LW/QMTC2, not LWC1; a float-load-only probe missed it.
+Real track/point/width/history/resource/math/cadence and every GP alias
+remain runtime seams; this does not qualify entire helper implementations.
+
+The [first-kind bolt wave proof](l1-thunder-bolt-wave-code-proof.json)
+adds `7611D8`, one PROVEN-code/4B. Actual old4956B0 GP/EE wave expression
+pairs native37A3C0 and two independent MOVZ/MOVK/FMOV range operands;
+exact bits are `6666663f`, not a numeric-similarity admission.
+Its native entries are24B, NOT the orbit kind's56B: f32 age+8 advances
+from real shared clock*0.5. Companion base is exact `d0cccc3d`, not0.1f;
+row jitter widens carried f32 to f64 before its random product.
+Actual parameters, camera/rotation, geometry, RNG, frame publication,
+mixed-precision math and every listed GP alias remain runtime seams.
+
+The [orbit code-scalar proof](l1-thunder-orbit-scalar-code-proof.json)
+adds `76113C`, `761188`, `76118C`, `7611C4` and `7611CC`,
+five PROVEN-code/20B. Qualified kind3 factories pair actual old4968A0
+with NSO37B810; actual GP loads/EE accumulator operations and native
+MOVZ/MOVK/FMOV establish signed angular drop, random-drop base/range,
+random-wave range and nonzero-mode tilt, not matching-number retention.
+The first value is negative `c2b8b2bd`: native code folds the old NEG;
+do not negate twice or overwrite the shared positive guest GP slot.
+Native56B entries have f32 inner age advanced by the real shared frame
+publication*0.5, not old48B integer age. Real clock producers in
+[effect interception](effect-interception-resources.md), RNG384190/3841C0,
+parameters/work/geometry/camera/math and every GP alias remain seams.
+
+The [four-key fraction proof](l1-battle-curve-thirds-proof.json) adds
+`7611B0` and `7611B8`, two PROVEN/8B exact rounded f32 samples. Actual
+old1BAC20 and complete476B Steam7C930 pair endpoint/one-third/two-thirds/
+endpoint roles in four28B XYZ/quaternion keys;7C6D0 consumes each actual
+fraction in translation and native quaternion cache/interpolation. Native
+seeder writes mode1, unlike the old caller-selected mode. Real poses, ring/
+work-list lifetime, interpolation precision and all curve/ribbon aliases
+remain seams; do not substitute dummy poses or exact-rational arithmetic.
+
+The [slot-pose basis proof](l1-battle-slot-axes-proof.json) adds `60A0D0`
+and `60A100`, two PROVEN/32B selected partitions. Each supplies only12B
+XYZ plus4B nonsemantic old alignment, not a four-component quaternion.
+Actual original1951F0 and complete900B SteamC2CD0 pair slot2/01000000,
+motion-distance+50, negativeZ forward thenX lateral transforms and optional
+outputs. Native4FF8A0 uses count1/12B vector stride. Never copy the following
+unrelated source bytes or invent W; real slot/character88B/scale/motion/
+sphere/quaternion state and every native/inlined alias remain seams.
+
+The [UNORM8 scale proof](l1-unorm8-scale-proof.json) adds `7612E4`
+PROVEN/4B: the already paired battle setup converts two groups of four
+unsigned-byte channels, with eight actual MULSS/store paths from964A90.
+The first actual sourceA2EEC8 has a writable white initializer; EC09F0 is
+writable virtual data, not a file payload or permission to synthesize zero.
+All15 aliases, actual colour writes/snapshots/restores and native work/packet/
+renderer lifetimes remain seams; no division-by255 or graphics-ABI equivalence.
+
+The [radian-degree scale proof](l1-radian-degree-scale-proof.json) adds
+`761138` PROVEN/4B. Actual original1EC1C0 and ordinary SteamAF050 pair
+second-minus-first X/Z, coincident-zero selection, scaled angle result and
+Y-axis quaternion output; AF09F reads exact f32 bits `e12e6542` at965248.
+All eight original conversion roles are recorded. Golden null-output and
+unordered branches, real position/pose/FOV/particle producers and every
+native/inlined alias remain seams; the protected import binding is not proved.
 
 The [shared sine polynomial proof](l1-shared-sine-polynomial-proof.json)
 adds six4-byte GP coefficients. Original1BA790 actual loads and squared-angle

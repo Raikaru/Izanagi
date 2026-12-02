@@ -12,6 +12,33 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 
 
+class TranslateCCaptureTest(unittest.TestCase):
+    """`zig translate-c` prints its translation to standard output; zig_object.py must give it a regular file, never a pipe: the
+    pinned Zig loops forever in macOS 26's fcopyfile when that output is a pipe (the public macOS jobs stalled for hours)."""
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, str(ROOT / "cmake/zig"))
+        import zig_object
+        cls.zig_object = zig_object
+
+    def test_standard_output_is_a_regular_file(self):
+        probe = ("import os, stat, sys; sys.stdout.write('regular' if stat.S_ISREG(os.fstat(1).st_mode) else 'other')")
+        with tempfile.TemporaryDirectory() as directory:
+            text = self.zig_object.translate_c([sys.executable, "-c", probe], directory)
+            self.assertEqual(text, b"regular")
+            self.assertEqual(os.listdir(directory), [], "the capture file is removed")
+
+    def test_large_output_and_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            big = "import sys; sys.stdout.write('x' * 5000000)"
+            self.assertEqual(len(self.zig_object.translate_c([sys.executable, "-c", big], directory)), 5000000)
+            with self.assertRaises(SystemExit) as raised:
+                self.zig_object.translate_c([sys.executable, "-c", "import sys; sys.stdout.write('partial'); sys.exit(3)"], directory)
+            self.assertEqual(raised.exception.code, 3)
+            self.assertEqual(os.listdir(directory), [])
+
+
 @unittest.skipUnless(shutil.which("clang"), "requires clang's AST reader")
 class ZigAbiTest(unittest.TestCase):
     def abi_targets(self):
@@ -21,8 +48,11 @@ class ZigAbiTest(unittest.TestCase):
         cross = "x86_64-w64-windows-gnu" if sys.platform == "win32" else "x86_64-linux-gnu"
         if cross == native:
             return
+        # the libc headers the project's own headers include (include/p4pc/compat.h: math.h, stdio.h, string.h), not only the compiler's
+        # stdint.h: on macOS clang has its own headers for a Linux target but there is no glibc to preprocess against
         headers = subprocess.run([shutil.which("clang"), "--target=" + cross, "-E", "-x", "c", "-"],
-                                 input="#include <stdint.h>\n", capture_output=True, text=True)
+                                 input="#include <stdint.h>\n#include <stdio.h>\n#include <string.h>\n#include <math.h>\n",
+                                 capture_output=True, text=True)
         if headers.returncode and "file not found" in headers.stderr:
             reason = "x86_64 cross headers unavailable for " + cross + ": " + headers.stderr.strip()
             print("SKIP: " + reason, file=sys.stderr)

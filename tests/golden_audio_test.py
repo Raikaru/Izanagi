@@ -135,13 +135,39 @@ class AudioTest(unittest.TestCase):
         self.assertEqual(decoded['frames'],3804)
         mixed = self.run_cli('--mix',short,'-',19,0,self.root/'short-mixer.wav')
         self.assertEqual(mixed['frames'],(3804*48000+44099)//44100)
-        self.run_cli('--mix',self.put('overlong.acb',fx.acb(sample_limit=5000)),
-                     '-',19,0,self.root/'overlong.wav',good=False)
+        overlong=self.put('overlong.acb',fx.acb(sample_limit=5000))
+        eof=self.run_cli('--mix',overlong,'-',19,0,self.root/'overlong.wav')
+        self.assertEqual(eof['frames'],(3904*48000+44099)//44100)
+        self.assertEqual(self.run_cli('--cue-decode',overlong,'-',19,0,self.root/'overlong-raw.wav')['frames'],3904)
+        streamed=self.put('streamed-eof.acb',fx.acb(streaming=True,sample_limit=5000))
+        bank=self.put('streamed-eof.awb',fx.awb([(77,fx.hca())]))
+        self.assertEqual(self.run_cli('--mix',streamed,bank,19,0,self.root/'streamed-eof.wav')['frames'],eof['frames'])
         loop = self.put('loop.acb',fx.acb(audio=fx.hca(loop=True),loop_range=(896,2944)))
         metadata = self.run_cli('--inspect',loop)['cues'][0]['waves'][0]
         self.assertEqual((metadata['loop_start'],metadata['loop_end']),(896,2944))
+        plan=self.run_cli('--plan',loop,19,0)['plans'][0]
+        self.assertTrue(plan['ok'])
+        self.assertFalse(plan['proven'])
+        self.assertEqual(plan['fallback'],'fallback:raw-single-HCA-dsp-pending')
+        self.assertEqual(plan['refusal_id'],'pending:A5-loop-stop')
         result = self.run_cli('--mix-loop',loop,'-',19,0,self.root/'loop.wav')
         self.assertEqual(result['frames'],((2944+1024)*48000+44099)//44100)
+        self.assertFalse(result['proven'])
+        self.assertEqual(result['fallback'],plan['fallback'])
+        self.assertEqual(result['refusal_id'],plan['refusal_id'])
+        wet=self.root/'unproved-wet-loop.wav'
+        self.assertIn(b'pending:A5-loop-stop',self.run_cli('--mix-BUS1',loop,'-',19,0,wet,good=False).stderr)
+        self.assertFalse(wet.exists())
+        authored=self.put('authored-dsp-loop.acb',fx.acb(audio=fx.hca(loop=True),loop_range=(896,2944),
+            synth_command=fx.parameter(121,struct.pack('>h',-300))))
+        raw=self.run_cli('--plan',authored,19,0)['plans'][0]
+        self.assertTrue(raw['ok'])
+        self.assertFalse(raw['proven'])
+        self.assertEqual(raw['fallback'],plan['fallback'])
+        self.assertEqual(raw['notes'][0]['gain'],1)
+        self.assertEqual(raw['notes'][0]['start_frame'],0)
+        self.assertFalse(raw['notes'][0]['dsp'])
+        self.assertEqual(raw['category_mask'],0)
         self.run_cli('--inspect',self.put('bad-loop.acb',fx.acb(loop_range=(3900,5000))),good=False)
 
     def test_hca_simd_window_alignment_regression(self):
@@ -228,10 +254,10 @@ class AudioTest(unittest.TestCase):
             (fx.acb(sequence_type=4,weights=[100]),'A2:'),
             (fx.acb(ratio=50),'A6:'),
             (fx.acb(pallet=0),'A3:'),
-            (fx.acb(seq_command=fx.parameter(121,struct.pack('>h',-300))),'pending:M8d3-dsp:'),
-            (fx.acb(track_commands=[fx.parameter(16,struct.pack('>H',10000))]),'pending:M8d3-dsp:'),
+            (fx.acb(seq_command=fx.parameter(64,b'\x01'+bytes(10))),'pending:A8-parameter:'),
+            (fx.acb(track_commands=[fx.parameter(16,b'\0')]),'pending:A8-parameter:'),
             (fx.acb(seq_command=fx.parameter(65,struct.pack('>I',9))),'A3:'),
-            (fx.acb(seq_command=fx.parameter(89,struct.pack('>HH',100,1))),'pending:M8d3-dsp:'),
+            (fx.acb(seq_command=fx.parameter(89,b'\0')),'pending:A8-parameter:'),
             (fx.acb(events=[fx.fine(-1)+fx.note()+fx.end()]),'A6:'),
             (fx.acb(events=[fx.fine(1)+fx.note()+fx.end()]),'A6:'),
             (fx.acb(events=[fx.note()]),'A8:'),
@@ -279,14 +305,14 @@ class AudioTest(unittest.TestCase):
 
     def test_unselected_alternative_is_validated_without_launching_it(self):
         path = self.put('alternative.acb',fx.acb(events=[fx.note()+fx.end()]*2,sequence_type=3,weights=[100,100],
-                        track_commands=[None,fx.parameter(16,struct.pack('>H',10000))]))
+                        track_commands=[None,fx.parameter(64,b'\x01'+bytes(10))]))
         plan = self.run_cli('--plan',path,19,0)['plans'][0]
         self.assertFalse(plan['ok'])
-        self.assertIn('pending:M8d3-dsp:',plan['reason'])
+        self.assertIn('pending:A8-parameter:',plan['reason'])
 
     def test_controller_blob_counts_and_unknown_schema_refuse(self):
         for fields,gap in (
-                ([('LocalAisacs','blob',b'\\0\\1')],'pending:M8d3-dsp:'),
+                ([('LocalAisacs','blob',b'\0\1')],'pending:A8-aisac:'),
                 ([('GlobalAisacNumRefs','u16',1)],'A3:'),
                 ([('NumActionTracks','u16',1)],'A5:'),
                 ([('NumInstPluginTracks','u16',1)],'A5:'),
@@ -320,7 +346,100 @@ class AudioTest(unittest.TestCase):
         loop = self.put('multi-loop.acb',fx.acb(audio=fx.hca(loop=True),layers=2,loop_range=(896,2944)))
         plan = self.run_cli('--inspect',loop)['cues'][0]['playback']
         self.assertFalse(plan['ok'])
-        self.assertIn('A5:',plan['reason'])
+        self.assertIn('pending:A5-loop-stop:',plan['reason'])
+
+    def test_specified_commands_are_executed_not_blanket_dsp_refusals(self):
+        reservation=fx.parameter(121,struct.pack('>h',-300))
+        pan=fx.parameter(16,struct.pack('>H',10000))
+        path=self.put('specified.acb',fx.acb(seq_command=reservation,track_commands=[pan]))
+        plan=self.run_cli('--plan',path,19,0)['plans'][0]
+        self.assertTrue(plan['ok'])
+        self.assertTrue(plan['notes'][0]['dsp'])
+        # Reservation121 is not another transposition; duration stays at the raw bound.
+        self.assertEqual(plan['frames'],(3904*48000+44099)//44100)
+        mixed=self.run_cli('--mix',path,'-',19,1,self.root/'specified.wav')
+        self.assertEqual(mixed['frames'],plan['frames'])
+
+    def test_diagnostic_bus_routes_use_the_complete_engine_after_qualification(self):
+        path=self.put('bus-witness.acb',fx.acb())
+        plan=self.run_cli('--plan',path,19,1)['plans'][0]
+        for bus in (1,2):
+            pcm=self.run_cli('--mix-BUS'+str(bus),path,'-',19,1,self.root/('BUS%d.wav'%bus))
+            self.assertEqual(pcm['diagnostic_bus'],bus)
+            self.assertTrue(pcm['dsp'])
+            self.assertGreater(pcm['frames'],plan['frames'])
+            self.assertEqual(pcm['frames']%256,0)
+        unknown=self.put('bus-open.acb',fx.acb(synth_command=fx.parameter(0x7ffe,b'')))
+        wav=self.root/'refused-bus.wav'
+        refused=self.run_cli('--mix-BUS1',unknown,'-',19,1,wav,good=False)
+        self.assertIn(b'A8',refused.stderr)
+        self.assertFalse(wav.exists())
+
+    def test_probability_gate_draws_at_100_and_rejects_maximum(self):
+        gate=fx.parameter(43,b'\x64')
+        path=self.put('gates.acb',fx.acb(seq_command=gate,track_commands=[gate],synth_command=gate))
+        result=self.run_cli('--plan',path,19,0,2147483647)
+        self.assertEqual(result['draw_calls'],4)  # 3 accepted gates, then root rejection
+        self.assertEqual(result['last_upper'],2147483647)
+        self.assertEqual([p['count'] for p in result['plans']],[1,0])
+
+    def test_random_parameter_endpoint_range_and_named_rng_prerequisite(self):
+        gain=fx.parameter(89,struct.pack('>HH',80,20))
+        path=self.put('random-gain.acb',fx.acb(seq_command=gain))
+        result=self.run_cli('--plan',path,19,0,2147483647)
+        self.assertEqual(result['draw_calls'],2)
+        for plan,expected in zip(result['plans'],(.6,1)):
+            self.assertTrue(plan['ok'])
+            self.assertAlmostEqual(plan['notes'][0]['gain'],expected,places=6)
+        refused=self.run_cli('--inspect',path)['cues'][0]['playback']
+        self.assertIn('pending:A1-rng:',refused['reason'])
+
+    def test_local_time_aisac_owning_schemas_and_signed_graphs(self):
+        graphs=[(1,[334.,918.],[10000,0]),(15,[0.],[-180])]
+        for old in (False,True):
+            path=self.put('aisac-%s.acb'%old,fx.acb(aisac_graphs=graphs,old_aisac=old))
+            plan=self.run_cli('--inspect',path)['cues'][0]['playback']
+            self.assertTrue(plan['ok'])
+            self.assertEqual(plan['notes'][0]['graphs'],2)
+            self.assertTrue(plan['notes'][0]['dsp'])
+            mixed=self.run_cli('--mix',path,'-',19,1,self.root/('aisac-%s.wav'%old))
+            self.assertEqual(mixed['frames'],plan['frames'])
+        step=self.put('step.acb',fx.acb(aisac_graphs=[(1,[10.,10.],[2500,7500])]))
+        self.assertTrue(self.run_cli('--inspect',step)['cues'][0]['playback']['ok'])
+        for args in (
+                dict(aisac_graphs=[(1,[10.,5.],[2500,7500])]),
+                dict(aisac_graphs=graphs,aisac_overrides={'RandomRange':.1}),
+                dict(aisac_graphs=graphs,aisac_overrides={'GraphTypeIndexes':b'\1\0'}),
+                dict(aisac_graphs=graphs,aisac_overrides={'ControlType':1}),
+                dict(aisac_graphs=[(2,[0.],[10000])])):
+            path=self.put('bad-aisac.acb',fx.acb(**args))
+            plan=self.run_cli('--inspect',path)['cues'][0]['playback']
+            self.assertFalse(plan['ok'])
+            self.assertIn('aisac:',plan['reason'])
+
+    def test_priority_bytes_and_frequency_reservation_do_not_change_gain(self):
+        def program(priority,offset):
+            return fx.parameter(34,bytes((0,priority)))+fx.parameter(80,bytes((0,offset)))
+        path=self.put('priority.acb',fx.acb(seq_command=program(100,255),
+            track_commands=[program(91,2)],synth_command=program(42,1)+fx.parameter(121,struct.pack('>h',-300))))
+        plan=self.run_cli('--plan',path,19,0)['plans'][0]
+        self.assertTrue(plan['ok'])
+        note=plan['notes'][0]
+        self.assertEqual((note['priority'],note['priority_offset'],note['reservation']),(42,258,1))
+        self.assertEqual(note['gain'],1)
+
+    def test_integer_start_delay_holds_source_and_updates_bound(self):
+        path=self.put('delay.acb',fx.acb(synth_command=fx.parameter(71,struct.pack('>Hh',10,0))))
+        plan=self.run_cli('--plan',path,19,0)['plans'][0]
+        self.assertTrue(plan['ok'])
+        self.assertEqual(plan['notes'][0]['start_frame'],480)
+        self.assertEqual(plan['frames'],480+(3904*48000+44099)//44100)
+        mixed=self.run_cli('--mix',path,'-',19,1,self.root/'delay.wav')
+        self.assertEqual(mixed['frames'],plan['frames'])
+        fractional=self.put('fractional-delay.acb',fx.acb(synth_command=fx.parameter(71,struct.pack('>Hh',0,1))))
+        refused=self.run_cli('--plan',fractional,19,1)['plans'][0]
+        self.assertFalse(refused['ok'])
+        self.assertIn('pending:A6-fractional-timing:',refused['reason'])
 
 
 if __name__ == '__main__':

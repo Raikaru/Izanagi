@@ -16,6 +16,7 @@ import sys
 OWN_BUDGET = {
     "wine_timeouts64w": "this check; it starts no Wine process",
     "windows_game_subsystem64w": "inspects PE headers on the host; it starts no Wine process",
+    "fall_off_guard64w": "reads the executable's object code with llvm-objdump on the host; it starts no Wine process",
 }
 
 

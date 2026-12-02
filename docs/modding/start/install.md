@@ -15,9 +15,43 @@
 3. Create a `mods` folder next to `p4pc.ini` if it does not exist. A plain-text
    editor is enough; save `mod.ini` and `main.luau` as text, not rich text.
 
+These steps are for Windows, Linux and macOS. On a phone, see [Android](#android).
+
 **If you cannot find the INI:** launch the game normally, not with a test runner
 or `P4PC_CONFIG=none`. A custom `P4PC_CONFIG` or `[mods] directory` changes the
 location; `P4PC_MOD_DIR` takes precedence over the mod directory.
+
+## Android
+
+The game ships with the same bundled mods as the desktop packages (Hard mode, Challenge, Randomizer, QoL,
+Fusion Arts, Physical Split and Practice). They need no installing and nothing is on until
+you turn it on.
+
+The app's `mods` folder is private storage that file managers cannot open, so mods of your own go in through
+the launcher, the first screen of the app:
+
+1. Put the mod's `.zip` (or its folder) somewhere the system file picker can reach, for example Downloads. A
+   mod made with `p4mod pack` is a zip with a single folder named for the mod; a zip with `mod.ini` at its top
+   works too.
+2. In the launcher tap **Import mod (.zip)**, or **Mods: import, update, remove** and then **Import mod
+   folder**, and pick it. The game checks it with the same parser it uses at startup, before anything is
+   installed. A mod it refuses is not installed; the message says why, naming the line of `mod.ini` or the file
+   inside the mod.
+3. Read the name and version in the dialog and tap **Install**. Installing a mod with the id of one you already
+   have says **Update** and replaces it. Installing one with the id of a bundled mod makes your copy the one the
+   game uses, as on a computer.
+4. Start the game, open Config with the on-screen **CONFIG** button, open **MODS**, and enable the mod. Tap a
+   row to select it and tap it again to change it; tap the right side of a value to step it. Changes take effect
+   after you restart the game.
+
+**Mods: import, update, remove** lists what is installed: the mods you added (with **Update (.zip)** and
+**Remove**), the ones that ship with the game, and any folder the game cannot read, named with the reason. Removing
+a mod deletes its files and takes it out of the enabled list; its saved settings stay, in case you install it again.
+Some refusals can only come when the game starts, for example a script that does not compile: the game then
+shows a message naming the mod and the reason, and starts without it.
+
+Power users can still use `adb`: the player root is `files/mods/` and `p4pc.ini` is `files/p4pc.ini` inside the
+app's storage, reachable only for the debug build (`adb shell run-as org.p4pc.game.debug`).
 
 ## Optional type checker
 

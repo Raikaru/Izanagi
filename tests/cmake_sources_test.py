@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -66,24 +67,46 @@ class SourceFragmentsTest(unittest.TestCase):
                      "-DCMAKE_C_COMPILER=" + self.compiler, "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
                      "-DP4_ANDROID=" + android, "-DP4_ANDROID64=" + android64)
 
-    def test_plain_python_tool_fixtures_share_host_lock(self):
+    def test_plain_python_tool_fixtures_share_host_locks(self):
+        # Every plain Python fixture holds a host-tooling lock; the class is split over P4_TOOLING_LOCKS locks (default 3) so the
+        # ~180 fixtures are not one serial chain (the win-tests wall time); the slow ones are placed apart; -DP4_TOOLING_LOCKS=1
+        # restores the single lock.
         with tempfile.TemporaryDirectory(prefix="tooling cmake ") as temporary:
             self.root = Path(temporary)
             self.build = self.root / "build"
             prelude = (ROOT / "tests/cmake/000-registration.cmake").read_text().split("\n# Host tests.", 1)[0]
             (self.root / "registration.cmake").write_text(prelude, encoding="utf-8")
-            (self.root / "CMakeLists.txt").write_text(
-                'cmake_minimum_required(VERSION 3.20)\nproject(tooling NONE)\nenable_testing()\n'
-                'set(P4_PYTHON "' + Path(sys.executable).as_posix() + '")\n'
-                'include("${CMAKE_CURRENT_SOURCE_DIR}/registration.cmake")\n'
-                'add_test(NAME tooling COMMAND "${P4_PYTHON}" future_fixture.py)\n'
-                'add_test(NAME non_tool COMMAND "${CMAKE_COMMAND}" -E true)\n'
-                'get_test_property(tooling RESOURCE_LOCK TOOL_LOCK)\n'
-                'get_test_property(non_tool RESOURCE_LOCK OTHER_LOCK)\n'
-                'if(NOT TOOL_LOCK STREQUAL "host-tooling" OR NOT OTHER_LOCK STREQUAL "NOTFOUND")\n'
-                '  message(FATAL_ERROR "unexpected locks ${TOOL_LOCK}, ${OTHER_LOCK}")\n'
-                'endif()\n', encoding="utf-8")
-            self.command("cmake", "-S", str(self.root), "-B", str(self.build))
+            heavy = ("slow_a", "slow_b", "slow_c", "slow_d", "slow_e", "slow_f", "slow_g")
+            names = ["tooling%d" % n for n in range(9)] + list(heavy)
+            body = ('cmake_minimum_required(VERSION 3.20)\nproject(tooling NONE)\nenable_testing()\n'
+                    'set(P4_PYTHON "' + Path(sys.executable).as_posix() + '")\n'
+                    'include("${CMAKE_CURRENT_SOURCE_DIR}/registration.cmake")\n'
+                    'add_test(NAME non_tool COMMAND "${CMAKE_COMMAND}" -E true)\n'
+                    'get_test_property(non_tool RESOURCE_LOCK OTHER_LOCK)\n'
+                    'if(NOT OTHER_LOCK STREQUAL "NOTFOUND")\n  message(FATAL_ERROR "a non-tool test holds ${OTHER_LOCK}")\nendif()\n'
+                    'set(P4_TOOLING_HEAVY ' + ' '.join(heavy) + ' CACHE STRING "" FORCE)\n'
+                    'set(P4_TOOLING_HEAVY_SHARDS 0 0 1 1 1 2 2 CACHE STRING "" FORCE)\n'
+                    'set(report)\n')
+            for name in names:
+                body += ('add_test(NAME %s COMMAND "${P4_PYTHON}" future_fixture.py)\n'
+                         'get_test_property(%s RESOURCE_LOCK L_%s)\nlist(APPEND report "%s=${L_%s}")\n'
+                         % (name, name, name, name, name))
+            body += 'file(WRITE "${CMAKE_BINARY_DIR}/locks.txt" "${report}")\n'
+            (self.root / "CMakeLists.txt").write_text(body, encoding="utf-8")
+            for count, build in ((None, self.build), ("1", self.root / "build1")):
+                argv = ["cmake", "-S", str(self.root), "-B", str(build)]
+                if count:
+                    argv.append("-DP4_TOOLING_LOCKS=" + count)
+                self.command(*argv)
+                locks = dict(item.split("=") for item in (build / "locks.txt").read_text().split(";"))
+                if count:
+                    self.assertEqual(set(locks.values()), {"host-tooling"})
+                    continue
+                self.assertTrue(all(re.fullmatch(r"host-tooling-[0-2]", v) for v in locks.values()), locks)
+                self.assertEqual(set(locks.values()), {"host-tooling-0", "host-tooling-1", "host-tooling-2"})
+                # the long fixtures use all three locks, and the two longest ones never share one
+                self.assertEqual(len({locks[n] for n in heavy}), 3)
+                self.assertNotEqual(locks["slow_a"], locks["slow_c"])
 
     def test_order_scope_outputs_and_both_original_project_exits(self):
         compiler = shutil.which("gcc") or shutil.which("cc")

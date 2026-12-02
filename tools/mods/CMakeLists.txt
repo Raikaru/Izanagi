@@ -387,7 +387,6 @@ function(p4_mod_profile suffix)
       "${P4_MOD_ROOT}/tests/mod_fixtures/calendar_pass/main.luau"
       "${P4_MOD_ROOT}/mods/p4pc.practice/main.luau"
       "${P4_MOD_ROOT}/mods/p4pc.hardmode/main.luau"
-      "${P4_MOD_ROOT}/mods/p4pc.golden/main.luau"
       "${P4_MOD_ROOT}/mods/p4pc.randomizer/main.luau"
       "${P4_MOD_ROOT}/mods/p4pc.qol/main.luau"
       "${P4_MOD_ROOT}/tests/mod_fixtures/ui_overlay/main.luau"

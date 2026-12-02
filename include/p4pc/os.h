@@ -144,6 +144,10 @@ void p4_os_crash_marker_write(void);
 void p4_os_crash_marker_close(void);
 /* Flushes a stdio stream and its file to the storage device: 0, or -1. */
 int p4_os_sync_file(FILE *stream);
+/* Reads exactly `n` bytes at absolute `offset` of the stream's file without using or moving the stream's position and buffer (pread; ReadFile with an offset on
+ * Windows): the stream's stdio read-ahead is discarded by every seek, so a shared stream that is read in pieces re-read the same sectors from the device each time.
+ * 0 when all `n` bytes were read, -1 with errno on an error or end of file, -2 when the stream has no file descriptor to read through (the caller uses stdio). */
+int p4_os_pread(FILE *stream, void *dst, size_t n, long long offset);
 
 /* Coroutines: the thread model's host threads (src/platform/kernel_thread.c). One OS thread runs
  * them all, switching explicitly.

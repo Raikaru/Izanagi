@@ -10,8 +10,30 @@ static int image(FILE *f,int index,uint32_t w,uint32_t h,const uint8_t *rgba)
     size_t n=(size_t)w*h*4;
     return word(f,(uint32_t)index)||word(f,w)||word(f,h)||fwrite(rgba,1,n,f)!=n;
 }
+static uint32_t u32(const uint8_t p[4])
+{ return (uint32_t)p[0]|(uint32_t)p[1]<<8|(uint32_t)p[2]<<16|(uint32_t)p[3]<<24; }
+/* Count-prefixed flag words, not a second item-table parser. Stream through
+ * the production selector without allocating/copying an item catalogue. */
+static int item_flags(const char *source,const char *target)
+{
+    FILE *in=fopen(source,"rb"); if(!in) return 3;
+    if(fseek(in,0,SEEK_END)) { fclose(in); return 3; }
+    long size=ftell(in); rewind(in);
+    uint8_t bytes[4];
+    if(size<4 || (unsigned long)size>P4_GOLDEN_TEXTURE_BUDGET || fread(bytes,1,4,in)!=4) { fclose(in); return 3; }
+    uint32_t count=u32(bytes);
+    if((uint64_t)count*4u!=(uint64_t)size-4u) { fclose(in); return 3; }
+    FILE *out=fopen(target,"wb"); if(!out) { fclose(in); return 3; }
+    int result=word(out,count);
+    for(uint32_t i=0;!result && i<count;++i)
+        if(fread(bytes,1,4,in)!=4 || word(out,(uint32_t)p4_golden_item_sprite(u32(bytes)))) result=1;
+    if(fclose(in)) result=1;
+    if(fclose(out)) result=1;
+    return result;
+}
 int main(int argc,char **argv)
 {
+    if(argc==4 && !strcmp(argv[3],"item-flags")) return item_flags(argv[1],argv[2]);
     if(argc<3) return 2;
     FILE *in=fopen(argv[1],"rb"); if(!in) return 3;
     if(fseek(in,0,SEEK_END)) { fclose(in); return 3; }

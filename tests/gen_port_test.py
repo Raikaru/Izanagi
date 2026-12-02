@@ -259,6 +259,79 @@ class MatchContractsTest(unittest.TestCase):
         self.assertIn("func_003e0870(m, axis, angle, mode);", text)
         self.assertIn("labeled(m, axis, angle, mode);", text)
 
+    def test_override_keeps_a_callers_float_and_integer_order_for_the_alignment_pass(self):
+        # func_003dc740 (a quaternion from an axis and an angle) is declared (dst, axis, int mode, float angle) by some units and
+        # (dst, axis, float angle, int mode) by others, and each calls it as it declares: Shuffle Time's card spin passed the
+        # mode where the override reads the angle. The override's signature must not replace the caller's declaration.
+        (self.root / "overrides").mkdir()
+        self.unit.write_text("typedef int s32;\ntypedef float f32;\n// FUN_00100100\nINCLUDE_ASM(\"asm/nonmatchings/unit\", func_00100100);\n", encoding="utf-8")
+        (self.root / "overrides/00100100.c").write_text(
+            "typedef int s32;\ntypedef float f32;\nvoid func_00100100(void *q, void *axis, f32 angle, s32 mode) { (void)q; (void)axis; (void)angle; (void)mode; }\n",
+            encoding="utf-8")
+        swapped = self.mirror / "src/swapped.c"
+        swapped.write_text(
+            "typedef int s32;\ntypedef float f32;\n"
+            "extern void func_00100100(void *dst, void *src, s32 c, f32 d);\n"
+            "void caller(void *q, void *axis) {\n    func_00100100(q, axis, 0, 90.0f);\n}\n", encoding="utf-8")
+        same = self.mirror / "src/same.c"
+        same.write_text(
+            "typedef int s32;\ntypedef float f32;\n"
+            "extern void func_00100100(void *dst, void *src, f32 angle, s32 mode);\n"
+            "void caller2(void *q, void *axis) {\n    func_00100100(q, axis, 90.0f, 0);\n}\n", encoding="utf-8")
+        retyped = self.mirror / "src/retyped.c"
+        retyped.write_text(
+            "typedef int s32;\ntypedef float f32;\n"
+            "extern int func_00100100(void *dst);\n", encoding="utf-8")
+        gen_port.apply_overrides(self.root, self.mirror, ["src/unit.c"])
+        self.assertIn("extern void func_00100100(void *dst, void *src, s32 c, f32 d);", swapped.read_text())
+        self.assertIn("extern void func_00100100(void *q, void *axis, f32 angle, s32 mode);", same.read_text())
+        self.assertIn("extern void func_00100100(void *q, void *axis, f32 angle, s32 mode);", retyped.read_text())
+        result = gen_port.align_prototypes_with_definitions(self.mirror, {"func_00100100": ("v", ["p", "p", "f", "i"])}, {"f32": "float", "s32": "int"}, {})
+        self.assertEqual(result[1:3], (1, 1))
+        text = swapped.read_text()
+        self.assertIn("extern void func_00100100(void *dst, void *src, f32 d, s32 c);", text)
+        self.assertIn("func_00100100(q, axis, 90.0f, 0);", text)
+
+    def _mixed_override_tree(self, mirror_call):
+        decomp = self.root / "decomp"
+        (decomp / "src").mkdir(parents=True)
+        (decomp / "src/swapped.c").write_text(
+            "extern void func_00100100(void *dst, void *src, s32 mode, f32 angle);\n"
+            "void a(void *q, void *axis, f32 x) { func_00100100(q, axis, 2, x + 90.0f); }\n"
+            "void b(void *q, void *axis) {\n    func_00100100(q, axis, 0, 5.0f);\n}\n", encoding="utf-8")
+        (self.root / "overrides").mkdir(exist_ok=True)
+        (self.root / "overrides/00100100.c").write_text(
+            "void func_00100100(void *q, void *axis, f32 angle, s32 mode) { (void)q; (void)axis; (void)angle; (void)mode; }\n"
+            "s32 plain(s32 a, s32 b) { return a + b; }\n", encoding="utf-8")
+        (self.root / "overrides/00100200.c").write_text(
+            "s32 func_00100200(s32 a, s32 b) { return a + b; }\n", encoding="utf-8")
+        (self.mirror / "src/swapped.c").write_text(
+            "extern void func_00100100(void *dst, void *src, f32 angle, s32 mode);\n"
+            "void a(void *q, void *axis, f32 x) { func_00100100(q, axis, x + 90.0f, 2); }\n"
+            "void b(void *q, void *axis) {\n    " + mirror_call + "\n}\n", encoding="utf-8")
+        return decomp
+
+    def test_override_argument_order_check_accepts_the_reordered_calls(self):
+        decomp = self._mixed_override_tree("func_00100100(q, axis, 5.0f, 0);")
+        self.assertEqual(gen_port.verify_override_argument_order(self.mirror, self.root, decomp), 2)
+
+    def test_override_argument_order_check_fails_a_call_left_in_the_old_order(self):
+        # What apply_overrides did before it kept the callers' declarations: the prototype rewritten to the override's order, the call not.
+        decomp = self._mixed_override_tree("func_00100100(q, axis, 0, 5.0f);")
+        with self.assertRaises(SystemExit):
+            gen_port.verify_override_argument_order(self.mirror, self.root, decomp)
+
+    def test_override_argument_order_check_ignores_units_that_declare_the_overrides_order(self):
+        decomp = self.root / "decomp"
+        (decomp / "src").mkdir(parents=True)
+        text = "extern void func_00100100(void *dst, void *src, f32 angle, s32 mode);\nvoid a(void *q, void *axis) { func_00100100(q, axis, 5.0f, 0); }\n"
+        (decomp / "src/same.c").write_text(text, encoding="utf-8")
+        (self.mirror / "src/same.c").write_text(text, encoding="utf-8")
+        (self.root / "overrides").mkdir()
+        (self.root / "overrides/00100100.c").write_text(
+            "void func_00100100(void *q, void *axis, f32 angle, s32 mode) { (void)q; (void)axis; (void)angle; (void)mode; }\n", encoding="utf-8")
+        self.assertEqual(gen_port.verify_override_argument_order(self.mirror, self.root, decomp), 0)
+
     def test_alias_authority_excludes_unbound_bodies(self):
         definitions = {"wrong": ("i", ["i", "f"]), "right": ("i", ["f", "i"])}
         names = {"wrong": 0x100100, "right": 0x100100}

@@ -34,18 +34,35 @@ static int load_acf(const char *path, P4GoldenAcf *acf)
     if (result) fprintf(stderr, "A3: ACF configuration is outside the hash-qualified dry profile\n");
     return result;
 }
-static int print_plan(const P4GoldenAcb *acb, const P4GoldenCue *cue)
+static P4GoldenRng global_rng[2];
+static int seed_player(P4GoldenAcb *acb)
 {
-    P4GoldenCuePlan plan;
+    return p4_golden_acb_seed_player(acb,global_rng,0);
+}
+static void print_qualification(const char *fallback, const char *refusal)
+{
+    printf(",\"proven\":%s",fallback ? "false" : "true");
+    if (fallback) printf(",\"fallback\":\"%s\",\"refusal_id\":\"%s\"",fallback,refusal);
+}
+static int print_plan(const P4GoldenAcb *acb, const P4GoldenCue *cue, const P4GoldenAwb *stream, P4GoldenCuePlan *plan)
+{
     char reason[192];
-    int result = p4_golden_acb_plan(acb, cue, &plan, reason, sizeof reason);
+    int result = p4_golden_acb_plan(acb, cue, stream, plan, reason, sizeof reason);
     if (result) printf("{\"ok\":false,\"reason\":\"%s\"}", reason);
     else {
-        printf("{\"ok\":true,\"frames\":%llu,\"count\":%u,\"category_mask\":%u,\"notes\":[",
-               (unsigned long long)plan.frames, plan.count, plan.category_mask);
-        for (uint32_t i = 0; i < plan.count; ++i)
-            printf("%s{\"index\":%u,\"id\":%u,\"start_frame\":%u,\"gain\":%.9g}",
-                   i ? "," : "", plan.waves[i].index, plan.waves[i].id, plan.starts[i], plan.gains[i]);
+        printf("{\"ok\":true,\"frames\":%llu,\"count\":%u,\"category_mask\":%u",
+               (unsigned long long)plan->frames, plan->count, plan->category_mask);
+        print_qualification(plan->legacy_dry_loop ? P4_GOLDEN_LEGACY_DRY_LOOP_FALLBACK : NULL,
+                            plan->legacy_dry_loop ? P4_GOLDEN_LOOP_REFUSAL : NULL);
+        printf(",\"notes\":[");
+        for (uint32_t i = 0; i < plan->count; ++i) {
+            const P4GoldenDspParams *d = &plan->dsp[i];
+            printf("%s{\"index\":%u,\"id\":%u,\"start_frame\":%u,\"gain\":%.9g,\"dsp\":%s,\"angle\":%.9g,\"lower\":%.9g,\"upper\":%.9g,\"reservation\":%.9g,\"priority\":%u,\"priority_offset\":%d,\"graphs\":%u,\"sends\":[",
+                   i ? "," : "", plan->waves[i].index, plan->waves[i].id, plan->starts[i], plan->gains[i],
+                   d->enabled ? "true" : "false",d->angle,d->lower,d->upper,d->reservation,d->priority,d->priority_offset,d->graph_count);
+            for (unsigned b=0;b<8;++b) printf("%s%.9g",b ? "," : "",d->sends[b]);
+            printf("]}");
+        }
         printf("]}");
     }
     return result;
@@ -66,6 +83,7 @@ static int inspect(uint8_t *bytes, size_t size, int awb_only, const P4GoldenAcf 
     P4GoldenAwb awb = {0};
     if (awb_only ? p4_golden_awb_open(&awb, bytes, size) : p4_golden_acb_open(&acb, bytes, size)) return -1;
     if (!awb_only && acf && p4_golden_acb_set_dry_acf(&acb, acf)) goto bad;
+    if (!awb_only && acf && seed_player(&acb)) goto bad;
     const P4GoldenAwb *bank = awb_only ? &awb : &acb.memory;
     unsigned hca = 0, other = 0;
     for (uint32_t i = 0; i < bank->count; ++i) {
@@ -92,17 +110,31 @@ static int inspect(uint8_t *bytes, size_t size, int awb_only, const P4GoldenAcf 
             printf("%s{\"id\":%u,\"length_ms\":%u,\"waves\":[", row ? "," : "", cue.id, cue.length_ms);
             for (int j = 0; j < count; ++j) {
                 P4GoldenCueWave *w = &waves[j];
-                printf("%s{\"id\":%u,\"index\":%u,\"rate\":%u,\"channels\":%u,\"samples\":%u,\"codec\":%u,\"streaming\":%d,\"loop\":%d,\"port\":%u,\"loop_start\":%u,\"loop_end\":%u}",
+                printf("%s{\"id\":%u,\"index\":%u,\"rate\":%u,\"channels\":%u,\"samples\":%u,\"codec\":%u,\"streaming\":%d,\"loop\":%d,\"port\":%u,\"loop_start\":%u,\"loop_end\":%u",
                        j ? "," : "", w->id, w->index, w->rate, w->channels, w->samples, w->codec, w->streaming, w->loop, w->port, w->loop_start, w->loop_end);
+                const P4GoldenAwb *source = w->streaming ? stream : &acb.memory;
+                const P4GoldenWave *entry = source ? p4_golden_awb_find(source,w->id) : NULL;
+                P4GoldenHcaInfo info;
+                if (entry && !p4_golden_hca_info(entry->payload.bytes,entry->payload.size,&info))
+                    printf(",\"hca_rate\":%u,\"hca_channels\":%u,\"hca_frames\":%u,\"hca_blocks\":%u,\"hca_delay\":%u,\"hca_padding\":%u,\"source_frames\":%u,\"bank_payload_bytes\":%zu",
+                           info.rate,info.channels,info.frames,info.blocks,info.delay,info.padding,
+                           p4_golden_acb_source_frames(w,&info),entry->payload.size);
+                printf("}");
             }
             printf("],\"playback\":");
-            int planned = print_plan(&acb, &cue);
+            P4GoldenCuePlan plan;
+            int planned = print_plan(&acb, &cue, stream, &plan);
             if (qualify && !planned) {
                 P4SndGoldenCue *playing = NULL;
                 char reason[192];
-                int started = p4snd_golden_cue_start(&playing, &acb, stream, cue.id, P4SND_CAT_EFFECTS, 0, reason, sizeof reason);
+                int started = p4snd_golden_cue_start_planned(&playing, &acb, stream, &plan, P4SND_CAT_EFFECTS, 0, reason, sizeof reason);
                 printf(",\"start\":{\"ok\":%s", started ? "false" : "true");
                 if (started) printf(",\"reason\":\"%s\"", reason);
+                else {
+                    const char *refusal=NULL;
+                    const char *fallback=p4snd_golden_cue_fallback(playing,&refusal);
+                    print_qualification(fallback,refusal);
+                }
                 printf("}");
                 p4snd_golden_cue_destroy(playing);
             }
@@ -169,18 +201,38 @@ static int decode(P4GoldenSpan span, uint16_t subkey, const char *path, uint32_t
     p4_golden_hca_close(h);
     return bad ? -1 : 0;
 }
-static int mix(const P4GoldenAcb *acb, const P4GoldenAwb *bank, uint32_t id, int category, const char *path, int loop)
+static int mix(const P4GoldenAcb *acb, const P4GoldenAwb *bank, uint32_t id, int category, const char *path, int loop, int dry_reference, int diagnostic_bus)
 {
     P4GoldenCue cue;
     P4GoldenCuePlan plan;
     char reason[192];
     if (p4_golden_acb_cue(acb, id, &cue)) return -1;
-    if (p4_golden_acb_plan(acb, &cue, &plan, reason, sizeof reason)) {
+    if (p4_golden_acb_plan(acb, &cue, bank, &plan, reason, sizeof reason)) {
         fprintf(stderr, "%s\n", reason);
         return -1;
     }
+    if (plan.legacy_dry_loop && diagnostic_bus) {
+        fprintf(stderr,P4_GOLDEN_LOOP_REFUSAL ": diagnostic wet routes cannot qualify a legacy loop\n");
+        return -1;
+    }
+    if (diagnostic_bus) {
+        /* Test-only routing witness, after the unmodified plan is proven closed. */
+        for (uint32_t i=0;i<plan.count;++i) {
+            memset(plan.dsp[i].sends,0,sizeof plan.dsp[i].sends);
+            plan.dsp[i].sends[diagnostic_bus]=1;
+            plan.dsp[i].enabled=1;
+        }
+    }
     uint64_t total = plan.frames;
+    int dsp = 0;
+    for (uint32_t i=0;i<plan.count;++i) dsp |= plan.dsp[i].enabled;
+    if (dry_reference) {
+        /* Explicit before-DSP witness, never a successful fallback for a refused plan. */
+        for (uint32_t i=0;i<plan.count;++i) plan.dsp[i].enabled=0;
+        dsp=0;
+    }
     if (loop) {
+        if (dsp) { fprintf(stderr,"pending:A5-loop-stop: DSP loop override stop/release is OPEN\n"); return -1; }
         if (plan.count != 1) return -1;
         const P4GoldenCueWave *wave = &plan.waves[0];
         if (!wave->loop || !wave->loop_end) return -1;
@@ -191,17 +243,23 @@ static int mix(const P4GoldenAcb *acb, const P4GoldenAwb *bank, uint32_t id, int
     p4snd_use_offline();
     P4SndGoldenCue *p = NULL;
     reason[0] = 0;
-    int result = p4snd_golden_cue_start(&p, acb, bank, id, category, loop, reason, sizeof reason);
+    int result = p4snd_golden_cue_start_planned(&p, acb, bank, &plan, category, loop, reason, sizeof reason);
     if (result) { fprintf(stderr, "%s\n", reason); p4snd_shutdown(); return result; }
     FILE *f = wav_open(path, frames, 2, P4SND_RATE);
     if (!f) { p4snd_golden_cue_destroy(p); p4snd_shutdown(); return -1; }
     double energy = 0;
     uint32_t done = 0;
     float output[240 * 2];
-    while (done < frames) {
-        unsigned n = frames - done; if (n > 240) n = 240;
+    while (done < frames || (dsp && !p4snd_golden_cue_done(p))) {
+        unsigned n = dsp ? 240 : frames - done; if (n > 240) n = 240;
+        if (done > (UINT32_MAX-36)/4-n) { result=-1; break; }
         if (p4snd_golden_cue_update(p)) { result = -1; break; }
         p4snd_render(output, (int)n);
+        if (dsp && p4snd_golden_cue_done(p)) {
+            uint64_t end=p4snd_golden_cue_output_frames(p);
+            if (end<done || end>done+n) { result=-1; break; }
+            n=(unsigned)(end-done);
+        }
         for (unsigned i = 0; i < n * 2; ++i) {
             int value = (int)lrint(output[i] * 32767.0f);
             energy += (double)value * value;
@@ -210,10 +268,22 @@ static int mix(const P4GoldenAcb *acb, const P4GoldenAwb *bank, uint32_t id, int
         done += n;
     }
     if (p4snd_golden_cue_update(p) || (loop ? p4snd_golden_cue_done(p) : !p4snd_golden_cue_done(p))) result = -1;
+    if (dsp) {
+        frames=done;
+        if (fseek(f,4,SEEK_SET) || word(f,36+frames*4,4) ||
+            fseek(f,40,SEEK_SET) || word(f,frames*4,4)) result=-1;
+    }
     if (fclose(f)) result = -1;
     if (result) remove(path);
-    else printf("{\"frames\":%u,\"rate\":48000,\"channels\":2,\"rms\":%.9g,\"seconds\":%.9g}\n",
-                frames, frames ? sqrt(energy / ((double)frames * 2)) : 0, (double)frames / 48000);
+    else {
+        printf("{\"frames\":%u,\"voice_bound_frames\":%llu,\"dsp\":%s,\"dry_reference\":%s,\"diagnostic_bus\":%d,\"rate\":48000,\"channels\":2,\"rms\":%.9g,\"seconds\":%.9g",
+               frames,(unsigned long long)plan.frames,dsp ? "true" : "false",dry_reference ? "true" : "false",diagnostic_bus,
+               frames ? sqrt(energy / ((double)frames * 2)) : 0, (double)frames / 48000);
+        const char *refusal=NULL;
+        const char *fallback=p4snd_golden_cue_fallback(p,&refusal);
+        print_qualification(fallback,refusal);
+        printf("}\n");
+    }
     p4snd_golden_cue_destroy(p); p4snd_shutdown();
     return result;
 }
@@ -316,6 +386,13 @@ done:
 }
 int main(int argc, char **argv)
 {
+#ifdef P4CFG_CONSOLE
+    const char *config = getenv("P4PC_CONFIG");
+    if (!config || !*config) {
+        fprintf(stderr, "headless audio requires P4PC_CONFIG=<private INI path> or none\n");
+        return 2;
+    }
+#endif
     if (argc == 2 && !strcmp(argv[1], "--group-mix")) return group_mix(0) ? 1 : 0;
     if (argc == 2 && !strcmp(argv[1], "--group-delay")) return group_mix(8) ? 1 : 0;
     if (argc == 2 && !strcmp(argv[1], "--ps2")) {
@@ -328,6 +405,9 @@ int main(int argc, char **argv)
         puts("PS2: Golden audio not opened"); return 0;
     }
     p4cfg_load();
+    /* Supplied deterministic witness seeds, not an asserted retail clock seed. */
+    p4_golden_rng_seed(&global_rng[0],0x4d386433);
+    p4_golden_rng_seed(&global_rng[1],0x776f726b);
     if (argc == 2 && (!strcmp(argv[1], "--batch") || !strcmp(argv[1], "--batch-qualify"))) {
 #ifdef _WIN32
         _setmode(_fileno(stdin), _O_BINARY);
@@ -373,14 +453,24 @@ int main(int argc, char **argv)
         if (!result) printf("{\"acf_profile\":%u}\n", acf.profile);
     } else if (!strcmp(argv[1], "--inspect") || !strcmp(argv[1], "--awb")) {
         P4GoldenAcf acf = {0};
-        if (argc == 3 || (argc == 4 && !load_acf(argv[3], &acf)))
-            result = inspect(bytes, size, !strcmp(argv[1], "--awb"), acf.profile ? &acf : NULL, NULL, 0);
+        P4GoldenAwb bank = {0};
+        uint8_t *bank_bytes = NULL;
+        int configured = argc == 3 || ((argc == 4 || argc == 5) && !load_acf(argv[3], &acf));
+        if (configured && argc == 5) {
+            size_t bank_size;
+            bank_bytes = read_file(argv[4], &bank_size);
+            configured = bank_bytes && !p4_golden_awb_open(&bank,bank_bytes,bank_size);
+        }
+        if (configured)
+            result = inspect(bytes, size, !strcmp(argv[1], "--awb"), acf.profile ? &acf : NULL, bank_bytes ? &bank : NULL, 0);
+        p4_golden_awb_close(&bank); free(bank_bytes);
     }
     else if (!strcmp(argv[1], "--decode") && argc == 4) result = decode((P4GoldenSpan){bytes, size}, 0, argv[3], 0);
     else if (!strcmp(argv[1], "--plan") && argc >= 5) {
         P4GoldenAcb acb;
         if (!p4_golden_acb_open(&acb, bytes, size)) {
             P4GoldenCue cue;
+            P4GoldenCuePlan plan;
             Injected draw = {0};
             uint32_t default_id = (uint32_t)strtoul(argv[3], NULL, 10);
             if (!p4_golden_acb_cue(&acb, default_id, &cue) &&
@@ -393,7 +483,7 @@ int main(int argc, char **argv)
                     draw.value = *separator == ':' ? (uint32_t)strtoul(separator + 1, NULL, 10) : first;
                     if (i > 4) printf(",");
                     if (p4_golden_acb_cue(&acb, id, &cue)) printf("{\"ok\":false,\"reason\":\"A8: invalid selected cue ID\"}");
-                    else print_plan(&acb, &cue);
+                    else print_plan(&acb, &cue, NULL, &plan);
                 }
                 printf("],\"last_upper\":%u,\"draw_calls\":%u}\n", draw.upper, draw.calls);
                 result = 0;
@@ -408,25 +498,29 @@ int main(int argc, char **argv)
             p4_golden_awb_close(&bank);
         }
     }
-    else if ((!strcmp(argv[1], "--cue-decode") || !strcmp(argv[1], "--mix") || !strcmp(argv[1], "--mix-loop")) && (argc == 7 || argc == 8)) {
+    else if ((!strcmp(argv[1], "--cue-decode") || !strcmp(argv[1], "--mix") || !strcmp(argv[1], "--dry-mix") || !strcmp(argv[1], "--mix-loop") ||
+              !strcmp(argv[1], "--mix-BUS1") || !strcmp(argv[1], "--mix-BUS2")) && (argc == 7 || argc == 8)) {
         P4GoldenAcb acb;
         P4GoldenAwb bank = {0};
         uint8_t *bank_bytes = NULL;
         if (!p4_golden_acb_open(&acb, bytes, size)) {
             size_t bank_size;
             P4GoldenAcf acf = {0};
-            int configured = argc == 7 || (!load_acf(argv[7], &acf) && !p4_golden_acb_set_dry_acf(&acb, &acf));
+            int configured = (argc == 7 || (!load_acf(argv[7], &acf) && !p4_golden_acb_set_dry_acf(&acb, &acf))) && !seed_player(&acb);
             if (configured && strcmp(argv[3], "-")) bank_bytes = read_file(argv[3], &bank_size);
             if (!configured || (strcmp(argv[3], "-") && (!bank_bytes || p4_golden_awb_open(&bank, bank_bytes, bank_size)))) result = -1;
             else {
                 uint32_t id = (uint32_t)strtoul(argv[4], NULL, 10);
-                if (strcmp(argv[1], "--cue-decode")) result = mix(&acb, &bank, id, atoi(argv[5]), argv[6], !strcmp(argv[1], "--mix-loop"));
+                if (strcmp(argv[1], "--cue-decode")) result = mix(&acb, &bank, id, atoi(argv[5]), argv[6], !strcmp(argv[1], "--mix-loop"), !strcmp(argv[1], "--dry-mix"),
+                    !strcmp(argv[1], "--mix-BUS1") ? 1 : (!strcmp(argv[1], "--mix-BUS2") ? 2 : 0));
                 else {
                     P4GoldenCue cue; P4GoldenCueWave w;
                     if (!p4_golden_acb_cue(&acb, id, &cue) && p4_golden_acb_resolve(&acb, &cue, &w, 1) == 1) {
                         const P4GoldenAwb *b = w.streaming ? &bank : &acb.memory;
                         const P4GoldenWave *source = p4_golden_awb_find(b, w.id);
-                        if (source) result = decode(source->payload, b->subkey, argv[6], w.samples);
+                        P4GoldenHcaInfo info;
+                        if (source && !p4_golden_hca_info(source->payload.bytes,source->payload.size,&info))
+                            result = decode(source->payload, b->subkey, argv[6], p4_golden_acb_source_frames(&w,&info));
                     }
                 }
             }

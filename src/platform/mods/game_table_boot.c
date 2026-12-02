@@ -178,12 +178,6 @@ static int derived_definition(const P4PackageProvider *provider, const P4Package
 {
     char error[192];
     uint32_t inputs = 0;
-    if (golden_requested) {
-        for (size_t i = 0; i < count; ++i)
-            if (fields[i].key && fields[i].value && !strcmp(fields[i].key, "producer") &&
-                !strcmp(fields[i].value, "p4pc:golden"))
-                return refuse(provider, "p4pc:golden overlay cannot be selected in Golden mode");
-    }
     if (p4_game_tables_derived_select(provider, fields, count, &inputs, error, sizeof error))
         return refuse(provider, error);
     P4GameTablesDefinitionBuilder *builder = p4_game_tables_boot_builder();

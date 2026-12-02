@@ -50,7 +50,9 @@ typedef struct CompleteParticipant {
 } CompleteParticipant;
 static const char *const participant_keys[] = {
     "item", "skill", "persona", "enemy", "table-source", "table-derived", "element", "element-route",
-    "element-ai", "element-knowledge", "element-ui"
+    "element-ai", "element-knowledge", "element-ui",
+    /* Golden mode's retained sidecars (golden_battle_rows.c, golden_items_native.c): after every table they extend. */
+    "golden-rows", "golden-items"
 };
 enum { COMPLETE_COUNT = sizeof participant_keys / sizeof participant_keys[0] };
 static CompleteParticipant participants[COMPLETE_COUNT];

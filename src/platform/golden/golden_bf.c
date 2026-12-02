@@ -1,11 +1,18 @@
 #include "golden_bf.h"
 #include <string.h>
 
+static const uint32_t golden_added_commands[] = {148,8468,8469,8470,8471,8472,8473,8474,8479,8481,8484,8485};
+int p4_golden_bf_command_added(uint32_t command)
+{
+    for (unsigned i = 0; i < sizeof golden_added_commands / sizeof golden_added_commands[0]; ++i)
+        if (golden_added_commands[i] == command) return 1;
+    return 0;
+}
 int p4_golden_bf_tables(P4GameMode mode, P4GoldenBfTables *out,
                         const P4GoldenBfNativeGroup original[4])
 {
     static const uint32_t counts[4] = {121,51,276,61};
-    static const uint32_t added[] = {148,8468,8469,8470,8471,8472,8473,8474,8479,8481,8484,8485};
+    const uint32_t *added = golden_added_commands;
     if (mode == P4_GAME_MODE_PS2) return 0;
     if (mode != P4_GAME_MODE_GOLDEN || !out || !original) return -1;
     for (unsigned group = 0; group < 4; ++group)
@@ -19,7 +26,7 @@ int p4_golden_bf_tables(P4GameMode mode, P4GoldenBfTables *out,
             destinations[group][i].arity = entry->arity;
         }
     }
-    for (unsigned i = 0; i < sizeof added / sizeof added[0]; ++i) {
+    for (unsigned i = 0; i < sizeof golden_added_commands / sizeof golden_added_commands[0]; ++i) {
         uint32_t command = added[i];
         P4GoldenBfCommand *entry = destinations[command >> 12] + (command & 0xfff);
         entry->native_function = 0;

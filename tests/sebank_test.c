@@ -141,9 +141,23 @@ static void check_bank(const char *name)
             P4SqEvent ev;
             int r;
             int ended = 0;
+            /* where each event's delta and status byte sit, and the loop ends' targets, to check a loop lands on an event */
+            uint32_t delta_at[512], status_at[512], loop_to[16], before = 0, sp;
+            int loop_kind[16];
+            unsigned nev = 0, nloop = 0, li, ei;
 
             sequences++;
-            while ((r = p4sq_next_event(q, &pos, &ev)) > 0) {
+            while (before = pos, (r = p4sq_next_event(q, &pos, &ev)) > 0) {
+                for (sp = before; sp < q->len && (q->events[sp] & 0x80); sp++) {
+                }
+                if (nev < 512) {
+                    delta_at[nev] = before;
+                    status_at[nev++] = sp + 1;
+                }
+                if (ev.type == P4SQ_META && ev.loop_kind >= 0 && nloop < 16) {
+                    loop_to[nloop] = ev.loop_offset - q->head;
+                    loop_kind[nloop++] = ev.loop_kind;
+                }
                 if (ev.type == P4SQ_END) {
                     ended = 1;
                     break;
@@ -157,12 +171,22 @@ static void check_bank(const char *name)
                         failf(name, "note names a tone the bank lacks", s * 256 + k, ev.tone);
                     }
                 }
-                if (ev.type == P4SQ_META && ev.loop_kind >= 0 && (ev.loop_offset < 8 || ev.loop_offset - 8 >= q->len)) {
+                if (ev.type == P4SQ_META && ev.loop_kind >= 0 && (ev.loop_offset < q->head || ev.loop_offset - q->head >= q->len)) {
                     failf(name, "sequence loop jumps outside the sequence", s * 256 + k, ev.loop_offset);
                 }
             }
             if (!ended) {
                 failf(name, "sequence does not reach its end marker", s * 256 + k, r);
+            }
+            for (li = 0; li < nloop; li++) {
+                int hit = 0;
+
+                for (ei = 0; ei < nev; ei++) {
+                    hit |= (loop_kind[li] == 1 ? status_at[ei] : delta_at[ei]) == loop_to[li];
+                }
+                if (!hit) {
+                    failf(name, "sequence loop does not land on an event (kind 1: its status byte; kind 0: its delta)", s * 256 + k, loop_to[li]);
+                }
             }
         }
     }

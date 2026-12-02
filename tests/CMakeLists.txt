@@ -11,7 +11,7 @@ unset(_p4_test_modules)
 # Golden mode provide their own selector; the remaining table cohorts use PS2.
 get_property(_p4_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
 foreach(_p4_target IN LISTS _p4_targets)
-  if(NOT _p4_target MATCHES "^(game_personas_test|game_skills_test|game_data_edit_test|golden_mode_pipeline_test|golden_mode_image_test)(64w|64)?$")
+  if(NOT _p4_target MATCHES "^(game_personas_test|game_skills_test|game_skills_native_test|game_data_edit_test|golden_mode_pipeline_test|golden_mode_image_test)(64w|64)?$")
     get_target_property(_p4_sources ${_p4_target} SOURCES)
     if("${_p4_sources}" MATCHES "/game_(personas|personas_native|skills|skills_native|table_derived)\\.c")
       target_sources(${_p4_target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/game_mode_ps2_stub.c")

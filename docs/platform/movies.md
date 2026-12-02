@@ -49,6 +49,9 @@ The game's own `movieNativeTaskUpdate` still controls skip/fade/end. Opening mov
 Start `0x800`. A task ends in state 6 after skip, table fade-out or player end/error.
 An allocation returning no task is not a successfully played movie.
 
+Golden's VP9 movies on Android decode on the hardware decoder and are scaled on the GPU, with libavcodec and libswscale as the fallback and the desktop path:
+[hardware decode](../golden_mode/movies.md#hardware-decode-android), [measurements](../movie_player.md#7-goldens-movies-on-android-hardware-decode-and-gpu-scaling).
+
 ## Picture fitting
 
 `video.movie_fit` (`P4PC_MOVIE_FIT`) defaults to `bars`, preserving the original

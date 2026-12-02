@@ -89,7 +89,7 @@ int main(void)
     CHECK(!p4_golden_domain_map_build(&map, &shape, reason, sizeof reason));
     CHECK(!p4_golden_load(&source, directory, reason, sizeof reason));
     CHECK(!p4_golden_extra_load(&extra, directory, reason, sizeof reason));
-    CHECK(!p4_golden_mode_identity_load(&identity, &artifacts, directory, &source, &extra, &map, reason, sizeof reason));
+    CHECK(!p4_golden_mode_identity_load(&identity, &artifacts, directory, &source, &extra, &map, NULL, reason, sizeof reason));
     size_t literal_count, archive_sources = 0;
     const P4GoldenLiteralSource *literals = p4_golden_image_literal_sources(&literal_count);
     for (size_t i = 0; i < literal_count; ++i) if (literals[i].member_chain[0]) {

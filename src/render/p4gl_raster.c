@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "p4gl_gl.h"
+#include "../platform/config/p4cfg.h"
 #include "p4gl_readback.h"
 #include "p4gl.h"
 #include "p4pc/gmem.h"
@@ -277,72 +278,113 @@ static void captureRaster(const P4RwRaster *r, RasterSlot *s, const uint8_t *rgb
     p4_texture_dump_submit(&pixels,origin,s->content->source.key,s->content->key);
 }
 
-/* Converts the linear shadow to RGBA8 (width * height * 4 bytes). */
-static void convertToRgba8(const P4RwRaster *r, const uint8_t *src, uint8_t *dst)
+/* The CLUT as RGBA8 entries (paletteEntry of each index), once per texture: the per-pixel lookup of a 256-colour texture was a G2H, the CSM1 index swizzle and the
+ * alpha scaling for every pixel. */
+static void paletteLut(const P4RwRaster *r, int csm1, uint32_t entries, uint8_t lut[][4])
+{
+    for (uint32_t i = 0; i < entries; i++) {
+        paletteEntry(r, i, csm1, lut[i]);
+    }
+}
+
+/* Converts the linear shadow to RGBA8 (width * height * 4 bytes) and returns the smallest and largest alpha of the result (noteAlphaRange's input), one pass
+ * and one loop per format. */
+static void convertToRgba8(const P4RwRaster *r, const uint8_t *src, uint8_t *dst, uint8_t *alphaLo, uint8_t *alphaHi)
 {
     const uint32_t base = formatBase(r);
     const int32_t w = r->width;
     const int32_t h = r->height;
     const int32_t stride = r->stride;
+    uint8_t lo = 255, hi = 0;
+    uint8_t lut[256][4];
 
+    if (base == 0x2000u) {
+        paletteLut(r, 1, 256, lut);
+    } else if (base == 0x4000u) {
+        paletteLut(r, 0, 16, lut);
+    }
     for (int32_t y = 0; y < h; y++) {
         const uint8_t *row = src + (size_t)y * (size_t)stride;
-        for (int32_t x = 0; x < w; x++) {
-            uint8_t *o = dst + ((size_t)y * (size_t)w + (size_t)x) * 4u;
-            switch (base) {
-            case 0x0100u: { /* 1555: bit 15 alpha, 14-10 R, 9-5 G, 4-0 B */
+        uint8_t *o = dst + (size_t)y * (size_t)w * 4u;
+
+        switch (base) {
+        case 0x0100u: /* 1555: bit 15 alpha, 14-10 R, 9-5 G, 4-0 B */
+            for (int32_t x = 0; x < w; x++, o += 4) {
                 uint32_t p = (uint32_t)row[2 * x] | ((uint32_t)row[2 * x + 1] << 8);
                 o[0] = expand5((p >> 10) & 31u);
                 o[1] = expand5((p >> 5) & 31u);
                 o[2] = expand5(p & 31u);
                 o[3] = (p & 0x8000u) ? 255 : 0;
-                break;
+                lo = o[3] < lo ? o[3] : lo;
+                hi = o[3] > hi ? o[3] : hi;
             }
-            case 0x0200u: { /* 565 */
+            break;
+        case 0x0200u: /* 565 */
+            for (int32_t x = 0; x < w; x++, o += 4) {
                 uint32_t p = (uint32_t)row[2 * x] | ((uint32_t)row[2 * x + 1] << 8);
                 o[0] = expand5((p >> 11) & 31u);
                 o[1] = expand6((p >> 5) & 63u);
                 o[2] = expand5(p & 31u);
                 o[3] = 255;
-                break;
             }
-            case 0x0300u: { /* 4444: A 15-12, R 11-8, G 7-4, B 3-0 */
+            if (w > 0) lo = hi = 255;
+            break;
+        case 0x0300u: /* 4444: A 15-12, R 11-8, G 7-4, B 3-0 */
+            for (int32_t x = 0; x < w; x++, o += 4) {
                 uint32_t p = (uint32_t)row[2 * x] | ((uint32_t)row[2 * x + 1] << 8);
                 o[0] = expand4((p >> 8) & 15u);
                 o[1] = expand4((p >> 4) & 15u);
                 o[2] = expand4(p & 15u);
                 o[3] = expand4((p >> 12) & 15u);
-                break;
+                lo = o[3] < lo ? o[3] : lo;
+                hi = o[3] > hi ? o[3] : hi;
             }
-            case 0x0400u: /* LUM8 */
+            break;
+        case 0x0400u: /* LUM8 */
+            for (int32_t x = 0; x < w; x++, o += 4) {
                 o[0] = o[1] = o[2] = row[x];
                 o[3] = 255;
-                break;
-            case 0x0600u: /* 888 */
+            }
+            if (w > 0) lo = hi = 255;
+            break;
+        case 0x0600u: /* 888 */
+            for (int32_t x = 0; x < w; x++, o += 4) {
                 o[0] = row[3 * x];
                 o[1] = row[3 * x + 1];
                 o[2] = row[3 * x + 2];
                 o[3] = 255;
-                break;
-            case 0x2000u: /* PAL8 */
-                paletteEntry(r, row[x], 1, o);
-                break;
-            case 0x4000u: { /* PAL4: low nibble is the even pixel */
-                uint8_t byte = row[x / 2];
-                uint32_t index = (x & 1) ? (byte >> 4) : (byte & 15u);
-                paletteEntry(r, index, 0, o);
-                break;
             }
-            case 0x0500u: /* 8888: RGBA byte order */
-            default:
-                o[0] = row[4 * x];
-                o[1] = row[4 * x + 1];
-                o[2] = row[4 * x + 2];
-                o[3] = row[4 * x + 3];
-                break;
+            if (w > 0) lo = hi = 255;
+            break;
+        case 0x2000u: /* PAL8 */
+            for (int32_t x = 0; x < w; x++, o += 4) {
+                const uint8_t *e = lut[row[x]];
+                memcpy(o, e, 4);
+                lo = e[3] < lo ? e[3] : lo;
+                hi = e[3] > hi ? e[3] : hi;
             }
+            break;
+        case 0x4000u: /* PAL4: low nibble is the even pixel */
+            for (int32_t x = 0; x < w; x++, o += 4) {
+                const uint8_t byte = row[x / 2];
+                const uint8_t *e = lut[(x & 1) ? (byte >> 4) : (byte & 15u)];
+                memcpy(o, e, 4);
+                lo = e[3] < lo ? e[3] : lo;
+                hi = e[3] > hi ? e[3] : hi;
+            }
+            break;
+        case 0x0500u: /* 8888: RGBA byte order */
+        default:
+            for (int32_t x = 0; x < w; x++, o += 4) {
+                memcpy(o, row + 4 * (size_t)x, 4);
+                lo = o[3] < lo ? o[3] : lo;
+                hi = o[3] > hi ? o[3] : hi;
+            }
+            break;
         }
     }
+    *alphaLo = lo;
+    *alphaHi = hi;
 }
 
 static int isUploadableType(const P4RwRaster *r)
@@ -399,21 +441,14 @@ static void uploadRgba8(RasterSlot *s, int32_t w, int32_t h, const uint8_t *rgba
 /* The alpha range of a texture's pixels, kept for the alpha-test pass culling of the atomic draw (p4gl_passcull.h): a draw whose fragment alpha cannot reach the
  * test's threshold, or cannot fall short of it, needs only one of the two passes the GS's FB_ONLY failure mode costs. Only a plain texture raster of power-of-two size
  * qualifies: a padded texture's transparent margin and a frame or camera texture's GPU-written pixels are not in these bytes. */
-static void noteAlphaRange(const P4RwRaster *r, RasterSlot *s, const uint8_t *rgba)
+static void noteAlphaRange(const P4RwRaster *r, RasterSlot *s, uint8_t lo, uint8_t hi)
 {
     const uint32_t type = r->cType & P4_RASTER_TYPE_MASK;
     const int32_t w = r->width, h = r->height;
-    uint8_t lo = 255, hi = 0;
 
     s->aKnown = 0;
     if ((type != P4_RASTER_TYPE_NORMAL && type != P4_RASTER_TYPE_TEXTURE) || s->frame || w <= 0 || h <= 0 || pow2Ceil(w) != w || pow2Ceil(h) != h) {
         return;
-    }
-    for (size_t i = 3, n = (size_t)w * (size_t)h * 4u; i < n; i += 4) {
-        const uint8_t a = rgba[i];
-
-        lo = a < lo ? a : lo;
-        hi = a > hi ? a : hi;
     }
     s->aLo = lo;
     s->aHi = hi;
@@ -443,14 +478,15 @@ static int uploadRaster(P4RwRaster *r, RasterSlot *s)
     }
     const size_t count = (size_t)r->width * (size_t)r->height * 4u;
     uint8_t *rgba = malloc(count);
+    uint8_t alphaLo, alphaHi;
     if (rgba == NULL) {
         fprintf(stderr, "p4gl: out of memory converting a %dx%d raster\n", r->width, r->height);
         return 1;
     }
-    convertToRgba8(r, s->pixels, rgba);
+    convertToRgba8(r, s->pixels, rgba, &alphaLo, &alphaHi);
     if (p4_texture_dump_active()) captureRaster(r,s,rgba);
     uploadRgba8(s, r->width, r->height, rgba);
-    noteAlphaRange(r, s, rgba);
+    noteAlphaRange(r, s, alphaLo, alphaHi);
     free(rgba);
     return 0;
 }
@@ -1018,6 +1054,7 @@ static void frameCopy(RasterSlot *s)
 {
     int w;
     int h;
+    int copyW, copyH;
     GLint readFramebuffer = 0, drawFramebuffer = 0;
 
     if (!p4gl_gl_draw_enabled() || !p4gl_target_pixel_size(&w, &h)) {
@@ -1025,6 +1062,18 @@ static void frameCopy(RasterSlot *s)
     }
     if (p4_content_sources_enabled)
         p4gl_raster_content_exclude(s->key,P4_TEXTURE_FRAMEBUFFER);
+    {
+        /* video.feedback = native (the default): at an enhanced resolution the previous frame is kept at the native sample grid (a LINEAR reduction) and the draws that blend it
+         * in sample it stretched, as the PS2's 640x448 frame was. At the native resolution (scale:1) the copy is the frame itself, as before. */
+        const unsigned nativeW = p4gl_aspect_native_width();
+
+        copyW = w;
+        copyH = h;
+        if (p4cfg_video()->feedbackNative && nativeW != 0 && w > (int)nativeW && h > 448) {
+            copyW = (int)nativeW;
+            copyH = 448;
+        }
+    }
     p4gl_glGetIntegerv(0x8CAAu /* GL_READ_FRAMEBUFFER_BINDING */, &readFramebuffer);
     p4gl_glGetIntegerv(0x8CA6u /* GL_DRAW_FRAMEBUFFER_BINDING */, &drawFramebuffer);
     if (s->texture == 0) {
@@ -1035,11 +1084,11 @@ static void frameCopy(RasterSlot *s)
         p4gl_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         p4gl_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     }
-    if (s->texW != w || s->texH != h) {
+    if (s->texW != copyW || s->texH != copyH) {
         p4gl_glBindTexture(GL_TEXTURE_2D, s->texture);
-        p4gl_glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
-        s->texW = w;
-        s->texH = h;
+        p4gl_glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, copyW, copyH, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        s->texW = copyW;
+        s->texH = copyH;
     }
     s->aKnown = 0;
     if (sCopyFbo == 0) {
@@ -1048,7 +1097,7 @@ static void frameCopy(RasterSlot *s)
     p4gl_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sCopyFbo);
     p4gl_glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
                                 s->texture, 0);
-    p4gl_glBlitFramebuffer(0, 0, w, h, 0, h, w, 0, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    p4gl_glBlitFramebuffer(0, 0, w, h, 0, copyH, copyW, 0, GL_COLOR_BUFFER_BIT, copyW != w || copyH != h ? GL_LINEAR : GL_NEAREST);
     p4gl_glBindFramebuffer(GL_READ_FRAMEBUFFER, (GLuint)readFramebuffer);
     p4gl_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, (GLuint)drawFramebuffer);
 }

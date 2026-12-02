@@ -755,7 +755,7 @@ fn platformFlags(c: *Ctx) void {
             c.base_c = c.strs(&.{c.fmt("--target={s}", .{c.default_triple})});
             c.base_link = c.base_c;
             c.target_flags = &.{ "-DP4_PC=1", "-ffp-contract=off", "-D_FILE_OFFSET_BITS=64", "-D_FORTIFY_SOURCE=0" };
-            c.target_link_flags = &.{"-Wl,-U,_kwlnTaskDumpAll"};
+            c.target_link_flags = &.{ "-Wl,-U,_kwlnTaskDumpAll", "-Wl,-U,_p4cfg_player_run" };
             defines.append(c.a, "_FILE_OFFSET_BITS=64") catch @panic("OOM");
             c.os_src = c.src("src/platform/os/os_posix.c");
         },
@@ -910,6 +910,8 @@ const p4port_sources_head = [_][]const u8{
     "src/platform/config/p4iso.c",                "src/platform/pad/ps2_pad.c",
     "src/platform/pad/pad_sdl.c",                  "src/platform/pad/walk_script.c",             "src/platform/nav_probe.c",
     "src/platform/gport.c",                        "src/platform/diag/p4diag.c",
+    "src/platform/diag/p4latency.c",               "src/platform/diag/p4latency_install.c",
+    "src/platform/diag/p4report.c",                "src/platform/diag/p4update.c",               "src/platform/diag/p4update_net.c",
     // 120-files
     "src/platform/files/vfs.c",                    "src/platform/files/iso9660.c",               "src/platform/files/sce_file.c",
     "src/platform/files/sce_cdvd.c",               "src/platform/files/sce_adxf.c",              "src/platform/files/adxf_partition.c",
@@ -947,6 +949,7 @@ const p4port_sources_tail = [_][]const u8{
     // 190-settings
     "src/platform/config/p4settings.c",            "src/platform/config/p4settings_native.c",    "src/platform/config/mod_status_native.c",
     "src/platform/config/ui_overlay_native.c",     "src/platform/config/native_rows_native.c",   "src/platform/mods/mod_settings.c",
+    "src/platform/config/support_page.c",
     // 200-soft-double
     "src/platform/ee_heap.c",                      "src/platform/ee_dfloat.c",                   "src/platform/ee_dlibm.c",
     "src/platform/ee_decimal.c",                   "src/platform/ee_dtoa.c",                     "src/platform/ee_printf.c",
@@ -999,14 +1002,13 @@ const p4port_sources_tail = [_][]const u8{
     // 222-battle-decide
     "src/platform/mods/battle_decide.c",
     // 222-golden
-    "src/platform/golden/golden_formats.c",        "src/platform/golden/golden_source.c",        "src/platform/golden/golden_tables.c",
-    "src/platform/golden/golden_producer.c",
+    "src/platform/golden/golden_formats.c",        "src/platform/golden/golden_source.c",
     "src/platform/golden/golden_domains.c", "src/platform/golden/golden_exp.c", "src/platform/golden/golden_mode_declarations.c",
     "src/platform/golden/golden_mode_projection.c", "src/platform/golden/golden_mode_identity.c",
     "src/platform/golden/golden_mode_identity_source.c", "src/platform/golden/golden_mode_boot.c",
     "src/platform/golden/golden_mode_sources.c", "src/platform/golden/golden_mode_declare_builder.c",
     "src/platform/golden/golden_mode_cache_publish.c", "src/platform/golden/golden_mode_declare_cached.c",
-    "src/platform/golden/golden_mode_outputs.c",
+    "src/platform/golden/golden_mode_outputs.c", "src/platform/golden/golden_expanded.c",
     "src/platform/golden/golden_inheritance.c", "src/platform/golden/golden_inheritance_source.c",
     "src/platform/golden/golden_recipe.c", "src/platform/golden/golden_cmm.c", "src/platform/golden/golden_cmm_source.c",
     "src/platform/golden/golden_skill_convert.c", "src/platform/golden/golden_item_convert.c",

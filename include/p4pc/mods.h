@@ -25,6 +25,8 @@ const P4PackageInfo *p4_mods_info(size_t index);
 int p4_mods_installations_scan(const char *root, P4PackageInstallationVisitor visitor, void *user);
 int p4_mods_installations_scan_bundled(const char *root, const char *bundled_root,
                                        P4PackageInstallationVisitor visitor, void *user);
+/* One mod folder against startup's own rules (p4_package_check_directory), for installers; changes nothing. */
+int p4_mods_check_directory(const char *directory, P4PackageInfo *info, char *reason, size_t capacity);
 /* Native Config discovery using the SAME env/INI/beside-INI root resolution
  * as init. Metadata only, independent of enabled list and kill switch; no VM,
  * payload inventory or activation. Implemented by the configuration frontend. */

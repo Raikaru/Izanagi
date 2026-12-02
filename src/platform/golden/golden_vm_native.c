@@ -1,4 +1,6 @@
 #include "golden_ai_native.h"
+#include "golden_cpk_vfs.h"
+#include "p4pc/golden_bf_field.h"
 #ifdef P4_GOLDEN_AI_QUALIFICATION
 #include "golden_ai_qualification.h"
 #include <stdio.h>
@@ -166,6 +168,31 @@ static int golden(P4GameMode mode,P4GoldenAi *unused,uint32_t command,
     P4_G8(running->work+0x4f)=(uint8_t)result->type;
     P4_G32(running->work+0x10c)=(uint32_t)result->value;
     return handled;
+}
+/* Load-time BF gate provider (G-D1): PS2 table entries come from the live guest tables. The twelve Golden-only
+ * AI commands count as implemented only for battle scripts, where the wide VM runs them; a field or event
+ * script that calls one would index the PS2 table out of range, so it is refused. */
+static int contains_ci(const char *text,const char *word)
+{
+    for(;*text;++text) {
+        const char *a=text,*b=word;
+        while(*a && *b && (*a>='a'&&*a<='z'?*a-32:*a)==*b) { ++a; ++b; }
+        if(!*b) return 1;
+    }
+    return 0;
+}
+int p4_golden_vm_native_bf_present(void *context,const char *key,unsigned group,unsigned index)
+{
+    static const uint32_t counts[]={121,51,276,61};
+    (void)context;
+    if(p4_golden_bf_field_registered(group,index)) return 1;
+    if(group>=4) return 0;
+    if(index<counts[group]) {
+        uint32_t base=P4_G32(0x00748530+group*8);
+        if(base && P4_G32(0x00748534+group*8)==counts[group] && P4_G32(base+index*8)) return 1;
+    }
+    return key && p4_golden_bf_command_added((group<<12)|index) &&
+        (contains_ci(key,"BTL") || contains_ci(key,"BATTLE"));
 }
 int p4_golden_vm_native_prepare(void)
 {

@@ -140,6 +140,10 @@ int p4pc_pad_sdl_take_device_reset(void)
     return r;
 }
 
+/* The latency trace (src/platform/diag/p4latency.c): a pad read's time and when the events were last pumped for it. NULL, and never called, in every other run. */
+void (*p4pc_pad_read_hook)(uint64_t now, uint64_t pump_ns, int pumped);
+static uint64_t sLastPumpNs;
+
 static void pumpEvents(void)
 {
     SDL_Event event;
@@ -152,6 +156,7 @@ static void pumpEvents(void)
         return;
     }
     last = now;
+    sLastPumpNs = now;
     SDL_PumpEvents();
     while (SDL_PollEvent(&event)) {
         int settingsEvent = sInputMode == 0;
@@ -1282,7 +1287,14 @@ void p4pc_pad_sdl_read(P4PadSnapshot *out)
     }
 
     virtualPadUpdate();
-    p4_settings_pump();
+    {
+        const uint64_t pumpBefore = sLastPumpNs;
+
+        p4_settings_pump();
+        if (p4pc_pad_read_hook != NULL) {
+            p4pc_pad_read_hook(p4_os_now_ns(), sLastPumpNs, sLastPumpNs != pumpBefore);
+        }
+    }
     if ((sSettingsActive && sSettingsActive()) || sSettingsFence) {
         int held = 0;
         if (sInputMode == 0) {

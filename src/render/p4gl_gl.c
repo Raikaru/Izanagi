@@ -8,6 +8,7 @@
 #include <SDL3/SDL.h>
 
 #include "p4gl_gl.h"
+#include "p4gl_progcache.h"
 #include "p4gl_win.h"
 #include "p4gl_profile.h"
 #include "p4gl_rt.h"
@@ -58,6 +59,10 @@ void (P4GL_APIENTRY *p4gl_glDeleteProgram)(GLuint program);
 void (P4GL_APIENTRY *p4gl_glAttachShader)(GLuint program, GLuint shader);
 void (P4GL_APIENTRY *p4gl_glLinkProgram)(GLuint program);
 void (P4GL_APIENTRY *p4gl_glGetProgramiv)(GLuint program, GLenum pname, GLint *params);
+void (P4GL_APIENTRY *p4gl_glProgramParameteri)(GLuint program, GLenum pname, GLint value);
+void (P4GL_APIENTRY *p4gl_glGetProgramBinary)(GLuint program, GLsizei bufSize, GLsizei *length, GLenum *binaryFormat, void *binary);
+void (P4GL_APIENTRY *p4gl_glProgramBinary)(GLuint program, GLenum binaryFormat, const void *binary, GLsizei length);
+static int sBinaryFns; /* the three program-binary entry points resolved (they are optional: P4GL_CAP_PROGRAM_BINARY says whether the context also supports them) */
 void (P4GL_APIENTRY *p4gl_glUseProgram)(GLuint program);
 GLint (P4GL_APIENTRY *p4gl_glGetUniformLocation)(GLuint program, const GLchar *name);
 void (P4GL_APIENTRY *p4gl_glUniform2f)(GLint location, GLfloat v0, GLfloat v1);
@@ -102,6 +107,8 @@ void (P4GL_APIENTRY *p4gl_glGetIntegerv)(GLenum pname, GLint *data);
 
 static int sIsEs;
 static char sRenderer[200];   /* GL_RENDERER of the loaded context (context_probe) */
+static char sDriverId[400];  /* GL_VERSION | GL_RENDERER | GL_VENDOR of the loaded context (context_probe), the program cache's driver identity */
+static int sProgCache = -1;   /* -1 not decided yet, 0 off, 1 on (progcache_usable) */
 static int sBorderNative = 1;
 
 int p4gl_gl_is_es(void)
@@ -182,13 +189,13 @@ int p4gl_gl_round_bias(void)
     return sRoundBias;
 }
 
-/* Not inlined: the CRT guard names a host call (this function's fprintf) after the function that holds it, and the reviewed caller list (config/crt_host_adapters.json) must not depend on a compiler's inlining. */
-__attribute__((noinline)) GLuint p4gl_gl_compile_shader(GLenum stage, const char *body, const char *what)
+/* The pieces of text a stage's source is made of (the shared header, the probe defines, the body): what the compiler gets, and what the program cache keys on. */
+static const char *const *sStagePieces; /* extra pieces of fragment source (defines) for the program being built: p4gl_gl_build_program_defs */
+static int sStagePieceCount;
+
+static GLint stage_sources(GLenum stage, const char *body, const GLchar *sources[16])
 {
-    const GLchar *sources[6];
     GLint count = 0;
-    GLint ok = GL_FALSE;
-    GLuint shader = p4gl_glCreateShader(stage);
 
     sources[count++] = sIsEs ? kGlslHeaderEs : kGlslHeaderGl;
     if (sTieBias) {
@@ -200,8 +207,22 @@ __attribute__((noinline)) GLuint p4gl_gl_compile_shader(GLenum stage, const char
         }
         sources[count++] = kGlslGsAlpha;
         sources[count++] = kGlslBorder;
+        for (int i = 0; i < sStagePieceCount && count < 15; i++) {
+            sources[count++] = sStagePieces[i];
+        }
     }
     sources[count++] = body;
+    return count;
+}
+
+/* Not inlined: the CRT guard names a host call (this function's fprintf) after the function that holds it, and the reviewed caller list (config/crt_host_adapters.json) must not depend on a compiler's inlining. */
+__attribute__((noinline)) GLuint p4gl_gl_compile_shader(GLenum stage, const char *body, const char *what)
+{
+    const GLchar *sources[16];
+    GLint ok = GL_FALSE;
+    GLuint shader = p4gl_glCreateShader(stage);
+    const GLint count = stage_sources(stage, body, sources);
+
     p4gl_glShaderSource(shader, count, sources, NULL);
     p4gl_glCompileShader(shader);
     p4gl_glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
@@ -299,6 +320,8 @@ static void context_probe(void)
         version = "";
     }
     snprintf(sRenderer, sizeof sRenderer, "%s", renderer != NULL ? renderer : "");
+    snprintf(sDriverId, sizeof sDriverId, "%s|%s|%s", version, renderer != NULL ? renderer : "", vendor != NULL ? vendor : "");
+    sProgCache = -1;
     sIsEs = strncmp(version, "OpenGL ES", 9) == 0;
     sscanf(version + (sIsEs ? 10 : 0), "%d.%d", &major, &minor);
     sBorderNative = 1;
@@ -351,6 +374,43 @@ static int str_starts(const char *s, const char *prefix)
         prefix++;
     }
     return *prefix == '\0';
+}
+
+/* P4PC_GATE_RENDERER is one qualified GL_RENDERER or a '|'-separated list of them (the renderers whose frames are byte-identical, the private renderer-gates notes):
+ * the loaded renderer must equal one entry, whole and case-insensitively (an entry is never a substring match, so ANGLE's description never passes for the GPU it names). */
+static int renderer_listed(const char *list, const char *renderer)
+{
+    size_t n = strlen(renderer);
+
+    for (;;) {
+        size_t len = 0, i;
+
+        while (list[len] != '\0' && list[len] != '|') {
+            len++;
+        }
+        if (len > 0 && len == n) {
+            for (i = 0; i < len; i++) {
+                char a = list[i], b = renderer[i];
+
+                if (a >= 'A' && a <= 'Z') {
+                    a = (char)(a - 'A' + 'a');
+                }
+                if (b >= 'A' && b <= 'Z') {
+                    b = (char)(b - 'A' + 'a');
+                }
+                if (a != b) {
+                    break;
+                }
+            }
+            if (i == len) {
+                return 1;
+            }
+        }
+        if (list[len] == '\0') {
+            return 0;
+        }
+        list += len + 1;
+    }
 }
 
 static int contains_nocase(const char *hay, const char *needle)
@@ -749,12 +809,249 @@ static void errcheck_install(void)
     eTexSubImage2D = p4gl_glTexSubImage2D; p4gl_glTexSubImage2D = xTexSubImage2D;
 }
 
+/* A diagnostic's switch: off unless the environment variable of that name is "1". Callers read it once. */
+int p4gl_gl_opt_in(const char *name)
+{
+    const char *v = getenv(name);
+
+    return v != NULL && v[0] == '1';
+}
+
 /* A renderer optimisation's switch: on unless the environment variable of that name is "0" (for A/B captures and for diagnosing a driver). Callers read it once. */
 int p4gl_gl_feature(const char *name)
 {
     const char *v = getenv(name);
 
     return v == NULL || v[0] != '0';
+}
+
+/* ---- program binary cache (P4PC_PROGCACHE=0 turns it off; p4gl_progcache.h has the key and the file format) ----
+ * A program is linked from source once per driver; its binary goes to <preferences>/shadercache/<driver>-<key>.bin and later runs load it instead of compiling and
+ * linking (the first start on a driver, and every start after a driver update, still pay for the compiles). The key covers the driver's identity strings and all source
+ * text of both stages, so a changed shader or driver finds no file; a file that fails its checks or that the driver refuses is removed and the program built from source. */
+static char sProgDir[600];
+static char sProgPrefix[9]; /* the first characters of every file name of this driver */
+
+static SDL_EnumerationResult progcache_prune_entry(void *userdata, const char *dirname, const char *fname)
+{
+    unsigned *own = (unsigned *)userdata;
+    char path[900];
+
+    snprintf(path, sizeof path, "%s%s", dirname, fname);
+    if (strncmp(fname, sProgPrefix, 8) != 0) {
+        SDL_RemovePath(path); /* another driver's, or an old format's */
+    } else {
+        (*own)++;
+    }
+    return SDL_ENUM_CONTINUE;
+}
+
+static void progcache_driver_prefix(char out[9])
+{
+    P4ProgKey id;
+    char hex[33];
+
+    p4gl_progkey_init(&id);
+    p4gl_progkey_add(&id, sDriverId, strlen(sDriverId));
+    p4gl_progkey_hex(&id, hex);
+    memcpy(out, hex, 8);
+    out[8] = '\0';
+}
+
+static int progcache_usable(void)
+{
+    if (sProgCache < 0) {
+        char *pref;
+        GLint formats = 0;
+
+        sProgCache = 0;
+        if (p4gl_gl_feature("P4PC_PROGCACHE") && sBinaryFns && (sCaps & P4GL_CAP_PROGRAM_BINARY) != 0) {
+            p4gl_glGetIntegerv(GL_NUM_PROGRAM_BINARY_FORMATS, &formats);
+            pref = formats > 0 ? SDL_GetPrefPath("p4pc", "Persona4") : NULL;
+            if (pref != NULL) {
+                unsigned own = 0;
+
+                snprintf(sProgDir, sizeof sProgDir, "%sshadercache/", pref);
+                SDL_free(pref);
+                progcache_driver_prefix(sProgPrefix);
+                SDL_CreateDirectory(sProgDir);
+                SDL_EnumerateDirectory(sProgDir, progcache_prune_entry, &own);
+                if (own > 96) { /* shaders edited over many versions: start over */
+                    sProgPrefix[0] = '\0'; /* matches no name: every file is removed */
+                    SDL_EnumerateDirectory(sProgDir, progcache_prune_entry, &own);
+                    progcache_driver_prefix(sProgPrefix);
+                }
+                sProgCache = 1;
+            }
+        }
+    }
+    return sProgCache == 1;
+}
+
+static void progcache_key(P4ProgKey *key, const char *vertexBody, const char *fragmentBody)
+{
+    const GLchar *sources[16];
+    GLint n;
+
+    p4gl_progkey_init(key);
+    p4gl_progkey_add(key, sDriverId, strlen(sDriverId));
+    n = stage_sources(GL_VERTEX_SHADER, vertexBody, sources);
+    for (GLint i = 0; i < n; i++) {
+        p4gl_progkey_add(key, sources[i], strlen(sources[i]));
+    }
+    p4gl_progkey_add(key, "|", 1);
+    n = stage_sources(GL_FRAGMENT_SHADER, fragmentBody, sources);
+    for (GLint i = 0; i < n; i++) {
+        p4gl_progkey_add(key, sources[i], strlen(sources[i]));
+    }
+}
+
+static void progcache_path(char *out, size_t size, const P4ProgKey *key)
+{
+    char hex[33];
+
+    p4gl_progkey_hex(key, hex);
+    snprintf(out, size, "%s%s-%s.bin", sProgDir, sProgPrefix, hex);
+}
+
+/* A linked program from the cache, or 0. */
+static GLuint progcache_load(const P4ProgKey *key)
+{
+    char path[900];
+    size_t size = 0, length = 0;
+    uint32_t format = 0;
+    const uint8_t *binary = NULL;
+    void *file;
+    GLuint program = 0;
+    GLint ok = GL_FALSE;
+
+    progcache_path(path, sizeof path, key);
+    file = SDL_LoadFile(path, &size);
+    if (file == NULL) {
+        return 0;
+    }
+    if (p4gl_progblob_check((const uint8_t *)file, size, key, &format, &binary, &length)) {
+        program = p4gl_glCreateProgram();
+        p4gl_glProgramBinary(program, (GLenum)format, binary, (GLsizei)length);
+        p4gl_glGetProgramiv(program, GL_LINK_STATUS, &ok);
+        if (ok != GL_TRUE) {
+            p4gl_glDeleteProgram(program);
+            program = 0;
+        }
+    }
+    SDL_free(file);
+    if (program == 0) {
+        SDL_RemovePath(path); /* damaged, or a binary this driver no longer accepts */
+    }
+    return program;
+}
+
+static void progcache_store(const P4ProgKey *key, GLuint program)
+{
+    char path[900], tmp[920];
+    GLint length = 0;
+    GLsizei got = 0;
+    GLenum format = 0;
+    uint8_t *file;
+    SDL_IOStream *out;
+
+    p4gl_glGetProgramiv(program, GL_PROGRAM_BINARY_LENGTH, &length);
+    if (length <= 0 || length > (16 << 20)) {
+        return;
+    }
+    file = (uint8_t *)malloc(P4_PROGBLOB_HEADER + (size_t)length);
+    if (file == NULL) {
+        return;
+    }
+    p4gl_glGetProgramBinary(program, length, &got, &format, file + P4_PROGBLOB_HEADER);
+    if (got > 0 && got <= length) {
+        p4gl_progblob_header(file, key, (uint32_t)format, file + P4_PROGBLOB_HEADER, (size_t)got);
+        progcache_path(path, sizeof path, key);
+        snprintf(tmp, sizeof tmp, "%s.tmp", path);
+        out = SDL_IOFromFile(tmp, "wb");
+        if (out != NULL) {
+            const size_t total = P4_PROGBLOB_HEADER + (size_t)got;
+            const int whole = SDL_WriteIO(out, file, total) == total;
+
+            if (!SDL_CloseIO(out) || !whole || !SDL_RenamePath(tmp, path)) {
+                SDL_RemovePath(tmp);
+            }
+        }
+    }
+    free(file);
+}
+
+/* Not inlined, like p4gl_gl_compile_shader: the CRT guard names the function that holds a host call. */
+__attribute__((noinline)) GLuint p4gl_gl_build_program(const char *vertexBody, const char *fragmentBody, const char *what)
+{
+    const int cache = progcache_usable();
+    const Uint64 t0 = SDL_GetTicksNS();
+    P4ProgKey key;
+    GLuint vs, fs, program;
+    GLint ok = GL_FALSE;
+
+    if (cache) {
+        progcache_key(&key, vertexBody, fragmentBody);
+        program = progcache_load(&key);
+        if (program != 0) {
+            fprintf(stderr, "p4gl: %s program loaded from the binary cache in %.1f ms\n", what, (double)(SDL_GetTicksNS() - t0) * 1e-6);
+            return program;
+        }
+    }
+    vs = p4gl_gl_compile_shader(GL_VERTEX_SHADER, vertexBody, what);
+    fs = vs != 0 ? p4gl_gl_compile_shader(GL_FRAGMENT_SHADER, fragmentBody, what) : 0;
+    if (vs == 0 || fs == 0) {
+        if (vs != 0) {
+            p4gl_glDeleteShader(vs);
+        }
+        return 0;
+    }
+    program = p4gl_glCreateProgram();
+    if (cache) {
+        p4gl_glProgramParameteri(program, GL_PROGRAM_BINARY_RETRIEVABLE_HINT, GL_TRUE);
+    }
+    p4gl_glAttachShader(program, vs);
+    p4gl_glAttachShader(program, fs);
+    p4gl_glLinkProgram(program);
+    p4gl_glGetProgramiv(program, GL_LINK_STATUS, &ok);
+    p4gl_glDeleteShader(vs);
+    p4gl_glDeleteShader(fs);
+    if (ok != GL_TRUE) {
+        fprintf(stderr, "p4gl: %s program link failed\n", what);
+        p4gl_glDeleteProgram(program);
+        return 0;
+    }
+    if (cache) {
+        progcache_store(&key, program);
+    }
+    fprintf(stderr, "p4gl: %s program built from source in %.1f ms\n", what, (double)(SDL_GetTicksNS() - t0) * 1e-6);
+    return program;
+}
+
+/* p4gl_gl_build_program with extra pieces of source in front of the fragment body (the program cache keys on them too): one shader text, many programs, no text joined. */
+GLuint p4gl_gl_build_program_defs(const char *vertexBody, const char *fragmentBody, const char *what, const char *const *fragmentPieces, int pieceCount)
+{
+    GLuint program;
+
+    sStagePieces = fragmentPieces;
+    sStagePieceCount = pieceCount;
+    program = p4gl_gl_build_program(vertexBody, fragmentBody, what);
+    sStagePieces = NULL;
+    sStagePieceCount = 0;
+    return program;
+}
+
+void p4gl_gl_uniform_locations(GLuint program, int n, const char *const *names, GLint *out)
+{
+    int i;
+
+    if (p4gl_rt_active()) {
+        p4gl_rt_uniform_locations(program, (GLsizei)n, (const GLchar *const *)names, out);
+        return;
+    }
+    for (i = 0; i < n; i++) {
+        out[i] = p4gl_glGetUniformLocation(program, names[i]);
+    }
 }
 
 /* Per-frame averages since the last report, with the time the caller spent in the swap and in the whole present. */
@@ -915,6 +1212,8 @@ static GLenum sBlendD[4], sBlendA[4], sBlendEqD, sBlendEqA, sDepthFuncD, sDepthF
 static signed char sDepthMaskD = -1, sDepthMaskA = -1;
 static GLfloat sBlendColorD[4], sBlendColorA[4];
 static int sBlendColorSet;
+/* 0: the driver holds everything recorded (sync_state has nothing to do). Every writer of a D_ value or of an A_ value sets it. */
+static int sStateDirty = 1;
 static void (P4GL_APIENTRY *kBlendColor)(GLfloat, GLfloat, GLfloat, GLfloat);
 static signed char sColorMaskD[4] = {-1, -1, -1, -1}, sColorMaskA[4] = {-1, -1, -1, -1};
 static void cap_set(GLenum cap, int on)
@@ -928,6 +1227,7 @@ static void cap_set(GLenum cap, int on)
                 sCapD[i] = sCapA[i] = -1;
             }
             sCapD[i] = (signed char)on;
+            sStateDirty = 1;
             return;
         }
     }
@@ -936,20 +1236,22 @@ static void cap_set(GLenum cap, int on)
 }
 static void P4GL_APIENTRY wEnable(GLenum cap) { cap_set(cap, 1); }
 static void P4GL_APIENTRY wDisable(GLenum cap) { cap_set(cap, 0); }
-static void P4GL_APIENTRY wBlendFunc(GLenum s, GLenum d) { sBlendD[0] = s; sBlendD[1] = d; sBlendD[2] = s; sBlendD[3] = d; }
-static void P4GL_APIENTRY wBlendFuncSeparate(GLenum a, GLenum b, GLenum c, GLenum d) { sBlendD[0] = a; sBlendD[1] = b; sBlendD[2] = c; sBlendD[3] = d; }
-static void P4GL_APIENTRY wBlendEquation(GLenum m) { sBlendEqD = m; }
+static void P4GL_APIENTRY wBlendFunc(GLenum s, GLenum d) { sStateDirty = 1; sBlendD[0] = s; sBlendD[1] = d; sBlendD[2] = s; sBlendD[3] = d; }
+static void P4GL_APIENTRY wBlendFuncSeparate(GLenum a, GLenum b, GLenum c, GLenum d) { sStateDirty = 1; sBlendD[0] = a; sBlendD[1] = b; sBlendD[2] = c; sBlendD[3] = d; }
+static void P4GL_APIENTRY wBlendEquation(GLenum m) { sStateDirty = 1; sBlendEqD = m; }
 static void P4GL_APIENTRY wBlendColor(GLfloat r, GLfloat g, GLfloat b, GLfloat a)
 {
+    sStateDirty = 1;
     sBlendColorD[0] = r; sBlendColorD[1] = g; sBlendColorD[2] = b; sBlendColorD[3] = a;
     sBlendColorSet = 1;
 }
-static void P4GL_APIENTRY wDepthFunc(GLenum f) { sDepthFuncD = f; }
-static void P4GL_APIENTRY wDepthMask(GLboolean f) { sDepthMaskD = (signed char)f; }
-static void P4GL_APIENTRY wCullFace(GLenum m) { sCullD = m; }
-static void P4GL_APIENTRY wFrontFace(GLenum m) { sFrontD = m; }
+static void P4GL_APIENTRY wDepthFunc(GLenum f) { sStateDirty = 1; sDepthFuncD = f; }
+static void P4GL_APIENTRY wDepthMask(GLboolean f) { sStateDirty = 1; sDepthMaskD = (signed char)f; }
+static void P4GL_APIENTRY wCullFace(GLenum m) { sStateDirty = 1; sCullD = m; }
+static void P4GL_APIENTRY wFrontFace(GLenum m) { sStateDirty = 1; sFrontD = m; }
 static void P4GL_APIENTRY wColorMask(GLboolean r, GLboolean g, GLboolean b, GLboolean a)
 {
+    sStateDirty = 1;
     sColorMaskD[0] = (signed char)r; sColorMaskD[1] = (signed char)g; sColorMaskD[2] = (signed char)b; sColorMaskD[3] = (signed char)a;
 }
 static int state_pending(void)
@@ -972,6 +1274,10 @@ static void sync_state(void)
 {
     int i;
 
+    if (!sStateDirty) {
+        return;
+    }
+    sStateDirty = 0;
     for (i = 0; i < 8; i++) {
         if (sCapName[i] != 0 && sCapD[i] >= 0 && sCapD[i] != sCapA[i]) {
             (sCapD[i] ? kEnable : kDisable)(sCapName[i]);
@@ -1094,6 +1400,7 @@ void p4gl_gl_pass_end(void)
         return;
     }
     sPass.active = 0;
+    sStateDirty = 1;
     memcpy(sCapName, sPass.capName, sizeof sCapName);
     memcpy(sCapD, sPass.capD, sizeof sCapD);
     memcpy(sBlendD, sPass.blendD, sizeof sBlendD);
@@ -1133,6 +1440,7 @@ void p4gl_gl_context_reset(void)
     sUnit = 0;
     sViewportSet = 0;
     /* the recorded (D) fixed-function state is what the game asked for and stays; what the new context holds (A) is unknown */
+    sStateDirty = 1;
     for (i = 0; i < 8; i++) {
         sCapA[i] = -1;
     }
@@ -1151,9 +1459,171 @@ void p4gl_gl_clear_black(void)
         kColorMask(1, 1, 1, 1);
         kClear(GL_COLOR_BUFFER_BIT);
         memset(sColorMaskA, 0xFF, sizeof sColorMaskA);
+        sStateDirty = 1;
     } else {
         p4gl_glColorMask(1, 1, 1, 1);
         p4gl_glClear(GL_COLOR_BUFFER_BIT);
+    }
+}
+
+/* ---- the startup probes' results, kept per driver (P4PC_GLPROBE_CACHE=0 or P4PC_PROGCACHE=0 turns it off) ----
+ * The three probes below (the window's sRGB encoding, the colour output's rounding, the edge rule) draw and read back the same few pixels on every start and on
+ * every context replaced after a pause, though their results are properties of the driver. The first start on a driver measures them and writes the results to
+ * <preferences>/shadercache/<driver>-probes.bin (the program cache's folder and file container: the file belongs to the driver by its name and key, and is removed
+ * with that driver's other files when the driver changes); later starts read it and skip the probes. The key covers the driver's identity strings, the context
+ * kind and the probes' shader text. Nothing is kept when a probe was forced by its P4PC_ variable, in a CI or gate run (a gate has to measure what it judges), on
+ * a software renderer (llvmpipe's rounding follows the thread's MXCSR, not the driver), or when a probe did not complete. */
+static const char kRoundVs[] =
+    "void main() {\n"
+    "    vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\n"
+    "    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n"
+    "}\n";
+static const char kRoundFs[] =
+    "out vec4 o;\n"
+    "void main() {\n"
+    "    o = vec4(vec3(127.6 / 255.0), 1.0);\n"
+    "}\n";
+static const char kEdgeVs[] =
+    "const vec2 kP[6] = vec2[6](vec2(1.0, 1.0), vec2(3.0, 1.0), vec2(1.0, 3.0), vec2(3.0, 1.0), vec2(3.0, 3.0), vec2(1.0, 3.0));\n"
+    "void main() {\n"
+    "    vec2 p = kP[gl_VertexID];\n"
+    "    gl_Position = vec4((p.x + 0.5) / 4.0 * 2.0 - 1.0, 1.0 - (p.y + 0.5) / 4.0 * 2.0, 0.0, 1.0);\n"
+    "}\n";
+static const char kEdgeFs[] =
+    "out vec4 o;\n"
+    "void main() {\n"
+    "    o = vec4(1.0);\n"
+    "}\n";
+
+enum { P4_PROBE_WINDOW = 1, P4_PROBE_ROUND = 2, P4_PROBE_EDGE = 4, P4_PROBE_ALL = 7, P4_PROBE_WORDS = 8, P4_PROBE_FORMAT = 0x50524231u };
+/* round, tie, window encoded before the switch, window encodes now, the two first readings, GL_FRAMEBUFFER_SRGB switchable, bits of the probes that completed */
+static int32_t sProbe[P4_PROBE_WORDS];
+static int sProbeUse;                  /* the cache may be read and written for this context */
+static int sProbeHit;                  /* the results came from the cache */
+static char sProbePath[900];
+static P4ProgKey sProbeKey;
+static uint64_t sProbeNs;              /* time the probes took, for the log */
+static void (P4GL_APIENTRY *sDeleteVertexArrays)(GLsizei n, const GLuint *arrays); /* optional: resolved by p4gl_gl_load, absent from the shared table */
+
+__attribute__((noinline)) static uint64_t probe_now(void)
+{
+    return SDL_GetTicksNS();
+}
+
+/* Decides whether the cache applies to this context and reads it. */
+__attribute__((noinline)) static void probe_cache_begin(void)
+{
+    static const char *const kForced[] = {"P4PC_CI_GL_MODE", "P4PC_CI_HARDWARE_GL", "P4PC_CI_GL_RENDERER", "P4PC_GATE_RENDERER", "P4PC_OUTPUT_ROUNDING", "P4PC_WINDOW_SRGB"};
+    static const char *const kSoftware[] = {"llvmpipe", "softpipe", "swiftshader", "warp", "software", "basic render", "gdi generic"};
+    char dir[700], prefix[9];
+    char *pref;
+    size_t i, size = 0, length = 0;
+    uint32_t format = 0;
+    const uint8_t *binary = NULL;
+    void *file;
+
+    sProbeUse = sProbeHit = 0;
+    sProbeNs = 0;
+    memset(sProbe, 0, sizeof sProbe);
+    if (!p4gl_gl_feature("P4PC_PROGCACHE") || !p4gl_gl_feature("P4PC_GLPROBE_CACHE") || sDriverId[0] == '\0') {
+        return;
+    }
+    for (i = 0; i < sizeof kForced / sizeof kForced[0]; i++) {
+        if (getenv(kForced[i]) != NULL) {
+            return;
+        }
+    }
+    for (i = 0; i < sizeof kSoftware / sizeof kSoftware[0]; i++) {
+        if (contains_nocase(sRenderer, kSoftware[i])) {
+            return;
+        }
+    }
+    pref = SDL_GetPrefPath("p4pc", "Persona4");
+    if (pref == NULL) {
+        return;
+    }
+    snprintf(dir, sizeof dir, "%sshadercache/", pref);
+    SDL_free(pref);
+    SDL_CreateDirectory(dir);
+    progcache_driver_prefix(prefix);
+    snprintf(sProbePath, sizeof sProbePath, "%s%s-probes.bin", dir, prefix);
+    p4gl_progkey_init(&sProbeKey);
+    p4gl_progkey_add(&sProbeKey, sDriverId, strlen(sDriverId));
+    p4gl_progkey_add(&sProbeKey, sIsEs ? "es" : "gl", 2);
+    p4gl_progkey_add(&sProbeKey, kRoundVs, sizeof kRoundVs);
+    p4gl_progkey_add(&sProbeKey, kRoundFs, sizeof kRoundFs);
+    p4gl_progkey_add(&sProbeKey, kEdgeVs, sizeof kEdgeVs);
+    p4gl_progkey_add(&sProbeKey, kEdgeFs, sizeof kEdgeFs);
+    sProbeUse = 1;
+    file = SDL_LoadFile(sProbePath, &size);
+    if (file == NULL) {
+        return;
+    }
+    if (p4gl_progblob_check((const uint8_t *)file, size, &sProbeKey, &format, &binary, &length) && format == P4_PROBE_FORMAT && length == sizeof sProbe &&
+        p4gl_progblob_get32(binary + 4 * (P4_PROBE_WORDS - 1)) == P4_PROBE_ALL) {
+        for (i = 0; i < P4_PROBE_WORDS; i++) {
+            sProbe[i] = (int32_t)p4gl_progblob_get32(binary + 4 * i);
+        }
+        sProbeHit = 1;
+    } else {
+        SDL_RemovePath(sProbePath); /* damaged or another format */
+    }
+    SDL_free(file);
+}
+
+/* After the probes: logs them and writes what they measured, once, when every one completed. */
+__attribute__((noinline)) static void probe_cache_end(void)
+{
+    uint8_t file[P4_PROGBLOB_HEADER + 4 * P4_PROBE_WORDS];
+    char tmp[920];
+    SDL_IOStream *out;
+
+    fprintf(stderr, "p4gl: startup probes %s in %u us (round %d, edge %d, window %d)\n", sProbeHit ? "from the cache" : "measured", (unsigned)(sProbeNs / 1000u), sProbe[0],
+            sProbe[1], sProbe[3]);
+    if (!sProbeUse || sProbeHit || sProbe[P4_PROBE_WORDS - 1] != P4_PROBE_ALL) {
+        return;
+    }
+    for (size_t i = 0; i < P4_PROBE_WORDS; i++) {
+        p4gl_progblob_put32(file + P4_PROGBLOB_HEADER + 4 * i, (uint32_t)sProbe[i]);
+    }
+    p4gl_progblob_header(file, &sProbeKey, P4_PROBE_FORMAT, file + P4_PROGBLOB_HEADER, 4 * P4_PROBE_WORDS);
+    snprintf(tmp, sizeof tmp, "%s.tmp", sProbePath);
+    out = SDL_IOFromFile(tmp, "wb");
+    if (out != NULL) {
+        const int whole = SDL_WriteIO(out, file, sizeof file) == sizeof file;
+
+        if (!SDL_CloseIO(out) || !whole || !SDL_RenamePath(tmp, sProbePath)) {
+            SDL_RemovePath(tmp);
+        }
+    }
+}
+
+/* The GL objects a probe made go away with it: a context lives for the whole run, and a new one after every pause. Names that were never made are 0. */
+static void probe_free(GLuint vs, GLuint fs, GLuint prog, GLuint tex, GLuint fbo, GLuint vao)
+{
+    p4gl_glUseProgram(0);
+    if (vao != 0) {
+        p4gl_glBindVertexArray(0);
+        if (sDeleteVertexArrays != NULL) {
+            sDeleteVertexArrays(1, &vao);
+        }
+    }
+    p4gl_glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    p4gl_glBindTexture(GL_TEXTURE_2D, 0);
+    if (prog != 0) {
+        p4gl_glDeleteProgram(prog);
+    }
+    if (vs != 0) {
+        p4gl_glDeleteShader(vs);
+    }
+    if (fs != 0) {
+        p4gl_glDeleteShader(fs);
+    }
+    if (fbo != 0) {
+        p4gl_glDeleteFramebuffers(1, &fbo);
+    }
+    if (tex != 0) {
+        p4gl_glDeleteTextures(1, &tex);
     }
 }
 
@@ -1161,17 +1631,8 @@ void p4gl_gl_clear_black(void)
  * fresh context (the entry points just loaded, the recorded state not yet applied): the draw bypasses the state cache, and every binding it made is undone. */
 static void probe_output_rounding(void)
 {
-    static const char kVs[] =
-        "void main() {\n"
-        "    vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\n"
-        "    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n"
-        "}\n";
-    static const char kFs[] =
-        "out vec4 o;\n"
-        "void main() {\n"
-        "    o = vec4(vec3(127.6 / 255.0), 1.0);\n"
-        "}\n";
     const char *force = getenv("P4PC_OUTPUT_ROUNDING");
+    const uint64_t t0 = probe_now();
     GLuint vs, fs, prog = 0, tex = 0, fbo = 0, vao = 0;
     GLint ok = GL_FALSE, vp[4] = {0, 0, 0, 0};
     unsigned char px[4] = {0, 0, 0, 0};
@@ -1181,9 +1642,14 @@ static void probe_output_rounding(void)
         sRoundBias = strcmp(force, "nearest") == 0;
         return;
     }
-    vs = p4gl_gl_compile_shader(GL_VERTEX_SHADER, kVs, "output rounding probe");
-    fs = p4gl_gl_compile_shader(GL_FRAGMENT_SHADER, kFs, "output rounding probe");
+    if (sProbeHit) {
+        sRoundBias = sProbe[0] != 0;
+        return;
+    }
+    vs = p4gl_gl_compile_shader(GL_VERTEX_SHADER, kRoundVs, "output rounding probe");
+    fs = p4gl_gl_compile_shader(GL_FRAGMENT_SHADER, kRoundFs, "output rounding probe");
     if (vs == 0 || fs == 0) {
+        probe_free(vs, fs, 0, 0, 0, 0);
         return;
     }
     prog = p4gl_glCreateProgram();
@@ -1192,6 +1658,7 @@ static void probe_output_rounding(void)
     p4gl_glLinkProgram(prog);
     p4gl_glGetProgramiv(prog, 0x8B82u /* GL_LINK_STATUS */, &ok);
     if (ok != GL_TRUE) {
+        probe_free(vs, fs, prog, 0, 0, 0);
         return;
     }
     p4gl_glGetIntegerv(0x0BA2u /* GL_VIEWPORT */, vp);
@@ -1208,13 +1675,13 @@ static void probe_output_rounding(void)
         p4gl_glViewport(0, 0, 4, 4);
         (kDrawArrays != NULL ? kDrawArrays : p4gl_glDrawArrays)(GL_TRIANGLES, 0, 3);
         p4gl_glReadPixels(1, 1, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
-        p4gl_glUseProgram(0);
-        p4gl_glBindVertexArray(0);
         sRoundBias = px[0] >= 128;
+        sProbe[0] = sRoundBias;
+        sProbe[P4_PROBE_WORDS - 1] |= P4_PROBE_ROUND;
     }
-    p4gl_glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    p4gl_glBindTexture(GL_TEXTURE_2D, 0);
+    probe_free(vs, fs, prog, tex, fbo, vao);
     p4gl_glViewport(vp[0], vp[1], vp[2], vp[3]);
+    sProbeNs += probe_now() - t0;
     fprintf(stderr, "p4gl: colour output %s (127.6/255 reads back as %u)\n", sRoundBias ? "rounds, shaders truncate as the GS does" : "truncates", (unsigned)px[0]);
 }
 
@@ -1223,17 +1690,7 @@ static void probe_output_rounding(void)
  * and left edges, that of pixel 3 on its bottom and right ones). Any other coverage turns the vertex shader's bias on. */
 static void probe_edge_rule(void)
 {
-    static const char kVs[] =
-        "const vec2 kP[6] = vec2[6](vec2(1.0, 1.0), vec2(3.0, 1.0), vec2(1.0, 3.0), vec2(3.0, 1.0), vec2(3.0, 3.0), vec2(1.0, 3.0));\n"
-        "void main() {\n"
-        "    vec2 p = kP[gl_VertexID];\n"
-        "    gl_Position = vec4((p.x + 0.5) / 4.0 * 2.0 - 1.0, 1.0 - (p.y + 0.5) / 4.0 * 2.0, 0.0, 1.0);\n"
-        "}\n";
-    static const char kFs[] =
-        "out vec4 o;\n"
-        "void main() {\n"
-        "    o = vec4(1.0);\n"
-        "}\n";
+    const uint64_t t0 = probe_now();
     GLuint vs, fs, prog = 0, tex = 0, fbo = 0, vao = 0;
     GLint ok = GL_FALSE, vp[4] = {0, 0, 0, 0};
     unsigned char px[4 * 4 * 4];
@@ -1242,10 +1699,15 @@ static void probe_edge_rule(void)
     int mismatch = 0;
 
     sTieBias = 0;
+    if (sProbeHit) {
+        sTieBias = sProbe[1] != 0;
+        return;
+    }
     memset(px, 0, sizeof px);
-    vs = p4gl_gl_compile_shader(GL_VERTEX_SHADER, kVs, "edge rule probe");
-    fs = p4gl_gl_compile_shader(GL_FRAGMENT_SHADER, kFs, "edge rule probe");
+    vs = p4gl_gl_compile_shader(GL_VERTEX_SHADER, kEdgeVs, "edge rule probe");
+    fs = p4gl_gl_compile_shader(GL_FRAGMENT_SHADER, kEdgeFs, "edge rule probe");
     if (vs == 0 || fs == 0) {
+        probe_free(vs, fs, 0, 0, 0, 0);
         return;
     }
     prog = p4gl_glCreateProgram();
@@ -1254,6 +1716,7 @@ static void probe_edge_rule(void)
     p4gl_glLinkProgram(prog);
     p4gl_glGetProgramiv(prog, 0x8B82u /* GL_LINK_STATUS */, &ok);
     if (ok != GL_TRUE) {
+        probe_free(vs, fs, prog, 0, 0, 0);
         return;
     }
     p4gl_glGetIntegerv(0x0BA2u /* GL_VIEWPORT */, vp);
@@ -1272,8 +1735,6 @@ static void probe_edge_rule(void)
         p4gl_glViewport(0, 0, 4, 4);
         (kDrawArrays != NULL ? kDrawArrays : p4gl_glDrawArrays)(GL_TRIANGLES, 0, 6);
         p4gl_glReadPixels(0, 0, 4, 4, GL_RGBA, GL_UNSIGNED_BYTE, px);
-        p4gl_glUseProgram(0);
-        p4gl_glBindVertexArray(0);
         for (y = 0; y < 4; y++) {
             for (x = 0; x < 4; x++) {
                 const int covered = px[((3 - y) * 4 + x) * 4] != 0; /* GL's first row is the bottom: image row y is GL row 3 - y */
@@ -1282,6 +1743,8 @@ static void probe_edge_rule(void)
             }
         }
         sTieBias = mismatch;
+        sProbe[1] = sTieBias;
+        sProbe[P4_PROBE_WORDS - 1] |= P4_PROBE_EDGE;
         {
             char rows[4][5];
 
@@ -1294,9 +1757,9 @@ static void probe_edge_rule(void)
             fprintf(stderr, "p4gl: edge rule probe, image rows top to bottom: %s %s %s %s\n", rows[0], rows[1], rows[2], rows[3]);
         }
     }
-    p4gl_glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    p4gl_glBindTexture(GL_TEXTURE_2D, 0);
+    probe_free(vs, fs, prog, tex, fbo, vao);
     p4gl_glViewport(vp[0], vp[1], vp[2], vp[3]);
+    sProbeNs += probe_now() - t0;
     fprintf(stderr, "p4gl: a pixel centre on a quad's edge %s\n", sTieBias ? "falls on the other side than the GS's (vertices move 1/128 pixel up and left)" : "falls as the GS's top-left rule has it");
 }
 
@@ -1367,7 +1830,8 @@ static int window_encodes(int *low, int *high)
 static void probe_window_srgb(void)
 {
     const char *force = getenv("P4PC_WINDOW_SRGB");
-    int low = 0, high = 0;
+    const uint64_t t0 = probe_now();
+    int low = 0, high = 0, control;
 
     sWindowSrgb = 0;
     sWindowSrgbWas = 0;
@@ -1375,9 +1839,21 @@ static void probe_window_srgb(void)
     if (force != NULL && strcmp(force, "off") == 0) {
         return;
     }
+    if (sProbeHit) { /* the driver's answer is known: only what the probe changed in the context is repeated */
+        sWindowSrgbWas = sProbe[2];
+        sWindowSrgb = sProbe[3];
+        sWindowSrgbFirst[0] = sProbe[4];
+        sWindowSrgbFirst[1] = sProbe[5];
+        if (sProbe[6]) {
+            p4gl_glDisable(P4GL_FRAMEBUFFER_SRGB);
+            p4gl_glGetError();
+        }
+        return;
+    }
     p4gl_glGetError();
     sWindowSrgbWas = window_encodes(&sWindowSrgbFirst[0], &sWindowSrgbFirst[1]);
-    if (srgb_write_control()) {
+    control = srgb_write_control();
+    if (control) {
         p4gl_glDisable(P4GL_FRAMEBUFFER_SRGB);
         p4gl_glGetError();
     }
@@ -1386,6 +1862,15 @@ static void probe_window_srgb(void)
         sWindowSrgb = 1;
     }
     p4gl_glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    sProbe[2] = sWindowSrgbWas;
+    sProbe[3] = sWindowSrgb;
+    sProbe[4] = sWindowSrgbFirst[0];
+    sProbe[5] = sWindowSrgbFirst[1];
+    sProbe[6] = control;
+    if (sWindowSrgbFirst[0] >= 0 && sWindowSrgbFirst[1] >= 0 && low >= 0 && high >= 0) {
+        sProbe[P4_PROBE_WORDS - 1] |= P4_PROBE_WINDOW;
+    }
+    sProbeNs += probe_now() - t0;
 }
 
 static const char kPresentVertex[] =
@@ -1426,21 +1911,9 @@ int p4gl_gl_present_decoded(unsigned texture, int fw, int fh, int dx, int dy, in
         return 0;
     }
     if (sPresentProgram == 0) {
-        GLuint vs = p4gl_gl_compile_shader(GL_VERTEX_SHADER, kPresentVertex, "present decode");
-        GLuint fs = vs != 0 ? p4gl_gl_compile_shader(GL_FRAGMENT_SHADER, kPresentFragment, "present decode") : 0;
-        GLuint program;
-        GLint linked = GL_FALSE;
+        const GLuint program = p4gl_gl_build_program(kPresentVertex, kPresentFragment, "present decode");
 
-        if (vs == 0 || fs == 0) {
-            p4gl_gl_pass_end();
-            return 0;
-        }
-        program = p4gl_glCreateProgram();
-        p4gl_glAttachShader(program, vs);
-        p4gl_glAttachShader(program, fs);
-        p4gl_glLinkProgram(program);
-        p4gl_glGetProgramiv(program, GL_LINK_STATUS, &linked);
-        if (linked != GL_TRUE) {
+        if (program == 0) {
             p4gl_gl_pass_end();
             return 0;
         }
@@ -1544,6 +2017,13 @@ int p4gl_gl_load(void)
     missing |= p4gl_resolve((void **)&p4gl_glUniform4fv, "glUniform4fv");
     missing |= p4gl_resolve((void **)&p4gl_glUniformMatrix3fv, "glUniformMatrix3fv");
     missing |= p4gl_resolve((void **)&p4gl_glUniformMatrix4fv, "glUniformMatrix4fv");
+    sBinaryFns = p4gl_win_proc("glProgramParameteri") != NULL && p4gl_win_proc("glGetProgramBinary") != NULL && p4gl_win_proc("glProgramBinary") != NULL;
+    if (sBinaryFns) {
+        p4gl_glProgramParameteri = (void (P4GL_APIENTRY *)(GLuint, GLenum, GLint))p4gl_win_proc("glProgramParameteri");
+        p4gl_glGetProgramBinary = (void (P4GL_APIENTRY *)(GLuint, GLsizei, GLsizei *, GLenum *, void *))p4gl_win_proc("glGetProgramBinary");
+        p4gl_glProgramBinary = (void (P4GL_APIENTRY *)(GLuint, GLenum, const void *, GLsizei))p4gl_win_proc("glProgramBinary");
+    }
+    sDeleteVertexArrays = (void (P4GL_APIENTRY *)(GLsizei, const GLuint *))p4gl_win_proc("glDeleteVertexArrays");
     if (!missing) {
         context_probe();
         /* Player runs have no CI policy. A CI context is hardware or the nightly
@@ -1587,13 +2067,14 @@ int p4gl_gl_load(void)
             fprintf(stderr, "p4gl: reference scope requires a valid loaded GL renderer\n");
             return 1;
         }
-        if (required != NULL && required[0] != '\0' && SDL_strcasecmp(sRenderer, required) != 0) {
+        if (required != NULL && required[0] != '\0' && !renderer_listed(required, sRenderer)) {
             fprintf(stderr, "p4gl: reference renderer mismatch: requires '%s', got '%s'; skipped\n",
                     required, sRenderer);
             exit(77);
         }
     }
     if (!missing) {
+        probe_cache_begin();
         probe_window_srgb();
         if (sWindowSrgbWas || sWindowSrgb) {
             fprintf(stderr, "p4gl: the window framebuffer encoded sRGB on write (25/255 stored as %d, 128/255 as %d); %s\n", sWindowSrgbFirst[0], sWindowSrgbFirst[1],
@@ -1614,6 +2095,7 @@ int p4gl_gl_load(void)
     if (!missing) {
         probe_output_rounding();
         probe_edge_rule();
+        probe_cache_end();
     }
     if (!missing && getenv("P4PC_GLERR") != NULL) {
         errcheck_install();

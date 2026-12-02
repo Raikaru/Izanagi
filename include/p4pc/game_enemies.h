@@ -18,6 +18,11 @@
 /* Public expanded enemy IDs are 336..4095: every u16 carrier and signed s16
  * comparison stays exact while AI/script operands remain unaudited above it. */
 #define P4_ENEMY_MAX_ID 4095u
+/* model_source value of a row whose model is the enemy's own ID, loaded through
+ * the native model route (Golden mode: model/pack/em%03X, selected by the ID).
+ * Only a registry that opted in with p4_game_enemies_allow_native_models takes
+ * it, and only for the "golden-mode" owner; no mod or PS2 declaration can name it. */
+#define P4_ENEMY_MODEL_SOURCE_NATIVE 0xFFFFFFFFu
 /* Stable keys use the shared owner:local-name convention. Retail rows cannot be
  * registered. model_source names the retail enemy whose model resource the new
  * enemy loads: its ID still selects every table row, never that model file. */
@@ -49,6 +54,9 @@ int p4_game_enemies_validate_runtime_sources(const P4GameEnemies *enemies);
  * permits consumption; positive callback statuses are errors. */
 int p4_game_enemies_runtime_use(const P4GameEnemies *enemies, uint32_t id);
 P4GameEnemies *p4_game_enemies_create(const P4GameTableAllocator *allocator);
+/* Golden mode declaration builder only, before the first registration: rows may
+ * then carry P4_ENEMY_MODEL_SOURCE_NATIVE. Idempotent; FROZEN after the seal. */
+int p4_game_enemies_allow_native_models(P4GameEnemies *enemies);
 /* Destroy only after publication is detached and native readers drain. */
 void p4_game_enemies_destroy(P4GameEnemies *enemies);
 int p4_game_enemies_register(P4GameEnemies *enemies, const char *owner, const P4GameEnemyDesc *desc);
@@ -94,7 +102,8 @@ uint32_t p4_game_enemies_limit(const P4GameEnemies *enemies);
 const P4GameEnemyView *p4_game_enemies_at(const P4GameEnemies *enemies, size_t index);
 const P4GameEnemyView *p4_game_enemies_find(const P4GameEnemies *enemies, uint32_t id);
 /* Model resource ID for an enemy: the ID itself for retail rows, the declared
- * model_source for added rows; NOT_FOUND beyond the sealed domain. */
+ * model_source for added rows (the ID itself for a NATIVE row); NOT_FOUND beyond
+ * the sealed domain. */
 int p4_game_enemies_model_source(const P4GameEnemies *enemies, uint32_t id, uint32_t *model_id);
 /* Guest bases for one atomic game-thread publication of all five slots; zero
  * before materialization or for an empty snapshot. */

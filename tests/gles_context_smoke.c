@@ -16,6 +16,7 @@
 #include "gles_context_evidence.h"
 #include "p4gl_api.h"
 #include "p4gl_gl.h"
+#include "p4gl_rt.h"
 #include "p4gl_win.h"
 #include "p4png.h"
 
@@ -218,6 +219,192 @@ static int srgb_window_stage(int fallbackDesktop)
     return bad;
 }
 
+/* One triangle and a clear drawn into an RGBA8 framebuffer object, read back into `pixels` and checked at two pixels. Returns 0, 1 when a check failed
+ * (the run goes on) or -1 when the stage cannot go on. `label` prefixes the pixel line and the failures. */
+static int draw_triangle(const char *label, unsigned char *pixels)
+{
+    GLuint tex = 0, fbo = 0, vao = 0, vbo = 0, vs, fs, program;
+    GLint linked = GL_FALSE;
+    int bad = 0;
+    static const GLfloat triangle[] = {
+        -1.0f, -1.0f, 1.0f, 0.5f, 0.0f,
+        1.0f, -1.0f, 1.0f, 0.5f, 0.0f,
+        -1.0f, 1.0f, 1.0f, 0.5f, 0.0f,
+    };
+
+    p4gl_glGenTextures(1, &tex);
+    p4gl_glBindTexture(GL_TEXTURE_2D, tex);
+    p4gl_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    p4gl_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    p4gl_glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kSize, kSize, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    p4gl_glGenFramebuffers(1, &fbo);
+    p4gl_glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    p4gl_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+    if (p4gl_glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        printf("gles_context_smoke: FAIL: the RGBA8 framebuffer is incomplete\n");
+        return -1;
+    }
+    vs = p4gl_gl_compile_shader(GL_VERTEX_SHADER, kVertex, "smoke vertex");
+    fs = p4gl_gl_compile_shader(GL_FRAGMENT_SHADER, kFragment, "smoke fragment");
+    program = p4gl_glCreateProgram();
+    if (vs == 0 || fs == 0) {
+        printf("gles_context_smoke: FAIL: shader compile\n");
+        return -1;
+    }
+    p4gl_glAttachShader(program, vs);
+    p4gl_glAttachShader(program, fs);
+    p4gl_glLinkProgram(program);
+    p4gl_glGetProgramiv(program, GL_LINK_STATUS, &linked);
+    if (linked != GL_TRUE) {
+        printf("gles_context_smoke: FAIL: program link\n");
+        return -1;
+    }
+    p4gl_glGenVertexArrays(1, &vao);
+    p4gl_glBindVertexArray(vao);
+    p4gl_glGenBuffers(1, &vbo);
+    p4gl_glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    p4gl_glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)sizeof triangle, triangle, GL_STATIC_DRAW);
+    p4gl_glEnableVertexAttribArray(0);
+    p4gl_glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 5 * sizeof(GLfloat), (const void *)0);
+    p4gl_glEnableVertexAttribArray(1);
+    p4gl_glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 5 * sizeof(GLfloat), (const void *)(2 * sizeof(GLfloat)));
+
+    p4gl_glViewport(0, 0, kSize, kSize);
+    p4gl_glClearColor(0.1f, 0.2f, 0.3f, 1.0f);
+    p4gl_glClear(GL_COLOR_BUFFER_BIT);
+    p4gl_glUseProgram(program);
+    p4gl_glDrawArrays(GL_TRIANGLES, 0, 3);
+    p4gl_glReadPixels(0, 0, kSize, kSize, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+    if (p4gl_glGetError() != GL_NO_ERROR) {
+        printf("gles_context_smoke: FAIL: a GL error after the draw\n");
+        bad = 1;
+    }
+    /* (8, 8) is inside the lower-left triangle, (56, 56) outside it: the triangle's colour and the clear colour */
+    {
+        const unsigned char *in = pixels + (8 * kSize + 8) * 4, *out = pixels + (56 * kSize + 56) * 4;
+
+        printf("gles_context_smoke: %spixel (8,8) = %u %u %u %u, pixel (56,56) = %u %u %u %u\n", label, in[0], in[1], in[2], in[3], out[0], out[1],
+               out[2], out[3]);
+        if (!near(in, 255, 128, 0) || !near(out, 26, 51, 77)) {
+            printf("gles_context_smoke: FAIL: %sexpected 255 128 0 255 inside the triangle and 26 51 77 255 outside\n", label);
+            bad = 1;
+        }
+    }
+    /* the resources go, so that the picture can be drawn again (after the render thread starts, after a context replacement) */
+    p4gl_glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    p4gl_glBindVertexArray(0); /* (the vertex array object stays: the table has no delete for it, and the context is destroyed after) */
+    p4gl_glUseProgram(0);
+    p4gl_glDeleteBuffers(1, &vbo);
+    p4gl_glDeleteProgram(program);
+    p4gl_glDeleteShader(vs);
+    p4gl_glDeleteShader(fs);
+    p4gl_glDeleteFramebuffers(1, &fbo);
+    p4gl_glDeleteTextures(1, &tex);
+    return bad;
+}
+
+/* The render thread (src/render/p4gl_rt.c, docs/platform/render_thread.md) on this machine's context, run when P4PC_RENDER_THREAD=1 (the test
+ * gles_context_smoke_rt): the context goes to the render thread, the picture is drawn through it, thirty frames (P4PC_SMOKE_RT_FRAMES) are swapped by it
+ * with the frame fence in between and a texture and a buffer uploaded in each (the present of the game: p4gl_rt_swap, p4gl_rt_frame_end), and the context is replaced as after a loss (p4gl_context.c
+ * context_recover: stop without taking the context back, destroy, create, load, start) and drawn on again. The calls that answer (glReadPixels, the
+ * shader and framebuffer queries) wait for the thread, so a wrong thread, a context that cannot be made current there or a swap that fails shows. */
+static int render_thread_stage(SDL_Window *window, P4GlContext *ctx)
+{
+    static unsigned char pixels[kSize * kSize * 4], texels[16 * 16 * 4];
+    static float verts[256];
+    unsigned long long before[6], after[6], framesBefore;
+    int bad = 0, r, i, kFrames = 30;
+    GLuint upTex = 0, upBuf = 0;
+    const char *frames = getenv("P4PC_SMOKE_RT_FRAMES");
+
+    if (!p4gl_rt_wanted()) {
+        return 0;
+    }
+    if (!p4gl_rt_start(window, *ctx)) {
+        printf("gles_context_smoke: FAIL: the render thread did not start\n");
+        return 1;
+    }
+    printf("gles_context_smoke: render thread running on the context\n");
+    r = draw_triangle("render thread: ", pixels);
+    if (r < 0) {
+        p4gl_rt_stop(1);
+        return 1;
+    }
+    bad |= r;
+    if (frames != NULL && atoi(frames) > 0) {
+        kFrames = atoi(frames);
+    }
+    p4gl_glGenTextures(1, &upTex);
+    p4gl_glBindTexture(GL_TEXTURE_2D, upTex);
+    p4gl_glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 16, 16, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    p4gl_glGenBuffers(1, &upBuf);
+    p4gl_rt_counters(before);
+    framesBefore = p4gl_rt_frames_done();
+    for (i = 0; i < kFrames; i++) {
+        memset(texels, i & 255, sizeof texels);   /* owned copies: the buffers change under the thread's feet, as the game's do */
+        verts[0] = (float)i;
+        p4gl_glBindTexture(GL_TEXTURE_2D, upTex);
+        p4gl_glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 16, 16, GL_RGBA, GL_UNSIGNED_BYTE, texels);
+        p4gl_glBindBuffer(GL_ARRAY_BUFFER, upBuf);
+        p4gl_glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)sizeof verts, verts, GL_STREAM_DRAW);
+        p4gl_glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        p4gl_glViewport(0, 0, kSize, kSize);
+        p4gl_glClearColor((float)i / (float)kFrames, 0.25f, 0.5f, 1.0f);
+        p4gl_glClear(GL_COLOR_BUFFER_BIT);
+        p4gl_rt_swap(window);
+        p4gl_rt_frame_end();
+        if (p4gl_rt_context_lost()) {
+            printf("gles_context_smoke: FAIL: the render thread reports the context lost at swap %d\n", i);
+            bad = 1;
+            break;
+        }
+    }
+    p4gl_rt_drain();
+    p4gl_rt_counters(after);
+    p4gl_glDeleteBuffers(1, &upBuf);
+    p4gl_glDeleteTextures(1, &upTex);
+    printf("gles_context_smoke: render thread: %llu swaps, %llu frames, %llu records, %llu round trips\n", after[4] - before[4],
+           p4gl_rt_frames_done() - framesBefore, after[0] - before[0], after[1] - before[1]);
+    if (!bad && (after[4] - before[4] != (unsigned long long)kFrames || p4gl_rt_frames_done() - framesBefore < (unsigned long long)kFrames)) {
+        printf("gles_context_smoke: FAIL: %d frames were presented and the render thread swapped %llu and finished %llu\n", kFrames,
+               after[4] - before[4], p4gl_rt_frames_done() - framesBefore);
+        bad = 1;
+    }
+    r = draw_triangle("render thread, after the swaps: ", pixels);
+    if (r < 0) {
+        p4gl_rt_stop(1);
+        return 1;
+    }
+    bad |= r;
+
+    /* the context is replaced (what the game does after EGL_CONTEXT_LOST or an Android resume) */
+    p4gl_rt_stop(0);
+    p4gl_win_make_current(window, NULL);
+    p4gl_win_destroy_context(*ctx);
+    *ctx = p4gl_win_create_context(window);
+    if (*ctx == NULL || !p4gl_win_make_current(window, *ctx) || p4gl_gl_load() != 0) {
+        printf("gles_context_smoke: FAIL: no usable context after the replacement: %s\n", p4gl_win_error());
+        *ctx = NULL;
+        return 1;
+    }
+    p4gl_gl_context_reset();
+    if (!p4gl_rt_start(window, *ctx)) {
+        printf("gles_context_smoke: FAIL: the render thread did not start on the new context\n");
+        return 1;
+    }
+    r = draw_triangle("render thread, new context: ", pixels);
+    if (r < 0) {
+        p4gl_rt_stop(1);
+        return 1;
+    }
+    bad |= r;
+    p4gl_rt_stop(1);
+    if (!bad) {
+        printf("gles_context_smoke: render thread stage OK\n");
+    }
+    return bad;
+}
+
 int main(int argc, char **argv)
 {
     const char *require = getenv("P4PC_REQUIRE_GLES");
@@ -225,14 +412,7 @@ int main(int argc, char **argv)
     SDL_Window *window;
     P4GlContext ctx;
     int fallback = 0, bad = 0;
-    GLuint tex = 0, fbo = 0, vao = 0, vbo = 0, vs, fs, program;
-    GLint linked = GL_FALSE;
     static unsigned char pixels[kSize * kSize * 4], flipped[kSize * kSize * 4];
-    static const GLfloat triangle[] = {
-        -1.0f, -1.0f, 1.0f, 0.5f, 0.0f,
-        1.0f, -1.0f, 1.0f, 0.5f, 0.0f,
-        -1.0f, 1.0f, 1.0f, 0.5f, 0.0f,
-    };
 
     sRequire = require != NULL && require[0] == '1';
     if (!SDL_Init(SDL_INIT_VIDEO)) {
@@ -276,63 +456,13 @@ int main(int argc, char **argv)
         bad = 1;
     }
 
-    p4gl_glGenTextures(1, &tex);
-    p4gl_glBindTexture(GL_TEXTURE_2D, tex);
-    p4gl_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    p4gl_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    p4gl_glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kSize, kSize, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
-    p4gl_glGenFramebuffers(1, &fbo);
-    p4gl_glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-    p4gl_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
-    if (p4gl_glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-        printf("gles_context_smoke: FAIL: the RGBA8 framebuffer is incomplete\n");
-        return 1;
-    }
-    vs = p4gl_gl_compile_shader(GL_VERTEX_SHADER, kVertex, "smoke vertex");
-    fs = p4gl_gl_compile_shader(GL_FRAGMENT_SHADER, kFragment, "smoke fragment");
-    program = p4gl_glCreateProgram();
-    if (vs == 0 || fs == 0) {
-        printf("gles_context_smoke: FAIL: shader compile\n");
-        return 1;
-    }
-    p4gl_glAttachShader(program, vs);
-    p4gl_glAttachShader(program, fs);
-    p4gl_glLinkProgram(program);
-    p4gl_glGetProgramiv(program, GL_LINK_STATUS, &linked);
-    if (linked != GL_TRUE) {
-        printf("gles_context_smoke: FAIL: program link\n");
-        return 1;
-    }
-    p4gl_glGenVertexArrays(1, &vao);
-    p4gl_glBindVertexArray(vao);
-    p4gl_glGenBuffers(1, &vbo);
-    p4gl_glBindBuffer(GL_ARRAY_BUFFER, vbo);
-    p4gl_glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)sizeof triangle, triangle, GL_STATIC_DRAW);
-    p4gl_glEnableVertexAttribArray(0);
-    p4gl_glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 5 * sizeof(GLfloat), (const void *)0);
-    p4gl_glEnableVertexAttribArray(1);
-    p4gl_glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 5 * sizeof(GLfloat), (const void *)(2 * sizeof(GLfloat)));
-
-    p4gl_glViewport(0, 0, kSize, kSize);
-    p4gl_glClearColor(0.1f, 0.2f, 0.3f, 1.0f);
-    p4gl_glClear(GL_COLOR_BUFFER_BIT);
-    p4gl_glUseProgram(program);
-    p4gl_glDrawArrays(GL_TRIANGLES, 0, 3);
-    p4gl_glReadPixels(0, 0, kSize, kSize, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
-    if (p4gl_glGetError() != GL_NO_ERROR) {
-        printf("gles_context_smoke: FAIL: a GL error after the draw\n");
-        bad = 1;
-    }
-    /* (8, 8) is inside the lower-left triangle, (56, 56) outside it: the triangle's colour and the clear colour */
     {
-        const unsigned char *in = pixels + (8 * kSize + 8) * 4, *out = pixels + (56 * kSize + 56) * 4;
+        const int drawn = draw_triangle("", pixels);
 
-        printf("gles_context_smoke: pixel (8,8) = %u %u %u %u, pixel (56,56) = %u %u %u %u\n", in[0], in[1], in[2], in[3], out[0], out[1],
-               out[2], out[3]);
-        if (!near(in, 255, 128, 0) || !near(out, 26, 51, 77)) {
-            printf("gles_context_smoke: FAIL: expected 255 128 0 255 inside the triangle and 26 51 77 255 outside\n");
-            bad = 1;
+        if (drawn < 0) {
+            return 1;
         }
+        bad |= drawn;
     }
     if (argc > 1) {
         for (int y = 0; y < kSize; y++) {
@@ -344,6 +474,10 @@ int main(int argc, char **argv)
         } else {
             printf("gles_context_smoke: wrote %s\n", argv[1]);
         }
+    }
+    if (!bad && render_thread_stage(window, &ctx)) bad = 1;
+    if (ctx == NULL) {
+        return 1;
     }
     if (!bad) p4pc_write_renderer_evidence((const char *)p4gl_glGetString(GL_RENDERER), p4gl_gl_is_es(), fallback);
     p4gl_win_destroy_context(ctx);

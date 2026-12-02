@@ -154,6 +154,20 @@ static int prepare(void *user)
     assert(p4_game_enemies_seal(other, unit0, unit1, model1, ai8, msg2, fixture.names, 8) == P4_TABLE_NOT_FOUND);
     assert(!p4_game_enemies_semantic_revision(other) && !p4_game_enemies_find(other, RETAIL));
     p4_game_enemies_destroy(other);
+    /* NATIVE model source (Golden mode): only an opted-in registry and the golden-mode owner take it, and the
+     * model it names is the enemy's own ID. */
+    other = p4_game_enemies_create(NULL);
+    row = enemy(RETAIL, P4_ENEMY_MODEL_SOURCE_NATIVE, "test:native");
+    assert(other && p4_game_enemies_register(other, "test", &row) == P4_TABLE_INVALID);
+    assert(!p4_game_enemies_allow_native_models(other));
+    assert(p4_game_enemies_register(other, "test", &row) == P4_TABLE_INVALID);
+    row = enemy(RETAIL, P4_ENEMY_MODEL_SOURCE_NATIVE, "golden-mode:enemy-150");
+    assert(!p4_game_enemies_register(other, "golden-mode", &row));
+    assert(!p4_game_enemies_seal(other, unit0, unit1, model1, ai8, msg2, fixture.names, 8));
+    assert(p4_game_enemies_allow_native_models(other) == P4_TABLE_FROZEN);
+    uint32_t native_model = 0;
+    assert(!p4_game_enemies_model_source(other, RETAIL, &native_model) && native_model == RETAIL);
+    p4_game_enemies_destroy(other);
     /* An empty snapshot needs no names and keeps the retail domain. */
     assert(!p4_game_enemies_seal(fixture.empty, unit0, unit1, model1, ai8, msg2, NULL, 8));
     assert(!p4_game_enemies_validate_runtime_sources(fixture.empty));

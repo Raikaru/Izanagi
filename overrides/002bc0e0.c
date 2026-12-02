@@ -1,6 +1,8 @@
-/* 002bc0e0: new-ID single/paired descriptions bypass retail bank indexing;
- * the complete retail switch (including kind2's quantity-derived ID) remains. */
+/* 002bc0e0: PS2 new-ID descriptions bypass retail bank indexing; its complete
+ * switch (including kind2's quantity-derived ID) remains. Golden refuses the
+ * unbound native bank before authored descriptions or legacy selection. */
 #include "p4pc/game_items_native.h"
+#include "p4pc/golden_message_native.h"
  s32 fclMesWindowDrawItemEntry(f32 x, f32 y, f32 depth, s32 color, s32 font, s32 mode, s32 flags, s32 kind, s32 item)
 {
     extern s32 datItemCount(s16 itemId);
@@ -28,6 +30,8 @@
     s32 itemLevel;
     u32 itemId;
     s32 entryIndex;
+
+    p4_golden_message_native_unbound_require("fclMesWindowDrawItemEntry:bank-unbound");
 
     if (kind == 0 && p4_game_tables_items_native_id_is_new((u32)item)) {
         p4_game_tables_text_draw(p4_game_tables_items_native_description((u32)item),

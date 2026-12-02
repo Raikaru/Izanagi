@@ -195,18 +195,6 @@ function(p4_luau_profile suffix)
   if(suffix STREQUAL "64w")
     set(emulator "${P4_LUAU_WINE}")
   endif()
-  add_test(NAME mod_golden_station${suffix} COMMAND ${emulator} "$<TARGET_FILE:luau_script_runner${suffix}>"
-    "${P4_LUAU_ROOT}/tests/mod_golden_station_fixture.luau"
-    "${P4_LUAU_ROOT}/mods/p4pc.golden/main.luau"
-    "${P4_LUAU_ROOT}/tests/mod_golden_station_test.luau")
-  set_tests_properties(mod_golden_station${suffix} PROPERTIES LABELS "host" TIMEOUT 30)
-  if(suffix STREQUAL "64")
-    set_property(TEST mod_golden_station${suffix} APPEND PROPERTY LABELS port64)
-  elseif(suffix STREQUAL "64w")
-    set_tests_properties(mod_golden_station${suffix} PROPERTIES LABELS "host;port64win"
-      FIXTURES_REQUIRED wine64_ready ENVIRONMENT "WINEDEBUG=-all;WINEPREFIX=${CMAKE_BINARY_DIR}/tests/wine64prefix")
-    p4_wine_scale_timeouts(mod_golden_station${suffix})
-  endif()
   # The seeded randomizer's engine, vectors and run lifecycle: the same pinned
   # digests on every target (Linux i386/x86_64/AArch64 under its emulator,
   # Windows x64 under Wine); a determinism witness, not a gameplay receipt.

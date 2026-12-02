@@ -75,7 +75,7 @@ static s32 p4_calc_amount(u32 skillId, u8 *source, u8 *target, u16 hitCount,
     u16 maximum;
     s32 fixed;
     s16 power;
-    u16 effect;
+    u16 effect = 0;
     s16 bonus;
     s32 rawElement;
     s32 element;

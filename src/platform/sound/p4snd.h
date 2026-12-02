@@ -105,27 +105,43 @@ uint64_t p4snd_frames_snapshot(void);
  *   late    a callback came more than 1.75 device buffer periods after the last one: the device probably ran dry (an underrun)
  *   slow    a callback took 80% or more of the audio it produced: no margin left
  *   lock    the callback waited 1 ms or more for the mixer lock (the game thread held it)
+ *   gap     a stream voice (voice line, music, movie sound) ran dry in the middle and then had data again: that much silence in the sound, a click or a drop-out;
+ *           the producer (the game's decoder, the disc read) was late, whatever the device did. A voice that ran dry at its end is not counted.
  * The counters are cumulative; the maxima and the peak cover the time since the last poll; events are the ones not yet returned (at most 16 a poll). */
-enum { P4SND_DIAG_LATE = 1, P4SND_DIAG_SLOW = 2, P4SND_DIAG_LOCK = 3 };
+enum { P4SND_DIAG_LATE = 1, P4SND_DIAG_SLOW = 2, P4SND_DIAG_LOCK = 3, P4SND_DIAG_STARVE = 4 };
 
 typedef struct P4SndDiagEvent {
     uint64_t t_ns; /* p4_os_now_ns when it happened */
     int kind;      /* P4SND_DIAG_* */
     uint32_t a_us; /* late: the gap since the last callback; slow: the time the callback took; lock: the wait */
-    uint32_t b_us; /* late: the nominal period; slow: the audio it produced; lock: 0 */
+    uint32_t b_us; /* late: the nominal period; slow: the audio it produced; lock: 0; gap: the voice's category */
 } P4SndDiagEvent;
 
 typedef struct P4SndDiag {
     int device;                 /* an SDL device is playing (not offline, not the pacing thread) */
     uint32_t period_us;         /* the device buffer, as a time */
     uint64_t callbacks, late, slow, lock_waits, clipped_samples, render_sum_ns;
+    uint64_t stream_gaps, stream_gap_frames;         /* cumulative: gaps in stream voices, and the output frames of silence they made */
     uint64_t render_max_ns, gap_max_ns, lock_max_ns; /* since the last poll */
+    uint64_t stream_gap_max_ns;                      /* since the last poll: the longest gap in a stream voice */
     float peak;                 /* largest output sample before clamping, since the last poll */
     P4SndDiagEvent events[16];
     unsigned nevents;
 } P4SndDiag;
 
 void p4snd_diag_poll(P4SndDiag *out);
+
+/* audio.latency (P4PC_AUDIO_LATENCY): how hard the output path is pushed for a short delay. "low" asks the platform for its fastest path (Android: AAudio's low-latency mode,
+ * on most phones an exclusive MMAP stream with a 1 ms burst: least delay, and the path that glitches on the drivers of some phones). "normal" (the default) is the ordinary shared
+ * path with the system's own larger buffer. "safe" (Android) is the OpenSL ES output with a fixed 40 ms buffer, and the default path when that does not open. Read when the device
+ * opens: call it before p4snd_open. */
+enum { P4SND_LATENCY_LOW = 0, P4SND_LATENCY_NORMAL = 1, P4SND_LATENCY_SAFE = 2 };
+void p4snd_set_latency(const char *mode);
+/* A producer-buffered source, initially stopped. Runs under the render lock,
+ * never decodes or allocates. Adds stereo output; applies the supplied host
+ * category gain exactly once before its own buses. Destroy waits for render. */
+typedef void (*P4SndSourceRender)(void *context, float *output, uint32_t frames, float category_gain);
+P4SndVoice *p4snd_source_create(P4SndSourceRender render, void *context);
 
 /* The output limiter (p4snd_render): identity up to 0.9, then a smooth bend that never exceeds 1.0 in magnitude. */
 float p4snd_soft_limit(float x);
@@ -182,6 +198,13 @@ typedef struct P4SndEnv {
 } P4SndEnv;
 void p4snd_sample_start(P4SndVoice *v, const P4SndSample *s, double rate_hz, const P4SndEnv *env);
 
+/* Sample-voice resampling. P4SND_INTERP_GAUSS (the default) is the SPU2's: a 12-bit pitch counter, the 4-point Gaussian
+ * table indexed by counter bits 4..11, integer taps (tools/spu_gauss_table.py). P4SND_INTERP_LINEAR is the old two-point
+ * linear path, kept for A/B comparison. The mode is read per voice when its sample starts; P4PC_SPU_INTERP=linear picks
+ * linear at start-up, p4snd_set_sample_interp changes it for voices started afterwards. Streams always resample linearly. */
+enum { P4SND_INTERP_LINEAR = 0, P4SND_INTERP_GAUSS = 1 };
+void p4snd_set_sample_interp(int mode);
+
 /* Key off: the envelope goes to release and the voice ends when it reaches silence. */
 void p4snd_sample_release(P4SndVoice *v);
 
@@ -230,11 +253,25 @@ typedef struct P4SndGoldenCue P4SndGoldenCue;
 int p4snd_golden_cue_start(P4SndGoldenCue **out, const struct P4GoldenAcb *acb,
                            const struct P4GoldenAwb *stream_bank, uint32_t cue_id,
                            int category, int loop, char *reason, uint32_t reason_capacity);
+/* Consume a successful plan from this same still-live ACB exactly once. The
+ * caller must not mutate it. No second selector/probability draw occurs. */
+struct P4GoldenCuePlan;
+int p4snd_golden_cue_start_planned(P4SndGoldenCue **out, const struct P4GoldenAcb *acb,
+                                   const struct P4GoldenAwb *stream_bank,
+                                   const struct P4GoldenCuePlan *plan, int category, int loop,
+                                   char *reason, uint32_t reason_capacity);
 /* Explicit numeric entry from Golden's ADX voice AWBs; same producer lifetime. */
 int p4snd_golden_awb_voice_start(P4SndGoldenCue **out, const struct P4GoldenAwb *bank,
                                  uint32_t wave_id, char *reason, uint32_t reason_capacity);
 int p4snd_golden_cue_update(P4SndGoldenCue *cue);
 int p4snd_golden_cue_done(const P4SndGoldenCue *cue);
+/* Final emitted frame count once done, including qualified port DSP tails.
+ * During DSP playback this is the number of frames already emitted. */
+uint64_t p4snd_golden_cue_output_frames(const P4SndGoldenCue *cue);
+/* NULL when this cue has no explicit fallback. The owner-authorized raw loop fallback
+ * returns "fallback:legacy-dry-loop" and retains its pending refusal ID.
+ * Returned strings are static; the fallback is still unproven. */
+const char *p4snd_golden_cue_fallback(const P4SndGoldenCue *cue, const char **refusal_id);
 void p4snd_golden_cue_destroy(P4SndGoldenCue *cue);
 
 #endif /* P4PC_P4SND_H */

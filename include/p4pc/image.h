@@ -13,6 +13,13 @@ void p4pc_trap_configure(void);
  * ELF at its link address, and returns the ELF entry point. Exits on error. */
 uint32_t p4pc_load_image(const char *path);
 
+/* Golden provider: maps RAM without opening an image or disc. The provider
+ * composes exclusively from its manifest. Refusal leaves image_loaded false
+ * and section permissions unavailable; it never retries the ELF loader. */
+typedef int (*p4pc_image_compose_t)(void *ram, uint32_t base_address, size_t size,
+                                   char *reason, size_t capacity);
+int p4pc_load_composed_image(p4pc_image_compose_t compose);
+
 enum { P4_IMAGE_GUEST_WRITE = 1u, P4_IMAGE_GUEST_EXEC = 2u };
 typedef struct {
     uint32_t begin, end; /* exclusive end, actual SHF_ALLOC section bounds */

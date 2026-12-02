@@ -16,7 +16,7 @@ typedef struct ImageSession {
     char index[P4_GOLDEN_IMAGE_INDEX_CAP], origin[P4_TABLE_KEY_SIZE];
     size_t index_size;
     uint8_t *storage, *backup;
-    unsigned attempted, bound;
+    unsigned attempted, written, bound;
 } ImageSession;
 static ImageSession session;
 typedef struct WeatherWork {
@@ -114,13 +114,13 @@ static void restore(void)
 {
     size_t n, offset = 0;
     const P4GoldenImageObject *registry = p4_golden_image_registry(&n);
-    if (session.bound) for (size_t i = 0; i < n; ++i) if (registry[i].address) {
+    if (session.written) for (size_t i = 0; i < n; ++i) if (registry[i].address) {
         memcpy(P4_G2H(registry[i].address), session.backup + offset, registry[i].retail_size);
         offset += registry[i].retail_size;
     }
     p4_golden_fusion_reset();
     p4_golden_recipes_clear();
-    session.bound = 0;
+    session.written = session.bound = 0;
 }
 static unsigned u16(const uint8_t *p) { return p[0] | (unsigned)p[1] << 8; }
 int p4_golden_mode_image_bind(P4GameMode mode, P4GameTablesDefinitionBuilder *b, char *reason, size_t capacity)
@@ -159,7 +159,7 @@ int p4_golden_mode_image_bind(P4GameMode mode, P4GameTablesDefinitionBuilder *b,
         memcpy(guest, session.objects[i].data, registry[i].retail_size);
         offset += registry[i].retail_size;
     }
-    session.bound = 1;
+    session.written = 1;
     /* Readback authenticates the real loaded destinations, not a planned copy.
      * The image is now the consumer of the issued immutable native origin. */
     for (size_t i = 0; i < n; ++i) if (registry[i].address &&
@@ -169,6 +169,7 @@ int p4_golden_mode_image_bind(P4GameMode mode, P4GameTablesDefinitionBuilder *b,
     if (p4_game_table_native_origin_use(b->native_uses, origin)) {
         restore(); return fail(reason, capacity, "Golden image lost its issued native-use owner");
     }
+    session.bound = 1;
     if (reason && capacity) reason[0] = 0;
     return 0;
 }

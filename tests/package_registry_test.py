@@ -365,7 +365,7 @@ class NativePackages(unittest.TestCase):
         # player's MODS list with only a log line, so every shipped mod must scan and stage here.
         repository_mods = pathlib.Path(__file__).resolve().parent.parent / "mods"
         folders = sorted(p.name for p in repository_mods.iterdir() if (p / "mod.ini").is_file())
-        self.assertGreaterEqual(len(folders), 8, folders)
+        self.assertGreaterEqual(len(folders), 7, folders)
         # Only the manifests go to the driver: the phone unit run copies a folder argument to the device on every launch.
         staged = self.root / "bundled"
         for folder in folders:
@@ -377,6 +377,69 @@ class NativePackages(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn(f"bundled manifests: {len(folders)} scanned, 0 refused, PASS", result.stdout)
+
+    def check_directories(self, root):
+        result = subprocess.run([*DRIVER, "check-directory", str(root), str(root)], capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("check-directory: PASS", result.stdout)
+        found = {}
+        for line in result.stdout.splitlines():
+            if line.startswith("check="):
+                head, _, reason = line.partition(" reason=")
+                name, rc, ident = head[len("check="):].split(" ")
+                found[name] = (int(rc.split("=")[1]), ident.split("=")[1], reason)
+        return found
+
+    def test_import_check_names_the_line_and_reason_the_game_would_refuse_with(self):
+        # The Android launcher's "Import mod" asks this before installing anything: manifest, capabilities, file inventory.
+        cand = self.root / "candidates"
+        head = "[mod]\nid=mod.{n}\nname=Candidate\nversion=1.0\napi=1.6\npriority=0\norder=0\n"
+        cases = {
+            "good": head.format(n="good"),
+            "badkey": head.format(n="badkey") + "colour=red\n",
+            "badcap": head.format(n="badcap") + "requires=nonexistent.cap@1\n",
+            "newapi": head.format(n="newapi").replace("api=1.6", "api=9.0"),
+            "lower": head.format(n="lower"),
+            "exe": head.format(n="exe"),
+        }
+        for folder, text in cases.items():
+            (cand / folder).mkdir(parents=True)
+            (cand / folder / "mod.ini").write_text(text, encoding="utf-8")
+        (cand / "good/files/DATA").mkdir(parents=True)
+        (cand / "good/files/DATA/OK.TXT").write_text("ok", encoding="ascii")
+        (cand / "lower/files/data").mkdir(parents=True)
+        (cand / "lower/files/data/x.txt").write_text("x", encoding="ascii")
+        (cand / "exe/files").mkdir()
+        (cand / "exe/files/EVIL.EXE").write_bytes(b"MZ")
+        (cand / "nomanifest").mkdir()
+        (cand / "nomanifest/README.TXT").write_text("not a mod", encoding="ascii")
+        found = self.check_directories(cand)
+        self.assertEqual(found["good"][:2], (0, "mod.good"))
+        self.assertEqual(found["badkey"][0], -1)
+        self.assertIn("mod.ini line 8: Unknown metadata key", found["badkey"][2])
+        self.assertEqual(found["badkey"][1], "", "a manifest that does not parse names no mod")
+        # a refusal after the manifest parsed still names the mod, so the importer can say which one was refused
+        self.assertEqual((found["badcap"][1], found["lower"][1], found["exe"][1]), ("mod.badcap", "mod.lower", "mod.exe"))
+        self.assertIn("nonexistent.cap@1", found["badcap"][2])
+        self.assertIn("Unsupported required API version", found["newapi"][2])
+        self.assertIn("mod.ini line ", found["newapi"][2])
+        self.assertIn("files/data", found["lower"][2])
+        self.assertIn("uppercase ASCII", found["lower"][2])
+        self.assertIn("EVIL.EXE", found["exe"][2])
+        self.assertEqual(found["nomanifest"][0], -1)
+        self.assertIn("mod.ini: ", found["nomanifest"][2])
+        self.assertEqual(len(found), len(cases) + 1)
+
+    def test_every_bundled_mod_passes_the_import_check(self):
+        # The shipped mods are what the APK carries as assets, so each one is exactly what an import of it would be.
+        repository_mods = pathlib.Path(__file__).resolve().parent.parent / "mods"
+        found = self.check_directories(repository_mods)
+        folders = sorted(p.name for p in repository_mods.iterdir() if (p / "mod.ini").is_file())
+        self.assertGreaterEqual(len(folders), 7, folders)
+        self.assertEqual(sorted(found), folders)
+        for folder, (rc, ident, reason) in found.items():
+            self.assertEqual(rc, 0, f"{folder}: {reason}")
+            self.assertTrue(ident.startswith("p4pc."), ident)
 
     def test_requirements_stay_within_their_kind(self):
         self.manifest("shared.base", "")

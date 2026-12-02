@@ -24,7 +24,8 @@ static int enemy(void *user, const char *owner, const P4GameEnemyDesc *desc)
 {
     Bridge *bridge = user; P4GameEnemies *view = p4_game_tables_builder_enemies(bridge->builder);
     if (!view) return P4_TABLE_NOMEM;
-    int result = p4_game_enemies_register(view, owner, desc);
+    int result = desc->model_source == P4_ENEMY_MODEL_SOURCE_NATIVE ? p4_game_enemies_allow_native_models(view) : 0;
+    if (!result) result = p4_game_enemies_register(view, owner, desc);
     return result ? result : bind(bridge, view, P4_TABLE_SOURCE_ENEMY, desc->id, owner, desc->key, desc->schema, desc->revision);
 }
 static int item(void *user, const char *owner, const P4GameItemDesc *desc)

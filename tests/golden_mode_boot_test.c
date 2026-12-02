@@ -57,24 +57,34 @@ int main(void)
         CHECK(!converted && !published && strstr(reason, "R2 EFFECT0 packet timing"));
         entries[12] = timing; ++ops.count;
     }
-    {
-        const size_t last = ops.count - 1;
-        P4GoldenModeAdapter resource = entries[13];
-        entries[13] = entries[last]; --ops.count;
-        CHECK(p4_golden_mode_boot_prepare(P4_GAME_MODE_GOLDEN, &builder, &ops, reason, sizeof reason) == -1);
-        CHECK(!converted && !published && strstr(reason, "M8f-res:battle-common-14A8-1490"));
-        entries[13] = resource; ++ops.count;
-    }
-    for (size_t i = 18; i < 21; ++i) {
+    /* G-D1: the eight gated capabilities (indices 13..20) no longer refuse the boot when unregistered. The
+     * boot proceeds, converts only the registered adapters, and reports the gate closed so every consumer
+     * refuses per item. Each ungated capability (every other index) still refuses. */
+    for (size_t i = 0; i < sizeof entries / sizeof entries[0]; ++i) {
+        const int gated = i >= 13 && i <= 20;
         const size_t last = ops.count - 1;
         P4GoldenModeAdapter missing = entries[i];
         entries[i] = entries[last]; --ops.count;
-        CHECK(p4_golden_mode_boot_prepare(P4_GAME_MODE_GOLDEN, &builder, &ops, reason, sizeof reason) == -1);
-        CHECK(!converted && !published && strstr(reason, "required Golden table adapters"));
+        converted = published = 0;
+        if (gated) {
+            CHECK(!p4_golden_mode_boot_prepare(P4_GAME_MODE_GOLDEN, &builder, &ops, reason, sizeof reason));
+            CHECK(converted == sizeof entries / sizeof entries[0] - 1 && published == 1);
+            CHECK(!p4_golden_mode_capability_available(missing.name));
+            CHECK(p4_golden_mode_capability_available("verified sources and projections"));
+        } else {
+            CHECK(p4_golden_mode_boot_prepare(P4_GAME_MODE_GOLDEN, &builder, &ops, reason, sizeof reason) == -1);
+            CHECK(!converted && !published);
+            if (i == 12) CHECK(strstr(reason, "R2 EFFECT0 packet timing"));
+            else if (i == 22) CHECK(strstr(reason, "M6 image-table cache binder"));
+            else CHECK(strstr(reason, "required Golden table adapters"));
+        }
         entries[i] = missing; ++ops.count;
     }
+    CHECK(!p4_golden_mode_capability_available("unknown capability") && !p4_golden_mode_capability_available(NULL));
+    converted = published = 0;
     CHECK(!p4_golden_mode_boot_prepare(P4_GAME_MODE_GOLDEN, &builder, &ops, reason, sizeof reason));
     CHECK(converted == sizeof entries / sizeof entries[0] && published == 1);
+    CHECK(p4_golden_mode_capability_available("Golden BF command compatibility"));
     converted = published = 0; entries[2].convert = reject;
     CHECK(p4_golden_mode_boot_prepare(P4_GAME_MODE_GOLDEN, &builder, &ops, reason, sizeof reason) == -1);
     CHECK(converted == 2 && !published && rolled_back == 1 && strstr(reason, "synthetic refusal"));

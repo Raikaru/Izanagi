@@ -17,6 +17,29 @@ static const char *const required[] = {
     "Golden BF command compatibility", "Golden script feature compatibility", "native Golden asset families"
 };
 enum { REQUIRED_COUNT = sizeof required / sizeof required[0] };
+/* Gated capabilities (owner ruling G-D1, 2026-11-26). A missing adapter for one of these no longer refuses the boot:
+ * the consumer that needs the capability refuses the individual script, asset or action where it is loaded or
+ * executed (golden_gate.h logs one line per refused item). Every name here has such a consumer-side refusal; a
+ * capability whose absence would change table content stays boot-required. */
+static const char *const gated[] = {
+    "M8f-res:battle-common-14A8-1490",
+    "R7a-dep:M11-skill-card-UI-U1-U4", "R7a-dep:M11-return-field-flow",
+    "R7a-dep:shop-permissions-context-flags-U2-U3-U5", "P10-dep:E2-forced-retry-liveness",
+    "Golden BF command compatibility", "Golden script feature compatibility", "native Golden asset families"
+};
+static unsigned char capability_open[REQUIRED_COUNT];
+static int is_gated(const char *name)
+{
+    for (size_t i = 0; i < sizeof gated / sizeof gated[0]; ++i)
+        if (!strcmp(gated[i], name)) return 1;
+    return 0;
+}
+int p4_golden_mode_capability_available(const char *name)
+{
+    for (size_t i = 0; name && i < REQUIRED_COUNT; ++i)
+        if (!strcmp(required[i], name)) return capability_open[i];
+    return 0;
+}
 static P4GoldenModeAdapter registered_items[REQUIRED_COUNT];
 static P4GoldenModeAdapters registered = {registered_items, 0, NULL, NULL, NULL};
 static int frozen;
@@ -63,8 +86,14 @@ int p4_golden_mode_boot_prepare(P4GameMode mode, P4GameTablesDefinitionBuilder *
             return fail(reason, capacity, "unknown or duplicate Golden adapter");
         resolved[j] = a;
     }
+    memset(capability_open, 0, sizeof capability_open);
     for (size_t i = 0; i < sizeof required / sizeof required[0]; ++i) {
-        if (!resolved[i]) {
+        if (resolved[i]) {
+            capability_open[i] = 1;
+        } else if (is_gated(required[i])) {
+            fprintf(stderr, "p4pc: Golden capability gated (items that need it are refused where loaded or executed): %s\n",
+                    required[i]);
+        } else {
             fprintf(stderr, "p4pc: Golden mode refuses unavailable adapter: %s\n", required[i]);
             ++missing;
         }
@@ -78,13 +107,13 @@ int p4_golden_mode_boot_prepare(P4GameMode mode, P4GameTablesDefinitionBuilder *
             if (!resolved[i] && !strcmp(required[i], "M6 image-table cache binder (chart, gate, recipe, EXP, inheritance)"))
                 return fail(reason, capacity, "M6 image-table cache binder required for chart, gate, recipe, EXP and inheritance publication");
         for (size_t i = 0; i < REQUIRED_COUNT; ++i)
-            if (!resolved[i] && (!strcmp(required[i], "R2 EFFECT0 packet timing") ||
-                                 !strcmp(required[i], "M8f-res:battle-common-14A8-1490")))
+            if (!resolved[i] && !strcmp(required[i], "R2 EFFECT0 packet timing"))
                 return fail(reason, capacity, required[i]);
     }
     if (missing) return fail(reason, capacity, "required Golden table adapters are unavailable");
     if (!builder) return fail(reason, capacity, "no Golden table boot builder");
     for (size_t i = 0; i < sizeof required / sizeof required[0]; ++i) {
+        if (!resolved[i]) continue; /* gated capability: no adapter, consumers refuse per item */
         if (resolved[i]->convert(adapters->context, reason, capacity)) {
             adapters->rollback(adapters->context);
             return -1;

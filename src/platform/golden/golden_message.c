@@ -27,22 +27,28 @@ const char *p4_golden_text_next(P4GoldenText *t, P4GoldenToken *out)
         } else {
             if(p>=t->size) return "text.glyph-truncated";
             unsigned trail=t->bytes[p++];
-            if(trail<0x80) return "text.encoding-trail";
+            if(trail<0x40 || trail==0x7f) return "text.encoding-trail";
             v.code=(uint16_t)((b<<8)|trail);
-            /* Extended pairs encode 128-cell pages, not Shift-JIS. */
-            v.glyph=(uint16_t)((b-0x80)*128u+trail-0x80);
+            /* J(c) from the native glyph constructor, including low trails. */
+            unsigned encoded=(uint16_t)(v.code-0x8080u);
+            v.glyph=(uint16_t)(((encoded>>1)&0x7f80u)|(encoded&0x7fu));
         }
     }
     t->position=p; *out=v; return NULL;
+}
+static uint32_t relative(const P4GoldenMessage *m,size_t offset)
+{
+    uint32_t value=u32(m->bytes+offset);
+    return value<m->pointer_base ? UINT32_MAX : value-m->pointer_base;
 }
 const char *p4_golden_message_dialog(const P4GoldenMessage *m, uint32_t index, P4GoldenDialog *out)
 {
     if(!m || !m->bytes || !out || index>=m->dialogs) return "message.dialog-index";
     size_t entry=32+(size_t)index*8;
     if(!span(m->size,entry,8)) return "message.directory-span";
-    uint32_t kind=u32(m->bytes+entry), relative=u32(m->bytes+entry+4);
-    size_t off=32+(size_t)relative;
-    if(relative>m->size-32) return "message.dialog-span";
+    uint32_t kind=u32(m->bytes+entry), offset=relative(m,entry+4);
+    size_t off=32+(size_t)offset;
+    if(offset>m->size-32) return "message.dialog-span";
     if(kind>1) return "message.dialog-kind";
     if(!span(m->size,off,kind?32:28)) return "message.dialog-span";
     P4GoldenDialog d={0}; d.message=m; d.kind=kind; d.label=m->bytes+off;
@@ -57,17 +63,26 @@ const char *p4_golden_message_dialog(const P4GoldenMessage *m, uint32_t index, P
     if(d.count && (!d.text_size || m->bytes[(size_t)d.text+d.text_size-1])) return "message.text-terminator";
     *out=d; return NULL;
 }
+const char *p4_golden_message_help_dialog(const P4GoldenMessage *m, uint32_t index,
+    P4GoldenDialog *out, int *draw)
+{
+    if(!m || !m->bytes || !out || !draw) return "message.help-arguments";
+    if(index>=m->dialogs) { *draw=0; return NULL; }
+    const char *error=p4_golden_message_dialog(m,index,out);
+    if(!error) *draw=1;
+    return error;
+}
 const char *p4_golden_message_page(const P4GoldenDialog *d, uint16_t index, P4GoldenText *out)
 {
     if(!d || !d->message || !out || index>=d->count) return "message.page-index";
     const P4GoldenMessage *m=d->message;
-    uint32_t relative=u32(m->bytes+d->table+(size_t)index*4);
-    if(relative>m->size-32) return "message.page-span";
-    size_t p=32+(size_t)relative;
+    uint32_t offset=relative(m,d->table+(size_t)index*4);
+    if(offset>m->size-32) return "message.page-span";
+    size_t p=32+(size_t)offset;
     if(p<d->text || p>=(size_t)d->text+d->text_size) return "message.page-span";
     size_t end=(size_t)d->text+d->text_size;
     for(unsigned i=0;i<d->count;++i) {
-        uint32_t next=u32(m->bytes+d->table+(size_t)i*4);
+        uint32_t next=relative(m,d->table+(size_t)i*4);
         if(next>m->size-32) return "message.page-span";
         size_t bound=32+(size_t)next;
         if(bound<d->text || bound>=(size_t)d->text+d->text_size) return "message.page-span";
@@ -78,31 +93,32 @@ const char *p4_golden_message_page(const P4GoldenDialog *d, uint16_t index, P4Go
 const char *p4_golden_message_speaker(const P4GoldenMessage *m, uint32_t index, P4GoldenText *out)
 {
     if(!m || !m->bytes || !out || index>=m->speakers) return "message.speaker-index";
-    uint32_t relative=u32(m->bytes+m->speaker_table+(size_t)index*4);
-    if(relative>=m->size-32) return "message.speaker-span";
-    size_t p=32+(size_t)relative;
+    uint32_t offset=relative(m,m->speaker_table+(size_t)index*4);
+    if(offset>=m->size-32) return "message.speaker-span";
+    size_t p=32+(size_t)offset;
     if(p>=m->size) return "message.speaker-span";
     *out=(P4GoldenText){m->bytes+p,m->size-p,0}; return NULL;
 }
-const char *p4_golden_message_open(const uint8_t *b, size_t size, P4GoldenMessage *out)
+static const char *open_message(const uint8_t *b,size_t size,uint32_t guest_address,P4GoldenMessage *out)
 {
     if(!b || !out || size<32) return "message.header-span";
     if(b[0]!=7 || memcmp(b+8,"MSG1",4)) return "message.magic";
-    if(b[28]) return "message.relocated";
+    if(b[28] && (b[28]!=1 || !guest_address || guest_address>UINT32_MAX-32)) return "message.relocated";
     if(b[1] || b[29] || u32(b+12) || u16(b+30)!=2) return "message.header-variant";
     uint32_t length=u32(b+4),count=u32(b+24);
     if(length<32 || length>size) return "message.declared-span";
     if(count>(length-32u)/8u) return "message.directory-span";
     if(!span(length,u32(b+16),u32(b+20))) return "message.relocation-span";
     P4GoldenMessage m={0}; m.bytes=b; m.size=length; m.dialogs=count;
+    m.pointer_base=b[28]?guest_address+32:0;
     size_t speaker_header=32+(size_t)count*8;
     if(count || length>32) {
         if(!span(length,speaker_header,16)) return "message.speaker-header-span";
         m.speakers=u32(b+speaker_header+4);
         if(m.speakers) {
-            uint32_t relative=u32(b+speaker_header);
-            if(relative>length-32) return "message.speaker-table-span";
-            size_t table=32+(size_t)relative;
+            uint32_t offset=relative(&m,speaker_header);
+            if(offset>length-32) return "message.speaker-table-span";
+            size_t table=32+(size_t)offset;
             if(table>length || m.speakers>(length-table)/4) return "message.speaker-table-span";
             m.speaker_table=(uint32_t)table;
         }
@@ -122,4 +138,12 @@ const char *p4_golden_message_open(const uint8_t *b, size_t size, P4GoldenMessag
         }
     }
     *out=m; return NULL;
+}
+const char *p4_golden_message_open(const uint8_t *b,size_t size,P4GoldenMessage *out)
+{
+    return open_message(b,size,0,out);
+}
+const char *p4_golden_message_open_guest(const uint8_t *b,size_t size,uint32_t guest_address,P4GoldenMessage *out)
+{
+    return open_message(b,size,guest_address,out);
 }

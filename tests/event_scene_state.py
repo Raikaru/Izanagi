@@ -83,7 +83,39 @@ def _event_phase(word, unpack):
             word(window + 0x30), tuple(portraits))
 
 
-def check(snapshot, scene, metadata, nearby_camera=False, *, state_only=False):
+CUTSCENE_FOV_DIVISOR = 1.2578125  # PCSX2's widescreen patch (SLUS-21782 zoom fix at 0x26c620)
+
+
+def _matched_fov(fov, aspect):
+    """The field of view (degrees) an event camera gets with video.cutscene_fov = matched: src/render/p4gl_camera.c scene_fov(),
+    the same rule tests/scene_fov_check.py expected() judges (a copy: this script is also run on its own, tests/gate_artifacts_test.py
+    copies only it; event_scene_state_test.py compares the two)."""
+    if aspect <= 1.0001 or fov <= 0 or fov >= 170:
+        return fov
+    half = math.radians(fov) / 2
+    if abs(aspect - 16 / 9) < 1e-3:
+        return fov / CUTSCENE_FOV_DIVISOR
+    patched = math.tan(half / CUTSCENE_FOV_DIVISOR) * (16 / 9) / aspect
+    if patched >= math.tan(half):
+        return fov
+    return math.degrees(math.atan(patched)) * 2
+
+
+def matched_view(view, aspect):
+    """The camera view window an event camera has outside the render (RAM at camera+104) in the wide picture with the default
+    video.cutscene_fov = matched: the retail window with its field of view framed as PCSX2's widescreen patch frames it.
+
+    K_View_SetFov(fov) sets view[1] = tan(fov / 2) and the retail 4:3 view[0] is view[1] * 4/3; the port only widens the
+    window around the render, so the guest keeps view[0] / view[1] and only the FOV changes (src/render/p4gl_camera.c,
+    tests/scene_fov_check.py expected())."""
+    if not view[1] > 0:
+        return list(view)
+    fov = math.degrees(math.atan(view[1])) * 2
+    scale = math.tan(math.radians(_matched_fov(fov, aspect)) / 2) / view[1]
+    return [view[0] * scale, view[1] * scale]
+
+
+def check(snapshot, scene, metadata, nearby_camera=False, *, state_only=False, cutscene_aspect=None):
     data = Path(snapshot).read_bytes()
     if len(data) != RAM_END - RAM_START:
         raise ValueError(f"expected a 31 MiB guest RAM snapshot, got {len(data)} bytes")
@@ -155,9 +187,13 @@ def check(snapshot, scene, metadata, nearby_camera=False, *, state_only=False):
             if not abs(matrix[index] - expected["ltm"][index]) <= tolerance:
                 errors.append(f"camera[{index}]: {matrix[index]:.9g} != retail {expected['ltm'][index]:.9g}")
     if not state_only and scene != "tv-world-enter":
+        # In the wide picture an event camera is framed as PCSX2's widescreen patch frames it (video.cutscene_fov = matched,
+        # the default), so its view window is the retail one with the matched field of view, not the retail window itself.
+        wanted = matched_view(expected["vw"], cutscene_aspect) if cutscene_aspect else expected["vw"]
+        label = "retail" if cutscene_aspect is None else f"retail at the matched cutscene FOV (aspect {cutscene_aspect:.4f})"
         for index in range(2):
-            if not abs(view[index] - expected["vw"][index]) <= 0.000002:
-                errors.append(f"view[{index}]: {view[index]:.9g} != retail {expected['vw'][index]:.9g}")
+            if not abs(view[index] - wanted[index]) <= 0.000002:
+                errors.append(f"view[{index}]: {view[index]:.9g} != {label} {wanted[index]:.9g}" + ("" if cutscene_aspect is None else f" (retail {expected['vw'][index]:.9g})"))
         for index, key in enumerate(("near", "far")):
             if not abs(planes[index] - expected[key]) <= 0.05:
                 errors.append(f"{key}: {planes[index]:.9g} != retail {expected[key]:.9g}")
@@ -203,6 +239,8 @@ def check(snapshot, scene, metadata, nearby_camera=False, *, state_only=False):
     if errors:
         raise ValueError("; ".join(errors))
     camera_status = "nearby legal fog heading (within 12 degrees / 160 units)" if nearby_camera else "camera matches retail"
+    if cutscene_aspect and not nearby_camera:
+        camera_status += f" (view window at the matched cutscene FOV, aspect {cutscene_aspect:.4f})"
     if state_only:
         camera_status = "state-only timing witness; camera/image not compared"
     elif scene == "tv-world-enter":
@@ -277,6 +315,8 @@ def main():
         parser.add_argument("nominal", type=int)
     else:
         parser.add_argument("--nearby-camera", action="store_true")
+        parser.add_argument("--cutscene-aspect", type=float, metavar="RATIO",
+                            help="the wide picture's aspect (16:9 = 1.7778) with video.cutscene_fov = matched: the event camera's view window is the matched one")
         parser.add_argument("--state-only", action="store_true", help="check corpus identity and exact script/compositor phase without judging image/camera fidelity")
         parser.add_argument("--pixels", nargs=4, metavar=("CAPTURE", "REFERENCE", "LIMIT", "X,Y,W,H"))
     args = parser.parse_args(sys.argv[2:] if specification else None)
@@ -288,7 +328,7 @@ def main():
             raise ValueError("state-only timing and image-comparison criteria cannot be combined")
         if args.nearby_camera and not args.pixels:
             raise ValueError("nearby fog camera requires a regional pixel comparison")
-        check(args.snapshot, args.scene, args.metadata, args.nearby_camera, state_only=args.state_only)
+        check(args.snapshot, args.scene, args.metadata, args.nearby_camera, state_only=args.state_only, cutscene_aspect=args.cutscene_aspect)
         if args.pixels:
             check_region(*args.pixels)
     except (OSError, ValueError, KeyError, struct.error) as error:

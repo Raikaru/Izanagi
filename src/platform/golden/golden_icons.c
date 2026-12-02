@@ -8,19 +8,30 @@
 
 static const char atlas_chain[]="data_e.cpk::init_free.bin::init/camp.arc::c_main01x2.spr";
 static const char atlas_hash[]="edca8715c9aadde997fbc72be49f2b779e83cdd31bab4a0dcc3ea2c95b31b141";
-static const int indices[P4_GOLDEN_ICON_COUNT]={-1,0x33,0x34,0x35,0x36,0x37,0x38,0x39,0x3b,0x3c,0x3d,0x3e,0x3f,0x40,0x41,0x4c,0x4d,0x4f,0x50,0x51,0x52,0x53,0x54,0x6c,0x251,0x252,0x253};
+static const int indices[P4_GOLDEN_ICON_COUNT]={
+    -1,0x33,0x34,0x35,0x36,0x37,0x38,0x39,0x3b,0x3c,0x3d,0x3e,0x3f,0x40,0x41,
+    0x4c,0x4d,0x4f,0x50,0x51,0x52,0x53,0x54,
+    0x55,0x56,0x57,0x58,0x59,0x5a,0x5b,0x5c,0x5d,0x5e,0x5f,0x60,0x61,0x62,0x63,
+    0x64,0x65,0x66,0x67,0x68,0x69,0x6a,0x6b,0x6c,0x251,0x252,0x253};
 static struct {
     P4GoldenCachePaths paths;
     char path[4][4096];
     P4GoldenCacheIdentity identity;
-    P4GoldenCacheIdentityEntry sources[33],table_versions[64],versions[65];
-    char names[33][256],hashes[33][65];
+    P4GoldenCacheIdentityEntry sources[P4_GOLDEN_MODE_SOURCE_MAX],table_versions[64],versions[65];
+    char names[P4_GOLDEN_MODE_SOURCE_MAX][P4_GOLDEN_MODE_CHAIN_MAX],hashes[P4_GOLDEN_MODE_SOURCE_MAX][65];
     char tables[P4_GOLDEN_ICON_COUNT][32];
     char key[65];
     uint8_t *refs;
     void (*prior_release)(P4GoldenModeSources *);
+    P4GoldenIconLayout layouts[P4_GOLDEN_ICON_COUNT];
+    int layouts_ready;
     int ready;
 } cache;
+/* The identity carries up to P4_GOLDEN_MODE_SOURCE_MAX sources (37 measured, plus the atlas): a smaller copy
+ * overran these arrays on the first real install. */
+_Static_assert(sizeof cache.sources / sizeof cache.sources[0] >= P4_GOLDEN_MODE_SOURCE_MAX &&
+               sizeof cache.names / sizeof cache.names[0] >= P4_GOLDEN_MODE_SOURCE_MAX &&
+               sizeof cache.hashes / sizeof cache.hashes[0] >= P4_GOLDEN_MODE_SOURCE_MAX, "icon identity copy capacity");
 static uint32_t u32(const uint8_t *b) { return (uint32_t)b[0]|(uint32_t)b[1]<<8|(uint32_t)b[2]<<16|(uint32_t)b[3]<<24; }
 static void w32(uint8_t *b,uint32_t v) { for(unsigned i=0;i<4;++i) b[i]=(uint8_t)(v>>(8*i)); }
 static int fail(char *r,size_t n,const char *s) { if(r && n) snprintf(r,n,"%s",s); return -1; }
@@ -36,6 +47,9 @@ int p4_golden_icons_arcana_ref(unsigned arcana,int special,P4ResourceRef *out)
 { int i=p4_golden_arcana_sprite(arcana,special); return i<0?-1:ref(i,out); }
 static void release_refs(P4GoldenModeSources *s)
 {
+    /* Only the item reference rows go; the verified cache identity stays admitted so the image resource handler
+     * can still load the atlas objects after publication (it reported "icon cache is not admitted" before). The
+     * next prepare() clears the flags first. */
     free(cache.refs); cache.refs=NULL;
     if(cache.prior_release) cache.prior_release(s);
     cache.prior_release=NULL;
@@ -44,7 +58,9 @@ static int order(const void *a,const void *b)
 { return strcmp(((const P4GoldenCacheIdentityEntry *)a)->name,((const P4GoldenCacheIdentityEntry *)b)->name); }
 static int configure(P4GoldenModeSources *s)
 {
-    const char *paths[]={s->paths.pref,s->paths.install,s->paths.program,s->paths.repo};
+    /* The atlas cache has its own root (see icon_preference_directory); the pref of the tables is the fallback. */
+    const char *paths[]={s->icon_preference_directory?s->icon_preference_directory:s->paths.pref,
+        s->paths.install,s->paths.program,s->paths.repo};
     const char **dest[]={&cache.paths.pref,&cache.paths.install,&cache.paths.program,&cache.paths.repo};
     for(unsigned i=0;i<4;++i) {
         if(paths[i]) { if(strlen(paths[i])>=sizeof cache.path[i]) return -1; strcpy(cache.path[i],paths[i]); *dest[i]=cache.path[i]; }
@@ -61,7 +77,7 @@ static int configure(P4GoldenModeSources *s)
         cache.sources[i]=(P4GoldenCacheIdentityEntry){cache.names[i],cache.hashes[i]};
     }
     for(size_t i=0;i<v;++i) cache.table_versions[i]=id->identity.versions[i];
-    cache.table_versions[v++]=(P4GoldenCacheIdentityEntry){"golden-native-atlas","spr0-tmx-dds-bc1237@3"};
+    cache.table_versions[v++]=(P4GoldenCacheIdentityEntry){"golden-native-atlas","spr0-tmx-dds-bc1237@4"};
     qsort(cache.table_versions,v,sizeof cache.table_versions[0],order);
     /* Declaration and image caches share source/converter identity, but have
      * different complete object sets and therefore MUST have distinct keys. */
@@ -153,6 +169,13 @@ int p4_golden_icons_register(P4GameMode mode)
     if(mode!=P4_GAME_MODE_GOLDEN) return -1;
     return p4_golden_mode_adapter_register("expanded item icon sources",prepare);
 }
+int p4_golden_icons_layout(int sprite,P4GoldenIconLayout *out)
+{
+    if(!out || !cache.ready || !cache.layouts_ready) return -1;
+    for(unsigned i=1;i<P4_GOLDEN_ICON_COUNT;++i)
+        if(indices[i]==sprite) { *out=cache.layouts[i]; return 0; }
+    return -1;
+}
 int p4_golden_icons_images(P4GameMode mode,P4GoldenIconImage out[P4_GOLDEN_ICON_COUNT],char *reason,size_t cap)
 {
     if(mode!=P4_GAME_MODE_GOLDEN || !out || !cache.ready) return fail(reason,cap,"Golden icon cache is not admitted");
@@ -166,6 +189,13 @@ int p4_golden_icons_images(P4GameMode mode,P4GoldenIconImage out[P4_GOLDEN_ICON_
            (uint64_t)w*h*4!=tables[i].size-44 || (int32_t)u32(tables[i].data+8)!=indices[i]) goto invalid;
     }
     memset(out,0,sizeof *out*P4_GOLDEN_ICON_COUNT);
+    for(unsigned i=0;i<P4_GOLDEN_ICON_COUNT;++i) {
+        const uint8_t *b=tables[i].data;
+        cache.layouts[i]=(P4GoldenIconLayout){u32(b),u32(b+4),
+            (int32_t)u32(b+24),(int32_t)u32(b+28),
+            (int32_t)u32(b+32),(int32_t)u32(b+36)};
+    }
+    cache.layouts_ready=1;
     for(unsigned i=0;i<P4_GOLDEN_ICON_COUNT;++i) {
         P4GoldenIconImage *image=&out[i]; key(indices[i],image->key,sizeof image->key);
         image->object=tables[i].data; image->size=tables[i].size; image->width=u32(image->object); image->height=u32(image->object+4);

@@ -2,6 +2,7 @@
 #ifndef P4PC_GOLDEN_AUDIO_H
 #define P4PC_GOLDEN_AUDIO_H
 #include "p4pc/golden_source.h"
+#include "p4pc/golden_dsp.h"
 
 /* Every returned span/string borrows the original mutable packet. */
 typedef struct P4GoldenWave {
@@ -21,7 +22,7 @@ enum {
     P4_ACB_CUE, P4_ACB_NAME, P4_ACB_WAVE, P4_ACB_SYNTH, P4_ACB_SEQUENCE,
     P4_ACB_TRACK, P4_ACB_EVENT, P4_ACB_COMMAND, P4_ACB_EXTENSION,
     P4_ACB_SEQ_COMMAND, P4_ACB_TRACK_COMMAND, P4_ACB_SYNTH_COMMAND,
-    P4_ACB_STRING, P4_ACB_TABLE_COUNT
+    P4_ACB_STRING, P4_ACB_AISAC, P4_ACB_GRAPH, P4_ACB_TABLE_COUNT
 };
 /* Inclusive integer [0,upper] supplied by the player, never an invented Atom RNG.
  * Calls to selection/planning on one sheet must be producer-thread serialized. */
@@ -57,27 +58,42 @@ int p4_golden_acb_cue(const P4GoldenAcb *acb, uint32_t id, P4GoldenCue *cue);
 int p4_golden_acb_resolve(const P4GoldenAcb *acb, const P4GoldenCue *cue,
                          P4GoldenCueWave *waves, size_t capacity);
 
+#define P4_GOLDEN_LEGACY_DRY_LOOP_FALLBACK "fallback:raw-single-HCA-dsp-pending"
+#define P4_GOLDEN_LOOP_REFUSAL "pending:A5-loop-stop"
+
 typedef struct P4GoldenCuePlan {
     P4GoldenCueWave waves[P4_GOLDEN_CUE_MAX_WAVES];
     uint32_t starts[P4_GOLDEN_CUE_MAX_WAVES]; /* 48kHz output frames, per occurrence */
     float gains[P4_GOLDEN_CUE_MAX_WAVES]; /* authored/category product, once per note */
+    P4GoldenDspParams dsp[P4_GOLDEN_CUE_MAX_WAVES];
     uint32_t count;
     uint32_t category_mask; /* approved category IDs, one membership per cue */
     uint64_t frames; /* finite max-end bound, not CueTable.Length */
+    /* Owner-authorized compatibility only, not proof of native loop policy. */
+    unsigned legacy_dry_loop;
 } P4GoldenCuePlan;
 /* Explicit port selection policy. Setting/replacing the callback resets the
  * sheet-local previous choices; that reset is not a claimed retail lifecycle. */
 int p4_golden_acb_set_random(P4GoldenAcb *acb, P4GoldenCueRandom random, void *context);
-/* Attach only in a clean dry session with known unity CRI player/category
+/* Supplied global seeds, persistent two-stream player state, serialized use.
+ * The chosen ordinary/worker stream is explicit; no per-cue reseeding. */
+int p4_golden_acb_seed_player(P4GoldenAcb *acb, P4GoldenRng global[2], unsigned worker);
+/* Caller identifies its recognized worker explicitly; switching does not reseed
+ * either stream or reset Type4 history. Concurrent use remains refused/OPEN. */
+int p4_golden_acb_set_worker(P4GoldenAcb *acb, unsigned worker);
+/* Attach a measured registered ACF with known unity CRI player/category
  * controls and no old wet tails; host mixer controls still apply once.
  * NULL clears qualification. Stop all cues before changing registered ACF.
  * The snapshot is copied; the ACF bytes/object need not outlive this call. */
 int p4_golden_acb_set_dry_acf(P4GoldenAcb *acb, const P4GoldenAcf *acf);
-/* Bounded fixed-rate plan; named OPEN refusals or pending:M8d3-dsp obligations.
- * Planning consumes injected selections, retaining Type4 state per sheet/row.
- * Missing Type/command columns use the documented port fixture profile only. */
+/* Bounded fixed-rate plan with named OPEN refusals.
+ * Planning consumes selections and parameter draws, retaining sheet state.
+ * Missing Type/command columns use the documented port fixture profile only.
+ * A successful legacy_dry_loop plan remains unproven and carries the two
+ * labels above; authored DSP is not applied by this named port default. */
 int p4_golden_acb_plan(const P4GoldenAcb *acb, const P4GoldenCue *cue,
-                        P4GoldenCuePlan *plan, char *reason, size_t capacity);
+                        const P4GoldenAwb *stream_bank, P4GoldenCuePlan *plan,
+                        char *reason, size_t capacity);
 
 typedef struct P4GoldenHcaInfo {
     uint32_t rate, channels, blocks, frames, loop_start, loop_end;
@@ -86,6 +102,9 @@ typedef struct P4GoldenHcaInfo {
     float volume;
 } P4GoldenHcaInfo;
 int p4_golden_hca_info(const uint8_t *bytes, size_t size, P4GoldenHcaInfo *info);
+/* Finite no-loop/no-repeat/no-seek HCA EOF supersedes an oversized authored
+ * count. Shorter already-qualified port bounds and loop paths are unchanged. */
+uint32_t p4_golden_acb_source_frames(const P4GoldenCueWave *wave, const P4GoldenHcaInfo *info);
 
 typedef struct P4GoldenHca P4GoldenHca;
 /* Decoder has no key discovery. Caller supplies only the user's setting.

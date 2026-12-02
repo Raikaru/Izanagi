@@ -15,6 +15,9 @@ enum P4PackageFileFlags {
 P4PackageFiles *p4_package_files_create(const char *root, const char *owner,
     unsigned flags, size_t memory_limit);
 void p4_package_files_destroy(P4PackageFiles *files);
+/* Why the newest p4_package_files_create returned NULL ("<entry>: <reason>"); empty
+ * after a success or when the arguments were refused. Game/launcher thread only. */
+const char *p4_package_files_last_failure(void);
 size_t p4_package_files_count(const P4PackageFiles *files); /* files + directories */
 size_t p4_package_files_memory(const P4PackageFiles *files);
 /* Sorted in canonical ASCII case-insensitive order. Borrowed original-cased

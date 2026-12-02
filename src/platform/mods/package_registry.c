@@ -594,6 +594,54 @@ int p4_package_installations_scan(const P4PackageClient *client, const char *roo
 {
     return p4_package_installations_scan_bundled(client, root, NULL, visitor, user);
 }
+/* One folder against the rules the game applies at startup before any handler runs: the manifest (same parser), the
+ * capabilities it requires, and the whole file inventory. Nothing is staged, published or enabled. */
+int p4_package_check_directory(const P4PackageClient *client, const char *directory, P4PackageInfo *info,
+                               char *reason, size_t capacity)
+{
+    if (!client || !client->manifest_name || !directory || !reason || !capacity) return -1;
+    reason[0] = 0;
+    if (info) memset(info, 0, sizeof *info);
+    P4PackageProvider provider = {0};
+    int status = -1;
+    if (manifest(client, directory, &provider)) {
+        if (provider.diagnostic_line)
+            snprintf(reason, capacity, "%s line %u: %s", client->manifest_name, provider.diagnostic_line, provider.diagnostic);
+        else
+            snprintf(reason, capacity, "%s: %s", client->manifest_name, provider.diagnostic);
+        goto done;
+    }
+    if (info) *info = provider.info; /* named even when a later check refuses it */
+    if (p4_capability_requires_check(provider.requires, reason, capacity)) goto done;
+    P4PackageFiles *files = p4_package_files_create(directory, provider.info.id,
+        P4_PACKAGE_FILES_CASEFOLD | P4_PACKAGE_FILES_PROVIDER, p4_packages_memory_usage().limit);
+    if (!files) {
+        const char *why = p4_package_files_last_failure();
+        snprintf(reason, capacity, "%s", why[0] ? why : "the package's files were refused");
+        goto done;
+    }
+    if (client->mount_files) {
+        /* What index_provider does next: the payload under files/ must be a folder of names the game can expose. */
+        P4PackageFileView view;
+        int exposed = p4_package_file_view_init(&view, files, "files", 0);
+        if (exposed < 0) {
+            const char *why = p4_package_files_last_failure();
+            snprintf(reason, capacity, "%s", why[0] ? why : "the files folder holds a name the game cannot use");
+        } else if (exposed == 1 && p4_package_files_resolve("files", files)) {
+            snprintf(reason, capacity, "files must be a folder");
+            exposed = -1;
+        }
+        if (exposed < 0) {
+            p4_package_files_destroy(files);
+            goto done;
+        }
+    }
+    p4_package_files_destroy(files);
+    status = 0;
+done:
+    provider_destroy(&provider);
+    return status;
+}
 
 /* Admission refusals of this process, so later messages can say why an enabled
  * id is absent. One slot per selector id; the newest reason wins. */
@@ -1497,7 +1545,11 @@ rebuild:
         boot_error = 0;
         int result = handlers[i]->prepare ? handlers[i]->prepare(handlers[i]->user) : 0;
         preparing_handler = HANDLER_LIMIT;
-        if (result || boot_error || admission_serial != attempt_serial) goto prepared_fail;
+        if (result || boot_error || admission_serial != attempt_serial) {
+            fprintf(stderr, "p4pc: packages: handler %s prepare refused (result %d, boot error %d, stale %d)\n",
+                    handlers[i]->name ? handlers[i]->name : "?", result, boot_error, admission_serial != attempt_serial);
+            goto prepared_fail;
+        }
         handler_completed[i] = 1;
     }
     for (size_t next = 0; next < handler_order_count; ++next) {
@@ -1507,7 +1559,11 @@ rebuild:
         boot_error = 0;
         int result = handlers[i]->finalize_prepare(handlers[i]->user);
         preparing_handler = HANDLER_LIMIT;
-        if (result || boot_error || admission_serial != attempt_serial) goto prepared_fail;
+        if (result || boot_error || admission_serial != attempt_serial) {
+            fprintf(stderr, "p4pc: packages: handler %s finalize refused (result %d, boot error %d, stale %d)\n",
+                    handlers[i]->name ? handlers[i]->name : "?", result, boot_error, admission_serial != attempt_serial);
+            goto prepared_fail;
+        }
     }
     const uint32_t gameplay = P4_PACKAGE_CLAIM_FILES | P4_PACKAGE_CLAIM_SCRIPT |
         P4_PACKAGE_CLAIM_SEMANTIC | P4_PACKAGE_CLAIM_TABLES | P4_PACKAGE_CLAIM_NATIVE;
@@ -1566,6 +1622,8 @@ fail:
 }
 int p4_package_boot_fail(const P4PackageProvider *provider, const char *reason)
 {
+    /* The preparation pass records no reason, so the refusal was invisible; say it once, here. */
+    fprintf(stderr, "p4pc: packages: native boot failure: %s\n", reason && reason[0] ? reason : "(no reason)");
     if (!runtime_pass || preparing_handler == HANDLER_LIMIT) return product_error();
     if (provider && !p4_package_provider_selected(provider)) return product_error();
     if (!runtime_failure_reason[0]) {

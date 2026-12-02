@@ -14,7 +14,7 @@
 typedef struct P4GoldenModeOutputs {
     P4GoldenCacheTable tables[P4_GOLDEN_OUTPUT_NATIVE_COUNT + P4_GOLDEN_OUTPUT_EXTRA_COUNT];
     P4GoldenCacheTable extra[P4_GOLDEN_OUTPUT_EXTRA_COUNT];
-    uint8_t *owned[15];
+    uint8_t *owned[18]; /* 15..17 belong to the expanded-declaration adapters (golden_mode_sources.c) */
     size_t table_count, extra_count;
 } P4GoldenModeOutputs;
 int p4_golden_mode_outputs_prepare(P4GoldenModeOutputs *, const P4GoldenDomainMap *,

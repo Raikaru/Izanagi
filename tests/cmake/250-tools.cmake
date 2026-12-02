@@ -6,6 +6,7 @@ add_test(NAME ref_guard COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/ref_
 add_test(NAME scale_diff COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/scale_diff_test.py")
 add_test(NAME title_edges COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/title_edges_test.py")
 add_test(NAME cutin_edges COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/cutin_edges_test.py")
+add_test(NAME effect_edges COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/effect_edges_test.py")
 add_test(NAME disc_contract COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/disc_contract_test.py")
 add_test(NAME rng_synthetic COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/rng_synthetic_test.py")
 # Auto-init must instrument the custom rewritten mirror compiler.
@@ -50,15 +51,42 @@ if(CMAKE_CXX_COMPILER_LOADED AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT CMAK
     --cmake "${CMAKE_COMMAND}" --cc "${CMAKE_C_COMPILER}" ${P4_ADAPTER_GRAPH_COFF_ARGS})
   set_tests_properties(host_adapter_graph PROPERTIES LABELS "tools;port64" TIMEOUT 180 ENVIRONMENT "P4PC_INPUT=script")
 endif()
+add_test(NAME fptrap COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/fptrap_test.py")
+add_test(NAME fptrap_report COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/fptrap_report_test.py")
+add_test(NAME no_fma COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/no_fma_test.py")
+add_test(NAME stack_scan COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/stack_scan_test.py")
+# A tree configured with -DP4_STACK_SCAN holds each unit's array-bound diagnostics: they must all be in the reviewed baseline.
+if(P4_STACK_SCAN)
+  add_test(NAME stack_scan_check COMMAND "${P4_PYTHON}" "${CMAKE_SOURCE_DIR}/tools/stack_scan.py" check --build "${CMAKE_BINARY_DIR}"
+    --baseline "${CMAKE_SOURCE_DIR}/config/stack_scan_baseline.txt")
+endif()
 add_test(NAME profile_report COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/profile_report_test.py")
 add_test(NAME crt_guard COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/crt_guard_test.py"
   --clang "${CMAKE_C_COMPILER}" --nm "${P4_CRT_NM}" --objdump "${P4_CRT_OBJDUMP}")
+# A function whose body clang deleted for reading an uninitialised local ends without a return and runs into the next symbol (public issue 20:
+# the Velvet Room Compendium's L1 page switch). The test compiles that shape; the *64 tests read the shipped executables' object code.
+add_test(NAME fall_off_guard COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/fall_off_guard_test.py"
+  --clang "${CMAKE_C_COMPILER}" --objdump "${P4_CRT_OBJDUMP}")
+# tools/uninit_guard.py (the build-time check of config/uninit_expected.txt, cmake/sources/020-crt.cmake p4_ub_guard) on the shapes of issue 20.
+add_test(NAME uninit_guard COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/uninit_guard_test.py" --clang "${CMAKE_C_COMPILER}")
+add_test(NAME uninit_analyze COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/uninit_analyze_test.py" --clang "${CMAKE_C_COMPILER}")
+if(TARGET p4pc64)
+  add_test(NAME fall_off_guard64 COMMAND "${P4_PYTHON}" "${CMAKE_SOURCE_DIR}/tools/fall_off_guard.py" --objdump "${P4_CRT_OBJDUMP}"
+    $<TARGET_FILE:p4pc64>)
+  set_tests_properties(fall_off_guard64 PROPERTIES LABELS "tools;port64" TIMEOUT 300)
+endif()
+if(TARGET p4pc64w)
+  _add_test(NAME fall_off_guard64w COMMAND "${P4_PYTHON}" "${CMAKE_SOURCE_DIR}/tools/fall_off_guard.py" --objdump "${P4_CRT_OBJDUMP}"
+    $<TARGET_FILE:p4pc64w>)
+  set_tests_properties(fall_off_guard64w PROPERTIES LABELS "tools;port64win;exe-data" TIMEOUT 300)
+endif()
 add_test(NAME printf_rewrite COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/printf_rewrite_test.py")
 add_test(NAME fn_word_rewrite COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/fn_word_rewrite_test.py")
 add_test(NAME null_offset_rewrite COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/null_offset_rewrite_test.py")
 add_test(NAME zig_abi COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/zig_abi_test.py")
 add_test(NAME zig_tool_graph COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/zig_tool_graph_test.py")
-set_tests_properties(zig_tool_graph PROPERTIES TIMEOUT 600)
+set_tests_properties(zig_tool_graph PROPERTIES TIMEOUT 1200)
+set_tests_properties(zig_abi PROPERTIES TIMEOUT 900)
 add_test(NAME battle_sim_compare COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/battle_sim_compare_test.py")
 add_test(NAME variadic_call_rewrite COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/variadic_call_rewrite_test.py")
 

@@ -238,6 +238,87 @@ unsigned long long retail_runtime_alias(void) { return fptodp(1.0f); }
                     print(f"CRT flow witness {triple}: harmless edits pass; direct/inline cached guest escapes and new caller rejected", flush=True)
 
 
+    def test_auto_init_flavours_preflight(self):
+        """tools/crt_autoinit.py: a new stack buffer in an adapter-listed function is no library call in the default flavour, but a
+        memset call in the zero and pattern flavours, where no adapter row lists its caller. The guard rejects it from the compile
+        commands of a default build, for both flavours, with no full build."""
+        import json
+        import crt_autoinit
+        source = (
+            "extern void fixture_use(char *, unsigned long);\n"
+            "void probe_cache_end(void) { char file[1024]; char tmp[1024]; fixture_use(file, sizeof file); fixture_use(tmp, sizeof tmp); }\n"
+            "void probe_cache_begin(void) { fixture_use(0, 0); }\n")
+        with tempfile.TemporaryDirectory(prefix="p4crt-autoinit-") as directory:
+            root = Path(directory).resolve()
+            (root / "src").mkdir()
+            (root / "src/adapter.c").write_text(source, encoding="utf-8")
+            (root / "src/unlisted.c").write_text(source, encoding="utf-8")
+            decomp, build = root / "decomp", root / "build"
+            (decomp / "config").mkdir(parents=True)
+            for name in ("symbol_addrs.txt", "symbol_data_addrs.txt", "symbols_recovered.txt"):
+                (decomp / "config" / name).write_text("", encoding="utf-8")
+            (build / "gen").mkdir(parents=True)
+            (build / "gen/units.txt").write_text("", encoding="utf-8")
+            # the tools the real build's CMake cache names: llvm-nm and llvm-objdump are not on PATH where the pinned LLVM is a private
+            # directory (the macOS jobs), and the preflight would otherwise look for them on PATH only
+            (build / "CMakeCache.txt").write_text(f"P4_CRT_NM:FILEPATH={self.nm}\nP4_CRT_OBJDUMP:FILEPATH={self.objdump}\n", encoding="utf-8")
+            default_object = build / "CMakeFiles/p4port64.dir/src/adapter.c.o"
+            arguments = [self.clang, "--target=x86_64-linux-gnu", "-O2", "-fno-builtin", "-c", "-MD", "-MT", str(default_object),
+                         "-MF", str(default_object) + ".d", str(root / "src/adapter.c"), "-o", str(default_object)]
+            other_object = build / "CMakeFiles/p4port.dir/src/adapter.c.o"           # the i386 twin: never compiled for this check
+            commands = [
+                {"directory": str(build), "file": str(root / "src/adapter.c"), "arguments": arguments},
+                {"directory": str(build), "file": str(root / "src/adapter.c"),
+                 "arguments": arguments[:-1] + [str(other_object)]},
+                {"directory": str(build), "file": str(root / "src/unlisted.c"),
+                 "arguments": arguments[:-3] + [str(root / "src/unlisted.c"), "-o", str(build / "CMakeFiles/p4port64.dir/src/unlisted.c.o")]},
+            ]
+            (build / "compile_commands.json").write_text(json.dumps(commands), encoding="utf-8")
+            policy = root / "adapters.json"
+
+            def preflight(calls, modes=("pattern", "zero")):
+                policy.write_text(json.dumps({"version": 1, "sources": {"src/adapter.c": {"calls": calls, "reason": "native probe cache"}}}),
+                                  encoding="utf-8")
+                lines = []
+                code = crt_autoinit.check(build, modes, jobs=2, decomp=decomp, say=lines.append, root=root, policy=policy)
+                return code, chr(10).join(lines)
+
+            chosen, missing = crt_autoinit.select_commands(commands, root, ["src/adapter.c", "src/gone.c"])
+            self.assertEqual(sorted(chosen), ["src/adapter.c"])
+            self.assertEqual(chosen["src/adapter.c"][0], "p4port64")        # the 64-bit target, not the i386 twin
+            self.assertEqual(missing, ["src/gone.c"])
+            # a test-tree executable and host platform code are no audited game object
+            tests_object = build / "tests/CMakeFiles/p4pc_sfdview64.dir/__/src/adapter.c.o"
+            outside = [dict(commands[1], arguments=arguments[:-1] + [str(tests_object)])]
+            self.assertEqual(crt_autoinit.select_commands(outside, root, ["src/adapter.c"]), ({}, ["src/adapter.c"]))
+            self.assertEqual(crt_autoinit.select_commands(commands, root, ["src/platform/x.c"]), ({}, []))
+            rewritten = crt_autoinit.flavour_argv(commands[0], "zero", Path("/scratch/x.o"))
+            for dropped in ("-MD", "-MT", "-MF", str(default_object) + ".d"):
+                self.assertNotIn(dropped, rewritten)
+            self.assertEqual(rewritten[-3:], ["-ftrivial-auto-var-init=zero", "-o", str(Path("/scratch/x.o"))])
+            # the default flavour needs no row: a stack buffer alone is no library call there
+            plain = subprocess.run(rewritten[:-3] + ["-o", str(root / "plain.o")], capture_output=True, text=True)
+            self.assertEqual(plain.returncode, 0, plain.stderr)
+            _, references = crt_guard.object_symbols([root / "plain.o"], self.nm)
+            self.assertNotIn("memset", references[str(root / "plain.o")])
+            # the incident: the flavours emit memset in probe_cache_end, which the adapter row of probe_cache_begin does not name
+            code, text = preflight({"memset": ["probe_cache_begin"]})
+            self.assertEqual(code, 1, text)
+            for mode in ("pattern", "zero"):
+                self.assertIn(f"auto-init={mode}", text)
+            self.assertIn("probe_cache_end -> memset: new host symbol/caller pair in adapter requires review", text)
+            self.assertNotIn("unlisted", text)
+            self.assertIn("config/crt_host_adapters.json", text)
+            # one mode is enough to fail; the reviewed row makes both pass
+            self.assertEqual(preflight({"memset": ["probe_cache_begin"]}, ("zero",))[0], 1)
+            code, text = preflight({"memset": ["probe_cache_begin", "probe_cache_end"]})
+            self.assertEqual(code, 0, text)
+            self.assertIn("crt-autoinit: green", text)
+            # a build tree without a compile database is infrastructure, not a verdict
+            with self.assertRaises(crt_autoinit.Unusable):
+                crt_autoinit.check(root / "nowhere", root=root, policy=policy)
+            print("CRT auto-init preflight witness: memset in probe_cache_end rejected in both flavours without a row, accepted with it", flush=True)
+
     def test_external_inputs_are_not_guest_parser_exemptions(self):
         prefix = """
 extern long strtol(const char *, char **, int);

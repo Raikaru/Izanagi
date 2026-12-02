@@ -640,6 +640,27 @@ int p4_os_rename(const char *from, const char *to) {
     return retry_path_change(wide_from, wide_to, "rename");
 }
 
+int p4_os_pread(FILE *stream, void *dst, size_t n, long long offset) {
+    unsigned char *out = dst;
+    const intptr_t descriptor = stream != NULL ? _get_osfhandle(_fileno(stream)) : -1;
+    if (descriptor == -1) return -2;
+    while (n != 0) {
+        OVERLAPPED at;
+        DWORD got = 0;
+        const DWORD want = n > 0x40000000u ? 0x40000000u : (DWORD)n;
+        memset(&at, 0, sizeof at);
+        at.Offset = (DWORD)((unsigned long long)offset & 0xFFFFFFFFu);
+        at.OffsetHigh = (DWORD)((unsigned long long)offset >> 32);
+        if (!ReadFile((HANDLE)descriptor, out, want, &got, &at)) {
+            errno = EIO;
+            return -1;
+        }
+        if (got == 0) { errno = EIO; return -1; }
+        out += got; n -= got; offset += got;
+    }
+    return 0;
+}
+
 int p4_os_sync_file(FILE *stream) { return fflush(stream) || _commit(_fileno(stream)) ? -1 : 0; }
 static int replace_file(const char *from, const char *to, DWORD flags) {
     WCHAR wide_from[4096], wide_to[4096];

@@ -23,6 +23,7 @@ add_custom_command(
     "${CMAKE_SOURCE_DIR}/config/native_names.txt"
     "${CMAKE_SOURCE_DIR}/config/unbound_natives.txt" "${CMAKE_SOURCE_DIR}/include/p4pc/libc_rename.h"
     "${CMAKE_SOURCE_DIR}/config/call_traps.txt" "${CMAKE_SOURCE_DIR}/config/retail_fnptr_words.txt"
+    "${CMAKE_SOURCE_DIR}/config/host_symbols_allow.txt"
   VERBATIM
   COMMENT "Generating port tables")
 

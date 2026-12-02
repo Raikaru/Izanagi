@@ -2,6 +2,7 @@
 #include "p4pc/golden_font.h"
 #include "p4pc/golden_source.h"
 #include "p4pc/game_mode.h"
+#include "p4pc/content_digest.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,6 +12,64 @@
 #endif
 P4GameMode p4_game_mode(void) { return P4_GAME_MODE_GOLDEN; }
 static uint32_t u32(const uint8_t *p) { return (uint32_t)p[0]|(uint32_t)p[1]<<8|(uint32_t)p[2]<<16|(uint32_t)p[3]<<24; }
+/* Canonical decoded values only, not source offsets or relocated addresses.
+ * The independent Python reader hashes the same wire schema. */
+static void number(P4ContentDigest *digest,uint32_t value)
+{
+    uint8_t bytes[4];
+    for(unsigned i=0;i<4;++i) bytes[i]=(uint8_t)(value>>(8*i));
+    p4_content_digest_update(digest,bytes,sizeof bytes);
+}
+static const char *decoded_text(P4ContentDigest *digest,P4GoldenText text)
+{
+    for(;;) {
+        P4GoldenToken t;
+        const char *error=p4_golden_text_next(&text,&t);
+        if(error) return error;
+        number(digest,(uint32_t)t.kind); number(digest,t.code);
+        number(digest,t.glyph); number(digest,t.scalar);
+        number(digest,t.group); number(digest,t.index); number(digest,t.argument_count);
+        p4_content_digest_update(digest,t.arguments,(size_t)t.argument_count*2);
+        if(t.kind==P4_GOLDEN_END) return NULL;
+    }
+}
+static void equality(const uint8_t *bytes,size_t size)
+{
+    P4GoldenMessage m;
+    const char *error=p4_golden_message_open(bytes,size,&m);
+    P4ContentDigest digest;
+    p4_content_digest_begin(&digest);
+    static const char schema[]="M9-BMD-DECODE-1";
+    p4_content_digest_update(&digest,schema,sizeof schema);
+    if(!error) {
+        number(&digest,m.dialogs); number(&digest,m.speakers);
+        for(uint32_t i=0;!error && i<m.speakers;++i) {
+            P4GoldenText text;
+            error=p4_golden_message_speaker(&m,i,&text);
+            if(!error) error=decoded_text(&digest,text);
+        }
+        for(uint32_t i=0;!error && i<m.dialogs;++i) {
+            P4GoldenDialog d;
+            error=p4_golden_message_dialog(&m,i,&d);
+            if(error) break;
+            p4_content_digest_update(&digest,d.label,24);
+            number(&digest,d.kind); number(&digest,d.count);
+            number(&digest,d.speaker); number(&digest,d.pattern);
+            for(uint16_t j=0;!error && j<d.count;++j) {
+                P4GoldenText text;
+                error=p4_golden_message_page(&d,j,&text);
+                if(!error) error=decoded_text(&digest,text);
+            }
+        }
+    }
+    if(error) printf("{\"refusal\":true,\"reason\":\"%s\"}\n",error);
+    else {
+        char hex[65]; p4_content_digest_end(&digest,hex);
+        printf("{\"refusal\":false,\"decoded_sha256\":\"%s\",\"dialogs\":%u,\"speakers\":%u}\n",
+            hex,m.dialogs,m.speakers);
+    }
+    fflush(stdout);
+}
 static void scan(const uint8_t *b,size_t size)
 {
     const char *error=NULL; unsigned pages=0,glyphs=0,controls=0,selections=0; unsigned hist[4096]={0};
@@ -81,12 +140,13 @@ int main(int argc,char **argv)
     _setmode(_fileno(stdin),_O_BINARY);
     _setmode(_fileno(stdout),_O_BINARY);
 #endif
-    if(argc==2 && (!strcmp(argv[1],"scan") || !strcmp(argv[1],"inflate"))) {
+    if(argc==2 && (!strcmp(argv[1],"scan") || !strcmp(argv[1],"inflate") || !strcmp(argv[1],"equality"))) {
         uint8_t header[4];
         while(fread(header,1,4,stdin)==4) {
             size_t size=u32(header); if(size>64u*1024u*1024u) return 2;
             uint8_t *b=malloc(size); if(!b || fread(b,1,size,stdin)!=size) { free(b); return 3; }
             if(!strcmp(argv[1],"scan")) scan(b,size);
+            else if(!strcmp(argv[1],"equality")) equality(b,size);
             else {
                 size_t n=p4_golden_crilayla_size(b,size);
                 if(!n || n>512u*1024u*1024u) { free(b); return 4; }

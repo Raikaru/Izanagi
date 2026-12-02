@@ -23,6 +23,12 @@ int main(void)
         CHECK(!strncmp(id, commit, 12));
         CHECK(!strcmp(id + 12, p4_build_dirty() ? "-dirty" : ""));
     }
+    {
+        const char *v = p4_build_version();
+
+        CHECK(v != NULL);
+        if (v && *v) CHECK(v[0] == 'v' && strchr(v, '.') != NULL && strlen(v) < 24);
+    }
     printf("build id %s\n", id ? id : "(null)");
     if (failures) return 1;
     return 0;

@@ -2,6 +2,8 @@
 #define P4PC_PLATFORM_FILES_VFS_H
 
 #include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
 #include "p4pc/vfs_origin.h"
 
 /* Bytes per disc sector (CD-ROM mode 1 user data). */
@@ -80,6 +82,12 @@ int vfs_is_override(int fd);
 /* Reads `sectors` whole 2048-byte sectors starting at disc sector `lsn` into dst. Returns
  * 0, or -1 if no disc is mounted or the read is short. */
 int vfs_disc_read_sectors(unsigned int lsn, unsigned int sectors, void *dst);
+/* The same read in two halves, for a read that runs on the I/O thread (io_worker.h): vfs_disc_sector_extent says whether vfs_disc_read_sectors(lsn, sectors) would find
+ * the bytes on the mounted image (0, with the image's stream, the absolute byte offset and the byte count) or fail (-1; a read past the end of the image fails
+ * here too); vfs_disc_read_delivered then does what vfs_disc_read_sectors does after the read, for bytes that reached `dst` (the provenance observer and the
+ * profile span, which began at `trace_start`, p4pc_prof_span_begin). */
+int vfs_disc_sector_extent(unsigned int lsn, unsigned int sectors, FILE **fp, long long *offset, size_t *bytes);
+void vfs_disc_read_delivered(unsigned int lsn, unsigned int sectors, const void *dst, uint64_t trace_start);
 /* Opens a directory listing over the merged tree: each disc child (container labels as
  * directories, disc root files) and each override child, one entry per name, override
  * winning on a name clash. `path` is "" or a device root for the top. Returns a handle >= 0,

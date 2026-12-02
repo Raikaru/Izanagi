@@ -163,8 +163,14 @@ not imply that such a producer or its reset implementation exists.
 The actual READ submission `00465570 H_Memcard_BeginSave` (again historically
 misnamed) supersedes the previous logical MC intent before native searches.
 Only that boundary, a new save, or New Game cancels owned staging. An unrelated
-low-level read during a live save receives busy without touching its buffers
-or cancelling the save; later icon writes cannot falsely acknowledge it.
+low-level read during a save that has already written a retail file receives busy
+without touching its buffers or cancelling the save; later icon writes cannot
+falsely acknowledge it. A save whose write submission ran but wrote nothing is
+abandoned, not live: the game starts it before its overwrite prompt, so a
+declined prompt leaves only the begin-time lock (and stage), and the next
+low-level read cancels it and proceeds. Busy completes nothing: the game's
+card check polls for a result, so answering its 56-byte slot reads with a bare
+busy froze "Checking memory card" for good (issue #13).
 
 Test custody is separate from a player's ordinary mod history. Only explicit
 mod-witness inputs/runs use header flags at byte68 mask`0x1` and the canonical

@@ -1,6 +1,6 @@
-# M8f embedded model dependency census
+# M8f core-root embedded model dependency census
 
-These are descriptor-declared adjunct3 spans and primary27 inline model spans, not extra standalone BED/EPL files. Models use the existing M8c contract pinned at48afcdf5204d388e021dd1f786ab7fef39afb126; source/suffix/backend unknowns are not erased by the classification. The native inline boundary is primary+70, not a magic search.
+These are descriptor-declared adjunct3 spans and primary27 inline models within the4400 named BED/EPL/EP/PB roots, not extra standalone files. Added model-attached EPL dependencies are separately enumerated in the [AMD census](m8f-amd-census.md); combined totals are2522 adjunct3/530 identities and106 helper-inline/24,not just this annex's2507 spans. Models reuse M8c48afcdf5204d388e021dd1f786ab7fef39afb126. Source/suffix/backend unknowns remain explicit. The inline boundary is primary+70,not a magic search.
 
 ## Totals
 

@@ -16,6 +16,7 @@ struct P4GameEnemies {
     P4GameTableAllocator allocator;
     uint8_t *arena;
     uint32_t guest, bytes, limit, revision, semantic_revision;
+    int native_models;
     const P4GameTableInputSpan *spans[BANK_COUNT];
     const P4GameText *names;
     const P4GameTableInput *original_input;
@@ -101,11 +102,20 @@ void p4_game_enemies_destroy(P4GameEnemies *enemies)
     free(enemies->rows);
     free(enemies);
 }
+int p4_game_enemies_allow_native_models(P4GameEnemies *enemies)
+{
+    if (!enemies) return P4_TABLE_INVALID;
+    if (enemies->semantic_revision) return P4_TABLE_FROZEN;
+    enemies->native_models = 1;
+    return P4_TABLE_OK;
+}
 int p4_game_enemies_register(P4GameEnemies *enemies, const char *owner, const P4GameEnemyDesc *desc)
 {
     if (!enemies || !desc || !owned_key(owner, desc->key) || !desc->schema || !desc->revision ||
         desc->id < P4_ENEMY_RETAIL_ROWS || desc->id > P4_ENEMY_MAX_ID ||
-        desc->model_source >= P4_ENEMY_RETAIL_ROWS)
+        (desc->model_source >= P4_ENEMY_RETAIL_ROWS &&
+         !(desc->model_source == P4_ENEMY_MODEL_SOURCE_NATIVE && enemies->native_models &&
+           !strcmp(owner, "golden-mode"))))
         return P4_TABLE_INVALID;
     if (enemies->semantic_revision) return P4_TABLE_FROZEN;
     for (size_t i = 0; i < enemies->count; ++i)
@@ -266,7 +276,7 @@ int p4_game_enemies_model_source(const P4GameEnemies *enemies, uint32_t id, uint
     if (id < P4_ENEMY_RETAIL_ROWS) { *model_id = id; return P4_TABLE_OK; }
     const P4GameEnemyView *row = p4_game_enemies_find(enemies, id);
     if (!row) return P4_TABLE_NOT_FOUND;
-    *model_id = row->desc.model_source;
+    *model_id = row->desc.model_source == P4_ENEMY_MODEL_SOURCE_NATIVE ? id : row->desc.model_source;
     return P4_TABLE_OK;
 }
 static uint32_t bank_guest(const P4GameEnemies *enemies, unsigned bank)

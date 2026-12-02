@@ -249,9 +249,10 @@ int p4_game_skills_seal(P4GameSkills *skills,
             result = p4_game_tables_text_definition_find(descriptions, P4_TEXT_SKILL,
                 row->id, P4_TEXT_DESCRIPTION, &definition);
             if (result) return result;
-            /* Only the source-backed Golden passive cohort transports signed
-             * SKILL0 FF as NONE. Authored/non-Golden IDs still need a leaf. */
-            if (!(p4_game_mode() == P4_GAME_MODE_GOLDEN && !row->active &&
+            /* Only the source-backed Golden declarations transport signed SKILL0 FF as NONE: the passive cohort and
+             * the Golden-only actives the install ships without an element (25 of the 32 added, measured). Authored
+             * and non-Golden IDs still need a registered leaf. */
+            if (!(p4_game_mode() == P4_GAME_MODE_GOLDEN &&
                   row->element_id == UINT32_MAX && !strcmp(skills->rows[i].view.owner, "golden-mode")) &&
                 !p4_game_tables_find_element(tables, row->element_id)) return P4_TABLE_NOT_FOUND;
         }

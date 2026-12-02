@@ -49,35 +49,45 @@ def native_archives(driver):
 
 
 
-def objects(install, rows):
-    """Hash every selected census occurrence, preserving duplicate paths."""
+def objects(install, rows, select=None):
+    """Hash every census occurrence, including equal-name archive members."""
     groups = collections.defaultdict(list)
     for row in rows:
-        if row.get('signature') == 'message-bmd' or row['path'].lower().endswith(('.bmd', '.msg', '.fnt')):
+        wanted = select(row) if select else (row.get('signature') == 'message-bmd' or
+            row['path'].lower().endswith(('.bmd', '.msg', '.fnt')))
+        if wanted:
             groups['::'.join(row['path'].split('::')[:2])].append(row)
     with contextlib.ExitStack() as stack:
         reader = ArchiveReader(install, stack)
         for root, members in sorted(groups.items()):
             cache = {root: reader.read(root)}
+            directories = {}
             for row in members:
-                chain = row['path'].split('::')
-                for depth in range(3, len(chain) + 1):
-                    path = '::'.join(chain[:depth])
-                    if path not in cache:
-                        parent = cache['::'.join(chain[:depth - 1])]
-                        _, entries = inventory.children(parent)
-                        matches = [(o, n) for name, o, n in entries or () if name == chain[depth - 1]]
-                        if len(matches) != 1:
-                            raise ValueError('nonunique census member: ' + path)
-                        offset, size = matches[0]
-                        data = parent[offset:offset + size]
-                        if data[:8] == b'CRILAYLA':
-                            data = inventory.formats.crilayla(data)
-                        cache[path] = data
-                data = cache[row['path']]
-                if len(data) != row['size'] or hashlib.sha256(data).hexdigest() != row['sha256']:
-                    raise ValueError('census mismatch: ' + row['path'])
-                yield row, data
+                frontier = [(root, cache[root])]
+                for name in row['path'].split('::')[2:]:
+                    following = []
+                    for key, parent in frontier:
+                        if key not in directories:
+                            _, entries = inventory.children(parent)
+                            directories[key] = entries or ()
+                        for child, offset, size in directories[key]:
+                            if child != name:
+                                continue
+                            branch = (key, name, offset, size)
+                            if branch not in cache:
+                                data = parent[offset:offset + size]
+                                if data[:8] == b'CRILAYLA':
+                                    data = inventory.formats.crilayla(data)
+                                cache[branch] = data
+                            following.append((branch, cache[branch]))
+                    frontier = following
+                matches = [data for _, data in frontier if len(data) == row['size'] and
+                           hashlib.sha256(data).hexdigest() == row['sha256']]
+                if not matches:
+                    raise ValueError('census identity mismatch: ' + row['path'])
+                # Equal hashes select identical bytes; the separate inventory
+                # rows still contribute separate occurrences to the census.
+                yield row, matches[0]
 
 
 def png(path, width, height, rgba):

@@ -35,8 +35,9 @@ static int prepare(void *unused)
     if(cpu || p4_package_boot_product(P4_GAME_TABLES_BOOT_PROVIDER,&provided)) return -1;
     const P4GameTablesBootProduct *root=provided;
     if(!root || !root->golden_ai) return p4_package_boot_provide(NULL);
-    if(!root->tables || !root->sources || !root->native_uses ||
-        !root->golden_ai->cache_origin || !p4_game_tables_revision(root->tables)) return -1;
+    /* cache_origin is the native source's index in the sealed ledger; the first registered origin is 0, which the
+     * Golden cache is when no other native source precedes it, so 0 is a valid origin, not "absent". */
+    if(!root->tables || !root->sources || !root->native_uses || !p4_game_tables_revision(root->tables)) return -1;
     for(unsigned i=0;i<2;++i)
         if(root->golden_ai->scripts[i].local_integers>800 || root->golden_ai->scripts[i].local_floats>8) return -1;
     cpu=root;

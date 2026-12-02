@@ -8,6 +8,8 @@
 #include "p4pc/package_memory.h"
 #include "element_skill_inputs.h"
 #include "p4pc/guest.h"
+#include "p4pc/game_mode.h"
+#include <setjmp.h>
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,8 +17,18 @@
 
 static P4TestElementSkillInputs inputs;
 static unsigned observed;
+static P4GameMode test_mode;
+static jmp_buf cast_failure;
+static int expecting_cast_failure;
+P4GameMode p4_game_mode(void) { return test_mode; }
 _Noreturn void p4_package_boot_runtime_failed(const char *reason)
-{ fprintf(stderr, "Unexpected skill lifecycle runtime recovery: %s\n", reason); abort(); }
+{
+    if (expecting_cast_failure) {
+        assert(strstr(reason,"pending:M8f-res:skill-cast"));
+        longjmp(cast_failure,1);
+    }
+    fprintf(stderr, "Unexpected skill lifecycle runtime recovery: %s\n", reason); abort();
+}
 _Noreturn void p4_package_boot_source_failed(const P4PackageProvider *provider, const char *reason)
 { (void)provider; fprintf(stderr, "Unexpected skill lifecycle source use: %s\n", reason); abort(); }
 /* The native lifecycle witness must never enter unrelated game/renderer code.
@@ -73,6 +85,15 @@ static void detach(void)
 }
 int main(void)
 {
+    assert(p4_game_skill_effect(0)==0 && p4_game_skill_effect(439)==439);
+    test_mode=P4_GAME_MODE_GOLDEN;
+    /* G-D1 gated refusal: retail skills cast through the PS2 effect files; only Golden-only skills refuse. */
+    assert(p4_game_skill_effect(0)==0 && p4_game_skill_effect(439)==439);
+    expecting_cast_failure=1;
+    if (!setjmp(cast_failure)) { (void)p4_game_skill_effect(600); assert(!"Golden expanded cast escaped refusal"); }
+    expecting_cast_failure=0;
+    test_mode=P4_GAME_MODE_PS2;
+    assert(p4_game_skill_effect(600)==600);
     P4GameTables *tables = p4_game_tables_create(); assert(tables);
     assert(!p4_game_tables_freeze(tables, 1));
     inputs.tables = tables;

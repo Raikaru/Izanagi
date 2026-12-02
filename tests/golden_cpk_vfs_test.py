@@ -117,8 +117,6 @@ def main():
         for name, entries in archives.items():
             (root / name).write_bytes(fx.cpk(entries))
         (root / 'FOO.BIN').write_bytes(b'retail')
-        # marker: this driver builds the fixtures the native test below expects (the arm64 phone shard may run an older frozen driver with a newer executable)
-        (root / 'FIXTURE-A4.TXT').write_bytes(b'golden_cpk_vfs fixture driver of the stage-A boot files\n')
         subprocess.run(command + [str(root)], check=True)
         subprocess.run(command + [str(root), 'dormant'], check=True)
     return 0

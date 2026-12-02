@@ -31,6 +31,8 @@ int p4_golden_community_to_ps2(const uint8_t *in, size_t size, uint8_t **out, si
 int p4_golden_fishing_to_ps2(const uint8_t *in, size_t size, uint8_t **out, size_t *out_size, char *reason, size_t capacity);
 /* Files Golden has no counterpart for, generated as labelled stage-A stand-ins: CAMP/ICON.BIN, INIT/CAMP.BIN, TITLE/LOGO.BIN, SPU/COMSE.{HD,BD,SQ}, SPU/BSE.{HD,BD,SQ}
  * (key without the volume label, case-insensitive). Returns 0 and a malloc'd file, 1 when `key` is not a generated file, -1 on failure. */
+/* BUSTUP/<name>.BIN shell (two transparent 8-bit textures of the PS2 shape); 0 on success, *out is malloc'd. */
+int p4_golden_bustup_shell(const char *file_name, uint8_t **out, size_t *out_size);
 int p4_golden_generated_boot_file(const char *key, uint8_t **out, size_t *out_size, char *reason, size_t capacity);
 /* battle/btleff.bin (PAK v2, 49 members) -> BATTLE/EFFECT/BTLEFF.BIN: the 48 PS2 effect banks in order with the slots the PS2 effect builder cannot take pruned
  * (btleff-bin-golden-vs-ps2.md); `dropped` (optional) receives the number of pruned slots. */

@@ -99,6 +99,11 @@ static uint32_t cmd_mode_init(void) { sched_note("151 mode_init", "the difficult
 static uint32_t cmd_end_fade(void) { sched_note("164/188 ending fade", "no fade task, the end-of-calendar day structure is not rewritten"); return 1; }
 static uint32_t cmd_skill_add_popup(void) { sched_note("132 skill add popup", "no cmp_skill_add_proc task, no popup"); return 1; }
 static uint32_t cmd_field_map_absent(void) { return 1; }                                 /* 4163: no field map, nothing to reset */
+/* 12356 / 12357 (event spawn-or-wait handlers 0x56AA30 / 0x56AB90 of the 2020 build: 12356 starts an event child (evtEvent/evtEdit), 12357 the community show sequence
+ * (cmmShowSequence); bf-handler-catalogue-i386.md). The task they spawn or wait for is not part of the PS2 guest, so each entry is the "no task" branch: its arguments
+ * are consumed (1 and 4) and it continues, never waiting. Called by the opening event scripts (e102_001a: two calls of each). */
+static uint32_t cmd_event_child(void) { sched_note("12356 event child spawn-or-wait", "no child event is started, the script continues"); return 1; }
+static uint32_t cmd_community_sequence(void) { sched_note("12357 community show sequence", "no sequence is shown, the script continues"); return 1; }
 static uint32_t cmd_camp_entry(void) { sched_note("12363 camp new entry", "the camp menu entry 0x20 is not unlocked"); return 1; }
 /* 12355 / 12360: the exact ten-dword array of the 2020 build (0xDC6DE0): the setter ignores an index of 10 or more (unsigned compare), the getter answers
  * 0xFFFFFFFF for a signed index of 10 or more; a negative index reads the dword before the array in the 2020 build, which is another variable there: 0 here. */
@@ -149,6 +154,8 @@ static const BfFieldCommand commands[] = {
     {4168u, 0, cmd_absent_nothing, "party costume talk absent (4168)"},
     {12355u, 2, cmd_array_set, "ten-dword array set (12355)"},
     {12360u, 1, cmd_array_get, "ten-dword array get (12360)"},
+    {12356u, 1, cmd_event_child, "event child spawn-or-wait (12356)"},
+    {12357u, 4, cmd_community_sequence, "community show sequence (12357)"},
     {12363u, 0, cmd_camp_entry, "camp new entry (12363)"},
     {0x4001u, 0, cmd_world_start, "cldAnotherWorld start"},
     {0x4002u, 0, cmd_world_absent, "cldAnotherWorld absent?"},
@@ -184,6 +191,21 @@ int p4_golden_bf_field_call(uint32_t command, uint32_t *result, int32_t *params)
     return 1;
 }
 
+/* P4PC_GOLDEN_BF_TRACE=1 (Golden mode, diagnostic): one stderr line per script command reached, repeated visits to the same (script, word) are not repeated
+ * (a yielding command is retried every frame). Names the script and command a stalled event is waiting in. */
+void p4_golden_bf_trace(uint32_t command, const char *script, int32_t pc)
+{
+    static int enabled = -1;
+    static char last_script[32];
+    static int32_t last_pc = -1;
+    static uint32_t last_command;
+    if (enabled < 0) { const char *e = getenv("P4PC_GOLDEN_BF_TRACE"); enabled = e && *e && *e != '0' && p4_game_mode() == P4_GAME_MODE_GOLDEN; }
+    if (!enabled || !script) return;
+    if (pc == last_pc && command == last_command && !strncmp(script, last_script, sizeof last_script - 1)) return;
+    last_pc = pc; last_command = command;
+    snprintf(last_script, sizeof last_script, "%s", script);
+    fprintf(stderr, "Golden BF trace: %.24s word %d command %u (group %u index %u)%c", script, (int)pc, (unsigned)command, (unsigned)(command >> 12), (unsigned)(command & 0xfffu), 10);
+}
 _Noreturn void p4_golden_bf_field_missing(uint32_t command, const char *script, int32_t pc)
 {
     static char reason[200];

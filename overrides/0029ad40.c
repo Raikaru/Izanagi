@@ -26,6 +26,7 @@ u32 scrOpCallCommand(u8 *context)
     cmdId = ctx->instrContent[ctx->pc].opOperand16.sOperand;
     K_ASSERT(cmdId >= 0, 0x175);
     fullId = cmdId;
+    p4_golden_bf_trace(fullId, ctx->scrName, ctx->pc);
     groupOffset = ((cmdId >> 12) & 0xFF) << 3;
     cmdId &= 0xFFF;
     inTable = 0;

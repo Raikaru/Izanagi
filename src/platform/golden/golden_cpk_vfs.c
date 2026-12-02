@@ -929,6 +929,24 @@ static int open_file(void *user, const char *key, size_t *size, void **handle,
             p4_golden_gate_log(P4_GOLDEN_GATE_ASSET, key, pending_converters[i].reason);
             return 1;
         }
+    {
+        /* BUSTUP/<name>.BIN: portraits are a stage-A stand-in (transparent shells of the PS2 shape); Golden's 1024 x 1024 RGBA files are not PS2 TMX data */
+        const char *plain = strip_label(key);
+        size_t length = strlen(plain);
+        if (length > 11 && length < 40 && !strncmp(plain, "BUSTUP/", 7) && !strchr(plain + 7, '/') && upper_equals(plain + length - 4, ".BIN")) {
+            uint8_t *shell = NULL;
+            size_t shell_size = 0;
+            OpenFile *file = calloc(1, sizeof *file);
+            if (!file || p4_golden_bustup_shell(plain + 7, &shell, &shell_size)) { free(file); return -1; }
+            file->archive = &vfs->archives[0]; file->owned = shell; file->data = shell; file->size = shell_size;
+            if (digest_file(file, sha256) || snprintf(chain, chain_capacity, "golden-generated::%s", plain) >= (int)chain_capacity) {
+                release_file(user, file); return -1;
+            }
+            fprintf(stderr, "Golden VFS: %s -> generated transparent portrait shell, %llu bytes (labelled stage-A deviation: portraits are not converted)%c", key, (unsigned long long)shell_size, 10);
+            *size = shell_size; *handle = file;
+            return 0;
+        }
+    }
     const char *transparent = transparent_tmx(strip_label(key));
     if (transparent) {
         OpenFile *file = calloc(1, sizeof *file);
@@ -953,12 +971,16 @@ static int open_file(void *user, const char *key, size_t *size, void **handle,
         size_t gen_size = 0;
         char reason[160];
         int generated = -2;
-        if (bgm_builder && !strncmp(key, "BGM/", 4)) {
-            /* real music: BGM/NN.ADX -> the cue of the track (bgm-golden-vs-ps2.md), HCA decoded and re-encoded as the PS2 ADX the guest streams */
-            const char *name = key + 4;
+        const char *event_name = !strncmp(strip_label(key), "SOUND/EVENT/EVE_", 16) ? strip_label(key) + 16 : NULL;
+        if (bgm_builder && (event_name || !strncmp(key, "BGM/", 4))) {
+            /* real music: BGM/NN.ADX -> the cue of the track (bgm-golden-vs-ps2.md), HCA decoded and re-encoded as the PS2 ADX the guest streams.
+             * SOUND/EVENT/EVE_nnn.ADX (event music and jingles) -> the cue 1000 + nnn of the same cue sheet (305 of the 307 PS2 files have the Golden cue of the same
+             * name, bgm-content-fingerprint-golden-vs-ps2.md section 7); a track number of 1000 or more is that cue id */
+            const char *name = event_name ? event_name : key + 4;
             unsigned track = 0, digits = 0;
             while (name[digits] >= '0' && name[digits] <= '9' && digits < 4) track = track * 10 + (unsigned)(name[digits++] - '0');
             if ((digits == 2 || digits == 3) && !upper_equals(name + digits, ".ADX")) digits = 0;
+            if (event_name) { if (digits == 3) track += 1000; else digits = 0; }
             if (digits == 2 || digits == 3) {
                 BgmContext context;
                 P4GoldenBgmSource bgm;

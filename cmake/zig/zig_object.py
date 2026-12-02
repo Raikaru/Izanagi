@@ -293,7 +293,11 @@ def main():
         libc = ["--libc", android_libc(known.android_sysroot, arch, api, known.cache_dir)]
     caches = ["--cache-dir", known.cache_dir, "--global-cache-dir", known.global_cache_dir]
 
-    cmd = [known.zig, "build-obj", "-fno-compiler-rt", "-fno-ubsan-rt", "-fno-emit-h", *caches, *libc, f"-femit-bin={known.obj}"]
+    # -j1: one analysis thread. The pinned Zig analyses in parallel and numbers its anonymous constants (the `__anon_<N>` symbols
+    # of the object, many in a ReleaseSafe object that pulls in std.debug) from the shared intern-pool order, so with several
+    # threads the same inputs gave objects whose numbers differ by a few (`__anon_20389` vs `__anon_20381`; 16 of 40 cold pairs on 4
+    # busy cores, 0 of 40 with -j1; the public Linux x64 job flaked on it). Ninja already runs one zig per core.
+    cmd = [known.zig, "build-obj", "-j1", "-fno-compiler-rt", "-fno-ubsan-rt", "-fno-emit-h", *caches, *libc, f"-femit-bin={known.obj}"]
     if function_sections:
         cmd.append(function_sections)
     if data_sections:

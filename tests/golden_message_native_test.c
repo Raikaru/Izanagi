@@ -58,16 +58,37 @@ int main(void)
     if(!setjmp(escape)) { p4_golden_message_native_row_require(b,b+65,"foreign-row"); assert(!"unowned dialog admitted"); }
     assert(strstr(reason,"message.dialog-owner"));
     b=record(0,1);
-    if(!setjmp(escape)) { p4_golden_message_native_row_require(b,b+64,"owned-row"); assert(!"PS2 row admitted"); }
-    assert(strstr(reason,"message=0") && strstr(reason,"pending:BMD-T0-native-font-binding"));
-    expect(record(0,1),0,"pending:BMD-T0-native-font-binding");
-    expect(record(1,1),0,"pending:BMD-Q0-native-window");
+    /* Stage A: a valid dialog is admitted to the PS2 window engine (1 = draw), a selection too, with or without controls. */
+    assert(p4_golden_message_native_row_require(b,b+64,"owned-row")==1);
+    assert(p4_golden_message_native_require(record(0,1),0,"witness")==1);
+    assert(p4_golden_message_native_require(record(1,1),0,"witness")==1);
     b=record(1,1); b[104]=0xf1; b[105]=0x21; w32(b+100,3);
-    expect(b,0,"pending:BMD-1-F121"); /* Exact selection control precedes generic Q0. */
+    assert(p4_golden_message_native_require(b,0,"witness")==1); /* a page stop has a PS2 handler */
     b=record(0,1); b[100]=0xf1; b[101]=0x10; w32(b+96,3);
-    expect(b,0,"pending:BMD-T0-native-font-binding"); /* Counted null-slot skip does not grant rendering. */
+    expect(b,0,"pending:BMD-F110:ps2-dispatch-assert"); /* a selector above its group's count asserts in the PS2 dispatcher: refused by name */
+    b=record(0,1); b[100]=0xf5; b[101]=0xc1; memset(b+102,0xf6,8); b[110]='A'; w32(b+96,12);
+    assert(p4_golden_message_native_require(b,0,"witness")==1); /* F5 C1 (group 6) is neutral: admitted, skipped at dispatch */
+    b=record(0,1); b[100]=0xf2; b[101]=1; b[102]=6; b[103]=0xf6; b[104]='A'; w32(b+96,6);
+    expect(b,0,"pending:BMD-F201:operand-domain"); /* palette 5 is outside 0..3 */
+    b=record(0,1); b[100]=0xf1; b[101]=0x25; b[102]='A'; w32(b+96,4);
+    expect(b,0,"pending:BMD-F125:copy-line"); /* no LF within 0x80 bytes */
+    b=record(0,1); b[100]=0xf1; b[101]=0x25; b[102]='A'; b[103]=10; b[104]='B'; w32(b+96,6);
+    assert(p4_golden_message_native_require(b,0,"witness")==1);
+    b=record(0,1); b[100]=0x80; b[101]=0x41; w32(b+96,4);
+    expect(b,0,"pending:BMD-glyph-"); /* a pair whose glyph index is 504 or above cannot be drawn by the adapter font */
     b=record(0,1); b[100]=0xf2; b[101]=5; b[102]=0; b[103]=0xf6; b[104]='A'; w32(b+96,6);
-    expect(b,0,"pending:BMD-T0-native-font-binding"); /* Proved no-op is consumed, never PS2 executed. */
+    assert(p4_golden_message_native_require(b,0,"witness")==1);
+    /* The control table of the PS2 interpreter (0x63BA00): populated slots only. */
+    assert(p4_golden_text_control_has_ps2_handler(0xf121) && p4_golden_text_control_has_ps2_handler(0xf141));
+    assert(p4_golden_text_control_has_ps2_handler(0xf204) && p4_golden_text_control_has_ps2_handler(0xf561) && p4_golden_text_control_has_ps2_handler(0xf689));
+    assert(p4_golden_text_control_has_ps2_handler(0xf5a7) && p4_golden_text_control_has_ps2_handler(0xf5ad) && !p4_golden_text_control_has_ps2_handler(0xf5ae)); /* group 5 ends at slot 13 */
+    assert(!p4_golden_text_control_has_ps2_handler(0xf208) && !p4_golden_text_control_has_ps2_handler(0xf10a) && !p4_golden_text_control_has_ps2_handler(0xf1c1) &&
+           !p4_golden_text_control_has_ps2_handler(0xf5c1) && !p4_golden_text_control_has_ps2_handler(0xf420) && !p4_golden_text_control_has_ps2_handler(0xf63c) &&
+           !p4_golden_text_control_has_ps2_handler(0xf0f1) && !p4_golden_text_control_has_ps2_handler(0xf562) && !p4_golden_text_control_has_ps2_handler(0xf41f));
+    static const uint8_t kind5[2]={6,0xff}, kind1[2]={2,0xff};
+    mode=P4_GAME_MODE_PS2; assert(!p4_golden_text_control_skipped(0xf5c1,kind5));
+    mode=P4_GAME_MODE_GOLDEN; assert(p4_golden_text_control_skipped(0xf5c1,kind5) && !p4_golden_text_control_skipped(0xf121,kind5));
+    assert(p4_golden_text_control_skipped(0xf561,kind5) && !p4_golden_text_control_skipped(0xf561,kind1) && p4_golden_text_control_skipped(0xf388,kind1) && p4_golden_text_control_skipped(0xf10a,kind1));
     expect(NULL,0,"message.header-span");
     expect(arena+sizeof arena-16,0,"message.header-span");
     b=record(0,1); w32(b+4,P4_GUEST_SIZE); expect(b,0,"message.declared-span");

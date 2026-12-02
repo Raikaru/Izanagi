@@ -92,7 +92,7 @@ int main(void)
     /* The scheduler / dungeon.bf / event-script commands (bf-scheduler-golden-only-commands-table.md section 6): argument counts, results, none yields. */
     {
         static const struct { uint32_t id; int32_t params; int answers; } sched[] = {
-            {132, 2, 0}, {150, 2, 0}, {151, 0, 0}, {164, 0, 0}, {188, 0, 0}, {4152, 0, 1}, {4153, 0, 1}, {4154, 0, 1}, {4162, 0, 1}, {4163, 1, 0}, {12363, 0, 0}};
+            {132, 2, 0}, {150, 2, 0}, {151, 0, 0}, {164, 0, 0}, {188, 0, 0}, {4152, 0, 1}, {4153, 0, 1}, {4154, 0, 1}, {4162, 0, 1}, {4163, 1, 0}, {12363, 0, 0}, {12356, 1, 0}, {12357, 4, 0}};
         for (unsigned i = 0; i < sizeof sched / sizeof sched[0]; ++i) {
             result = 7; params = -5; returns = 0; returned = -1; slot_reads = 0;
             CHECK(p4_golden_bf_field_registered(sched[i].id >> 12, sched[i].id & 0xfff));

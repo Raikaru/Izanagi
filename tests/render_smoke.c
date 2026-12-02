@@ -64,6 +64,10 @@ int32_t func_003f6a10(void *pOut, void *pInOut, int32_t nI);
 int32_t func_003f73d0(void *pOut, void *pInOut, int32_t nI);
 int32_t RpSkyRenderStateSet(int32_t state, uint32_t value);
 int p4gl_atomic_draw(void *atomic);
+int p4gl_atomic_test_current_key(void);
+unsigned p4gl_atomic_test_program_builds(void);
+uint32_t p4gl_atomic_test_program(int key);
+int p4gl_atomic_test_select(int key);
 int32_t func_00401b80(void);
 void calendarDrawBackdrop(void *node, void *work);
 
@@ -2145,6 +2149,45 @@ static void matfx_dual_texture(void)
             fprintf(stderr, "render_smoke: matfx env map depth: pixel is %u %u %u: the quad behind painted over the pass\n", rgba[((size_t)(FRAME / 2u) * FRAME + FRAME / 2u) * 4u],
                     rgba[((size_t)(FRAME / 2u) * FRAME + FRAME / 2u) * 4u + 1u], rgba[((size_t)(FRAME / 2u) * FRAME + FRAME / 2u) * 4u + 2u]);
             fail("the environment-map pass writes depth where the first pass fails its alpha test");
+        }
+        /* A program holds a copy of the 24 packed vec4s it was sent (AtomicProgram.sent, was 23: the 24th, which the environment-map pass sets, overwrote the next draw
+         * state's program handle on every flush; found as 2048 program loads in a castle walk). Draw a plain and an environment-map atomic, build the programs next to
+         * theirs, and draw both again: no handle may change and no program may be built. */
+        {
+            int keys[2];
+            uint32_t handles[4];
+            unsigned builds;
+
+            put_u32(record, 0x80, 0);
+            expect_int(p4gl_atomic_draw(matfx_atomic(envMaterial, NULL)), 1, "atomic programs: plain draw");
+            keys[0] = p4gl_atomic_test_current_key();
+            put_u32(record, 0x80, 2);
+            expect_int(p4gl_atomic_draw(matfx_atomic(envMaterial, NULL)), 1, "atomic programs: environment-map draw");
+            keys[1] = p4gl_atomic_test_current_key();
+            for (int i = 0; i < 2; i++) {
+                if (keys[i] < 0 || keys[i] > 127 || !p4gl_atomic_test_select(keys[i] + 1)) {
+                    fail("atomic programs: the variant next to a drawn one does not build");
+                    keys[i] = -1;
+                    continue;
+                }
+                handles[2 * i] = p4gl_atomic_test_program(keys[i]);
+                handles[2 * i + 1] = p4gl_atomic_test_program(keys[i] + 1);
+                expect_int(handles[2 * i] != 0 && handles[2 * i + 1] != 0, 1, "atomic programs: both neighbours exist");
+            }
+            builds = p4gl_atomic_test_program_builds();
+            for (int round = 0; round < 3; round++) {
+                put_u32(record, 0x80, 0);
+                expect_int(p4gl_atomic_draw(matfx_atomic(envMaterial, NULL)), 1, "atomic programs: plain draw again");
+                put_u32(record, 0x80, 2);
+                expect_int(p4gl_atomic_draw(matfx_atomic(envMaterial, NULL)), 1, "atomic programs: environment-map draw again");
+            }
+            expect_int((int)(p4gl_atomic_test_program_builds() - builds), 0, "atomic programs: a drawn state builds its program once");
+            for (int i = 0; i < 2; i++) {
+                if (keys[i] >= 0) {
+                    expect_int(p4gl_atomic_test_program(keys[i]) == handles[2 * i], 1, "atomic programs: a draw keeps its own program");
+                    expect_int(p4gl_atomic_test_program(keys[i] + 1) == handles[2 * i + 1], 1, "atomic programs: a draw leaves the next state's program alone");
+                }
+            }
         }
         func_003f73d0(NULL, camera, 0);
         free(rgba);

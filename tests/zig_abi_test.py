@@ -39,6 +39,42 @@ class TranslateCCaptureTest(unittest.TestCase):
             self.assertEqual(os.listdir(directory), [])
 
 
+class SingleThreadedObjectTest(unittest.TestCase):
+    """The pinned Zig analyses with several threads and numbers its anonymous constants (`__anon_<N>` symbols) from the shared
+    intern-pool order, so one source built twice gave objects that differ by a few in those numbers (the public Linux x64 job
+    flaked on it). zig_object.py must hand `zig build-obj` -j1; this needs no Zig, so it holds on every host."""
+
+    def build_command(self, root_text):
+        import unittest.mock
+        sys.path.insert(0, str(ROOT / "cmake/zig"))
+        try:
+            import zig_object
+        finally:
+            sys.path.pop(0)
+        calls = []
+
+        def fake_run(command, **kwargs):
+            calls.append(list(command))
+            return subprocess.CompletedProcess(command, 0)
+
+        with tempfile.TemporaryDirectory() as work:
+            directory = Path(work)
+            source = directory / "sample.zig"
+            source.write_text(root_text)
+            argv = ["zig_object.py", "--zig", "zig", "--default-target", "x86_64-unknown-linux-gnu", "--optimize", "safe",
+                    "--cache-dir", str(directory / "cache"), "--global-cache-dir", str(directory / "global"),
+                    "-o", str(directory / "out" / "sample.zig.o"), "-c", str(source), "--"]
+            with unittest.mock.patch.object(sys, "argv", argv), \
+                    unittest.mock.patch.object(zig_object.subprocess, "run", fake_run):
+                zig_object.main()
+        return calls
+
+    def test_build_obj_runs_one_thread(self):
+        calls = self.build_command("export fn sample() c_int { return 1; }\n")
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][1:3], ["build-obj", "-j1"], calls[0])
+
+
 @unittest.skipUnless(shutil.which("clang"), "requires clang's AST reader")
 class ZigAbiTest(unittest.TestCase):
     def abi_targets(self):

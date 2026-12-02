@@ -484,11 +484,20 @@ int p4_golden_game_model_inert_motion(void *model, int animation)
     }
     return 1;
 }
-void p4_golden_game_model_animation_refuse(void *model)
+/* Stage A (labelled deviation, specs title-bin / M8c3 U08 and U09): an in-game Golden model has no producer for the PS2 motion ids (the record-to-clip route is
+ * open) and no helper/node namespace for the PS2 traversal indices, so its motion requests change nothing (the model keeps its bind pose) and its node
+ * lookups answer "not found"; each distinct request is logged (a bounded number of lines). 0 for a model this module does not own. */
+int p4_golden_game_model_motion_noop(void *model, int animation)
 {
-    if (find(model)) refuse("pending:U08-ingame-motion-record-route");
+    static unsigned logged;
+    if (!find(model)) return 0;
+    if (logged < 48) { ++logged; fprintf(stderr, "Golden model: animation request %d on an in-game model is a no-op, static pose (stage-A deviation: pending U08)%c", animation, 10); }
+    return 1;
 }
-void p4_golden_game_model_attachment_refuse(void *model)
+int p4_golden_game_model_node_missing(void *model)
 {
-    if (find(model)) refuse("pending:U09-ingame-helper-namespace");
+    static unsigned logged;
+    if (!find(model)) return 0;
+    if (logged < 16) { ++logged; fprintf(stderr, "Golden model: a PS2 node/helper lookup on an in-game model answers not found (stage-A deviation: pending U09)%c", 10); }
+    return 1;
 }

@@ -93,8 +93,10 @@ typedef struct P4AtomicCacheEntry {
  * 11 ambient + textured, 12 light 0 direction + border mode, 13 light 1 direction + lit, 14 light 0 colour + date, 15 light 1 colour + alpha function, 16 material colour,
  * 17 fog colour + fog on, 18 light direction + alpha reference, 19 fog start, fog end, alpha invert, second UV set on (the dual-texture pass), 20-22 the material's UV transform columns (RpMatFX). */
 #define P4_ATOMIC_PACKED_COUNT 24
+#define P4_ATOMIC_STR_(x) #x
+#define P4_ATOMIC_STR(x) P4_ATOMIC_STR_(x)
 #define P4_ATOMIC_PACKED_UNIFORMS \
-    "uniform vec4 uD[24];\n" \
+    "uniform vec4 uD[" P4_ATOMIC_STR(P4_ATOMIC_PACKED_COUNT) "];\n" \
     "#define uMvp mat4(uD[0], uD[1], uD[2], uD[3])\n" \
     "#define uNrm mat3(uD[4].xyz, uD[5].xyz, uD[6].xyz)\n" \
     "#define uWorldRot mat3(uD[7].xyz, uD[8].xyz, uD[9].xyz)\n" \
@@ -259,13 +261,17 @@ typedef struct AtomicProgram {
     GLuint program;
     GLint locD; /* uD[0]: the packed per-draw values (P4_ATOMIC_PACKED_UNIFORMS) */
     int sentValid;
-    float sent[23][4]; /* what the program holds */
+    float sent[P4_ATOMIC_PACKED_COUNT][4]; /* what the program holds: d_flush copies all of sD into it (it was [23] after the count grew to 24, and the extra vec4
+                                              overwrote the next program's handle on every flush) */
 } AtomicProgram;
-static AtomicProgram sPrograms[129]; /* 128 draw states, and [128]: the one program that branches at run time (P4PC_ATOMIC_VARIANTS=0) */
+#define P4_ATOMIC_VARIANTS 128 /* the draw states (variant_key: 7 bits) */
+static AtomicProgram sPrograms[P4_ATOMIC_VARIANTS + 1]; /* [P4_ATOMIC_VARIANTS]: the one program that branches at run time (P4PC_ATOMIC_VARIANTS=0) */
+static unsigned sProgramBuilds;
 static int sProgramKey = -1; /* the variant in use */
 static int sVariants = -1;    /* P4PC_ATOMIC_VARIANTS=0 builds one program with every branch (the shader before) */
 static GLuint sProgram;
 static float sD[P4_ATOMIC_PACKED_COUNT][4]; /* what the draw wants */
+_Static_assert(sizeof sD == sizeof ((AtomicProgram *)0)->sent, "AtomicProgram.sent holds every packed vec4 of sD");
 static int sModelUvActive;
 static float sModelAnchor[4][2];
 static unsigned sModelAnchorValid;
@@ -303,7 +309,7 @@ static void d_flush(void)
     if (sVariants < 0) {
         sVariants = p4gl_gl_feature("P4PC_ATOMIC_VARIANTS");
     }
-    key = sVariants ? variant_key(sD) : 128;
+    key = sVariants ? variant_key(sD) : P4_ATOMIC_VARIANTS;
     if (key != sProgramKey && !program_select(key)) {
         return;
     }
@@ -370,14 +376,15 @@ static int program_select(int key)
         for (int i = 0; i < 7; i++) {
             pieces[i] = kDefine[i][(key >> i) & 1];
         }
-        if (key == 128) {
+        if (key == P4_ATOMIC_VARIANTS) {
             pieces[0] = "#define A_RUNTIME 1\n";
         }
-        prog->program = p4gl_gl_build_program_defs(kAtomicVertexSource, kAtomicFragmentSource, "atomic", pieces, key == 128 ? 1 : 7);
+        prog->program = p4gl_gl_build_program_defs(kAtomicVertexSource, kAtomicFragmentSource, "atomic", pieces, key == P4_ATOMIC_VARIANTS ? 1 : 7);
         if (prog->program == 0) {
             return 0;
         }
         p4gl_gl_uniform_locations(prog->program, 3, kNames, loc);
+        sProgramBuilds++;
         prog->locD = loc[0];
         prog->sentValid = 0; /* a new program holds zeros */
         p4gl_glUseProgram(prog->program);
@@ -401,7 +408,7 @@ static int ensure_ready(void)
     sD[20][0] = 1.0f; sD[20][1] = 0.0f; sD[20][2] = 0.0f; sD[20][3] = 0.0f;
     sD[21][0] = 0.0f; sD[21][1] = 1.0f; sD[21][2] = 0.0f; sD[21][3] = 0.0f;
     sD[22][0] = 0.0f; sD[22][1] = 0.0f; sD[22][2] = 1.0f; sD[22][3] = 0.0f;
-    if (!program_select(sVariants ? 0 : 128)) {
+    if (!program_select(sVariants ? 0 : P4_ATOMIC_VARIANTS)) {
         return 0;
     }
 
@@ -480,6 +487,27 @@ static inline __attribute__((always_inline)) void cache_free_entry(P4AtomicCache
         free(e->skinSrc);
     }
     memset(e, 0, sizeof *e);
+}
+
+/* Test hooks (tests/render_smoke.c): the program of a draw state is built once, and what a draw sends to one program never reaches another. */
+int p4gl_atomic_test_current_key(void)
+{
+    return sProgramKey;
+}
+
+unsigned p4gl_atomic_test_program_builds(void)
+{
+    return sProgramBuilds;
+}
+
+uint32_t p4gl_atomic_test_program(int key)
+{
+    return key >= 0 && key <= P4_ATOMIC_VARIANTS ? (uint32_t)sPrograms[key].program : 0u;
+}
+
+int p4gl_atomic_test_select(int key)
+{
+    return key >= 0 && key <= P4_ATOMIC_VARIANTS && program_select(key);
 }
 
 void p4gl_atomic_context_lost(void)

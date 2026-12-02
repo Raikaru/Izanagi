@@ -173,10 +173,10 @@ int main(void)
     assert(clones==1 && clump_word(c)!=clump_word(a));
     p4_golden_game_model_release(a); assert(p4_golden_game_model_poll(c)==1);
     refused[0]=0;
-    if (!setjmp(failure)) { p4_golden_game_model_attachment_refuse(c); assert(0); }
-    assert(strstr(refused,"pending:U09"));
-    if (!setjmp(failure)) { p4_golden_game_model_animation_refuse(c); assert(0); }
-    assert(strstr(refused,"pending:U08"));
+    /* stage A: requests on an owned in-game model are consumed (no-op / not found), never forwarded to the PS2 engine; a model that is not owned runs the PS2 code */
+    assert(p4_golden_game_model_node_missing(c)==1 && p4_golden_game_model_motion_noop(c,3)==1);
+    assert(p4_golden_game_model_node_missing(&refused)==0 && p4_golden_game_model_motion_noop(&refused,3)==0);
+    assert(!refused[0]);
     p4_golden_game_model_release(c); assert(destroys==3);
     p4_golden_game_model_release(c); assert(destroys==3); /* no double destruction */
     /* Memory pair: a byte-identical copy of the qualified Golden source builds the native model, anything else refuses by name. */

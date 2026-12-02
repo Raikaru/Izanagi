@@ -160,7 +160,7 @@ done:
 
 int p4_golden_bgm_track_to_adx(const P4GoldenBgmSource *source, unsigned track, uint8_t **out, size_t *out_size, char *reason, size_t capacity)
 {
-    unsigned cue = p4_golden_bgm_cue_for_track(track);
+    unsigned cue = track >= 1000 ? track : p4_golden_bgm_cue_for_track(track);   /* 1000 + n: the cue of SOUND/EVENT/EVE_nnn.ADX */
     if (out) *out = NULL;
     if (out_size) *out_size = 0;
     if (!cue) return 1;

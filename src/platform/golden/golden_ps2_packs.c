@@ -240,7 +240,7 @@ done:
 
 /* ---- system/font/font0.fnt ---------------------------------------------------------------- */
 
-enum { FNT_GLYPHS = 504, FNT_CELL = 32, FNT_PACKED = 512, FNT_SRC_CELL = 64, FNT_SRC_PACKED = 2048 };
+enum { FNT_PS2_SPACE = 0x1F6, FNT_GLYPHS = 504, FNT_CELL = 32, FNT_PACKED = 512, FNT_SRC_CELL = 64, FNT_SRC_PACKED = 2048 };
 static const uint8_t fnt_palette[64] = {
     0x00, 0x00, 0x00, 0x00, 0x10, 0x10, 0x10, 0x80, 0x20, 0x20, 0x20, 0x80, 0x30, 0x30, 0x30, 0x80, 0x40, 0x40, 0x40, 0x80, 0x50, 0x50, 0x50, 0x80,
     0x60, 0x60, 0x60, 0x80, 0x70, 0x70, 0x70, 0x80, 0x80, 0x80, 0x80, 0x80, 0x90, 0x90, 0x90, 0x80, 0xA0, 0xA0, 0xA0, 0x80, 0xB0, 0xB0, 0xB0, 0x80,
@@ -352,10 +352,13 @@ int p4_golden_fnt_to_ps2(const uint8_t *fnt, size_t size, uint8_t **out, size_t 
     memcpy(b + 32, fnt_palette, 64);
     size_t p = 96;
     wr32(b + p, (uint32_t)metrics_bytes); p += 4;
+    /* The PS2 text engine draws a space (0x20) as glyph 0x1F6 = 502 (a blank cell in the PS2 font); in Golden's font index 502 is a CJK glyph.
+     * Cell 502 of the adapter is therefore a blank cell with the PS2 file's metrics (L, R = 0x0B, 0x15; Golden's glyph 0 would give a 25-pixel space). */
     for (uint32_t g = 0; g < count; ++g) {
         int8_t left = (int8_t)f.metrics[2 * g], right = (int8_t)f.metrics[2 * g + 1];
         b[p + 2 * g] = (uint8_t)(int8_t)floor_div2(left);
         b[p + 2 * g + 1] = (uint8_t)(int8_t)floor_div2(right + 1);
+        if (g == FNT_PS2_SPACE) { b[p + 2 * g] = 0x0B; b[p + 2 * g + 1] = 0x15; }       /* the PS2 file's own metrics for its space cell */
     }
     p += metrics_bytes;
     wr32(b + p, 0); p += 4;
@@ -371,7 +374,8 @@ int p4_golden_fnt_to_ps2(const uint8_t *fnt, size_t size, uint8_t **out, size_t 
     p += positions_bytes;
     for (uint32_t g = 0; g < count; ++g) {
         uint8_t packed[FNT_PACKED];
-        if (decode_glyph(&f, g, glyph)) { free(b); return refuse(reason, capacity, "font: a glyph does not decode to 2048 bytes"); }
+        if (g == FNT_PS2_SPACE) memset(glyph, 0, sizeof glyph);
+        else if (decode_glyph(&f, g, glyph)) { free(b); return refuse(reason, capacity, "font: a glyph does not decode to 2048 bytes"); }
         downscale_glyph(glyph, packed);
         for (unsigned i = 0; i < FNT_PACKED; ++i)                       /* 8-bit symbol, most significant bit first, bitstream LSB first */
             for (unsigned k = 0; k < 8; ++k) {
@@ -691,6 +695,43 @@ static uint8_t *transparent_tmx(unsigned w, unsigned h, size_t *size)
     *size = total;
     return p;
 }
+/* BUSTUP/<name>.BIN: the PS2 archive (b<name>.tmx 512 x 256 and m<name>.tmx 512 x 64, 8-bit, 838 of the 844 PS2 files) with both textures fully
+ * transparent. Golden's portraits are 1024 x 1024 RGBA with other names (34 names in common) and are not converted yet (stage-A stand-in: dialogs
+ * show no portrait). */
+static uint8_t *transparent_tmx8(unsigned w, unsigned h, size_t *size)
+{
+    size_t total = TMX_HEADER + 0x400 + (size_t)w * h;
+    uint8_t *p = calloc(1, total);
+    if (!p) return NULL;
+    wr16(p, 2); wr16(p + 2, 0); wr32(p + 4, (uint32_t)total);
+    memcpy(p + 8, "TMX0", 4);
+    wr16(p + 0x10, 1); wr16(p + 0x12, w); wr16(p + 0x14, h); wr16(p + 0x16, 0x13);
+    *size = total;
+    return p;
+}
+int p4_golden_bustup_shell(const char *file_name, uint8_t **out, size_t *out_size)
+{
+    /* file_name is "B33_1_0.BIN": members "b33_1_0.tmx" and "m33_1_0.tmx" (the PS2 loader looks them up by name) */
+    char base[64], bname[72], mname[72];
+    size_t n = strlen(file_name);
+    if (n < 5 || n - 4 >= sizeof base || !file_name[0]) return -1;
+    memcpy(base, file_name + 1, n - 5);
+    base[n - 5] = 0;
+    snprintf(bname, sizeof bname, "b%s.tmx", base);
+    snprintf(mname, sizeof mname, "m%s.tmx", base);
+    for (char *c = bname; *c; ++c) if (*c >= 'A' && *c <= 'Z') *c = (char)(*c + 32);
+    for (char *c = mname; *c; ++c) if (*c >= 'A' && *c <= 'Z') *c = (char)(*c + 32);
+    size_t sizes[2] = {0, 0};
+    uint8_t *made[2] = {transparent_tmx8(512, 256, &sizes[0]), transparent_tmx8(512, 64, &sizes[1])};
+    char reason[64];
+    int result = -1;
+    if (made[0] && made[1]) {
+        Piece pieces[2] = {{bname, made[0], sizes[0]}, {mname, made[1], sizes[1]}};
+        result = write_archive(pieces, 2, out, out_size, reason, sizeof reason);
+    }
+    free(made[0]); free(made[1]);
+    return result;
+}
 static int gen_logo(uint8_t **out, size_t *out_size, char *reason, size_t capacity)
 {
     static const char *const names[2] = {"atlus_logo01.tmx", "cri_logo01.tmx"};
@@ -721,6 +762,12 @@ int p4_golden_generated_boot_file(const char *key, uint8_t **out, size_t *out_si
     if (ieq(key, "CAMP/ICON.BIN")) return gen_camp_icon(out, out_size, reason, capacity);
     if (ieq(key, "INIT/CAMP.BIN")) return gen_init_camp(out, out_size, reason, capacity);
     if (ieq(key, "TITLE/LOGO.BIN")) return gen_logo(out, out_size, reason, capacity);
+    if (ieq(key, "DICT/P4_NAMEENT01.SPR")) {
+        /* the name entry screen's sprite file (PS2: 5 textures, 183 sprites): a blank shell of that table shape (Golden's p4p_nameent01x2.spr is a 2x file of another
+         * layout; stage-A stand-in: the screen draws no art, its text and input run through the PS2 code) */
+        *out = blank_spr(5, 183, out_size);
+        return *out ? 0 : refuse(reason, capacity, "out of memory");
+    }
     if (!strncmp(key, "BGM/", 4)) {
         /* the PS2 BGM volume holds one ADX file per track (01.ADX..115.ADX); Golden's music is ACB cue waves with another numbering, so every track is the
          * silent stand-in of the title music (labelled stage-A deviation: no music) */
@@ -728,6 +775,18 @@ int p4_golden_generated_boot_file(const char *key, uint8_t **out, size_t *out_si
         unsigned n = 0, digits = 0;
         while (name[digits] >= '0' && name[digits] <= '9' && digits < 4) n = n * 10 + (unsigned)(name[digits++] - '0');
         if ((digits == 2 || digits == 3) && n >= 1 && n <= 115 && (!strcmp(name + digits, ".ADX") || !strcmp(name + digits, ".adx"))) {
+            size_t adx_size = 0;
+            *out = silent_adx(&adx_size);
+            if (!*out) return refuse(reason, capacity, "out of memory");
+            *out_size = adx_size;
+            return 0;
+        }
+        return 1;
+    }
+    if (!strncmp(key, "SOUND/EVENT/EVE_", 16) || !strncmp(key, "sound/event/eve_", 16)) {
+        /* an event sound without a single-wave Golden cue (or on an install without the music bank): the silent ADX of the BGM stand-in */
+        const char *name = key + 16;
+        if (name[0] >= '0' && name[0] <= '9' && name[1] >= '0' && name[1] <= '9' && name[2] >= '0' && name[2] <= '9' && (!strcmp(name + 3, ".ADX") || !strcmp(name + 3, ".adx"))) {
             size_t adx_size = 0;
             *out = silent_adx(&adx_size);
             if (!*out) return refuse(reason, capacity, "out of memory");

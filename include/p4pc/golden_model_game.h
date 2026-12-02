@@ -33,8 +33,10 @@ int p4_golden_game_model_inert(void *model);
 /* The motion request seam for such models: 0 for every other model; 1 for an inert title model, which also starts the reaction clip (Golden's one motion, 0.667 s) when the
  * PS2 title asks for animation id 2 and holds its last frame; every other request is a no-op. */
 int p4_golden_game_model_inert_motion(void *model, int animation);
-void p4_golden_game_model_animation_refuse(void *model);
-void p4_golden_game_model_attachment_refuse(void *model);
+/* Stage A: 1 (and a bounded log) for any other model this module owns: the motion request does nothing / the node lookup answers "not found" instead of the
+ * U08/U09 refusals. 0 for a model that is not owned (the PS2 code runs). */
+int p4_golden_game_model_motion_noop(void *model, int animation);
+int p4_golden_game_model_node_missing(void *model);
 /* Golden mode replaces the PS2 field environment state resolver (FldEnvResolveState) with Golden's own (implemented in golden_ps2_packs.c; the hook is
  * config/mirror_fixes.txt). kind/state are the u16 field major id and base state, cond the weather condition, period the time slot, winter = date in
  * January 1 .. February 29, band_state = the step record state when the room is in a band (-1 = not). */

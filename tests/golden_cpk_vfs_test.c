@@ -31,15 +31,6 @@ int main(int argc, char **argv)
     long long size;
     int is_dir;
     CHECK(argc == 2 || argc == 3 || argc == 5);
-    if (argc == 2 || argc == 3) {
-        /* A driver older than this test (the land check's phone shard runs the executable of the candidate with the frozen driver of main) does not write this marker:
-         * skip, the x64 scopes run the pair as built. */
-        char marker[1024];
-        snprintf(marker, sizeof marker, "%s/FIXTURE-A4.TXT", argv[1]);
-        FILE *probe = fopen(marker, "rb");
-        if (!probe) { fprintf(stderr, "golden_cpk_vfs: the fixture driver predates this test; skipped\n"); return 77; }
-        fclose(probe);
-    }
     if (argc == 5) {
         P4ContentDigest digest;
         CHECK(!strcmp(argv[2], "steam"));

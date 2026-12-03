@@ -38,6 +38,7 @@ add_executable(golden_cpk_vfs_test golden_cpk_vfs_test.c
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_effpack.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_cmm_pack.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_ps2_packs.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_bustup.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_awb.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_formats.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_source.c"

@@ -247,3 +247,12 @@ eb6999c55d0ab20a085337ca228b2006986f804cdb1c43b4b4b5fadfcc33682c  port-wide-cast
 7a4998366454af0238b51d27de3eec154a80e9c7edcfe174f70b019e1be76b7f  port-wide-cast-eyes-date-21-9-nvidia-rtx4080-trunc-uv-ft-rl.rgb
 62027ee33f3e0222c2d15266d90b37990bb945fa0adaf7891eacec2693118eef  port-wide-cast-eyes-date-16-9-nvidia-rtx4080-trunc-uv-ft-rl-pp2.rgb
 7cf803878fe48453ccdb13d43e882d58ce73f5a7ca4ba3ae48ebc2d1cd119d3d  port-wide-cast-eyes-date-21-9-nvidia-rtx4080-trunc-uv-ft-rl-pp2.rgb
+f5db86ea6ff14588679279403030988cd370bce71d17e42c51d2528915410b1d  port-scene-near-fog-nvidia-rtx4080-trunc-pt-sf-ft-ia.rgb
+9c16418ee7fd932b9f322fbd8329c4169632baf475945c06b442ac0a3a8f1cf6  port-scene-rain-nvidia-rtx4080-trunc-sf-dual-ft-ia.rgb
+94c5dea20439800773bce9444e1297ee7dde1d95e5175e3572bab9bcfee8fa08  port-scene-save-butterfly-glow-nvidia-rtx4080-trunc-uv-sf-dual-ft-zm-ia.rgb
+5d662b50381062501786da0ccfd4ff5ef754dbffc0f34532ee04cf139812738b  port-scene-tv-entrance-nvidia-rtx4080-trunc-uv-sf-ft-ia.rgb
+ff1be126d6c126034eccbe1eafe0cd4b47da7804a986797a8ab0be3cca822acb  port-wide-shuffle-full-date-16-9-nvidia-rtx4080-trunc-uv-sf-dual-ft-ob-ia.rgb
+f28e712f92378e4f61fc909fd335d9a12576d6b96422af8ef46527f51acf3aed  port-wide-shuffle-full-date-21-9-nvidia-rtx4080-trunc-uv-sf-dual-ft-ob-ia.rgb
+9e1ae166c505f1c896574e8eb76d6c5b7d3eef6d8dcfef7a401b691d9dce508f  port-scene-near-fog-nvidia-rtx4080-trunc-pt-sf-ft-ia-fr.rgb
+3dece63f3c3f06071ca463cf7c8abbf778b02cec4a6ca2af7c7e2d6d0ffb7482  port-scene-shadow-haze-realtime-voice-nvidia-rtx4080-trunc-pt-sf-ft-fr.rgb
+f4b210d4637d7e0412f1cd36869133468382589bc76bd1233630543f8e3465db  port-scene-tv-entrance-nvidia-rtx4080-trunc-uv-sf-ft-ia-fr.rgb

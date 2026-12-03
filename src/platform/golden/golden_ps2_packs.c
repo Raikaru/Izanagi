@@ -471,6 +471,7 @@ static uint8_t *empty_epl(size_t *size)
     if (root) { wr32(root + 0x88, EPL_ROOT); *size = EPL_ROOT; }
     return root;
 }
+uint8_t *p4_golden_empty_epl(size_t *size) { return empty_epl(size); }
 static int check_tmx(const Member *m)
 {
     return m->size >= TMX_HEADER && m->bytes[0] == 2 && m->bytes[1] == 0 && !memcmp(m->bytes + 8, "TMX", 3) && rd32(m->bytes + 4) == m->size;
@@ -783,6 +784,18 @@ int p4_golden_generated_boot_file(const char *key, uint8_t **out, size_t *out_si
         }
         return 1;
     }
+    if (!strncmp(key, "ENV_", 4) || !strncmp(key, "env_", 4)) {
+        /* an environment sound without a single-wave cue: the silent ADX of the BGM stand-in */
+        const char *name = key + 4;
+        if (name[0] >= '0' && name[0] <= '9' && name[1] >= '0' && name[1] <= '9' && name[2] >= '0' && name[2] <= '9' && (!strcmp(name + 3, ".ADX") || !strcmp(name + 3, ".adx"))) {
+            size_t adx_size = 0;
+            *out = silent_adx(&adx_size);
+            if (!*out) return refuse(reason, capacity, "out of memory");
+            *out_size = adx_size;
+            return 0;
+        }
+        return 1;
+    }
     if (!strncmp(key, "SOUND/EVENT/EVE_", 16) || !strncmp(key, "sound/event/eve_", 16)) {
         /* an event sound without a single-wave Golden cue (or on an install without the music bank): the silent ADX of the BGM stand-in */
         const char *name = key + 16;
@@ -1020,6 +1033,37 @@ int p4_golden_fld_smap_to_ps2(const uint8_t *pak2, size_t size, uint8_t **out, s
     Member *members = calloc(PAK_MAX, sizeof *members);
     if (!members) return refuse(reason, capacity, "out of memory");
     int result = p4_golden_fld_smap_to_ps2_impl(members, pak2, size, out, out_size, reason, capacity);
+    free(members);
+    return result;
+}
+
+/* model/pack/<name>.pac (Golden: PAK v2 with the members {<name>.se, <name>.AMD}) -> MODEL/PACK/<NAME>.PAC: the PS2 kind-1 archive mdlCreateModelObjectFromResource reads through H_Cdvd_GetArchiveEntry:
+ * entry 0 = the model (the pointer and size that become the model memory pair), entry 1 = the model's sound bank (mdlSeRequestLoad). Golden stores the sound member first; the archive carries the AMD first.
+ * The sound bank is the PS2 shape with nothing in it: three bank headers (0x100 bytes each, u32 size 0 at +0xFC; a type-2 enemy model splits the entry into three header-prefixed chunks, a type-1 party
+ * model copies the entry), so model-bound sounds are silent (labelled stage-A deviation). A pac with no sound member (bc005.pac) gets the same empty bank. */
+static int p4_golden_pac_to_ps2_impl(Member *members, const uint8_t *pak2, size_t size, uint8_t **out, size_t *out_size, char *reason, size_t capacity)
+{
+    unsigned count = 0;
+    int model = -1;
+    static const uint8_t no_sound[3 * ENTRY];
+    if (out) *out = NULL;
+    if (out_size) *out_size = 0;
+    if (!out || !out_size) return refuse(reason, capacity, "no output");
+    if (parse_pak2(pak2, size, members, &count, reason, capacity)) return -1;
+    for (unsigned i = 0; i < count; ++i) {
+        size_t n = strlen(members[i].name);
+        if (n > 4 && ieq(members[i].name + n - 4, ".AMD")) { if (model >= 0) return refuse(reason, capacity, "model pack: two AMD members"); model = (int)i; }
+    }
+    if (model < 0) return refuse(reason, capacity, "model pack: no AMD member");
+    if (members[model].size < 16 || memcmp(members[model].bytes, "CHNK", 4)) return refuse(reason, capacity, "model pack: the AMD member is not a Golden model");
+    Piece pieces[2] = {{members[model].name, members[model].bytes, members[model].size}, {"se", no_sound, sizeof no_sound}};
+    return write_archive(pieces, 2, out, out_size, reason, capacity);
+}
+int p4_golden_pac_to_ps2(const uint8_t *pak2, size_t size, uint8_t **out, size_t *out_size, char *reason, size_t capacity)
+{
+    Member *members = calloc(PAK_MAX, sizeof *members);
+    if (!members) return refuse(reason, capacity, "out of memory");
+    int result = p4_golden_pac_to_ps2_impl(members, pak2, size, out, out_size, reason, capacity);
     free(members);
     return result;
 }
@@ -1418,14 +1462,111 @@ done:
 }
 
 /* FIELD/PACK/FNNN_MMM.P01: the scenery archive. Stand-in A (specification section P01): ONE member 'fNNN_MMM.rws' = a 12-byte empty RenderWare extension chunk
- * {3, 0, 0x1C020037}: a valid stream with no clump, so the PS2 loader takes its designed "resource without scene" state (flag 0x10000000). No geometry. */
+ * {3, 0, 0x1C020037}: a valid stream with no clump, so the PS2 loader takes its designed "resource without scene" state (flag 0x10000000). No geometry.
+ * With a camera path (stand-in with spline) the stream also carries the field's camera spline as the PS2's chunk 0x0C (FldResource_ParseChunks case 12 -> the
+ * resource's animation = FldRaySelectionResource.cameraPath, read by the path camera modes 3/4 of FldCameraAdvanceCurve): the chunk of a PS2 pack is
+ * {0x0C, 0x28 + 12 n, 0x1C020037} + a 0x28-byte header (32 zero bytes, u32 n at +0x20, u32 kind at +0x24; kind 1 in every camera spline measured: f008_002) + n x 3 floats;
+ * func_003bba90 / func_003bb210 / func_003bbbe0 (the guest loader) build and evaluate the curve. */
+int p4_golden_p01_stand_in_camera(unsigned major, unsigned minor, const float (*points)[3], unsigned count, uint8_t **out, size_t *out_size, char *reason, size_t capacity)
+{
+    static const uint8_t ext[12] = {3, 0, 0, 0, 0, 0, 0, 0, 0x37, 0x00, 0x02, 0x1C};
+    char name[32];
+    uint8_t rws[12 + 0x28 + 12 * 32 + 12];
+    size_t size = 0;
+    if (count && (!points || count > 32)) return refuse(reason, capacity, "camera spline: more than 32 keys (the PS2 camera asserts at 0x20)");
+    if (count) {
+        wr32(rws, 0x0C); wr32(rws + 4, 0x28 + 12 * count); wr32(rws + 8, 0x1C020037);
+        memset(rws + 12, 0, 0x28);
+        wr32(rws + 12 + 0x20, count); wr32(rws + 12 + 0x24, 1);
+        for (unsigned i = 0; i < count; ++i)
+            for (unsigned k = 0; k < 3; ++k) { uint32_t bits; memcpy(&bits, &points[i][k], 4); wr32(rws + 12 + 0x28 + 12 * i + 4 * k, bits); }
+        size = 12 + 0x28 + 12 * (size_t)count;
+    }
+    memcpy(rws + size, ext, sizeof ext); size += sizeof ext;
+    snprintf(name, sizeof name, "f%03u_%03u.rws", major, minor);
+    /* A dungeon floor asks the archive for one stream per part of its load list: band A (majors 40..49, F04n_000.P01) the parts of floor `major`, band B (60..69, F06n_00m.P01) the
+     * special list of the floor `major - 20` (FldResource_QueueFieldResources; the P01 of F06n_00m is byte-identical to the floor's own). Every part number 1..14 gets the same empty
+     * extension chunk, so a part resource is the designed "resource without scene" (the native part model is installed by the field hooks) instead of a member the loader cannot find. */
+    if ((major >= 40 && major <= 49) || (major >= 60 && major <= 69)) {
+        enum { PARTS = 14 };
+        char part_names[PARTS + 1][32];
+        Piece pieces[PARTS + 1];
+        unsigned floor = major >= 60 ? major - 20 : major;
+        for (unsigned part = 1; part <= PARTS; ++part) {
+            snprintf(part_names[part - 1], sizeof part_names[0], "f%03u_%03u.rws", floor, part);
+            pieces[part - 1] = (Piece){part_names[part - 1], rws, size};
+        }
+        if (major >= 60 || minor == 0 || minor > PARTS) {          /* the own member, unless it is one of the part names */
+            pieces[PARTS] = (Piece){name, rws, size};
+            return write_archive(pieces, PARTS + 1, out, out_size, reason, capacity);
+        }
+        return write_archive(pieces, PARTS, out, out_size, reason, capacity);
+    }
+    Piece piece = {name, rws, size};
+    return write_archive(&piece, 1, out, out_size, reason, capacity);
+}
 int p4_golden_p01_stand_in(unsigned major, unsigned minor, uint8_t **out, size_t *out_size, char *reason, size_t capacity)
 {
-    static const uint8_t rws[12] = {3, 0, 0, 0, 0, 0, 0, 0, 0x37, 0x00, 0x02, 0x1C};
-    char name[32];
-    snprintf(name, sizeof name, "f%03u_%03u.rws", major, minor);
-    Piece piece = {name, rws, sizeof rws};
-    return write_archive(&piece, 1, out, out_size, reason, capacity);
+    return p4_golden_p01_stand_in_camera(major, minor, NULL, 0, out, out_size, reason, capacity);
+}
+/* Golden's camera path (field/pack/fNNN_MMM.arc::fNNN_MMM_spline.AMD: a bone `spline_point_NN_Bone` per key, the key = the bone's translation) -> the keys in PS2
+ * space (x, -y, -z): measured identical to the 7 keys of the PS2 f008_002 pack (point 5 = the camera record's position of f008_002.CMR). */
+typedef struct SplineScan { float (*points)[3]; unsigned max, count; uint32_t seen; int bad; } SplineScan;
+/* GMO walk (docs/golden_mode/specs/re model formats; tests/golden_dungeon_floors.py _gmo_walk): entries {u16 type, u16 header, u32 size}: a command (type & 0x8000, header 0) is `size` bytes
+ * with its operands from +8; a block has its children offset at +8, its data offset at +12 and its NUL-terminated name from +16 to +header. A bone (type 4) named spline_point_NN_Bone carries
+ * the key as its 0x8048 command (three floats). */
+static void spline_scan(const uint8_t *g, size_t size, size_t o, size_t end, SplineScan *scan, int depth)
+{
+    while (!scan->bad && o + 8 <= end && depth < 16) {
+        unsigned type = rd16(g + o), head = rd16(g + o + 2);
+        size_t entry = rd32(g + o + 4);
+        if (head == 0 && (type & 0x8000)) { if (entry < 8) return; o += entry; continue; }
+        if (entry < 16 || o + entry > end || head < 16 || head > entry) return;
+        size_t children = rd32(g + o + 8);
+        if (type == 4 && head >= 16 + 14 && !memcmp(g + o + 16, "spline_point_", 13)) {
+            const uint8_t *name = g + o + 16;
+            if (name[13] < '0' || name[13] > '9' || name[14] < '0' || name[14] > '9') { scan->bad = 1; return; }
+            unsigned index = (unsigned)((name[13] - '0') * 10 + (name[14] - '0'));
+            int found = 0;
+            for (size_t c = o + children; c + 8 <= o + entry;) {
+                unsigned ct = rd16(g + c), ch = rd16(g + c + 2);
+                size_t cs = rd32(g + c + 4);
+                if (cs < 8 || c + cs > o + entry) break;
+                if (ch == 0 && ct == 0x8048 && cs >= 8 + 12) {
+                    for (unsigned k = 0; k < 3; ++k) { uint32_t bits = rd32(g + c + 8 + 4 * k); float v; memcpy(&v, &bits, 4); if (!isfinite(v)) scan->bad = 1; scan->points[index < scan->max ? index : 0][k] = k ? -v : v; }
+                    found = 1;
+                }
+                c += cs;
+            }
+            if (!found || index >= scan->max || index >= 32 || (scan->seen & (1u << index))) scan->bad = 1;
+            else { scan->seen |= 1u << index; ++scan->count; }
+        }
+        if (children > 0 && children < entry) spline_scan(g, size, o + children, o + entry, scan, depth + 1);
+        o += entry;
+    }
+}
+int p4_golden_spline_from_amd(const uint8_t *amd, size_t size, float (*points)[3], unsigned max, unsigned *count, char *reason, size_t capacity)
+{
+    if (size < 8 || memcmp(amd, "CHNK", 4)) return refuse(reason, capacity, "camera spline: not an AMD");
+    uint32_t members = rd32(amd + 4);
+    size_t o = 8;
+    for (uint32_t i = 0; i < members && o + 24 <= size; ++i) {
+        size_t len = rd32(amd + o + 20);
+        if (len > size - o - 24) break;
+        if (!strncmp((const char *)amd + o, "MODEL_DATA", 16) && len >= 24 && !memcmp(amd + o + 24, "OMG.", 4)) {
+            const uint8_t *g = amd + o + 24;
+            size_t root = rd32(g + 20);
+            SplineScan scan = {points, max > 32 ? 32 : max, 0, 0, 0};
+            if (16 + root > len) return refuse(reason, capacity, "camera spline: the model data is cut short");
+            spline_scan(g, len, 16, 16 + root, &scan, 0);
+            if (scan.bad || !scan.count || scan.seen != (scan.count >= 32 ? 0xFFFFFFFFu : (1u << scan.count) - 1))
+                return refuse(reason, capacity, "camera spline: the keys spline_point_00.. are missing, repeated, not finite or not contiguous");
+            *count = scan.count;
+            return 0;
+        }
+        o += 24 + len;
+    }
+    return refuse(reason, capacity, "camera spline: no model data");
 }
 
 /* PM1/PM2/PM3 (evtPolygonMovieBind 0x28FC40): the problems the PS2 reader would meet: magic, variant word, unknown record code, element size, bounds. 0 = safe as is. */

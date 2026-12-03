@@ -130,6 +130,11 @@ add_test(NAME mixer_virtual_live COMMAND mixer_device_test dummy live)
 add_test(NAME mixer_virtual_live_no_device COMMAND mixer_device_test none live)
 add_test(NAME mixer_zero_pitch COMMAND mixer_device_test dummy zero-pitch)
 
+# Android's own AAudio output (p4snd_aaudio.h): buffer sizing, the ring and the stream set-up against a simulated device.
+add_executable(aaudio_output_test aaudio_output_test.c)
+target_include_directories(aaudio_output_test PRIVATE "${CMAKE_SOURCE_DIR}/src/platform/sound")
+add_test(NAME aaudio_output COMMAND aaudio_output_test)
+
 # The SPU2 4-point Gaussian on sample voices: the table, a model of the hardware voice and the old linear path.
 add_executable(spu_gauss_test spu_gauss_test.c "${CMAKE_SOURCE_DIR}/src/platform/sound/p4snd_reverb.c" "${P4_OS_SRC}")
 target_include_directories(spu_gauss_test PRIVATE "${CMAKE_SOURCE_DIR}/include" "${CMAKE_SOURCE_DIR}/src/platform/sound")

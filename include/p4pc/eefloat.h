@@ -78,7 +78,11 @@ static inline uint32_t p4pc_ee_add_bits(uint32_t a, uint32_t b)
 
 static inline uint32_t p4pc_ee_sub_bits(uint32_t a, uint32_t b) { return p4pc_ee_add_bits(a, b ^ 0x80000000u); }
 
-/* The same results from the host's own adder, for the EE float mode only (MXCSR/FPCR round toward zero, flush-to-zero, denormals-are-zero:
+/* The decomp mirror's adds do not come here: tools/ee_float_cc.py (mode addhw) inlines a branch-free host-adder sequence at every add and subtract (docs/porting.md,
+ * "Add and subtract inline"; its table p4pc_ee_addmask and its exponent-255 call p4pc_ee_add_slow are in src/platform/ee_float.c). What follows is the out-of-line
+ * p4pc_ee_add / p4pc_ee_sub of port natives and of builds with mode `add`.
+ *
+ * The same results from the host's own adder, for the EE float mode only (MXCSR/FPCR round toward zero, flush-to-zero, denormals-are-zero:
  * p4pc_fpu_ee_mode, include/p4pc/hostmath.h; src/platform/ee_float.c switches it on once the thread is in that mode, P4PC_EE_ADD_HW=0 keeps p4pc_ee_add_bits).
  *
  * The hardware add under that mode already is the EE's add for every operand pair but one kind: it truncates the exact sum, and the EE adder truncates it

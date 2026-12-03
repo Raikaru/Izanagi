@@ -2,7 +2,7 @@
 # (docs/golden_mode/README.md). No Golden bytes are shipped.
 target_sources(p4port PRIVATE src/platform/golden/golden_formats.c src/platform/golden/golden_source.c
   src/platform/golden/c03_guard.c
-  src/platform/golden/golden_cpk_vfs.c src/platform/golden/golden_effpack.c src/platform/golden/golden_cmm_pack.c src/platform/golden/golden_ps2_packs.c src/platform/golden/golden_bgm.c
+  src/platform/golden/golden_cpk_vfs.c src/platform/golden/golden_effpack.c src/platform/golden/golden_cmm_pack.c src/platform/golden/golden_ps2_packs.c src/platform/golden/golden_bgm.c src/platform/golden/golden_bustup.c
   src/platform/golden/golden_bf_field.c
   src/platform/golden/golden_diag_ps2.c
   src/platform/golden/golden_watchdog.c

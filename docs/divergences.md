@@ -13,12 +13,14 @@ Defaults differ between a player run and a test or harness run: gates and tests 
 | Id | Difference | Switch | Game state | Status |
 |---|---|---|---|---|
 | [DIV-VIDEO-RESOLUTION](#div-video-resolution) | Render resolution above 640x448 | `video.resolution`, `P4PC_RESOLUTION` | no | accepted |
-| [DIV-VIDEO-ASPECT](#div-video-aspect) | Widescreen camera (16:9 / auto) | `video.aspect`, `P4PC_ASPECT`, `video.cutscene_fov` ... | no | to-check |
+| [DIV-VIDEO-ASPECT](#div-video-aspect) | Widescreen camera (16:9 / auto / N:M) | `video.aspect`, `P4PC_ASPECT`, `video.cutscene_fov` ... | no | to-check |
 | [DIV-VIDEO-MOVIE-FIT](#div-video-movie-fit) | Movie picture fit | `video.movie_fit`, `P4PC_MOVIE_FIT` | no | accepted |
 | [DIV-VIDEO-DYNRES](#div-video-dynres) | Dynamic resolution | `video.dynamic`, `P4PC_DYNRES`, `P4PC_DYNRES_MS` | no | accepted |
 | [DIV-VIDEO-WINDOW](#div-video-window) | Window, fullscreen, picture fit and presentation path | `video.fullscreen`, `video.width`, `video.height` ... | no | accepted |
 | [DIV-VIDEO-VSYNC](#div-video-vsync) | Display vsync policy | `video.vsync`, `P4PC_VSYNC` | no | accepted |
+| [DIV-VIDEO-DELTA-TIME](#div-video-delta-time) | Delta-time update above 30 Hz (field free roam) | `video.framerate`, `P4PC_FRAMERATE`, `P4PC_DT_LOG` ... | no | to-check |
 | [DIV-RENDER-GLES-SEAM](#div-render-gles-seam) | RenderWare back end replaced by OpenGL ES / OpenGL | `P4PC_GL_API` | no | accepted |
+| [DIV-RENDER-RAIN-HAZE](#div-render-rain-haze) | Rain haze: the GS's per-layer blend floor | always | no | to-check |
 | [DIV-RENDER-THREAD](#div-render-thread) | Render thread, one frame in flight | `P4PC_RENDER_THREAD_DEPTH` | no | accepted |
 | [DIV-PACING-CARRY](#div-pacing-carry) | Carry pacing on the scheduler clock | `P4PC_PACING`, `P4PC_PACE_LOG`, `P4PC_PACE_TRACE` | no | accepted |
 | [DIV-PACING-PRACTICE](#div-pacing-practice) | Practice speed (p4.pace) | `p4.pace` | yes | accepted |
@@ -63,10 +65,10 @@ Defaults differ between a player run and a test or harness run: gates and tests 
 
 ### DIV-VIDEO-ASPECT
 
-**Widescreen camera (16:9 / auto)**
+**Widescreen camera (16:9 / auto / N:M)**
 
 - **PS2:** Every 3D camera has the fixed 4:3 view window.
-- **Port:** With video.aspect 16:9 or auto, every perspective RenderWare camera (field, battle and event/cutscene cameras alike; camera-texture targets excepted) gets a horizontally wider view window while the vertical view is kept (Hor+). The view matrix, clip planes and bounding box are rebuilt from the wider window, so RenderWare's own culling widens with it. The interface stays 4:3 in the centre. video.cutscene_fov=wide additionally zooms event cameras the way PCSX2's widescreen patch does (docs/platform/video_presentation.md); the default (matched) keeps the Hor+ view described above.
+- **Port:** With video.aspect 16:9, auto or any fixed N:M (21:9, 16:10), every perspective RenderWare camera (field, battle and event/cutscene cameras alike; camera-texture targets excepted) gets a horizontally wider view window while the vertical view is kept (Hor+). The view matrix, clip planes and bounding box are rebuilt from the wider window, so RenderWare's own culling widens with it. The interface stays 4:3 in the centre. video.cutscene_fov=wide additionally zooms event cameras the way PCSX2's widescreen patch does (docs/platform/video_presentation.md); the default (matched) keeps the Hor+ view described above.
 - **Switch:** `video.aspect`, `P4PC_ASPECT`, `video.cutscene_fov`, `P4PC_CUTSCENE_FOV`
 - **Default:** 4:3 (no change)
 - **Game state:** no, presentation only
@@ -131,6 +133,20 @@ Defaults differ between a player run and a test or harness run: gates and tests 
 - **Code:** [`src/platform/config/p4cfg.c`](../src/platform/config/p4cfg.c), [`src/render/p4gl_context.c`](../src/render/p4gl_context.c)
 - **Docs:** [`docs/platform/video_presentation.md#pacing`](platform/video_presentation.md#pacing)
 
+### DIV-VIDEO-DELTA-TIME
+
+**Delta-time update above 30 Hz (field free roam)**
+
+- **PS2:** One update every 33.3 ms (two VBLANKs); all game state advances in whole ticks.
+- **Port:** With video.framerate above 30 (opt-in: every run, player or test, defaults to 30) the update runs at that rate while every task alive is one the delta-time roster knows (the field's free roam so far): continuous state (the player's step, heading turns, the camera's orbit and recovery, the animation clock, the filter blend) advances by the update's share of a tick, and everything discrete (counters, waits, animation switches, random draws, triggers, pad edges, the disc, sound and CRI services) stays on the 30 Hz tick. Held buttons and sticks are sampled every update. Any other game state (events, menus, battles, shops, loading, effects) runs the plain 30 Hz update, and at 30 the game's memory, draw calls, random draws and pad reads are those of a build without the mode.
+- **Switch:** `video.framerate`, `P4PC_FRAMERATE`, `P4PC_DT_LOG`, `P4PC_DT_PROBE`
+- **Default:** 30 everywhere (opt-in)
+- **Game state:** no, presentation only
+- **How it shows:** Smoother motion in the field at the chosen rate; NPCs and effects still step at 30 Hz in this slice; one whole-tick step of motion when the mode switches off; a mod's pad override and the lockstep tape act at the tick. Event, battle and random timing are designed to equal the PS2's at every rate and are only proven for the field walk so far.
+- **Status:** to-check (open: Slice 1 covers the field free roam only: NPCs, followers, effects, events, battle and the menus still run at 30 Hz; the rate sweep proves the field walk (same distance in the same ticks at 30 and 60) and has not been run at 120 and 144 on the event, battle and RNG corpora; the audio path (no ADXM wait while the mode is on) has not been listened to on the owner's machine.)
+- **Code:** [`src/platform/dt.c`](../src/platform/dt.c), [`src/platform/dt_core.c`](../src/platform/dt_core.c), [`include/p4pc/dt.h`](../include/p4pc/dt.h), [`src/platform/kernel_thread.c`](../src/platform/kernel_thread.c), [`config/mirror_fixes.txt`](../config/mirror_fixes.txt)
+- **Docs:** [`docs/platform/delta_time.md`](platform/delta_time.md)
+
 ## Renderer
 
 ### DIV-RENDER-GLES-SEAM
@@ -146,6 +162,20 @@ Defaults differ between a player run and a test or harness run: gates and tests 
 - **Status:** accepted
 - **Code:** [`src/render/p4gl_atomic.c`](../src/render/p4gl_atomic.c), [`src/render/p4gl_gl.c`](../src/render/p4gl_gl.c), [`src/render/p4gl_raster.c`](../src/render/p4gl_raster.c)
 - **Docs:** [`docs/renderer_port.md`](renderer_port.md), [`docs/platform/video_presentation.md#present-and-window`](platform/video_presentation.md#present-and-window)
+
+### DIV-RENDER-RAIN-HAZE
+
+**Rain haze: the GS's per-layer blend floor**
+
+- **PS2:** The GS computes a fragment's alpha as an integer ((texel alpha * vertex alpha) >> 7) and blends each layer into the 8-bit frame as Cd = Cd + ((Cs - Cd) * As >> 7), flooring every layer. The field rain's haze is about twenty screen-sized PTank sprites of fragment alpha 2 to 4 of 128, about seven of them over any pixel.
+- **Port:** Im3D and PTank draws take the GS's fog stage and the integer fragment alpha (p4gl_im3d.c), which removed most of the rain's brightening (the port was 10 to 12 percent brighter than retail in rain, mean absolute difference 8 to 12 of 255 over the picture; now 5 to 8, the clear-weather floor is 2.5). The blend itself is the GL fixed-function blend on the 8-bit target, which rounds once per layer instead of flooring it, so a stack of faint layers still ends about 4 percent brighter than retail.
+- **Switch:** none (always)
+- **Default:** always (rain weather only)
+- **Game state:** no, presentation only
+- **How it shows:** Rain days are a little brighter than on a PS2, evenly over the 3D picture (the retail rain tone gate, scenes weather-*-w1 of the retail corpus, holds its size); clear and cloudy days are unaffected.
+- **Status:** to-check (open: Exact only with framebuffer fetch (EXT_shader_framebuffer_fetch, present on Adreno and Mesa, absent on the RTX 4080's ES/core contexts): the shader would blend each layer itself with the GS's flooring. PerfSteps already adds that extension for the DATE path (the #extension placement after the header's precision lines solved there); a follow-up can reuse it for an exact Im3D/PTank blend where the extension exists and keep the fixed-function blend elsewhere.)
+- **Code:** [`src/render/p4gl_im3d.c`](../src/render/p4gl_im3d.c), [`src/render/p4gl_atomic.c`](../src/render/p4gl_atomic.c)
+- **Docs:** [`docs/renderer_port.md`](renderer_port.md)
 
 ### DIV-RENDER-THREAD
 

@@ -89,6 +89,7 @@ const tests = [_]Test{
     .{ .name = "phone_stage", .file = "phone_stage_test.py", .group = .private_tools },
     .{ .name = "phone_serial", .file = "phone_serial_test.py", .group = .private_tools },
     .{ .name = "phone_stage_guard", .file = "phone_stage_guard_test.py", .group = .private_tools },
+    .{ .name = "phone_lock", .file = "phone_lock_test.py", .group = .private_tools },
     .{ .name = "phone_game_runner", .file = "phone_game_runner_test.py", .group = .private_tools },
     .{ .name = "land_host_telemetry", .file = "land_telemetry_test.py", .group = .private_tools },
     .{ .name = "land_gate_regression", .file = "land_gate_regression_test.py", .group = .private_tools },

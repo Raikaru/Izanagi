@@ -43,6 +43,8 @@ int p4_golden_btleff_to_ps2(const uint8_t *pak2, size_t size, uint8_t **out, siz
 int p4_golden_title_to_ps2(const uint8_t *in, size_t size, const uint8_t *base_amd, size_t base_size, int inert, uint8_t **out, size_t *out_size, char *reason, size_t capacity);
 /* field/fld_smap.bin (PAK v2, 30 TMX0 members) -> FIELD/FLD_SMAP.BIN: the same members in the PS2 kind-1 container. */
 int p4_golden_fld_smap_to_ps2(const uint8_t *pak2, size_t size, uint8_t **out, size_t *out_size, char *reason, size_t capacity);
+/* model/pack/<name>.pac (PAK v2 {se, AMD}) -> the PS2 kind-1 archive {AMD, empty sound bank} that mdlCreateModelObjectFromResource reads (golden_ps2_packs.c). */
+int p4_golden_pac_to_ps2(const uint8_t *pak2, size_t size, uint8_t **out, size_t *out_size, char *reason, size_t capacity);
 /* field/fld_effect.bin (three members) -> FIELD/FLD_EFFECT.BIN: the first two (byte-identical to the PS2 file). */
 int p4_golden_fld_effect_to_ps2(const uint8_t *in, size_t size, uint8_t **out, size_t *out_size, char *reason, size_t capacity);
 /* field/lmap_spr/l_map_NN.arc (PAK v2) -> FIELD/FLD_LMAP(NN+1).BIN: five area sprites with the textures decimated 2 x 2 (the PS2 member sizes). */
@@ -71,6 +73,12 @@ int p4_golden_field_pack_to_ps2(const uint8_t *pak2, size_t size, unsigned major
                                 char *reason, size_t capacity);
 /* FNNN_MMM.P01 stand-in A: a kind-1 archive with one member 'fNNN_MMM.rws' = an empty RenderWare extension chunk (no scenery). */
 int p4_golden_p01_stand_in(unsigned major, unsigned minor, uint8_t **out, size_t *out_size, char *reason, size_t capacity);
+/* The same with the field's camera spline as chunk 0x0C (count keys in PS2 space, 0 = none); count <= 32. */
+int p4_golden_p01_stand_in_camera(unsigned major, unsigned minor, const float (*points)[3], unsigned count, uint8_t **out, size_t *out_size, char *reason, size_t capacity);
+/* Golden's fNNN_MMM_spline.AMD -> its keys in PS2 space (x, -y, -z); *count keys (1..max, max <= 32). */
+int p4_golden_spline_from_amd(const uint8_t *amd, size_t size, float (*points)[3], unsigned max, unsigned *count, char *reason, size_t capacity);
+/* The empty effect pack of the PS2 shape (0x90-byte root, part count 0), malloc'ed; NULL on allocation failure. */
+uint8_t *p4_golden_empty_epl(size_t *size);
 /* PM1/PM2/PM3 (kind 1..3) safe-as-is check; 0 = safe. */
 /* A fully silent PS2 ADX (the 261,094-byte title stand-in), malloc'ed; NULL on allocation failure. */
 uint8_t *p4_golden_silent_adx(size_t *size);

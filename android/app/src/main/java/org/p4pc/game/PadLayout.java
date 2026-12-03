@@ -8,7 +8,8 @@ package org.p4pc.game;
  * the stick, one control switched by the toggle pill) at the bottom left with SELECT and the toggle just above it; the face buttons bottom
  * right with START above them. On a phone wider than 16:9 the columns fill the bars beside the 4:3 picture, so the picture stays clear;
  * on a narrower screen they sit over its edges. Every touch target is at least {@link #MIN_TOUCH_DP} dp high, the d-pad and the stick are about
- * 150 dp across.
+ * 150 dp across. SELECT and START are the exception to the size of the other pills: they are drawn as the small 2.8 : 1 pills of version 0.1.4 (they
+ * matter least), but their touch regions ({@link #touchHalfW}, {@link #touchHalfH}) still reach {@link #MIN_TOUCH_DP} dp.
  */
 final class PadLayout {
     /** Android's accessibility guideline for a touch target. */
@@ -24,6 +25,10 @@ final class PadLayout {
     /** Per control (PadCustomization ids): centre, half size. Pills are rounded rectangles; the stick, the d-pad and the face buttons are round. */
     final float[] cx = new float[PadCustomization.COUNT], cy = new float[PadCustomization.COUNT];
     final float[] halfW = new float[PadCustomization.COUNT], halfH = new float[PadCustomization.COUNT];
+    /** Per control: half size of the touch region, which is the drawn size except for SELECT and START (drawn small, touched at 48 dp). */
+    final float[] touchHalfW = new float[PadCustomization.COUNT], touchHalfH = new float[PadCustomization.COUNT];
+    /** Unit of the small SELECT and START pills: the pad unit of version 0.1.4 (their height is one of it, their width 2.8). */
+    final float smallUnit;
 
     PadLayout(int viewWidth, int viewHeight, int rootWidth, int rootHeight, int viewX, int viewY,
               int insetLeft, int insetTop, int insetRight, int insetBottom, float density) {
@@ -61,6 +66,7 @@ final class PadLayout {
         faceY = dpadY;
 
         final float pillH = Math.max(1.3f * u, minPill), pillHalfH = pillH / 2f;
+        smallUnit = Math.max(1f, sideBars ? Math.min(height / 14.4f, gutter / 6.4f) : Math.min(width, height * 1.7f) / 17f);
         final float shoulderHalfW = Math.min(column - 0.3f * u, 4.4f * u) / 2f;
         final float row1 = top + 0.3f * u + pillHalfH, row2 = row1 + pillH + 0.2f * u, row3 = row2 + pillH + 0.2f * u;
         set(PadCustomization.L2, leftX, row1, shoulderHalfW, pillHalfH);
@@ -71,9 +77,14 @@ final class PadLayout {
         // SELECT and the toggle share the width of the column over the d-pad, START takes the face buttons'
         final float above = dpadY - dpadRadius - 0.3f * u - pillHalfH;
         final float half = (column - 0.5f * u) / 4f;
-        set(PadCustomization.SELECT, leftX - half - 0.1f * u, above, half, pillHalfH);
+        final float selectHalfW = Math.min(1.4f * smallUnit, half), startHalfW = Math.min(1.4f * smallUnit, shoulderHalfW);
+        set(PadCustomization.SELECT, leftX - half - 0.1f * u, above, selectHalfW, Math.min(selectHalfW / 2.8f, pillHalfH));
         set(PadCustomization.TOGGLE, leftX + half + 0.1f * u, above, half, pillHalfH);
-        set(PadCustomization.START, rightX, above, shoulderHalfW, pillHalfH);
+        set(PadCustomization.START, rightX, above, startHalfW, Math.min(startHalfW / 2.8f, pillHalfH));
+        // touched like any pill: a finger finds the 48 dp around the small pill's centre (the room is there, the larger pill filled it)
+        touchHalfW[PadCustomization.SELECT] = Math.max(halfW[PadCustomization.SELECT], Math.min(minPill / 2f, half));
+        touchHalfW[PadCustomization.START] = Math.max(halfW[PadCustomization.START], Math.min(minPill / 2f, shoulderHalfW));
+        touchHalfH[PadCustomization.SELECT] = touchHalfH[PadCustomization.START] = pillHalfH;
         set(PadCustomization.STICK, dpadX, dpadY, dpadRadius, dpadRadius);
         set(PadCustomization.DPAD, dpadX, dpadY, dpadRadius, dpadRadius);
         final float reach = faceOffset;
@@ -84,6 +95,6 @@ final class PadLayout {
     }
 
     private void set(int id, float x, float y, float hw, float hh) {
-        cx[id] = x; cy[id] = y; halfW[id] = hw; halfH[id] = hh;
+        cx[id] = x; cy[id] = y; halfW[id] = touchHalfW[id] = hw; halfH[id] = touchHalfH[id] = hh;
     }
 }

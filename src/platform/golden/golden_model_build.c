@@ -83,6 +83,16 @@ static void *material(const P4GoldenModel *m, uint32_t node, void **textures, ch
     return mat;
 }
 typedef struct NativeFrames { void **bones, **geometries; } NativeFrames;
+static int ps2_space;
+/* Stage-A field geometry (scenery, collision volume, and the dungeon parts): Golden's AMD root bone is Rz(pi), which gives Golden's own space; every PS2 field datum (the camera
+ * records and path, the player and NPC placement, the hit tables) is in the space of the root-less bone chain with (x, -y, -z), i.e. Golden's space turned half a turn about Y
+ * (dungeon-floors-golden-vs-ps2.md section 0 point 3; the camera spline of f008_002 equals the PS2 keys under exactly that map). While this is set a built model's root bone gets that
+ * extra Ry(pi), so the clump sits in the space the guest uses. Returns the previous setting. */
+int p4_golden_model_ps2_space(int on) { int previous = ps2_space; ps2_space = on != 0; return previous; }
+static void ps2_space_root(float *m)
+{
+    for(unsigned c=0;c<4;++c) { m[c*4+0]=-m[c*4+0]; m[c*4+2]=-m[c*4+2]; }
+}
 static void *build(const P4GoldenModelScene *s, char *error, size_t capacity, void **helper_frames, NativeFrames *native)
 {
     if(p4_game_mode()!=P4_GAME_MODE_GOLDEN || !s || !s->source.bytes) { if(error && capacity) snprintf(error,capacity,"Golden-only model source"); return NULL; }
@@ -99,7 +109,7 @@ static void *build(const P4GoldenModelScene *s, char *error, size_t capacity, vo
     for(uint32_t i=0;i<s->bone_count;++i) {
         frames[i]=RwFrameCreate(); if(!frames[i]) goto failed;
         RwFrameAddChild(root,frames[i]);
-        float rw[16]; matrix(rw,s->bones[i].local); func_003e9cb0(frames[i],rw,0);
+        float rw[16]; matrix(rw,s->bones[i].local); if(ps2_space && s->bones[i].parent==NONE) ps2_space_root(rw); func_003e9cb0(frames[i],rw,0);
     }
     for(uint32_t i=0;i<s->bone_count;++i) if(s->bones[i].parent!=NONE) RwFrameAddChild(frames[s->bones[i].parent],frames[i]);
     /* Helpers remain distinct attachment frames, with their id/TRQ retained by the source resource. */
@@ -224,16 +234,30 @@ static void *load(const char *path, int capture, char *error, size_t capacity)
     if(vfs_origin(fd,&origin) || origin.kind!=P4_VFS_GOLDEN || !origin.chain || !origin.sha256 ||
        size<4 || size>P4_GOLDEN_MODEL_BUDGET || vfs_seek(fd,0,0)<0) goto done;
     bytes=malloc((size_t)size);
-    if(bytes && vfs_read(fd,bytes,(int)size)==size)
-        r=resource_create(bytes,(size_t)size,origin.chain,origin.sha256,error,capacity);
+    if(bytes && vfs_read(fd,bytes,(int)size)==size) {
+        /* A packed model (model/pack/<name>.pac) is served as the PS2 kind-1 archive {AMD, sound bank} (golden_ps2_packs.c p4_golden_pac_to_ps2): the AMD is entry 0 (a 0x100-byte header, name,
+         * u32 size at +0xFC), the model is built from it; the sound bank of the archive is not played (stage A, as for the PAK v2 form). */
+        const uint8_t *source=bytes; size_t source_size=(size_t)size;
+        if(size>0x100+16 && bytes[0] && !memcmp(bytes+0x100,"CHNK",4)) {
+            uint32_t n=(uint32_t)bytes[0xFC]|(uint32_t)bytes[0xFD]<<8|(uint32_t)bytes[0xFE]<<16|(uint32_t)bytes[0xFF]<<24;
+            if(n>=16 && n<=(size_t)size-0x100) { source=bytes+0x100; source_size=n; }
+        }
+        r=resource_create(source,source_size,origin.chain,origin.sha256,error,capacity);
+    }
 done:
     vfs_close(fd); free(bytes);
     if(r && r->clump) {
         if(!capture && r->pack.count) {
             /* Source bytes are not a ready native SE/audio dependency. Do not
-             * let the legacy empty-SE success branch publish a false READY. */
-            if(error && capacity) snprintf(error,capacity,"pending:U12-model-dependent-SE-lifecycle");
-            p4_golden_model_destroy(r->clump); return NULL;
+             * let the legacy empty-SE success branch publish a false READY. Stage A (labelled deviation, the lenient in-game
+             * build of golden_model_game.c): the AMD child is the model and the PAC's SE member is not played, so the battle models
+             * (model/pack/bcNNN.pac, emNNN.pac) load without their model sounds. */
+            if(!p4_golden_model_stage_a_lenient()) {
+                if(error && capacity) snprintf(error,capacity,"pending:U12-model-dependent-SE-lifecycle");
+                p4_golden_model_destroy(r->clump); return NULL;
+            }
+            static unsigned noted;
+            if(noted++<4) fprintf(stderr,"Golden model %s: PAC SE member not played (stage-A deviation: pending U12-model-dependent-SE-lifecycle)%c",r->chain,10);
         }
         /* Explicit owner-only frame capture controls. Ordinary loads stay at rest;
          * no shared viewer/PS2 path or host clock drives game animation. */
@@ -264,6 +288,22 @@ const P4GoldenModelScene *p4_golden_model_scene_of(void *clump)
     if(p4_game_mode()!=P4_GAME_MODE_GOLDEN || !clump) return NULL;
     for(const Resource *r=resources;r;r=r->next) if(r->clump==clump) return &r->scene;
     return NULL;
+}
+/* A Golden AMD the guest holds in memory (an event's model the guest read through the VFS itself and builds with mdlCreateModelObjectFromMemory): the bytes are Golden's own file, so
+ * the native build is the same as for a path. Identity is the bytes: the chain is "guest-memory" and the digest field carries a 64-bit FNV-1a of them, repeated (not a SHA-256: the
+ * path loads carry the VFS's). Only the plain AMD form (CHNK) is taken here; a PS2 RMD or a PAC keeps the refusal. */
+void *p4_golden_model_load_memory(const uint8_t *bytes, size_t size, char *error, size_t capacity)
+{
+    if(p4_game_mode()!=P4_GAME_MODE_GOLDEN || !bytes || size<16 || size>P4_GOLDEN_MODEL_BUDGET || (memcmp(bytes,"CHNK",4) && memcmp(bytes,"OMG.",4))) {
+        if(error && capacity) snprintf(error,capacity,"Golden AMD memory required");
+        return NULL;
+    }
+    uint64_t h=1469598103934665603ull;
+    for(size_t i=0;i<size;++i) { h^=bytes[i]; h*=1099511628211ull; }
+    char sha[65];
+    for(unsigned i=0;i<4;++i) snprintf(sha+16*i,17,"%016llx",(unsigned long long)h);
+    Resource *r=resource_create(bytes,size,"guest-memory",sha,error,capacity);
+    return r?r->clump:NULL;
 }
 void *p4_golden_model_load_ingame(const char *path, char *error, size_t capacity)
 {

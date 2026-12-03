@@ -77,6 +77,41 @@ static const char *const keys[] = {"video.fullscreen", "video.width", "video.hei
 static const char *const fits[] = {"stretch", "4:3", "integer"};
 static const char *const presents[] = {"auto", "blit", "direct"};
 static const char *const vsyncs[] = {"auto", "on", "off"};
+static int save(const char *key, const char *value);
+/* Audio latency (audio.latency, every platform): the output path the sound device opens with. It is read when the device opens, so a change applies at the next start. */
+static const char *const audioLatencies[] = {"normal", "low", "safe"};
+static int audioLatencyIndex(void)
+{
+    const char *v = p4cfg_str("audio.latency", "normal");
+    for (int i = 0; i < 3; ++i)
+        if (!SDL_strcasecmp(v, audioLatencies[i])) return i;
+    return 0;
+}
+static void audioLatencyFormat(char *value, size_t capacity, void *unused)
+{
+    static const char *const shown[] = {"Normal", "Low", "Safe"};
+    (void)unused;
+    snprintf(value, capacity, "%s", shown[audioLatencyIndex()]);
+}
+static void audioLatencyAdjust(int direction, void *unused)
+{
+    (void)unused;
+    if (save("audio.latency", audioLatencies[(audioLatencyIndex() + (direction < 0 ? 2 : 1)) % 3]))
+        p4_settings_native_value_changed(actionIndex);
+}
+static void initialiseCoreEntries(void)
+{
+    static int registered;
+    if (!registered) {
+        static const P4SettingsEntry entry = {
+            .label = "Audio latency", .format = audioLatencyFormat, .adjust = audioLatencyAdjust,
+            .key = "audio.latency", .restart = 1,
+            .description = "Sound output path: Normal, Low (shortest delay), Safe (try if sound crackles)."
+        };
+        registered = 1;
+        extensions[extensionCount++] = entry;
+    }
+}
 #if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
 static void touchScrollFormat(char *value, size_t capacity, void *unused);
 static void touchScrollAdjust(int direction, void *unused);
@@ -114,6 +149,7 @@ static void initialiseMobileEntry(void)
 #endif
 static int count(void)
 {
+    initialiseCoreEntries();
 #if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
     initialiseMobileEntry();
 #endif
@@ -125,6 +161,7 @@ static void bindingKey(int index, char *out, size_t cap)
 }
 int p4_settings_register(const P4SettingsEntry *entry)
 {
+    initialiseCoreEntries(); /* reserve its slot before admitting extensions */
 #if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
     initialiseMobileEntry(); /* reserve its slot before admitting extensions */
 #endif

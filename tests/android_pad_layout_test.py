@@ -17,8 +17,13 @@ class PadLayoutTest(unittest.TestCase):
             subprocess.run([javac, "-d", directory,
                             str(root / "android/app/src/main/java/org/p4pc/game/PadLayout.java"),
                             str(root / "android/app/src/main/java/org/p4pc/game/PadCustomization.java"),
-                            str(root / "tests/PadLayoutTest.java")], check=True)
+                            str(root / "android/app/src/main/java/org/p4pc/game/LegacyPadLayout.java"),
+                            str(root / "android/app/src/main/java/org/p4pc/game/PadMigration.java"),
+                            str(root / "tests/PadLayoutTest.java"),
+                            str(root / "tests/PadMigrationTest.java")], check=True)
             subprocess.run([java, "-cp", directory, "org.p4pc.game.PadLayoutTest"], check=True)
+            # a layout saved by 0.1.4 (version 1) is carried over to this geometry; a damaged or unknown one keeps what is valid and says so
+            subprocess.run([java, "-cp", directory, "org.p4pc.game.PadMigrationTest"], check=True)
 
     def test_saved_layout_is_in_place_before_the_first_draw(self):
         """The player's saved layout is read from p4pc.ini and given to the pad when it is made, before it is attached (the game thread
@@ -33,7 +38,23 @@ class PadLayoutTest(unittest.TestCase):
         self.assertNotIn("loadCustomization", create[attach:create.index("padedit")], "a late load is the flash of the default layout")
         overlay = (game / "PadOverlay.java").read_text(encoding="utf-8")
         ctor = overlay[overlay.index("PadOverlay(Context c, String saved)"):overlay.index("static boolean hasGamepad")]
-        self.assertIn("custom = PadCustomization.parse(saved)", ctor)
+        self.assertIn("adopt(saved)", ctor)
+        self.assertIn("PadCustomization.load(value)", overlay)
+
+    def test_old_layouts_are_migrated_by_the_pad_and_the_player_is_told(self):
+        """Every way a layout string reaches the pad (the activity's early read, the game thread's later one) goes through adopt(), which migrates a
+        0.1.4 layout against the real geometry, saves the result and shows the notice once; the 0.1.4 inset rule is applied only to that conversion."""
+        root = Path(__file__).resolve().parent.parent
+        overlay = (root / "android/app/src/main/java/org/p4pc/game/PadOverlay.java").read_text(encoding="utf-8")
+        self.assertNotIn("PadCustomization.parse(", overlay, "a string that bypasses adopt() is never migrated")
+        settle = overlay[overlay.index("private void settle()"):overlay.index("void loadCustomization")]
+        for needle in ("PadMigration.migrate(", "PadMigration.resolve(", "PadMigration.notice(", "saveCustomization()", "Toast.makeText", "lastNotice"):
+            self.assertIn(needle, settle)
+        layout = overlay[overlay.index("private void layoutPad"):overlay.index("private void setRect")]
+        self.assertIn("new LegacyPadLayout(", layout)
+        self.assertIn("settle();", layout)
+        self.assertIn("getSystemWindowInsetLeft", layout)
+        self.assertEqual(overlay.count("getSystemWindowInsetLeft"), 1, "only the conversion of an old layout uses the bars' insets")
 
     def test_log_bundle(self):
         """The zip of the launcher's "Export logs": its entries, the path-free settings, a cut long log."""

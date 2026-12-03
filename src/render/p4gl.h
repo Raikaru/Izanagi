@@ -212,6 +212,13 @@ uint32_t p4gl_raster_texture(const P4RwRaster *raster);
 int p4gl_raster_alpha_range(const P4RwRaster *raster, unsigned *lo, unsigned *hi);
 /* 1 for the draw and display frame rasters (their texture is a copy of the framebuffer). */
 int p4gl_raster_is_frame(const P4RwRaster *raster);
+/* The frame rasters: their texture is the 640x448 frame (P4GL_FRAME_WIDTH x P4GL_FRAME_HEIGHT, no padding), their declared size (RwRaster width/height, what the
+ * game reads) is the retail sky raster's 1024x512 (P4GL_FRAME_DECLARED_*), so the game's coordinates for a frame read are relative to 1024x512 as in retail; the Im2D
+ * shader scales them by declared/texture size (p4gl_im2d.c, uUvScale). */
+#define P4GL_FRAME_WIDTH 640
+#define P4GL_FRAME_HEIGHT 448
+#define P4GL_FRAME_DECLARED_WIDTH 1024
+#define P4GL_FRAME_DECLARED_HEIGHT 512
 /* Replaces level 0 of a raster with RGBA8 pixels, for rasters made without a CPU copy (movie frames). 0 or -1. */
 int p4gl_raster_set_rgba(P4RwRaster *raster, const uint8_t *rgba, int32_t width, int32_t height);
 
@@ -362,5 +369,7 @@ int p4gl_gs_clamp_get(uint32_t *wms, uint32_t *wmt);
  * fogStart, else 0 (src/render/p4gl_state.c). */
 uint32_t p4gl_render_state_or(uint32_t state, uint32_t dflt);
 float p4gl_sky_far_fog(float fogStart);
+/* The camera's fog while RwRenderState FOGENABLE is on: linear from the fog plane to the far-fog distance, in FOGCOLOR (the atomic draws' fog). Returns whether fog is on. */
+int p4gl_fog_state(float *start, float *end, float rgb[3]);
 
 #endif

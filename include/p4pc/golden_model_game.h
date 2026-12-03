@@ -46,6 +46,14 @@ int32_t p4_golden_env_state(int32_t kind, int32_t state, int32_t cond, int32_t p
  * resource's main scenery slot. `resource` is the host pointer of the PS2 FldResource (majorId at +4, minorId at +6). Returns the clump or NULL (no Golden model: the field
  * stays without scenery; the reason is logged). */
 void *p4_golden_game_field_scenery(void *resource);
+/* The collision clump (hNNN_MMM.AMD) the scenery install loaded next to the scenery, or NULL (none for this field): the hook stores it in the resource's main slot (+8), the slot the
+ * PS2 dungeon parts keep their hit volume in. Owned and destroyed with the scenery. */
+void *p4_golden_game_field_hit(const void *resource);
+/* The guest address of that clump (0 = none): what the hook stores in the resource slot. */
+uint32_t p4_golden_game_field_hit_slot(const void *resource);
+/* Door objects (P3FieldPos ..._door, ..._door_atari): 1 when the field model object at guest address `model` was created for such an object of that kind (1 door, 2 hit), the answer the PS2's
+ * per4DungeonDoor / per4DungeonDoorCollis clump user data gives (mirror_fixes.txt, FldStepRefreshBandResVisibility). */
+int p4_golden_game_door_model(int32_t model, int kind);
 /* Nonzero while `resource` owns a native scenery clump. */
 int p4_golden_game_field_scenery_owned(const void *resource);
 /* Golden field objects (the P3FieldPos bones of the field model): FldResource_RequestEntryLoads is replaced for a resource whose scenery is the native Golden model:

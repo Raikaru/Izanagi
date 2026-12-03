@@ -1,6 +1,6 @@
 # EE float rewrite switches (read by the 64-bit mirror below and by p4decomp, p4portee further down).
 option(P4_EE_FLOAT "rewrite add/sub/div/sqrt in the decomp mirror to the EE's arithmetic" ON)
-set(P4_EE_FLOAT_OPS "div,sqrt,add" CACHE STRING "which rewrites tools/ee_float_cc.py applies")
+set(P4_EE_FLOAT_OPS "div,sqrt,addhw" CACHE STRING "which rewrites tools/ee_float_cc.py applies (addhw: the host adder inline; add: the out-of-line p4pc_ee_add)")
 
 # The 64-bit model (docs/port64.md): every unit of the mirror is rewritten so that pointers in guest memory are 4-byte guest
 # addresses (tools/port64/gptr_rewrite.py) and compiled for x86_64 beside the i386 build. M1: a compile-only check, as part

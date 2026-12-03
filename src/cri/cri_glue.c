@@ -10,6 +10,7 @@
 #include <stdint.h>
 
 #include "p4pc/os.h"
+#include "p4pc/dt.h"
 
 extern int32_t func_0042ba20(void);
 extern int32_t func_0042ba70(void);
@@ -47,6 +48,10 @@ int32_t ADXM_IsSetupThrd(void)
 
 void ADXM_WaitVsync(void)
 {
+    /* Delta-time mode (include/p4pc/dt.h): the update does not wait for a server pass, the display-rate deadline of its flip paces it; the server threads
+     * run in that wait. The handshake is not armed, so a pass wakes nobody. */
+    if (p4_dt_active)
+        return;
     *(volatile int32_t *)P4_G2H(0x007199ec) = 1;
     func_004cbd28();
 }

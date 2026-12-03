@@ -189,6 +189,9 @@ static int kt_virtual_clock(void) {
  *           time of the ones after it. Lateness above KT_CARRY_MAX_NS resynchronises to now instead of replaying the
  *           lost time (a hitch, a load). The audio is the real device's, as in legacy. */
 #define KT_CARRY_MAX_NS (3u * 16666667ull)
+/* The delta-time mode (src/platform/dt.c) shortens it to half an update period while it runs: a frame that was late is not made up by a burst of
+ * early ones (the step of an update is its measured time, nothing is lost), the carried clock starts over from now. 0 = the constant above. */
+static uint64_t kt_carry_slack_ns;
 #if defined(__APPLE__)
 /* ld64 refuses an undefined weak reference, which is how the platform unit tests (they keep the host clock) lack p4cfg_player_run: a weak definition gives
  * them the answer "not a player run", and the real one (src/platform/config/p4cfg.c) replaces it in the player. */
@@ -512,7 +515,7 @@ static void kt_carry_wait(uint64_t due) {
         const uint64_t late = host - target;
         if (late > kt_cy_late_max)
             kt_cy_late_max = late;
-        if (late > KT_CARRY_MAX_NS) {
+        if (late > (kt_carry_slack_ns != 0 ? kt_carry_slack_ns : KT_CARRY_MAX_NS)) {
             kt_cy_host = host;
             kt_cy_sched = due;
             kt_cy_resyncs++;
@@ -1400,7 +1403,11 @@ void (*p4pc_frame_hook)(unsigned flip);
 void (*p4pc_flip_observer)(unsigned flip, uint64_t work_ns);
 volatile int p4pc_clock_hold;
 
-void p4pc_vsync_wait(void) {
+/* One flip: the counters and hooks of the frame boundary, around the wait. `due` is 0 for the ordinary flip (wait for the next 60 Hz tick) or a
+ * scheduler time (the delta-time mode: the next deadline of the display-rate grid, src/platform/dt.c); `tick` says whether the update that flips is
+ * a 30 Hz one (the mod API's frame event is per tick). */
+void p4pc_dt_wait_until(uint64_t due_ns);
+static void kt_flip(uint64_t due, int tick) {
     kt_flips++;
     kt_dump_tasks_at_flip(kt_flips);
     if (kt_virtual_clock() && kt_flips % 1000u == 0) {
@@ -1412,7 +1419,11 @@ void p4pc_vsync_wait(void) {
         }
         t0 = now;
     }
-    p4pc_wait_frame_boundary();
+    if (due == 0) {
+        p4pc_wait_frame_boundary();
+    } else {
+        p4pc_dt_wait_until(due);
+    }
     if (kt_frame_timing_hook != NULL)
         kt_frame_timing_hook(kt_now_ns());
     kt_pace_note();
@@ -1427,10 +1438,48 @@ void p4pc_vsync_wait(void) {
         lastIdle = kt_idle_ns;
     }
     #if defined(P4_MOD_GAME_BINDINGS) && defined(P4_MOD_GUARDS)
-    if ((p4_mod_event_mask & P4_MOD_FRAME_START_BIT) | p4_mod_safe_point)
+    if (tick && ((p4_mod_event_mask & P4_MOD_FRAME_START_BIT) | p4_mod_safe_point))
         p4_mod_event_frame(kt_flips);
+    #else
+    (void)tick;
     #endif
     kt_frame_cpu_note();
+}
+
+void p4pc_vsync_wait(void) {
+    kt_flip(0, 1);
+}
+
+/* The delta-time mode (src/platform/dt.c, include/p4pc/dt.h). The measuring clock is the scheduler's own on a virtual clock (exact, whatever the
+ * host does) and the host's otherwise; the deadlines are scheduler times, so a carried clock turns them into host time as it does the 60 Hz ticks. */
+uint64_t p4pc_dt_clock_ns(void) {
+    kt_init();
+    return kt_virtual_clock() ? kt_virtual_ns : p4_os_now_ns();
+}
+
+void p4pc_dt_carry_slack_ns(uint64_t ns) {
+    kt_carry_slack_ns = ns;
+}
+
+uint64_t p4pc_dt_sched_ns(void) {
+    kt_init();
+    return kt_now_ns();
+}
+
+void p4pc_dt_wait_until(uint64_t due_ns) {
+    kt_thread *t;
+    kt_enter();
+    t = &kt_threads[kt_cur];
+    t->wake_ns = due_ns != 0 ? due_ns : 1;
+    t->state = KT_WAIT;
+    t->sleeping = 0;
+    t->wait_sema = 0;
+    t->order = ++kt_order;
+    kt_switch_away();
+}
+
+void p4pc_dt_flip(uint64_t due_ns, int tick) {
+    kt_flip(due_ns, tick);
 }
 
 static int32_t kt_set_alarm_at(uint64_t due_ns, uint32_t (*handler)(int32_t, void *), void *arg) {

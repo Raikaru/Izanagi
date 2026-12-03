@@ -213,6 +213,7 @@ static const char kImFragmentSource[] =
     "uniform vec4 uCanvas;\n"
     "uniform vec2 uPixelDensity;\n"
     "uniform vec2 uVirtualTextureSize;\n"
+    "uniform vec2 uUvScale;\n"
     "#if defined(P4_AA_LINE) || defined(P4_RECT_CELLS)\n"
     "uniform vec2 uViewport;\n"
     "#endif\n"
@@ -304,6 +305,7 @@ static const char kImFragmentSource[] =
     "        uvq -= (1.0 / 128.0) * (dFdx(uvq) * uPixelDensity.x - dFdy(uvq) * uPixelDensity.y);\n"
     "#endif\n"
     "#endif\n"
+    "        uvq.xy *= uUvScale;\n"
     "        vec2 texels = uVirtualTextureSize.x > 0.0 ? uVirtualTextureSize : vec2(textureSize(uTexture, 0));\n"
     "        uvq.xy += uvq.z / (texels * 64.0);\n"
     "        vec4 tx;\n"
@@ -451,6 +453,7 @@ static const char kExactFragmentSource[] =
     "uniform vec4 uCanvas;\n"
     "uniform vec2 uViewport;\n"
     "uniform vec2 uVirtualTextureSize;\n"
+    "uniform vec2 uUvScale;\n"
     "uniform sampler2D uTexture;\n"
     "uniform int uTextured;\n"
     "uniform int uBorder;\n"
@@ -518,6 +521,7 @@ static const char kExactFragmentSource[] =
     "        vec4 uvWeights=weights;\n"
     "#endif\n"
     "        vec3 uvq=vUVQ0*uvWeights.x+vUVQ1*uvWeights.y+vUVQ2*uvWeights.z+vUVQ3*uvWeights.w;\n"
+    "        uvq.xy *= uUvScale;\n"
     "        vec2 texels = uVirtualTextureSize.x > 0.0 ? uVirtualTextureSize : vec2(textureSize(uTexture, 0));\n"
     "        uvq.xy += uvq.z / (texels * 64.0);\n"
     "        vec4 tx;\n"
@@ -552,6 +556,7 @@ typedef struct ImProgram {
     GLint canvasClip;
     GLint pixelDensity;
     GLint virtualTextureSize;
+    GLint uvScale;
     GLint cellPhysical;
     GLint cellNative;
     GLint cellContinuousUV;
@@ -576,6 +581,7 @@ static GLint sCanvasLocation;
 static GLint sCanvasClipLocation;
 static GLint sPixelDensityLocation;
 static GLint sVirtualTextureSizeLocation;
+static GLint sUvScaleLocation;
 static GLint sCellPhysicalLocation;
 static GLint sCellNativeLocation;
 static GLint sCellContinuousUVLocation;
@@ -627,6 +633,7 @@ static GLuint sCellVao, sCellVbo, sCellEbo;
 typedef struct ImTextureState {
     int textured, border, continuous, nearest;
     float virtualWidth, virtualHeight;
+    float uvScaleX, uvScaleY; /* game coordinates to the texture's: a frame raster's declared size over its texture's (1024x512 over the 640x448 frame) */
 } ImTextureState;
 
 /* The draw in hand, for deciding which rectangles can use exact cells (kinds 3 and 4 of a CellRun): the pixel and cell edges must be exact in a float, and a
@@ -971,7 +978,7 @@ static int link_program(const char *vertexText, const char *fragmentText, const 
         /* all of the program's uniforms in one round trip to the render thread (each lookup waited for it: 18 waits per variant) */
         static const char *const kNames[] = {"uViewport", "uCanvas", "uPixelDensity", "uVirtualTextureSize", "uCellPhysical", "uCellNative",
                                              "uCellContinuousUV", "uTextured", "uAlphaFunc", "uAlphaRef", "uAlphaInvert", "uTexture", "uDate",
-                                             "uBorder", "uLinePixelScale", "uLineABE", "uDest", "uCanvasClip", "uCellInvK"};
+                                             "uBorder", "uLinePixelScale", "uLineABE", "uDest", "uCanvasClip", "uCellInvK", "uUvScale"};
         GLint loc[sizeof kNames / sizeof kNames[0]];
 
         p4gl_gl_uniform_locations(out->program, (int)(sizeof kNames / sizeof kNames[0]), kNames, loc);
@@ -993,6 +1000,7 @@ static int link_program(const char *vertexText, const char *fragmentText, const 
         out->lineABE = loc[15];
         out->canvasClip = loc[17];
         out->cellInvK = loc[18];
+        out->uvScale = loc[19];
         destLocation = loc[16];
     }
     p4gl_glUseProgram(out->program);
@@ -1022,6 +1030,7 @@ static int select_program(int date, int line, int clip, int cells)
     sCanvasClipLocation = p->canvasClip;
     sPixelDensityLocation = p->pixelDensity;
     sVirtualTextureSizeLocation = p->virtualTextureSize;
+    sUvScaleLocation = p->uvScale;
     sCellPhysicalLocation = p->cellPhysical;
     sCellNativeLocation = p->cellNative;
     sCellContinuousUVLocation = p->cellContinuousUV;
@@ -1356,8 +1365,18 @@ static int im2d_prepare_texture(ImTextureState *out)
         const P4RwRaster *raster = (const P4RwRaster *)P4_G2H(rasterValue);
         const int frame = p4gl_raster_is_frame(raster);
         const int camera = (raster->cType & 15u) == 5u;
-        out->virtualWidth = frame || camera ? (GLfloat)raster->width : 0;
-        out->virtualHeight = frame || camera ? (GLfloat)raster->height : 0;
+        out->uvScaleX = out->uvScaleY = 1.0f;
+        if (frame) {
+            /* The game sees the retail sky raster size (1024x512: p4gl_frame_rasters_open) and every read of it, a constant of the game or a quotient of the raster's
+             * width, makes coordinates relative to that size; the texture is the 640x448 frame (no padding), so the shader scales them. */
+            out->virtualWidth = (GLfloat)P4GL_FRAME_WIDTH;
+            out->virtualHeight = (GLfloat)P4GL_FRAME_HEIGHT;
+            out->uvScaleX = (GLfloat)raster->width / (GLfloat)P4GL_FRAME_WIDTH;
+            out->uvScaleY = (GLfloat)raster->height / (GLfloat)P4GL_FRAME_HEIGHT;
+        } else {
+            out->virtualWidth = camera ? (GLfloat)raster->width : 0;
+            out->virtualHeight = camera ? (GLfloat)raster->height : 0;
+        }
         out->continuous = frame || camera;
         out->textured = frame && p4gl_sky_alpha_uses_source() ? 2 : 1;
         out->nearest = !(frame || camera) && p4gl_render_state(P4GL_RS_TEXTUREFILTER) == 1u;
@@ -2087,6 +2106,44 @@ static int im2d_canvas(const P4Sky2Vertex *vertices, int32_t count, int width, i
     return clip;
 }
 
+/* P4PC_FRAMEUV_LOG=1: one FRAMEUV line per Im2D draw that samples a frame raster (or a camera raster), for classifying the game's frame reads: the raster's declared size, the
+ * draw's screen box, the first four vertices' x, y, u, v, the texture-coordinate advance per pixel of the box in units of 1/1024 and 1/512 (1.0: a 1:1 copy of the retail
+ * 1024x512 sky raster, the convention of the title's cross-fade) and of 1/640 and 1/448 (1.0: a 1:1 copy of the 640x448 frame). A draw of the other raster types is not
+ * logged. */
+static void frame_uv_log(const P4Sky2Vertex *vertices, int32_t count)
+{
+    extern uint32_t p4pc_flip_count(void);
+    static int on = -1;
+    const uint32_t raster = p4gl_render_state(P4GL_RS_TEXTURERASTER);
+    const P4RwRaster *r;
+    float lo[4], hi[4];
+    int frame;
+
+    if (on < 0) on = p4gl_gl_opt_in("P4PC_FRAMEUV_LOG");
+    if (!on || raster == 0 || count <= 0) return;
+    r = (const P4RwRaster *)P4_G2H(raster);
+    frame = p4gl_raster_is_frame(r);
+    if (!frame && (r->cType & 15u) != 5u) return;
+    for (int k = 0; k < 4; k++) lo[k] = hi[k] = k == 0 ? vertices[0].x : k == 1 ? vertices[0].y : k == 2 ? vertices[0].u : vertices[0].v;
+    for (int32_t i = 1; i < count; i++) {
+        const float f[4] = {vertices[i].x, vertices[i].y, vertices[i].u, vertices[i].v};
+
+        for (int k = 0; k < 4; k++) {
+            if (f[k] < lo[k]) lo[k] = f[k];
+            if (f[k] > hi[k]) hi[k] = f[k];
+        }
+    }
+    {
+        const float dx = hi[0] - lo[0], dy = hi[1] - lo[1], du = hi[2] - lo[2], dv = hi[3] - lo[3];
+
+        fprintf(stderr, "FRAMEUV flip %u %s raster %dx%d n %d box %.1f,%.1f-%.1f,%.1f uv %.4f,%.4f-%.4f,%.4f per1024x512 %.3f,%.3f per640x448 %.3f,%.3f verts",
+                (unsigned)p4pc_flip_count(), frame ? "FRAME" : "CAMERA", (int)r->width, (int)r->height, (int)count, (double)lo[0], (double)lo[1], (double)hi[0], (double)hi[1],
+                (double)lo[2], (double)lo[3], (double)hi[2], (double)hi[3], dx > 0.0f ? (double)(du * 1024.0f / dx) : 0.0, dy > 0.0f ? (double)(dv * 512.0f / dy) : 0.0,
+                dx > 0.0f ? (double)(du * 640.0f / dx) : 0.0, dy > 0.0f ? (double)(dv * 448.0f / dy) : 0.0);
+        for (int32_t i = 0; i < count && i < 4; i++) fprintf(stderr, " (%.1f,%.1f|%.4f,%.4f)%s", (double)vertices[i].x, (double)vertices[i].y, (double)vertices[i].u, (double)vertices[i].v, i == (count < 4 ? count : 4) - 1 ? "\n" : ""); /* the newline rides on the last vertex: a lone fprintf of it becomes fputc, which the CRT guard does not allow */
+    }
+}
+
 /* The battle TV frame's vertices, moved by tv_warp_x / tv_warp_y (the layout's affine map then places them): the frame polygons, the side bar and the
  * corner static tiles all go through the same map, so the static keeps filling the frame. Returns the warped copy (valid until the next call). */
 static const P4Sky2Vertex *tv_warp_vertices(const P4Sky2Vertex *vertices, int32_t count)
@@ -2249,8 +2306,10 @@ static int im2d_material(int width, int height, int pw, int ph, int nw, int nh, 
     }
     p4gl_glUniform1i(sTexturedLocation, texture->textured);
     p4gl_glUniform1i(sBorderLocation, texture->border);
-    if (texture->textured)
+    if (texture->textured) {
         p4gl_glUniform2f(sVirtualTextureSizeLocation, texture->virtualWidth, texture->virtualHeight);
+        p4gl_glUniform2f(sUvScaleLocation, texture->uvScaleX, texture->uvScaleY);
+    }
     if (cells) p4gl_glUniform1i(sCellContinuousUVLocation, texture->continuous);
     if (p4gl_sky_date()) p4gl_glUniform1i(sDateLocation, p4gl_sky_date());
     p4gl_glUniform1i(sAlphaFuncLocation, alphaFunc);
@@ -2367,6 +2426,8 @@ static int32_t im2d_draw(GLenum mode, const P4Sky2Vertex *vertices, int32_t numV
         color[2] = vertices[numVertices - 1].b; color[3] = vertices[numVertices - 1].a;
         if (!p4gl_drawlog("im2d", (int)mode, count, bb, color, NULL)) return 1;
     }
+    frame_uv_log(vertices, numVertices);
+    uploadVertices = vertices;
     clip = im2d_canvas(vertices, numVertices, width, height, canvas, bounds);
     if (p4gl_aspect_width() != 1.0f) layout_log(sLastLayout, clip, vertices, numVertices, p4gl_render_state(P4GL_RS_TEXTURERASTER));
     if (sLastLayout == P4GL_LAYOUT_TV && width == 640 && height == 448) { /* line draws too: the frame's outline strips */

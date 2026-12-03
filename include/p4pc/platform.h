@@ -37,6 +37,13 @@ void p4pc_vsync_wait(void);
 /* Waits for a scheduler frame boundary without counting a presented frame. Loader/test pumps
  * use this instead of a host sleep so asynchronous hardware also progresses under virtual time. */
 void p4pc_wait_frame_boundary(void);
+/* The delta-time mode (include/p4pc/dt.h, src/platform/dt.c): the clock the update steps are measured on (the scheduler's on a virtual clock, the
+ * host's otherwise), the scheduler time the deadlines are on, a wait for a scheduler time, and the flip of a display-rate update. */
+uint64_t p4pc_dt_clock_ns(void);
+uint64_t p4pc_dt_sched_ns(void);
+void p4pc_dt_carry_slack_ns(uint64_t ns);
+void p4pc_dt_wait_until(uint64_t due_ns);
+void p4pc_dt_flip(uint64_t due_ns, int tick);
 /* Nonblocking hardware status polls service device timers and runnable kernel work. Each
  * busy poll consumes a fixed logical microsecond, so bootstrap I/O progresses before any flip. */
 void p4pc_poll_devices(void);

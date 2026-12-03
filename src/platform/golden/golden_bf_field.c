@@ -99,6 +99,20 @@ static uint32_t cmd_mode_init(void) { sched_note("151 mode_init", "the difficult
 static uint32_t cmd_end_fade(void) { sched_note("164/188 ending fade", "no fade task, the end-of-calendar day structure is not rewritten"); return 1; }
 static uint32_t cmd_skill_add_popup(void) { sched_note("132 skill add popup", "no cmp_skill_add_proc task, no popup"); return 1; }
 static uint32_t cmd_field_map_absent(void) { return 1; }                                 /* 4163: no field map, nothing to reset */
+/* The first-days field/common commands of docs/golden_mode/specs/re/bf-first-days-golden-only-commands.md (field scripts of fields 6..12, the NPC conversations, Junes): the
+ * object each handler works on (shop/book/calendar views, entity turn controller, album, costume tables) is not part of the PS2 guest, so each entry is the handler's
+ * "absent" answer: arguments consumed, continue, and where the script reads a result the answer the absent object gives. Nothing yields. */
+static void first_note(const char *name, const char *what)
+{
+    static unsigned seen;
+    if (seen++ < 24) fprintf(stderr, "Golden BF %s: %s (stage (a) deviation)%c", name, what, 10);
+}
+static uint32_t cmd_unit_action(void) { first_note("140 unit action", "no unit action is started"); return 1; }
+static uint32_t cmd_view_absent(void) { first_note("125/128/130/4158 view or selection task", "the view is not shown, the script continues"); return 1; }
+static uint32_t cmd_wait_absent(void) { return 1; }                                        /* 126, 127, 4159: no task of that name exists */
+static uint32_t cmd_entity_turn(void) { first_note("4160/4161 entity turn", "no turn is started, nothing to wait for"); return 1; }
+static uint32_t cmd_entity_flag(void) { return 1; }                                        /* 4156, 4164, 4165, 189, 190, 191: consumed */
+static uint32_t cmd_costume_state(void) { scrSetReturnInt(2); return 1; }                  /* 138: the actor is not in its costume list */
 /* 12356 / 12357 (event spawn-or-wait handlers 0x56AA30 / 0x56AB90 of the 2020 build: 12356 starts an event child (evtEvent/evtEdit), 12357 the community show sequence
  * (cmmShowSequence); bf-handler-catalogue-i386.md). The task they spawn or wait for is not part of the PS2 guest, so each entry is the "no task" branch: its arguments
  * are consumed (1 and 4) and it continues, never waiting. Called by the opening event scripts (e102_001a: two calls of each). */
@@ -127,6 +141,17 @@ static const BfFieldCommand commands[] = {
 #ifdef P4_GOLDEN_BF_FIELD_TEST_COMMANDS
     P4_GOLDEN_BF_FIELD_TEST_COMMANDS /* tests/golden_bf_field_test.c only */
 #endif
+    {125u, 0, cmd_view_absent, "cmp_calendar spawn-or-wait (125)"},
+    {126u, 0, cmd_wait_absent, "fcl_trade wait (126)"},
+    {127u, 0, cmd_wait_absent, "fcl_costume wait (127)"},
+    {128u, 1, cmd_view_absent, "fcl_book_store spawn-or-wait (128)"},
+    {130u, 0, cmd_view_absent, "cmp_book spawn-or-wait (130)"},
+    {138u, 0, cmd_costume_state, "costume state of the actor (138)"},
+    {140u, 2, cmd_unit_action, "unit action (140)"},
+    {176u, 0, cmd_result_zero, "controller block bit query (176)"},
+    {189u, 0, cmd_entity_flag, "album (189, no 2020 handler)"},
+    {190u, 0, cmd_entity_flag, "album (190, no 2020 handler)"},
+    {191u, 2, cmd_entity_flag, "album bgm play (191, no 2020 handler)"},
     {132u, 2, cmd_skill_add_popup, "cmp_skill_add_proc popup (132)"},
     {141u, 0, cmd_day_advance, "141 schedule gate (no field map)"},
     {144u, 0, cmd_stamp_start, "GameStamp start"},
@@ -148,15 +173,24 @@ static const BfFieldCommand commands[] = {
     {4153u, 0, cmd_result_zero, "floor query (4153)"},
     {4154u, 0, cmd_result_zero, "floor query (4154)"},
     {4155u, 0, cmd_result_zero, "floor task state (4155)"},
+    {4156u, 0, cmd_entity_flag, "party animation records reset (4156)"},
+    {4158u, 0, cmd_view_absent, "RoomRack Setting start (4158)"},
+    {4159u, 0, cmd_wait_absent, "RoomRack Setting wait (4159)"},
+    {4160u, 2, cmd_entity_turn, "entity turn toward/away from the player (4160)"},
+    {4161u, 1, cmd_entity_turn, "entity turn wait (4161)"},
     {4162u, 0, cmd_result_zero, "floor query (4162)"},
     {4163u, 1, cmd_field_map_absent, "floor-side animation reset (4163)"},
+    {4164u, 2, cmd_entity_flag, "entity controller flag (4164)"},
+    {4165u, 1, cmd_entity_flag, "entity action pick (4165)"},
     {4167u, 4, cmd_costume_talk, "party costume talk (4 arguments)"},
     {4168u, 0, cmd_absent_nothing, "party costume talk absent (4168)"},
+    {4175u, 0, cmd_result_zero, "field task object query (4175)"},
     {12355u, 2, cmd_array_set, "ten-dword array set (12355)"},
     {12360u, 1, cmd_array_get, "ten-dword array get (12360)"},
     {12356u, 1, cmd_event_child, "event child spawn-or-wait (12356)"},
     {12357u, 4, cmd_community_sequence, "community show sequence (12357)"},
     {12363u, 0, cmd_camp_entry, "camp new entry (12363)"},
+    {12364u, 3, cmd_result_zero, "album flag query (12364, no 2020 handler)"},
     {0x4001u, 0, cmd_world_start, "cldAnotherWorld start"},
     {0x4002u, 0, cmd_world_absent, "cldAnotherWorld absent?"},
     {0x4003u, 0, cmd_world_end, "cldAnotherWorldEnd start+wait"},
@@ -173,6 +207,13 @@ static const BfFieldCommand *find(uint32_t command)
 int p4_golden_bf_field_registered(unsigned group, unsigned index)
 {
     return group < 0x100u && index < 0x1000u && find((group << 12) | index) != NULL;
+}
+
+/* cldSchedulerInit allocates the monthly schedule script buffer with the PS2's size (0x20000: its largest SCHEDULER_nn.BF is 109,456 bytes); Golden's are up to 165,188 bytes
+ * (scheduler_02.bf), so the file read overran the block and corrupted the heap (found with P4PC_HEAP_CHECK=1). Golden mode allocates 0x30000. */
+int p4_golden_scheduler_script_size(int retail)
+{
+    return p4_game_mode() == P4_GAME_MODE_GOLDEN ? 0x30000 : retail;
 }
 
 int p4_golden_bf_field_active(void)
@@ -193,7 +234,8 @@ int p4_golden_bf_field_call(uint32_t command, uint32_t *result, int32_t *params)
 
 /* P4PC_GOLDEN_BF_TRACE=1 (Golden mode, diagnostic): one stderr line per script command reached, repeated visits to the same (script, word) are not repeated
  * (a yielding command is retried every frame). Names the script and command a stalled event is waiting in. */
-void p4_golden_bf_trace(uint32_t command, const char *script, int32_t pc)
+extern void p4pc_heap_report_tick(const char *tag) __attribute__((weak));   /* kernel_heap.c; absent in the unit tests */
+void p4_golden_bf_trace(uint32_t command, const char *script, int32_t pc, int32_t heap_bytes, int32_t heap_break)
 {
     static int enabled = -1;
     static char last_script[32];
@@ -204,7 +246,8 @@ void p4_golden_bf_trace(uint32_t command, const char *script, int32_t pc)
     if (pc == last_pc && command == last_command && !strncmp(script, last_script, sizeof last_script - 1)) return;
     last_pc = pc; last_command = command;
     snprintf(last_script, sizeof last_script, "%s", script);
-    fprintf(stderr, "Golden BF trace: %.24s word %d command %u (group %u index %u)%c", script, (int)pc, (unsigned)command, (unsigned)(command >> 12), (unsigned)(command & 0xfffu), 10);
+    fprintf(stderr, "Golden BF trace: %.24s word %d command %u (group %u index %u) heap %d KiB break %d KiB%c", script, (int)pc, (unsigned)command, (unsigned)(command >> 12), (unsigned)(command & 0xfffu), (int)(heap_bytes / 1024), (int)(heap_break / 1024), 10);
+    if (p4pc_heap_report_tick) p4pc_heap_report_tick(script);
 }
 _Noreturn void p4_golden_bf_field_missing(uint32_t command, const char *script, int32_t pc)
 {

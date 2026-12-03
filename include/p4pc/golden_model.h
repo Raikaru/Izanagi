@@ -97,6 +97,8 @@ int p4_golden_model_static_check(const P4GoldenModelScene *scene, char *error, s
 /* Stage-A field scenery only: while set, the EFFECT_* adjunct members (EPL/track/add-motion/edge effects) of a model are skipped by the static check and
  * build (the native build only creates meshes, so they draw nothing); every other refusal is unchanged. Returns the previous setting. */
 int p4_golden_model_ignore_effect_adjuncts(int ignore);
+/* Stage-A field geometry: while set, a model built by this module gets Ry(pi) on its root bone (Golden's space -> the PS2 field space the guest data is in). Returns the previous setting. */
+int p4_golden_model_ps2_space(int on);
 /* The same switch, read by the builder: secondary material layers, extra UV sets and UV transforms of a stage-A field model are ignored (layer 0, UV set 0, no transform) instead of refused. */
 int p4_golden_model_stage_a_lenient(void);
 /* The retained scene of a clump built by this module (NULL for any other clump). */
@@ -108,6 +110,8 @@ void *p4_golden_model_load(const char *path, char *error, size_t capacity);
 /* Gameplay ignores owner-only viewer capture controls. PAC admission retains
  * both the actual entry-0 SE and entry-1 AMD; no PS2 archive parser is used. */
 void *p4_golden_model_load_ingame(const char *path, char *error, size_t capacity);
+/* The same for a Golden AMD (CHNK) the guest holds in memory; NULL with an error for anything else. */
+void *p4_golden_model_load_memory(const uint8_t *bytes, size_t size, char *error, size_t capacity);
 /* Independent hierarchy/pose/geometry from retained immutable source, no I/O. */
 void *p4_golden_model_clone(void *clump, char *error, size_t capacity);
 void p4_golden_model_destroy(void *clump);

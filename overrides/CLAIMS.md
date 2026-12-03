@@ -19,7 +19,7 @@ Some source files are shared by multiple overrides:
 0042ba70  port  EIntr (libkernl), port-owned definition in src/platform/ps2_kernel.c
 0043f9c8  port  memset (libc): explicit EE-u32 count boundary over reviewed host byte semantics in src/platform/ee_bytes.c
 00100e30  port  kwlnEnableInterrupts, sync/ei dropped
-00101350  port  kwlnMainLoop: unchanged native boot/seed/update loop plus inactive-by-default battle-tool update boundary
+00101350  port  kwlnMainLoop: unchanged native boot/seed/update loop plus inactive-by-default battle-tool update boundary (and the delta-time update hooks p4dt_begin_update/p4dt_end_update, port)
 00174680  port  native scripted-field encounter request plus opt-in first-request observation before field mutation and enemy creation
 00192e90  port  native battle task constructor plus opt-in pre-init and post-create observation; preserve setup and task order
 001932f0  port  native script encounter request plus opt-in pre-fade and original-getter-result observation; preserve constructor and sequence order
@@ -1775,3 +1775,7 @@ Some source files are shared by multiple overrides:
 0026c310  port  MT_Scene_UpdateCameraResource: the event camera FOV goes through p4gl_scene_fov (PCSX2 widescreen "zoom fix" look, video.cutscene_fov)
 0029ad40  port  scrOpCallCommand (script command call): retail path for every PS2-table command; Golden mode only consults the Golden-only command table (golden_bf_field.c) for ids the PS2 table lacks
 00182bc0  port  FldRainUpdate: the rain columns cover the wide view (extra columns on both sides sized from p4gl_camera_wide_scale, drawn from their own drop pool with a private generator; the retail columns keep their retail random draws, so the game random stream equals the 4:3 run and nothing changes at the retail aspect)
+00451430  port  kwlnTaskRunUpdate: delta-time mode (include/p4pc/dt.h): a sub-tick update runs only the converted tasks, with the live pad; the task age counts ticks; retail when the mode is off
+00451cf0  port  kwlnTaskRunFrame: the task start and close delays count ticks (delta-time mode); retail when the mode is off
+00101270  port  kwlnRunFrame: the per-tick services (disc, sprites, sound, pad edges, frame counters) run on a tick update only (delta-time mode); retail when the mode is off
+004633f0  port  hMaestroUpdateServicesTask: memory card wake, request poll and the CRI server chain run on a tick update only (delta-time mode); retail when the mode is off

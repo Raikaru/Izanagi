@@ -63,7 +63,8 @@ runs the whole suite with the trap on, and `P4PC_FPTRAP_LOG=<file>` collects eve
 differential harnesses `ovdiff*` and `mipsdiff*` install their own SIGFPE handler after start-up, so they report a driver's or a fuzzed call's float
 exception as their own crash: leave them out of a trapped run. `python tools/fptrap_report.py --bin <build dir> <LastTest.log>`
 resolves the offsets with `llvm-symbolizer` (inlined frames included) and sorts the sites into *expected* (innermost frame in the EE
-numerics listed in `config/fptrap_expected.json`), *driver* (a fault inside the GL driver or a media library), *packed* and *suspects*; for an expected
+numerics listed in `config/fptrap_expected.json`; the add and subtract the launcher inlines at every site of the mirror, `tools/ee_float_cc.py` mode `addhw`, are the
+frames `p4pc_ee_add_inl` / `p4pc_ee_sub_inl` of a build with debug info, matched by the `p4pc_ee_*` function glob), *driver* (a fault inside the GL driver or a media library), *packed* and *suspects*; for an expected
 site, the callers it prints are the guest functions whose adds and divides overflowed. A packed site (`packed=1`: the instruction is a packed SSE
 operation) is listed apart because the exception can come from a lane the compiler padded with zeros or leftovers (an `unpcklps`-built operand into a
 `divps` is the usual shape: the first scenes64 run saw 214 such sites with 331 M hits and 66 scalar sites with 8,654), so only a **scalar** site that is neither

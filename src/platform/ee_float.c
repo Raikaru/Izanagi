@@ -92,6 +92,47 @@ float p4pc_ee_sub(float a, float b)
     return float_of(p4pc_ee_add_hw == 0 ? p4pc_ee_add_bits(x, y) : add_checked(x, y));
 }
 
+/* The inlined adder of tools/ee_float_cc.py (mode addhw) and its table. The mask clears an operand's low bits before the hardware add. For d = the first operand's
+ * exponent field minus the second's, p4pc_ee_addmask[d + 255] is the first operand's mask and p4pc_ee_addmask[511 + d + 255] the second's: all ones when the
+ * operand's exponent is not two or more below the other's, and for an operand s = (other - own) - 1 >= 1 exponents below it the bits below bit s, the guard-bit
+ * adder's truncation (the smaller operand is shifted right by the exponent difference with one guard bit kept, so its low (difference - 1) bits are dropped; the sum of
+ * the other operand and the cleared one is representable, so the hardware truncation of it is the EE's); from s = 24 all of it, the sign included (the other operand
+ * plus a zero of either sign is the other operand). tests/ee_libm_test.c compares the generated code with p4pc_ee_add_bits on hundreds of millions of operand pairs
+ * and the table with this definition. */
+#define P4_EE_MASK(s) (0xFFFFFFFFu << (s))
+const uint32_t p4pc_ee_addmask[1022] __attribute__((visibility("hidden"))) = {
+    /* the first operand: d = -255 .. 255 */
+    [0 ... 230] = 0u,   /* s = 254 .. 24 */
+    [231] = P4_EE_MASK(23), [232] = P4_EE_MASK(22), [233] = P4_EE_MASK(21), [234] = P4_EE_MASK(20), [235] = P4_EE_MASK(19), [236] = P4_EE_MASK(18),
+    [237] = P4_EE_MASK(17), [238] = P4_EE_MASK(16), [239] = P4_EE_MASK(15), [240] = P4_EE_MASK(14), [241] = P4_EE_MASK(13), [242] = P4_EE_MASK(12),
+    [243] = P4_EE_MASK(11), [244] = P4_EE_MASK(10), [245] = P4_EE_MASK(9), [246] = P4_EE_MASK(8), [247] = P4_EE_MASK(7), [248] = P4_EE_MASK(6),
+    [249] = P4_EE_MASK(5), [250] = P4_EE_MASK(4), [251] = P4_EE_MASK(3), [252] = P4_EE_MASK(2), [253] = P4_EE_MASK(1),   /* s = 23 .. 1 */
+    [254 ... 510] = 0xFFFFFFFFu,
+    /* the second operand: the same table reversed */
+    [511 ... 767] = 0xFFFFFFFFu,
+    [768] = P4_EE_MASK(1), [769] = P4_EE_MASK(2), [770] = P4_EE_MASK(3), [771] = P4_EE_MASK(4), [772] = P4_EE_MASK(5), [773] = P4_EE_MASK(6),
+    [774] = P4_EE_MASK(7), [775] = P4_EE_MASK(8), [776] = P4_EE_MASK(9), [777] = P4_EE_MASK(10), [778] = P4_EE_MASK(11), [779] = P4_EE_MASK(12),
+    [780] = P4_EE_MASK(13), [781] = P4_EE_MASK(14), [782] = P4_EE_MASK(15), [783] = P4_EE_MASK(16), [784] = P4_EE_MASK(17), [785] = P4_EE_MASK(18),
+    [786] = P4_EE_MASK(19), [787] = P4_EE_MASK(20), [788] = P4_EE_MASK(21), [789] = P4_EE_MASK(22), [790] = P4_EE_MASK(23),
+    [791 ... 1021] = 0u,
+};
+
+/* The out-of-line half of the inlined adder: the pairs with an exponent-255 operand, which the EE reads as +-FLT_MAX. The integer adder, so it needs no float mode.
+ * preserve_all: the call sites keep every register (the sequence they hold is the cold path of an inline one). */
+__attribute__((noinline, preserve_all)) float p4pc_ee_add_slow(float a, float b) { return float_of(p4pc_ee_add_bits(bits_of(a), bits_of(b))); }
+
+/* P4_EE_FLOAT_OPS=...,addhwchk: every fast-path sum of the inlined adder is compared with the integer adder here before it is returned; a difference goes to the
+ * report hook (src/crt.c: a trap naming the operands), without one it traps. A build to run a whole walk through, not a shipping mode. */
+void p4pc_ee_add_verify(float a, float b, float r)
+{
+    if (bits_of(r) != p4pc_ee_add_bits(bits_of(a), bits_of(b))) {
+        if (p4pc_ee_add_report != NULL) {
+            p4pc_ee_add_report(bits_of(a), bits_of(b));
+        }
+        __builtin_trap();
+    }
+}
+
 float p4pc_ee_div(float a, float b) { return float_of(p4pc_ee_div_bits(bits_of(a), bits_of(b))); }
 
 float p4pc_ee_sqrt(float a) { return float_of(p4pc_ee_sqrt_bits(bits_of(a))); }

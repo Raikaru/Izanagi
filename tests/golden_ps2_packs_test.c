@@ -677,6 +677,32 @@ static int test_field(void)
     CHECK(g && msize == 12 && r32(g) == 3 && r32(g + 4) == 0 && r32(g + 8) == 0x1C020037);
     CHECK(pack_size == 0x100 + 0x40 + 0x100);
     free(pack);
+    /* P01 with the camera spline: chunk 0x0C (header 0x28 bytes: n at +0x20, kind 1 at +0x24, then n x 3 floats) before the extension chunk */
+    {
+        static const float keys[3][3] = {{1530.25f, 546.5f, 1572.0f}, {680.0f, 482.75f, -11.5f}, {634.75f, 197.875f, -5346.5f}};
+        CHECK(!p4_golden_p01_stand_in_camera(8, 2, keys, 3, &pack, &pack_size, reason, sizeof reason));
+        g = kind1_find(pack, pack_size, "f008_002.rws", &msize);
+        CHECK(g && msize == 12 + 0x28 + 36 + 12 && r32(g) == 0x0C && r32(g + 4) == 0x28 + 36 && r32(g + 8) == 0x1C020037);
+        CHECK(r32(g + 12 + 0x20) == 3 && r32(g + 12 + 0x24) == 1 && !memcmp(g + 12 + 0x28, keys, sizeof keys));
+        for (unsigned i = 0; i < 0x20; ++i) CHECK(g[12 + i] == 0);
+        CHECK(r32(g + 12 + 0x28 + 36) == 3 && r32(g + 12 + 0x28 + 36 + 4) == 0 && r32(g + 12 + 0x28 + 36 + 8) == 0x1C020037);
+        free(pack);
+        CHECK(p4_golden_p01_stand_in_camera(8, 2, keys, 33, &pack, &pack_size, reason, sizeof reason) && strstr(reason, "32"));
+        { float out_keys[32][3]; unsigned out_count = 7; CHECK(p4_golden_spline_from_amd((const uint8_t *)"CHNKnope", 8, out_keys, 32, &out_count, reason, sizeof reason) && out_count == 7); }   /* not an AMD: refused, nothing written */
+    }
+    /* P01 of a dungeon floor: one empty stream per part number 1..14 (band A: the floor's own parts; band B: the parts of major - 20) plus the member of its own name */
+    CHECK(!p4_golden_p01_stand_in(48, 0, &pack, &pack_size, reason, sizeof reason));
+    for (unsigned part = 1; part <= 14; ++part) {
+        char nm[32];
+        snprintf(nm, sizeof nm, "f048_%03u.rws", part);
+        g = kind1_find(pack, pack_size, nm, &msize);
+        CHECK(g && msize == 12 && r32(g) == 3);
+    }
+    CHECK(kind1_find(pack, pack_size, "f048_000.rws", &msize));
+    free(pack);
+    CHECK(!p4_golden_p01_stand_in(68, 1, &pack, &pack_size, reason, sizeof reason));
+    CHECK(kind1_find(pack, pack_size, "f048_014.rws", &msize) && kind1_find(pack, pack_size, "f068_001.rws", &msize) && !kind1_find(pack, pack_size, "f068_002.rws", &msize));
+    free(pack);
     /* PM: safe files pass; a wrong magic, variant, unknown code, element size and a block past the end are refused by name */
     uint8_t *pm = pm_file(1, 3, 1, 32, 2, 0x100);
     CHECK(!p4_golden_pm_check(1, pm, 0x100, reason, sizeof reason));
@@ -734,9 +760,37 @@ static int test_env_state(void)
     CHECK(n == 949440 && h == 0x9075d569u);
     return 0;
 }
+/* model/pack/NAME.pac: Golden's PAK v2 {sound, AMD} -> the PS2 kind-1 archive {AMD, empty sound bank} */
+static int test_pac(void)
+{
+    static uint8_t se[300], amd[500], pak[1 << 12];
+    const char *names[64]; const uint8_t *payload[64]; uint32_t sizes[64]; size_t end;
+    uint8_t *out; size_t out_size, total; char reason[200];
+    memset(se, 7, sizeof se); memset(amd, 9, sizeof amd); memcpy(amd, "CHNK", 4);
+    Mem m[2] = {{"bc001.se", se, sizeof se}, {"bc001.AMD", amd, sizeof amd}};
+    total = pak2(pak, m, 2);
+    CHECK(!p4_golden_pac_to_ps2(pak, total, &out, &out_size, reason, sizeof reason));
+    CHECK(walk(out, out_size, names, payload, sizes, &end) == 2 && end == out_size);
+    CHECK(!strcmp(names[0], "bc001.AMD") && sizes[0] == sizeof amd && !memcmp(payload[0], amd, sizeof amd));
+    CHECK(sizes[1] == 3 * 0x100);                                                  /* three empty bank headers (size 0 at +0xFC) */
+    for (unsigned i = 0; i < 3 * 0x100; ++i) CHECK(!payload[1][i]);
+    free(out);
+    Mem only[1] = {{"bc005.AMD", amd, sizeof amd}};                                /* bc005.pac holds only the AMD */
+    total = pak2(pak, only, 1);
+    CHECK(!p4_golden_pac_to_ps2(pak, total, &out, &out_size, reason, sizeof reason));
+    CHECK(walk(out, out_size, names, payload, sizes, &end) == 2 && sizes[0] == sizeof amd);
+    free(out);
+    Mem none[1] = {{"bc001.se", se, sizeof se}};
+    total = pak2(pak, none, 1);
+    CHECK(p4_golden_pac_to_ps2(pak, total, &out, &out_size, reason, sizeof reason) && strstr(reason, "AMD"));
+    amd[0] = 'X';
+    total = pak2(pak, m, 2);
+    CHECK(p4_golden_pac_to_ps2(pak, total, &out, &out_size, reason, sizeof reason) && strstr(reason, "Golden model"));
+    return 0;
+}
 int main(void)
 {
-    if (test_icon() || test_datmsg() || test_panel() || test_font() || test_ps_model() || test_itemtbl() || test_community_fishing() || test_generated() || test_btleff() || test_title() || test_field_data() || test_maps() || test_adx() || test_field() || test_env_state()) return 1;
+    if (test_icon() || test_datmsg() || test_panel() || test_font() || test_ps_model() || test_itemtbl() || test_community_fishing() || test_generated() || test_btleff() || test_title() || test_field_data() || test_maps() || test_adx() || test_field() || test_env_state() || test_pac()) return 1;
     puts("golden_ps2_packs: ok");
     return 0;
 }

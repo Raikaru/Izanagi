@@ -3,6 +3,7 @@
 #include "p4pc/guest.h"
 
 /* Native metadata predicate; do not parse its body in every mirrored EE unit. */
+int (*p4_guest_asset_extra)(const void *pointer, size_t size);
 int p4_guest_asset_buffer_contains(const void *pointer, size_t size)
 {
     uintptr_t address=(uintptr_t)pointer;
@@ -10,6 +11,7 @@ int p4_guest_asset_buffer_contains(const void *pointer, size_t size)
 #ifdef P4_GUEST64
     uintptr_t base=(uintptr_t)p4_guest_base;
     uintptr_t offset;
+    if (p4_guest_asset_extra && p4_guest_asset_extra(pointer,size)) return 1;   /* the Golden-mode overflow arena (a guest window) */
     if (!p4_guest_base || address<base) return 0;
     offset=address-base;
     if (offset<0x00100000u || offset>=P4_GUEST_SIZE || size>P4_GUEST_SIZE-offset) return 0;

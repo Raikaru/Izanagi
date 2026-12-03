@@ -26,6 +26,7 @@
 #include <SDL3/SDL_system.h>
 
 #include "iso9660.h"
+#include "p4pc/dt.h"
 #include "p4pc/guest.h"
 #include "p4pc/mods.h"
 #include "p4pc/os.h"
@@ -580,6 +581,7 @@ static void *perf_window(void) {
 /* Asks for the frame rate of the content on the window's current surface (a resumed app has a new one). */
 static void perf_frame_rate(void) {
     static void *applied;
+    static float appliedRate;
     const char *e = getenv("P4PC_FRAME_RATE_HINT");
     float rate = 30.0f;
     void *window;
@@ -587,8 +589,10 @@ static void perf_frame_rate(void) {
 
     if (perf_env_off("P4PC_FRAME_RATE_HINT") || (pfFrameRate == NULL && pfFrameRateStrategy == NULL)) return;
     if (e != NULL && atof(e) >= 1.0) rate = (float)atof(e);
+    else if (p4_dt_active) rate = (float)p4dt_rate(); /* the delta-time mode (include/p4pc/dt.h) updates at its rate while it is on, the PS2's 30 otherwise */
     window = perf_window();
-    if (window == NULL || window == applied) return;
+    if (window == NULL || (window == applied && rate == appliedRate)) return;
+    appliedRate = rate;
     if (pfFrameRateStrategy != NULL)
         rc = pfFrameRateStrategy(window, rate, 1 /* FIXED_SOURCE */, 0 /* only if seamless */);
     else

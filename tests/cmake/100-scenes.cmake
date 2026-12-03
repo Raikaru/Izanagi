@@ -62,7 +62,9 @@ endforeach()
 # Shuffle Time card glow (public issue 18, tests/shuffle_card_gate.sh): the draw log of the card phase shows the card panel's additive layers
 # at the game's partial, animated alpha (peak 152 of 255), not at full strength, which is how the retail card frame reads (Slime art luma 88, port 91).
 add_test(NAME shuffle_card_gate COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/shuffle_card_gate.sh" $<TARGET_FILE:p4pc> 0:first)
-set_tests_properties(shuffle_card_gate PROPERTIES SKIP_RETURN_CODE 77 LABELS "gl;scenes" TIMEOUT 600)
+# TIMEOUT 1500, and 1400 for the game inside tests/shuffle_card_gate.sh: the gate's draw log over the whole card phase takes 150-300 s on an idle RTX 4080
+# (median 248 s over the last 20 land checks) and ran into the old 600 s twice in land check 5848, where a busy PC made every gate 4-8x slower (453 s in 5850).
+set_tests_properties(shuffle_card_gate PROPERTIES SKIP_RETURN_CODE 77 LABELS "gl;scenes" TIMEOUT 1500)
 # The command menu of the Shadow Yosuke fight (encounter 512, the corpus battle-floor-a savestate's stage f222) against the PCSX2 frame: the same
 # stage, hero and menu; the boss's pose and the film grain differ. refs/p4-battle-floor-a.rgb beside the retail image. The presses end at flip 1200 so
 # the menu stays up; the virtual clock makes the frame repeat.

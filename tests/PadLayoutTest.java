@@ -39,8 +39,14 @@ final class PadLayoutTest {
         for (int i = 0; i < PadCustomization.COUNT; i++) {
             check(p.cx[i] - p.halfW[i] >= p.left - 0.5f && p.cx[i] + p.halfW[i] <= p.left + p.width + 0.5f &&
                   p.cy[i] - p.halfH[i] >= p.top - 0.5f && p.cy[i] + p.halfH[i] <= p.top + p.height + 0.5f, what + ": control " + i + " leaves the safe area");
-            check(2f * p.halfW[i] >= minDp * density && 2f * p.halfH[i] >= minDp * density,
-                    what + ": control " + i + " is under " + minDp + " dp: " + 2f * p.halfW[i] / density + " x " + 2f * p.halfH[i] / density);
+            check(2f * p.touchHalfW[i] >= minDp * density && 2f * p.touchHalfH[i] >= minDp * density,
+                    what + ": control " + i + " is under " + minDp + " dp to touch: " + 2f * p.touchHalfW[i] / density + " x " + 2f * p.touchHalfH[i] / density);
+            // a touch region that is larger than the drawn control (SELECT, START) must not reach another control
+            for (int j = 0; j < PadCustomization.COUNT; j++) {
+                if (j == i || (i != PadCustomization.START && i != PadCustomization.SELECT)) continue;
+                check(Math.abs(p.cx[i] - p.cx[j]) >= p.touchHalfW[i] + p.halfW[j] - 0.5f || Math.abs(p.cy[i] - p.cy[j]) >= p.touchHalfH[i] + p.halfH[j] - 0.5f,
+                        what + ": the touch region of control " + i + " reaches control " + j);
+            }
             if (p.sideBars && pictureClear) {
                 final boolean leftColumn = p.cx[i] < p.left + p.width / 2f;
                 check(leftColumn ? p.cx[i] + p.halfW[i] <= p.left + p.gutterLeft + 0.5f : p.cx[i] - p.halfW[i] >= p.left + p.width - p.gutterRight - 0.5f,
@@ -52,7 +58,18 @@ final class PadLayoutTest {
             }
         }
         check(2f * p.dpadRadius >= (minDp - 0.1f) * 2.0f * density, what + ": d-pad under 120 dp");
+        startSelectSmall(p, density, what);
         check(p.halfW[PadCustomization.CROSS] * 2f >= (minDp - 0.1f) * density, what + ": face buttons under " + minDp + " dp");
+    }
+
+    /** SELECT and START are the small pills of version 0.1.4 (2.8 : 1, one 0.1.4 unit high), not the 48 dp pills of the other controls. */
+    private static void startSelectSmall(PadLayout p, float density, String what) {
+        for (int id : new int[] { PadCustomization.START, PadCustomization.SELECT }) {
+            final float w = 2f * p.halfW[id], h = 2f * p.halfH[id];
+            check(h <= p.smallUnit + 0.5f && w <= 2.8f * p.smallUnit + 0.5f, what + ": control " + id + " is bigger than the 0.1.4 pill: " + w / density + " x " + h / density);
+            check(w / h >= 2.2f, what + ": control " + id + " is not a wide pill: " + w + " x " + h);
+            check(h <= 2f * p.halfH[PadCustomization.L1] + 0.5f && w <= 2f * p.halfW[PadCustomization.L1] + 0.5f, what + ": control " + id + " is bigger than the shoulder pills");
+        }
     }
 
     /** The layout the activity hands the pad before its first draw is read from p4pc.ini's [input] touch_layout. */
@@ -86,9 +103,12 @@ final class PadLayoutTest {
             controls(new PadLayout(w, h, w, h, 0, 0, 132, 0, 0, 0, s[2]), s[2], what + " left cutout", 47.9f, false);
             // (a 640x360 dp screen with a bar below has no height left for 48 dp pills and large buttons: not required there)
             if (h >= 1000) controls(new PadLayout(w, h, w, h, 0, 0, 0, 0, 132, 48, s[2]), s[2], what + " right inset", 44f, false);
-            System.out.printf("%s sideBars=%b dpad=%.0fdp face=%.0fdp shoulder=%.0fx%.0fdp%n", what, p.sideBars,
+            System.out.printf("%s sideBars=%b dpad=%.0fdp face=%.0fdp shoulder=%.0fx%.0fdp start=%.0fx%.0fdp (touch %.0fx%.0f) select=%.0fx%.0fdp%n", what, p.sideBars,
                     2f * p.dpadRadius / s[2], 2f * p.halfW[PadCustomization.CROSS] / s[2],
-                    2f * p.halfW[PadCustomization.L1] / s[2], 2f * p.halfH[PadCustomization.L1] / s[2]);
+                    2f * p.halfW[PadCustomization.L1] / s[2], 2f * p.halfH[PadCustomization.L1] / s[2],
+                    2f * p.halfW[PadCustomization.START] / s[2], 2f * p.halfH[PadCustomization.START] / s[2],
+                    2f * p.touchHalfW[PadCustomization.START] / s[2], 2f * p.touchHalfH[PadCustomization.START] / s[2],
+                    2f * p.halfW[PadCustomization.SELECT] / s[2], 2f * p.halfH[PadCustomization.SELECT] / s[2]);
         }
         PadLayout plain = new PadLayout(2340, 1080, 2340, 1080, 0, 0, 0, 0, 0, 0, 2.8125f);
         check(plain.sideBars && plain.gutter == 450f && plain.dpadX == 225f, "unobstructed 19.5:9 layout changed");
@@ -100,6 +120,9 @@ final class PadLayoutTest {
         // a 3-button bar the phone reports as an inset (issue 16): the same pad when it is not passed on as one
         PadLayout realme = new PadLayout(2412, 1080, 2412, 1080, 0, 0, 0, 0, 0, 0, 2.5f);
         check(realme.sideBars && realme.gutter == 486f && realme.dpadX == 243f, "20:9 phone without the bar as an inset");
+        // 0.1.4's START and SELECT on the screen of issue 16: 84 x 30 dp pills (the 0.1.5 ones were 150 x 48 and 88 x 48 dp)
+        check(Math.abs(2f * realme.halfW[PadCustomization.START] / 2.5f - 84f) < 2f && Math.abs(2f * realme.halfH[PadCustomization.START] / 2.5f - 30f) < 1.5f, "START is not the 0.1.4 pill");
+        check(Math.abs(2f * realme.halfW[PadCustomization.SELECT] / 2.5f - 84f) < 2f && Math.abs(2f * realme.halfH[PadCustomization.SELECT] / 2.5f - 30f) < 1.5f, "SELECT is not the 0.1.4 pill");
         check(realme.dpadRadius * 2f / 2.5f >= 160f && realme.faceRadius * 2f / 2.5f >= 60f, "20:9 phone: big d-pad and face buttons");
         inside(left);
         PadLayout right = new PadLayout(2340, 1080, 2340, 1080, 0, 0, 0, 0, 132, 0, 2.8125f);
@@ -128,8 +151,10 @@ final class PadLayoutTest {
         check(roundTrip.opacity[PadCustomization.CROSS] == 0.5f, "layout opacity");
         check(PadCustomization.parse(null).serialize().equals(new PadCustomization().serialize()), "missing layout fallback");
         check(PadCustomization.parse("1,NaN").serialize().equals(new PadCustomization().serialize()), "corrupt layout fallback");
-        check(PadCustomization.parse(custom.serialize().replace("0.750", "NaN")).serialize()
-                .equals(new PadCustomization().serialize()), "nonfinite layout fallback");
+        // a damaged setting resets that control only; the rest of the layout is kept (PadMigrationTest has the full rules)
+        final PadCustomization damaged = PadCustomization.parse(custom.serialize().replace("0.750", "NaN"));
+        check(damaged.x[PadCustomization.CROSS] == -1f && damaged.scale[PadCustomization.CROSS] == 1f && damaged.globalOpacity == 0.5f,
+                "nonfinite control falls back alone");
 
         // the left control is the d-pad, the stick, or only the one of the two that is shown
         PadCustomization hide = new PadCustomization();
@@ -158,7 +183,8 @@ final class PadLayoutTest {
             v1.append(i == PadCustomization.CROSS ? ",0.750,0.400,1.500,0.500" : ",-1.000,-1.000,1.000,1.000");
         PadCustomization old = PadCustomization.parse(v1.toString());
         check(old.x[PadCustomization.CROSS] == 0.75f && old.globalOpacity == 0.8f && !old.stickMode && !old.hidden[PadCustomization.CONFIG], "version 1 layout");
-        check(PadCustomization.parse(hide.serialize().replaceFirst(",1$", ",7")).serialize().equals(new PadCustomization().serialize()), "bad hidden flag falls back");
+        final PadCustomization badFlag = PadCustomization.parse(hide.serialize().replaceFirst(",1$", ",7"));
+        check(!badFlag.hidden[PadCustomization.TOGGLE] && badFlag.hidden[PadCustomization.START] && badFlag.x[PadCustomization.TOGGLE] == -1f, "bad hidden flag resets that control only");
         check(PadCustomization.clampCenter(0, 20, 100, 200) == 120, "left safe clamp");
         check(PadCustomization.clampCenter(400, 20, 100, 200) == 280, "right safe clamp");
         check(PadCustomization.clampCenter(0, 120, 100, 200) == 200, "oversize safe clamp");

@@ -138,6 +138,8 @@
  *   push:X,Z,N         steer at the point for N frames, no stuck check (to face a wall or a door before Cross).
  *                      The duration expires even if an automatic event takes player control during the push.
  *   log                one line with position, event flag, field and room ids
+ *   checks             the interaction dump of the loaded field now (the notes p4walk_checks_frame writes 60 frames after a field starts): area quads, field objects with
+ *                      their grid cell and the cell's door nibble, units, scene objects
  *   battleskip:on|off  a walk: whose player is not under control (a battle, a scene, a load) presses Cross every 24 frames instead of waiting (default off)
  *   autoskip:on|off    while an event or message holds the input during a walk or face, press Cross every 24 frames (default on) and do not
  *                      count those frames toward stuck or timeout.

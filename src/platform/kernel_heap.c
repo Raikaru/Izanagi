@@ -10,14 +10,17 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "p4pc/os.h"
+#include "p4pc/guest.h"
 #include "p4pc/gmem.h"
 #include "p4pc/platform.h"
 #include "p4pc/ps2_libc.h"
 #include "ee_heap.h"
 
 static uint32_t heap_base, heap_end;
+static void heap_report_auto(void);
 static P4HeapObserver heap_observer;
 int p4pc_heap_observer(P4HeapObserver observer)
 {
@@ -51,6 +54,12 @@ int p4pc_heap_guest_span(uint32_t *begin, uint32_t *end) {
     return 0;
 }
 
+/* Diagnostic (P4PC_GOLDEN_BF_TRACE): bytes between the heap base and the current break (the high-water of the retail heap, fragmentation included), and the capacity. */
+uint32_t p4pc_heap_break_used(uint32_t *capacity) {
+    if (capacity) *capacity = heap_end - heap_base;
+    return heap_end ? P4_G32(0x0070c5d4u) - heap_base : 0;
+}
+
 static uint32_t heap_reent(void) {
     if (heap_end == 0) {
         fprintf(stderr, "p4pc: heap used before p4pc_heap_init\n");
@@ -69,14 +78,212 @@ uint64_t p4pc_ee_heap_sbrk(int32_t increment) {
         return UINT64_MAX;
     }
     P4_G32(0x0070c5d4u) = next;
+    heap_report_auto();
     return (uint64_t)(int64_t)(int32_t)old;
 }
 
+
+/* ---- overflow arena (Golden mode) -------------------------------------------------------------------------------------------------------------------
+ * The retail EE heap is the PS2's 22 MB. Golden's models, textures and scripts are larger than the PS2's, and the native model builders keep their vertex data in
+ * guest memory, so a Golden scene can exhaust it (the allocator then returns 0 and the game dereferences it). When the loader enables the arena
+ * (p4pc_heap_overflow_enable, Golden mode only), an allocation the retail allocator cannot satisfy is taken from a host block mapped as a guest window at
+ * P4PC_OVF_GUEST instead; the retail allocator keeps every request it can satisfy, so PS2 mode and the allocation pattern of a scene that fits are unchanged. A boundary-tag
+ * first-fit allocator: 16-byte header {prev size, size | used, -, usable + 4 (the word the heap observer reads at p - 4)}, 16-byte aligned payload. */
+#ifdef P4_GUEST64
+#define P4PC_OVF_GUEST 0x20000000u
+typedef struct OvfBlock { uint32_t prev, size, pad, usable4; } OvfBlock;
+static uint8_t *ovf_host;
+static size_t ovf_bytes;
+static size_t ovf_used_peak, ovf_used;
+static size_t ovf_blocks, ovf_blocks_peak, ovf_biggest_peak, ovf_last_report, ovf_alloc_total;   /* diagnostics (P4PC_HEAP_REPORT) */
+static OvfBlock *ovf_at(size_t off) { return (OvfBlock *)(ovf_host + off); }
+/* An extra range that counts as asset memory (guest.c): the overflow arena, a guest window. Declared here, not in guest.h, which every decomp unit includes. */
+extern int (*p4_guest_asset_extra)(const void *pointer, size_t size);
+static int ovf_contains(const void *p, size_t size);
+int p4pc_heap_overflow_enable(size_t bytes) {
+    if (ovf_host || bytes < 65536u) return -1;
+    bytes &= ~(size_t)15;
+    ovf_host = malloc(bytes);
+    if (!ovf_host) return -1;
+    ovf_bytes = bytes;
+    OvfBlock *first = ovf_at(0);
+    first->prev = 0; first->size = (uint32_t)bytes; first->pad = 0; first->usable4 = (uint32_t)bytes - 16u + 4u;
+    p4_guest_window(P4PC_OVF_GUEST, ovf_host, bytes);
+    p4_guest_asset_extra = ovf_contains;
+    fprintf(stderr, "p4pc: guest heap overflow arena enabled: %u MiB at guest 0x%08x (Golden mode)\n", (unsigned)(bytes >> 20), (unsigned)P4PC_OVF_GUEST);
+    return 0;
+}
+static int ovf_contains(const void *p, size_t size) {
+    return ovf_host && (const uint8_t *)p >= ovf_host && (const uint8_t *)p + size <= ovf_host + ovf_bytes && size;
+}
+static int ovf_owns(const void *p) {
+    return ovf_host && (const uint8_t *)p > ovf_host && (const uint8_t *)p < ovf_host + ovf_bytes;
+}
+static void ovf_trace(const char *op, const void *p, size_t usable) {   /* P4PC_HEAP_TRACE_ARENA=min: every arena block of at least min bytes */
+    static long min = -2;
+    if (min == -2) { const char *e = getenv("P4PC_HEAP_TRACE_ARENA"); min = e && *e ? atol(e) : -1; }
+    if (min >= 0 && usable >= (size_t)min) fprintf(stderr, "p4pc: arena %s 0x%08x %zu bytes%c", op, (unsigned)(P4PC_OVF_GUEST + (size_t)((const uint8_t *)p - ovf_host)), usable, 10);
+}
+static void *ovf_alloc(size_t n) {
+    if (!ovf_host || n == 0 || n > ovf_bytes) return NULL;
+    const size_t need = (n + 15u) / 16u * 16u + 16u;
+    for (size_t off = 0; off < ovf_bytes;) {
+        OvfBlock *b = ovf_at(off);
+        const size_t size = b->size & ~1u;
+        if (!(b->size & 1u) && size >= need) {
+            if (size - need >= 48u) {                                            /* split: the tail stays free */
+                OvfBlock *rest = ovf_at(off + need);
+                rest->prev = (uint32_t)need; rest->size = (uint32_t)(size - need); rest->pad = 0; rest->usable4 = (uint32_t)(size - need) - 16u + 4u;
+                if (off + size < ovf_bytes) ovf_at(off + size)->prev = (uint32_t)(size - need);
+                b->size = (uint32_t)need | 1u; b->usable4 = (uint32_t)need - 16u + 4u;
+            } else b->size = (uint32_t)size | 1u;
+            ovf_used += b->size & ~1u;
+            ++ovf_blocks; ++ovf_alloc_total; if (ovf_blocks > ovf_blocks_peak) ovf_blocks_peak = ovf_blocks; if ((b->size & ~1u) - 16u > ovf_biggest_peak) ovf_biggest_peak = (b->size & ~1u) - 16u;
+            if (ovf_used > ovf_used_peak) { ovf_used_peak = ovf_used; if ((ovf_used_peak >> 20) != ((ovf_used_peak - (b->size & ~1u)) >> 20)) fprintf(stderr, "p4pc: guest heap overflow arena: %u MiB in use\n", (unsigned)(ovf_used_peak >> 20)); }
+            heap_report_auto();
+            ovf_trace("alloc", (uint8_t *)b + 16, (b->size & ~1u) - 16u);
+            return (uint8_t *)b + 16;
+        }
+        off += size;
+    }
+    return NULL;
+}
+static size_t ovf_usable(const void *p) { return (((const OvfBlock *)((const uint8_t *)p - 16))->size & ~1u) - 16u; }
+/* Grow an overflow block in place when the block after it is free and big enough (dlmalloc extends a block into a free neighbour or the top; a relocated file keeps its absolute
+ * pointers only while it does not move). 1 = the block now holds n bytes. */
+static int ovf_grow(void *p, size_t n) {
+    const size_t need = (n + 15u) / 16u * 16u + 16u, off = (size_t)((uint8_t *)p - 16 - ovf_host);
+    OvfBlock *b = ovf_at(off);
+    const size_t size = b->size & ~1u;
+    if (need <= size) return 1;
+    if (off + size >= ovf_bytes) return 0;
+    OvfBlock *next = ovf_at(off + size);
+    const size_t next_size = next->size & ~1u;
+    if ((next->size & 1u) || size + next_size < need) return 0;
+    size_t total = size + next_size;
+    if (total - need >= 48u) {                                                   /* split: the tail stays free */
+        OvfBlock *rest = ovf_at(off + need);
+        rest->prev = (uint32_t)need; rest->size = (uint32_t)(total - need); rest->pad = 0; rest->usable4 = (uint32_t)(total - need) - 16u + 4u;
+        if (off + total < ovf_bytes) ovf_at(off + total)->prev = (uint32_t)(total - need);
+        total = need;
+    } else if (off + total < ovf_bytes) ovf_at(off + total)->prev = (uint32_t)total;
+    ovf_used += total - size;
+    b->size = (uint32_t)total | 1u; b->usable4 = (uint32_t)total - 16u + 4u;
+    if (ovf_used > ovf_used_peak) ovf_used_peak = ovf_used;
+    return 1;
+}
+static void ovf_free(void *p) {
+    size_t off = (size_t)((uint8_t *)p - 16 - ovf_host);
+    OvfBlock *b = ovf_at(off);
+    if (!(b->size & 1u)) return;                                                 /* a double free is ignored */
+    ovf_trace("free", p, (b->size & ~1u) - 16u);
+    b->size &= ~1u;
+    ovf_used -= b->size; if (ovf_blocks) --ovf_blocks;
+    size_t size = b->size;
+    if (off + size < ovf_bytes && !(ovf_at(off + size)->size & 1u)) {            /* merge with the next free block */
+        size += ovf_at(off + size)->size;
+        b->size = (uint32_t)size;
+    }
+    if (off > 0) {                                                               /* merge with the previous free block */
+        OvfBlock *prev = ovf_at(off - b->prev);
+        if (!(prev->size & 1u)) {
+            size += prev->size;
+            prev->size = (uint32_t)size;
+            b = prev;
+            off = (size_t)((uint8_t *)b - ovf_host);
+        }
+    }
+    b->usable4 = (uint32_t)size - 16u + 4u;
+    if (off + size < ovf_bytes) ovf_at(off + size)->prev = (uint32_t)size;
+    heap_report_auto();
+}
+#else
+/* 32-bit host: no guest windows, no overflow arena. */
+static int ovf_contains(const void *p, size_t size);
+int p4pc_heap_overflow_enable(size_t bytes) { (void)bytes; return -1; }
+static int ovf_owns(const void *p) { (void)p; return 0; }
+static void *ovf_alloc(size_t n) { (void)n; return NULL; }
+static size_t ovf_usable(const void *p) { (void)p; return 0; }
+static int ovf_grow(void *p, size_t n) { (void)p; (void)n; return 0; }
+static void ovf_free(void *p) { (void)p; }
+static void *ovf_host;
+#endif
+
+/* Diagnostic (P4PC_HEAP_REPORT=1; P4PC_GOLDEN_BF_TRACE also enables the throttled tick): the retail EE heap (current break, peak break, capacity) next to the Golden overflow arena
+ * (bytes in use now/peak, blocks now/peak, largest block now/peak, largest free block, total allocations). Printed whenever the arena use or the retail break moved by
+ * 1 MiB / 512 KiB since the last line, at exit, and by tick() at most every 15 s of wall time, so a witness log carries the numbers between its scene markers. */
+static uint32_t rep_break_peak, rep_break_last;
+static int rep_enabled = -1;
+static int heap_report_on(void) {
+    if (rep_enabled < 0) { const char *e = getenv("P4PC_HEAP_REPORT"); rep_enabled = (e && *e && *e != '0') || getenv("P4PC_GOLDEN_BF_TRACE") != NULL; }
+    return rep_enabled;
+}
+static void heap_report_print(const char *tag) {
+    uint32_t cap = heap_end - heap_base, brk = heap_end ? P4_G32(0x0070c5d4u) - heap_base : 0;
+    if (brk > rep_break_peak) rep_break_peak = brk;
+    size_t biggest_now = 0, biggest_free = 0;
+#ifdef P4_GUEST64
+    for (size_t off = 0; ovf_host && off < ovf_bytes;) {
+        OvfBlock *b = ovf_at(off); const size_t size = b->size & ~1u;
+        if (!size) break;
+        if (b->size & 1u) { if (size - 16u > biggest_now) biggest_now = size - 16u; } else if (size - 16u > biggest_free) biggest_free = size - 16u;
+        off += size;
+    }
+    fprintf(stderr, "p4pc: heap report %s: retail break %u KiB (peak %u) of %u KiB | overflow in use %zu KiB (peak %zu KiB) blocks %zu (peak %zu) largest block %zu KiB (peak %zu KiB) largest free %zu KiB, %zu allocations%c",
+            tag, (unsigned)(brk / 1024), (unsigned)(rep_break_peak / 1024), (unsigned)(cap / 1024), ovf_used / 1024, ovf_used_peak / 1024, ovf_blocks, ovf_blocks_peak, biggest_now / 1024, ovf_biggest_peak / 1024, biggest_free / 1024, ovf_alloc_total, 10);
+#else
+    fprintf(stderr, "p4pc: heap report %s: retail break %u KiB (peak %u) of %u KiB | no overflow arena%c", tag, (unsigned)(brk / 1024), (unsigned)(rep_break_peak / 1024), (unsigned)(cap / 1024), 10);
+#endif
+    (void)biggest_now; (void)biggest_free;
+}
+static void heap_report_exit(void) { heap_report_print("exit"); }
+static void heap_report_auto(void) {
+    if (!heap_report_on()) return;
+    static int hooked;
+    if (!hooked) { hooked = 1; atexit(heap_report_exit); }
+    uint32_t brk = heap_end ? P4_G32(0x0070c5d4u) - heap_base : 0;
+    int moved = 0;
+#ifdef P4_GUEST64
+    moved = (ovf_used > ovf_last_report ? ovf_used - ovf_last_report : ovf_last_report - ovf_used) >= (1u << 20);
+    if (moved) ovf_last_report = ovf_used;
+#endif
+    if (!moved && (brk > rep_break_last ? brk - rep_break_last : rep_break_last - brk) >= (512u << 10)) { moved = 1; rep_break_last = brk; }
+    if (moved) heap_report_print("step");
+}
+void p4pc_heap_report_tick(const char *tag) {
+    static unsigned long long last;
+    if (!heap_report_on()) return;
+    unsigned long long now = (unsigned long long)time(NULL);
+    if (now < last + 15u) return;
+    last = now; heap_report_print(tag ? tag : "tick");
+}
+
+/* Diagnostic (P4PC_HEAP_TRACE=lo-hi): every allocation of lo..hi bytes and the free of the pointers it returned, with the arena/heap place (a record that lands in the
+ * wrong place after the guest relocated it). */
+static size_t trace_lo, trace_hi; static int trace_on = -1; static uint32_t traced[64];
+static int heap_trace_on(void) {
+    if (trace_on < 0) { const char *e = getenv("P4PC_HEAP_TRACE"); trace_on = e && sscanf(e, "%zu-%zu", &trace_lo, &trace_hi) == 2; }
+    return trace_on;
+}
+static void heap_trace_alloc(const char *op, void *p, size_t size) {
+    if (!heap_trace_on() || size < trace_lo || size > trace_hi || !p) return;
+    for (unsigned i = 0; i < 64; ++i) if (!traced[i]) { traced[i] = P4_H2G(p); break; }
+    fprintf(stderr, "p4pc: heap trace %s %zu bytes -> 0x%08x (%s)%c", op, size, (unsigned)P4_H2G(p), ovf_owns(p) ? "arena" : "retail", 10);
+}
+static void heap_trace_free(void *p) {
+    if (!trace_on || !p) return;
+    for (unsigned i = 0; i < 64; ++i) if (traced[i] == P4_H2G(p)) { traced[i] = 0; fprintf(stderr, "p4pc: heap trace free 0x%08x (%s)%c", (unsigned)P4_H2G(p), ovf_owns(p) ? "arena" : "retail", 10); return; }
+}
 static void *heap_raw_malloc(size_t size) {
-    return P4_G2H(p4pc_ee_heap_malloc(heap_reent(), (uint32_t)size));
+    void *p = P4_G2H(p4pc_ee_heap_malloc(heap_reent(), (uint32_t)size));
+    if (!p) p = ovf_alloc(size);
+    heap_trace_alloc("malloc", p, size);
+    return p;
 }
 
 static void heap_raw_free(void *pointer) {
+    heap_trace_free(pointer);
+    if (ovf_owns(pointer)) { ovf_free(pointer); return; }
     p4pc_ee_heap_free(heap_reent(), P4_H2G(pointer));
 }
 
@@ -320,7 +527,31 @@ static inline __attribute__((always_inline)) void *p4_realloc(void *p, size_t n)
     forget_content_allocation(p);
 
     if (!dbg_on()) {
-        return P4_G2H(p4pc_ee_heap_realloc(heap_reent(), P4_H2G(p), (uint32_t)n));
+        if (ovf_owns(p)) {                                                     /* an overflow block: it stays where it is when it already holds n bytes (retail
+                                                                                  * realloc never moves a block that shrinks; relocated files keep absolute pointers into it) */
+            if (n != 0 && n <= ovf_usable(p)) return p;
+            if (n != 0 && ovf_grow(p, n)) return p;                              /* grown in place into a free neighbour, as dlmalloc does */
+            void *moved = heap_raw_malloc(n);
+            if (moved) {
+                const size_t keep = ovf_usable(p);
+                static unsigned logged;
+                if (logged < 16) { ++logged; fprintf(stderr, "p4pc: realloc moved an overflow block 0x%08x (%zu bytes) to 0x%08x (%zu bytes): absolute pointers inside it are stale%c", (unsigned)P4_H2G(p), keep, (unsigned)P4_H2G(moved), n, 10); }
+                memcpy(moved, p, keep < n ? keep : n); ovf_free(p);
+            }
+            return moved;
+        }
+        void *grown = P4_G2H(p4pc_ee_heap_realloc(heap_reent(), P4_H2G(p), (uint32_t)n));
+        if (grown && grown != p) { heap_trace_free(p); heap_trace_alloc("realloc-moved", grown, n); }
+        if (grown || !ovf_host || !p || n == 0) return grown;
+        {                                                                       /* the retail heap cannot grow it: copy into the arena */
+            void *moved = ovf_alloc(n);
+            if (moved) {
+                const size_t old = (P4_G32(P4_H2G(p) - 4u) & ~3u) - 4u;
+                memcpy(moved, p, old < n ? old : n);
+                heap_raw_free(p);
+            }
+            return moved;
+        }
     }
     if (p == NULL) {
         return p4_malloc(n);
@@ -335,8 +566,13 @@ static inline __attribute__((always_inline)) void *p4_realloc(void *p, size_t n)
 }
 
 static inline __attribute__((always_inline)) void *p4_calloc(size_t count, size_t size) {
-    if (!dbg_on())
-        return P4_G2H(p4pc_ee_heap_calloc(heap_reent(), (uint32_t)count, (uint32_t)size));
+    if (!dbg_on()) {
+        void *zeroed = P4_G2H(p4pc_ee_heap_calloc(heap_reent(), (uint32_t)count, (uint32_t)size));
+        if (zeroed || !ovf_host) return zeroed;
+        zeroed = ovf_alloc((size_t)(uint32_t)((uint32_t)count * (uint32_t)size));
+        if (zeroed) memset(zeroed, 0, (size_t)(uint32_t)((uint32_t)count * (uint32_t)size));
+        return zeroed;
+    }
     void *p = p4_malloc(count * size);
 
     if (p != NULL) {
@@ -388,12 +624,14 @@ void p4pc_heap_free(void *p) {
 
 /* _malloc_r(reent, n). */
 uint8_t *func_0043ef80(void *reent, int32_t n) {
-    return dbg_on() ? p4_malloc((uint32_t)n)
-                    : P4_G2H(p4pc_ee_heap_malloc(P4_H2G(reent), (uint32_t)n));
+    if (dbg_on()) return p4_malloc((uint32_t)n);
+    uint8_t *p = P4_G2H(p4pc_ee_heap_malloc(P4_H2G(reent), (uint32_t)n));
+    return p ? p : ovf_alloc((size_t)(uint32_t)n);
 }
 
 /* _free_r(reent, p). */
 void func_0043e170(void *reent, uint8_t *p) {
     if (dbg_on()) p4_free(p);
+    else if (ovf_owns(p)) ovf_free(p);
     else p4pc_ee_heap_free(P4_H2G(reent), P4_H2G(p));
 }

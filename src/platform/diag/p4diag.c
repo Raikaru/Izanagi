@@ -79,8 +79,9 @@ static struct {
     uint64_t audio_window_callbacks;
     uint64_t audio_render_max_ns, audio_gap_max_ns, audio_lock_max_ns;
     float audio_peak, audio_peak_total;
-    uint32_t audio_period_us;
-    int audio_device;
+    uint32_t audio_period_us, audio_burst_us, audio_request_us, audio_group_us, audio_fill_us;
+    uint64_t audio_xruns, audio_starved, audio_grown, audio_device_callbacks;
+    int audio_device, audio_aaudio;
     char build[200];
 } D = {.active = -1};
 
@@ -966,6 +967,15 @@ static void poll_audio(uint64_t now)
     }
     D.audio_device = 1;
     D.audio_period_us = a.period_us;
+    D.audio_aaudio = a.aaudio;
+    D.audio_burst_us = a.burst_us;
+    D.audio_request_us = a.request_us;
+    D.audio_group_us = a.group_us;
+    D.audio_fill_us = a.fill_us;
+    D.audio_xruns = a.xruns;
+    D.audio_starved = a.starved;
+    D.audio_grown = a.grown;
+    D.audio_device_callbacks = a.device_callbacks;
     D.audio_late = a.late;
     D.audio_slow = a.slow;
     D.audio_locks = a.lock_waits;
@@ -995,6 +1005,9 @@ static void poll_audio(uint64_t now)
         if (e->kind == P4SND_DIAG_LATE) {
             say("audio underrun? t=%.1fs area=\"%s\": the device callback came %.1f ms after the last one (device buffer %.1f ms)", seconds(e->t_ns), area,
                 (double)e->a_us / 1000.0, (double)e->b_us / 1000.0);
+        } else if (e->kind == P4SND_DIAG_XRUN) {
+            say("audio underrun t=%.1fs area=\"%s\": the output ran short %u time(s) (the device's underruns, or a callback the ring could not fill); the device buffer is now %.1f ms", seconds(e->t_ns),
+                area, (unsigned)e->a_us, (double)e->b_us / 1000.0);
         } else if (e->kind == P4SND_DIAG_STARVE) {
             say("audio stream gap t=%.1fs area=\"%s\": a sound stream (category %u) ran dry for %.1f ms and then had data again", seconds(e->t_ns), area,
                 (unsigned)e->b_us, (double)e->a_us / 1000.0);
@@ -1022,6 +1035,12 @@ static void print_audio_window(uint64_t now)
         (double)D.audio_peak, D.audio_callbacks_seen != 0 ? (double)D.audio_render_ns / (double)D.audio_callbacks_seen / 1e6 : 0.0,
         (double)D.audio_render_max_ns / 1e6, (double)D.audio_gap_max_ns / 1e6, (double)D.audio_period_us / 1000.0, (unsigned long long)D.audio_stream_gaps,
         (double)D.audio_stream_gap_max_ns / 1e6);
+    if (D.audio_aaudio) {
+        say("audio output t=%.0fs: AAudio callbacks=%llu burst=%.1fms buffer=%.1fms request=%.1fms request-group=%.1fms ring-fill=%.1fms underruns: device=%llu ring=%llu grown=%llu longest-wait-between-requests=%.1fms",
+            seconds(now), (unsigned long long)D.audio_device_callbacks, (double)D.audio_burst_us / 1000.0, (double)D.audio_period_us / 1000.0, (double)D.audio_request_us / 1000.0, (double)D.audio_group_us / 1000.0,
+            (double)D.audio_fill_us / 1000.0, (unsigned long long)D.audio_xruns, (unsigned long long)D.audio_starved, (unsigned long long)D.audio_grown,
+            (double)D.audio_gap_max_ns / 1e6);
+    }
     D.audio_window_callbacks = D.audio_callbacks_seen;
     D.audio_render_max_ns = D.audio_gap_max_ns = D.audio_lock_max_ns = D.audio_stream_gap_max_ns = 0;
     D.audio_peak = 0.0f;

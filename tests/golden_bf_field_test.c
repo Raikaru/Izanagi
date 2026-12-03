@@ -99,8 +99,18 @@ int main(void)
             CHECK(p4_golden_bf_field_call(sched[i].id, &result, &params) && result == 1 && params == sched[i].params);
             CHECK(returns == sched[i].answers && (!sched[i].answers || returned == 0) && slot_reads == 0);
         }
-        /* still refused by name: 140, 4166, 12359, 12365, the quiz/channel family */
-        static const uint32_t refused[] = {140, 4166, 12359, 12365, 161, 163, 169, 178, 182, 186};
+        /* the first-days commands (bf-first-days-golden-only-commands.md): argument counts and the absent-object answers; none yields */
+        static const struct { uint32_t id; int32_t params; int answers; int32_t value; } first[] = {
+            {125, 0, 0, 0}, {126, 0, 0, 0}, {127, 0, 0, 0}, {128, 1, 0, 0}, {130, 0, 0, 0}, {138, 0, 1, 2}, {140, 2, 0, 0}, {176, 0, 1, 0}, {189, 0, 0, 0}, {190, 0, 0, 0}, {191, 2, 0, 0},
+            {4156, 0, 0, 0}, {4158, 0, 0, 0}, {4159, 0, 0, 0}, {4160, 2, 0, 0}, {4161, 1, 0, 0}, {4164, 2, 0, 0}, {4165, 1, 0, 0}, {4175, 0, 1, 0}, {12364, 3, 1, 0}};
+        for (unsigned i = 0; i < sizeof first / sizeof first[0]; ++i) {
+            result = 7; params = -5; returns = 0; returned = -1; slot_reads = 0;
+            CHECK(p4_golden_bf_field_registered(first[i].id >> 12, first[i].id & 0xfff));
+            CHECK(p4_golden_bf_field_call(first[i].id, &result, &params) && result == 1 && params == first[i].params);
+            CHECK(returns == first[i].answers && (!first[i].answers || returned == first[i].value) && slot_reads == 0);
+        }
+        /* still refused by name: 4166, 12359, 12365, the quiz/channel family */
+        static const uint32_t refused[] = {4166, 12359, 12365, 161, 163, 169, 178, 182, 186};
         for (unsigned i = 0; i < sizeof refused / sizeof refused[0]; ++i) CHECK(!p4_golden_bf_field_registered(refused[i] >> 12, refused[i] & 0xfff));
         /* 12355 / 12360: the exact ten-dword array */
         CHECK(p4_golden_bf_field_registered(3, 0x43) && p4_golden_bf_field_registered(3, 0x48));

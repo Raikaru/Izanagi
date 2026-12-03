@@ -68,6 +68,7 @@ int p4gl_atomic_test_current_key(void);
 unsigned p4gl_atomic_test_program_builds(void);
 uint32_t p4gl_atomic_test_program(int key);
 int p4gl_atomic_test_select(int key);
+unsigned p4gl_atomic_test_program_count(void);
 int32_t func_00401b80(void);
 void calendarDrawBackdrop(void *node, void *work);
 
@@ -1477,13 +1478,70 @@ static void frame_raster_frame(void)
     im2d_rect(0.0f, 0.0f, 128.0f, 128.0f, 1.0f, 0.0f, 0.0f, 0);
     func_003f5070(P4GL_RS_TEXTURERASTER, P4_H2G(drawRaster));
     func_003f5070(P4GL_RS_TEXTUREFILTER, SMOKE_FILTER_NEAREST);
-    im2d_rect(128.0f, 128.0f, 256.0f, 256.0f, 1.0f, 1.0f, 1.0f, 1);
+    {
+        const uint32_t address = p4gl_render_state_or(P4GL_RS_TEXTUREADDRESS, 0u);
+
+        func_003f5070(P4GL_RS_TEXTUREADDRESS, 3); /* clamp: u and v 1 are past the frame, which the game addresses as the part of a 1024x512 raster */
+        im2d_rect(128.0f, 128.0f, 256.0f, 256.0f, 1.0f, 1.0f, 1.0f, 1);
+        func_003f5070(P4GL_RS_TEXTUREADDRESS, address);
+    }
     func_003f5070(P4GL_RS_TEXTURERASTER, 0);
     if (p4gl_readback_rgba(FRAME, FRAME, rgba) == 0) {
         expect_rgb(rgba, 10, 10, 255, 0, 0, "frame: the source red rectangle");
         expect_rgb(rgba, 140, 140, 255, 0, 0, "frame: copy shows the red corner at its top left");
         expect_rgb(rgba, 140, 250, 0, 0, 0, "frame: copy is dark at its bottom left (not flipped)");
         expect_rgb(rgba, 250, 140, 0, 0, 0, "frame: copy is dark at its top right");
+    }
+    free(rgba);
+}
+
+/* The frame rasters are declared 1024x512, as the retail sky rasters are (the game reads that size, and the title's menu-to-title cross-fade samples the previous
+ * frame with the constant coordinates u 0..640/1024, v 0..448/512 over the whole frame), while their texture is the frame itself: a quad over the whole target
+ * that reads the draw raster with those coordinates is a 1:1 copy, not the 1.6x/1.14x zoom of the corner that coordinates relative to the texture would be. */
+static void frame_uv_convention(void)
+{
+    const P4RwRaster *drawRaster = (const P4RwRaster *)P4_G2H(P4_G32(0x007649F4u));
+    const P4RwRaster *displayRaster = (const P4RwRaster *)P4_G2H(P4_G32(0x007649F0u));
+    uint8_t *rgba = malloc((size_t)FRAME * FRAME * 4u);
+    uint32_t address;
+    P4Sky2Vertex v[4];
+    const float cx[4] = {0.0f, (float)FRAME, 0.0f, (float)FRAME};
+    const float cy[4] = {0.0f, 0.0f, (float)FRAME, (float)FRAME};
+
+    if (rgba == NULL) {
+        fail("frame uv buffer");
+        return;
+    }
+    if (drawRaster->width != 1024 || drawRaster->height != 512 || displayRaster->width != 1024 || displayRaster->height != 512) {
+        fail("frame uv: the frame rasters are declared with the retail sky raster size, 1024x512");
+    }
+    p4gl_glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    func_003f5070(P4GL_RS_TEXTURERASTER, 0);
+    im2d_rect(0.0f, 0.0f, 128.0f, 128.0f, 1.0f, 0.0f, 0.0f, 0); /* a red quarter at the top left */
+    func_003f5070(P4GL_RS_TEXTURERASTER, P4_H2G(drawRaster));
+    func_003f5070(P4GL_RS_TEXTUREFILTER, SMOKE_FILTER_NEAREST);
+    address = p4gl_render_state_or(P4GL_RS_TEXTUREADDRESS, 0u);
+    func_003f5070(P4GL_RS_TEXTUREADDRESS, 3);
+    memset(v, 0, sizeof v);
+    for (int i = 0; i < 4; i++) {
+        v[i].x = cx[i];
+        v[i].y = cy[i];
+        v[i].camZ = 1.0f;
+        v[i].recipZ = 1.0f;
+        v[i].u = cx[i] / (float)FRAME * (640.0f / 1024.0f);
+        v[i].v = cy[i] / (float)FRAME * (448.0f / 512.0f);
+        v[i].r = v[i].g = v[i].b = v[i].a = 255.0f;
+    }
+    if (func_0040c0f0(SMOKE_PRIM_TRISTRIP, (uint8_t *)v, 4) != 1) {
+        fail("frame uv: the full-frame read");
+    }
+    func_003f5070(P4GL_RS_TEXTUREADDRESS, address);
+    func_003f5070(P4GL_RS_TEXTURERASTER, 0);
+    if (p4gl_readback_rgba(FRAME, FRAME, rgba) == 0) {
+        expect_rgb(rgba, 100, 100, 255, 0, 0, "frame uv: the red quarter is where it was (a 1:1 copy)");
+        expect_rgb(rgba, 150, 100, 0, 0, 0, "frame uv: nothing right of the red quarter (a zoomed copy would be red to 205)");
+        expect_rgb(rgba, 100, 150, 0, 0, 0, "frame uv: nothing below the red quarter");
     }
     free(rgba);
 }
@@ -1856,6 +1914,15 @@ static uint8_t *matfx_atomic(uint8_t *material, const float *uv2)
     return atomic;
 }
 
+/* The same atomic with its frame moved along x: its model-view-projection differs from every other draw's, so the flush sends the packed values. */
+static uint8_t *matfx_atomic_moved(uint8_t *material, float dx)
+{
+    uint8_t *atomic = matfx_atomic(material, NULL);
+
+    put_f32(P4_G2H(P4_G32(P4_H2G(atomic) + 4)), 128, dx); /* the frame's LTM position (the LTM is at +80, its pos at +48) */
+    return atomic;
+}
+
 static uint8_t *matfx_sector(uint8_t *material, const float *uv2)
 {
     uint8_t *sector = p4t_galloc(144, 16);
@@ -2157,12 +2224,13 @@ static void matfx_dual_texture(void)
             int keys[2];
             uint32_t handles[4];
             unsigned builds;
+            int moves = 0;
 
             put_u32(record, 0x80, 0);
-            expect_int(p4gl_atomic_draw(matfx_atomic(envMaterial, NULL)), 1, "atomic programs: plain draw");
+            expect_int(p4gl_atomic_draw(matfx_atomic_moved(envMaterial, 0.001f * (float)++moves)), 1, "atomic programs: plain draw");
             keys[0] = p4gl_atomic_test_current_key();
             put_u32(record, 0x80, 2);
-            expect_int(p4gl_atomic_draw(matfx_atomic(envMaterial, NULL)), 1, "atomic programs: environment-map draw");
+            expect_int(p4gl_atomic_draw(matfx_atomic_moved(envMaterial, 0.001f * (float)++moves)), 1, "atomic programs: environment-map draw");
             keys[1] = p4gl_atomic_test_current_key();
             for (int i = 0; i < 2; i++) {
                 if (keys[i] < 0 || keys[i] > 127 || !p4gl_atomic_test_select(keys[i] + 1)) {
@@ -2177,11 +2245,13 @@ static void matfx_dual_texture(void)
             builds = p4gl_atomic_test_program_builds();
             for (int round = 0; round < 3; round++) {
                 put_u32(record, 0x80, 0);
-                expect_int(p4gl_atomic_draw(matfx_atomic(envMaterial, NULL)), 1, "atomic programs: plain draw again");
+                expect_int(p4gl_atomic_draw(matfx_atomic_moved(envMaterial, 0.001f * (float)++moves)), 1, "atomic programs: plain draw again");
                 put_u32(record, 0x80, 2);
-                expect_int(p4gl_atomic_draw(matfx_atomic(envMaterial, NULL)), 1, "atomic programs: environment-map draw again");
+                expect_int(p4gl_atomic_draw(matfx_atomic_moved(envMaterial, 0.001f * (float)++moves)), 1, "atomic programs: environment-map draw again");
             }
             expect_int((int)(p4gl_atomic_test_program_builds() - builds), 0, "atomic programs: a drawn state builds its program once");
+            /* Every program that exists was built: a write into the wrong program's slot makes a program out of an unbuilt one (a garbage handle) or unmakes a built one. */
+            expect_int((int)p4gl_atomic_test_program_count(), (int)p4gl_atomic_test_program_builds(), "atomic programs: only built programs exist");
             for (int i = 0; i < 2; i++) {
                 if (keys[i] >= 0) {
                     expect_int(p4gl_atomic_test_program(keys[i]) == handles[2 * i], 1, "atomic programs: a draw keeps its own program");
@@ -2355,6 +2425,7 @@ static void draw_frame(P4RwRaster *tex, const P4TmxImage *img, const char *png)
     func_003f5070(P4GL_RS_TEXTURERASTER, 0);
     border_frame(tex, img);
     frame_raster_frame();
+    frame_uv_convention();
     ptank_frame(tex, img);
     im3d_frame(tex, img, png);
     affine_colour_frame();

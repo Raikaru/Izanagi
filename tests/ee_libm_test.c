@@ -8,7 +8,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "p4pc/eefloat.h"
 #include "p4pc/hostmath.h"
+#include "ee_add_inline_fn.h"
 #include "ee_libm_expect.h"
 
 float func_0044b7b0(float x);           /* sinf */
@@ -120,6 +122,168 @@ static int check_native_coefficients(void)
     return bad;
 }
 
+/* The add and subtract the game runs (tests/ee_add_inline_fn.c through the launcher: the inline host adder, tools/ee_float_cc.py mode addhw) against the integer
+ * guard-bit adder p4pc_ee_add_bits, bit for bit: every exponent pair with mantissa patterns that exercise the dropped bits and all four sign combinations, then
+ * random patterns of six kinds (any bits, the range games use, around denormals, around overflow, the edge values, sparse mantissas) and near-cancelling pairs. */
+float p4t_ee_add(float a, float b);
+float p4t_ee_sub(float a, float b);
+float p4t_ee_chain(float a, float b, float c);
+
+static uint64_t add_rng = 0x9E3779B97F4A7C15ull;
+static unsigned long add_checked, add_failed;
+
+static uint32_t add_next(void)
+{
+    add_rng ^= add_rng << 13;
+    add_rng ^= add_rng >> 7;
+    add_rng ^= add_rng << 17;
+    return (uint32_t)(add_rng >> 16);
+}
+
+static uint32_t add_operand(int kind)
+{
+    static const uint32_t edge[] = {0x00000000u, 0x80000000u, 0x00000001u, 0x007FFFFFu, 0x00800000u, 0x80800000u, 0x3F800000u, 0xBF800000u, 0x40000000u,
+                                    0x7F7FFFFFu, 0xFF7FFFFFu, 0x7F800000u, 0x7FFFFFFFu, 0xFFFFFFFFu, 0x7E800000u, 0x01000000u, 0x7F000000u, 0x3F7FFFFFu};
+    const uint32_t r = add_next();
+
+    switch (kind) {
+    case 0:
+        return r;
+    case 1:
+        return (r & 0x807FFFFFu) | ((100u + add_next() % 56u) << 23);
+    case 2:
+        return (r & 0x807FFFFFu) | ((add_next() % 5u) << 23);
+    case 3:
+        return (r & 0x807FFFFFu) | ((250u + add_next() % 6u) << 23);
+    case 4:
+        return edge[r % (sizeof edge / sizeof edge[0])];
+    default: {
+        const uint32_t m = (r & 1u) ? 0u : (add_next() & add_next() & 0x7FFFFFu);
+
+        return (r & 0x80000000u) | ((add_next() % 256u) << 23) | m;
+    }
+    }
+}
+
+static void add_check(uint32_t a, uint32_t b)
+{
+    const uint32_t wa = p4pc_ee_add_bits(a, b);
+    const uint32_t ws = p4pc_ee_sub_bits(a, b);
+    const uint32_t ga = bits(p4t_ee_add(from_bits(a), from_bits(b)));
+    const uint32_t gs = bits(p4t_ee_sub(from_bits(a), from_bits(b)));
+
+    add_checked += 2;
+    if (ga != wa || gs != ws) {
+        if (add_failed < 12) {
+            printf("ee_libm_test: add(%08x, %08x) = %08x expected %08x; sub = %08x expected %08x\n", (unsigned)a, (unsigned)b, (unsigned)ga, (unsigned)wa,
+                   (unsigned)gs, (unsigned)ws);
+        }
+        add_failed++;
+    }
+}
+
+/* The table of the inlined adder (src/platform/ee_float.c) against its definition: for d = the first operand's exponent field minus the second's, the first
+ * operand's mask is at d + 255 and the second's at 511 + d + 255; an operand whose exponent is s + 1 or more below the other's (s >= 1) keeps the bits from s up, from
+ * s = 24 nothing, and any other operand all its bits. */
+extern const uint32_t p4pc_ee_addmask[1022];
+
+static uint32_t addmask_of(int own_minus_other)
+{
+    const int s = -own_minus_other - 1;
+
+    return own_minus_other >= -1 ? 0xFFFFFFFFu : (s >= 24 ? 0u : 0xFFFFFFFFu << s);
+}
+
+static int test_addmask(void)
+{
+    int d, bad = 0;
+
+    for (d = -255; d <= 255; d++) {
+        if (p4pc_ee_addmask[d + 255] != addmask_of(d) || p4pc_ee_addmask[511 + d + 255] != addmask_of(-d)) {
+            printf("ee_libm_test: p4pc_ee_addmask for d = %d is %08x/%08x, expected %08x/%08x\n", d, (unsigned)p4pc_ee_addmask[d + 255],
+                   (unsigned)p4pc_ee_addmask[511 + d + 255], (unsigned)addmask_of(d), (unsigned)addmask_of(-d));
+            bad = 1;
+        }
+    }
+    return bad;
+}
+
+static int test_inline_add(void)
+{
+    static const uint32_t mant[] = {0u, 1u, 2u, 0x7FFFFFu, 0x7FFFFEu, 0x400000u, 0x3FFFFFu, 0x155555u, 0x2AAAAAu, 0x000100u, 0x7FF000u};
+    unsigned ea, eb, ma, mb, i;
+    int kind, kb;
+
+    for (ea = 0; ea < 256; ea++) {
+        for (eb = 0; eb < 256; eb++) {
+            for (ma = 0; ma < sizeof mant / sizeof mant[0]; ma++) {
+                for (mb = 0; mb < sizeof mant / sizeof mant[0]; mb++) {
+                    const uint32_t a = (ea << 23) | mant[ma];
+                    const uint32_t b = (eb << 23) | mant[mb];
+
+                    add_check(a, b);
+                    add_check(a | 0x80000000u, b);
+                    add_check(a, b | 0x80000000u);
+                    add_check(a | 0x80000000u, b | 0x80000000u);
+                }
+            }
+        }
+    }
+    for (kind = 0; kind < 6; kind++) {
+        for (kb = 0; kb < 6; kb++) {
+            for (i = 0; i < 1500000u; i++) {
+                const uint32_t a = add_operand(kind);
+                const uint32_t b = add_operand(kb);
+
+                add_check(a, b);
+                add_check(a, a ^ (add_next() & 0x807FFFFFu & (0u - (add_next() & 1u))));   /* nearly equal magnitudes: cancellation */
+            }
+        }
+    }
+    for (i = 0; i < 3000000u; i++) {
+        const uint32_t a = add_operand((int)(add_next() % 6u));
+        const uint32_t b = add_operand((int)(add_next() % 6u));
+        const uint32_t c = add_operand((int)(add_next() % 6u));
+        const uint32_t want = p4pc_ee_sub_bits(p4pc_ee_add_bits(a, b), c);
+
+        add_checked++;
+        if (bits(p4t_ee_chain(from_bits(a), from_bits(b), from_bits(c))) != want) {
+            if (add_failed < 12) {
+                printf("ee_libm_test: (a+b)-c of %08x %08x %08x differs from %08x\n", (unsigned)a, (unsigned)b, (unsigned)c, (unsigned)want);
+            }
+            add_failed++;
+        }
+    }
+    /* one constant operand: the launcher's c1 / c2 adders */
+    for (kind = 0; kind < 6; kind++) {
+        unsigned c;
+
+        for (c = 0; c < p4t_ee_const_count; c++) {
+            const uint32_t kb = bits(p4t_ee_consts[c].k);
+
+            for (i = 0; i < 400000u; i++) {
+                const uint32_t a = add_operand(kind);
+                const uint32_t got[4] = {bits(p4t_ee_consts[c].ak(from_bits(a))), bits(p4t_ee_consts[c].ka(from_bits(a))), bits(p4t_ee_consts[c].sak(from_bits(a))),
+                                         bits(p4t_ee_consts[c].ska(from_bits(a)))};
+                const uint32_t want[4] = {p4pc_ee_add_bits(a, kb), p4pc_ee_add_bits(kb, a), p4pc_ee_sub_bits(a, kb), p4pc_ee_sub_bits(kb, a)};
+                int w;
+
+                for (w = 0; w < 4; w++) {
+                    add_checked++;
+                    if (got[w] != want[w]) {
+                        if (add_failed < 12) {
+                            printf("ee_libm_test: constant %08x form %d with %08x = %08x, expected %08x\n", (unsigned)kb, w, (unsigned)a, (unsigned)got[w], (unsigned)want[w]);
+                        }
+                        add_failed++;
+                    }
+                }
+            }
+        }
+    }
+    printf("ee_libm_test: inline add/sub %lu results, %lu differ\n", add_checked, add_failed);
+    return add_failed != 0;
+}
+
 int main(void)
 {
     static struct row rows[] = {
@@ -135,6 +299,8 @@ int main(void)
         return 77;
     }
     bad |= check_native_coefficients();
+    bad |= test_addmask();
+    bad |= test_inline_add();
     for (i = 0; i < 7; i++) {
         h[i] = 2166136261u;
     }

@@ -18,7 +18,7 @@ Status: **census measured, stage-A answers proposed**; reference and test: `test
 | `n010_002_yoru.bf` | 4175 (1) |
 | `e102_001a.bf` | 12356 (2), 12357 (2) |
 
-The BF compatibility gate refuses a whole script at load when one call is unimplemented, so each row above is a script that **cannot start** until every id of its row has an entry: `f008.bf` (126, 128, 140, 4160, 4161) is the next stall after the prologue; `f006.bf`, `f007.bf` (Junes) and `f011.bf` follow; every NPC conversation that turns an NPC calls 4160 / 4161 (212 of the 555 call sites each).
+The BF compatibility gate refuses a whole script at load when one call is unimplemented, so each row above is a script that **cannot start** until every id of its row has an entry: `f008.bf` (126, 128, 140, 4160, 4161) is the next stall after the prologue; `f006.bf` (school), `f007.bf` (house) and `f011.bf` follow; every NPC conversation that turns an NPC calls 4160 / 4161 (212 of the 555 call sites each).
 
 ## 2. The commands
 

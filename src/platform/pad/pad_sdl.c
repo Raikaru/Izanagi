@@ -1027,7 +1027,8 @@ void p4pc_pad_set_nav(int (*blocked)(void *, float, float, float, float), int (*
 static uint32_t walkRead32(void *user, uint32_t addr)
 {
     (void)user;
-    if (addr < 0x00100000u || addr > 0x01FFFFFCu) {
+    /* The retail RAM, and in Golden mode the heap overflow arena (kernel_heap.c: a guest window at 0x20000000, 128 MiB) where the field's work records land once the retail heap is full */
+    if ((addr < 0x00100000u || addr > 0x01FFFFFCu) && !(addr >= 0x20000000u && addr <= 0x27FFFFFCu)) {
         return 0;
     }
     return *(volatile uint32_t *)P4_G2H(addr);

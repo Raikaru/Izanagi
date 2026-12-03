@@ -107,4 +107,11 @@ bound at the event, before the new surface existed, was bound to nothing, and ev
 The render thread therefore keeps a bind wanted from a failed swap or the resume event until a make-current has left a drawable bound (`src/render/p4gl_surface.h`,
 `tests/surface_rebind_test.c`), and the log says when it waited (`the window has no surface yet`) and when it bound (`the context is bound to the window's new surface`).
 
+A bind is a release followed by a make-current. SDL's `SDL_GL_MakeCurrent` returns at once, touching nothing, when the calling thread already has that window and context
+current, which is what the render thread believes after Android destroyed the surface under it: the plain make-current left the context bound to the destroyed surface,
+`eglGetCurrentSurface` still returned it, the bind was reported as found, and every swap after it failed with `EGL_BAD_SURFACE` in a loop (v0.1.5 on a Realme 9 Pro: the picture
+never came back after leaving the app). Now the context is released first, so the make-current binds whatever surface the window has now, or none, which the thread waits for.
+If thirty binds that found a surface in a row (about a second of frames) are each followed by a failed swap, the thread asks for the GL context to be built again on the window's current surface (the
+recovery of a lost context; the log says `the GL context is built again`), and each rebuild that does not help doubles the number of binds before the next, up to 16 times.
+
 The nightly run repeats the 64-bit scene gates with `P4PC_RENDER_THREAD=1`.

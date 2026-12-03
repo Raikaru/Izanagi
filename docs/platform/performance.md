@@ -246,7 +246,9 @@ thread needs for them. Each saving below has an environment switch (`=0` restore
   into, and so what is evicted, is unchanged). A skinned upload no longer blends normals for a geometry that has none (the vertex's normal is zero; no shader reads it),
   and keeps each mesh's texture coordinates and colours, which a pose does not change, beside the entry, copied per vertex instead of recomputed, while the prelit and
   texture-coordinate bytes they came from are unchanged (compared on every upload, so a game that rewrites its prelit colours is noticed): `P4PC_SKIN_FAST=0` computes
-  everything every frame as before. The Im2D bounding box and colour are computed only for a draw that is logged (`p4gl_drawlog_wanted`), and the recorded fixed-function state
+  everything every frame as before. The blend of a skinned vertex is done four floats at a time (`src/render/p4gl_skin.h`: x, y, z are the lanes of one SSE2/NEON vector,
+  the same multiplies and adds in the same order as the scalar expression, no fused multiply-add, so every lane is the scalar result's bits in the EE float mode and in round-to-nearest;
+  `skin_simd` compares the two kernels bit for bit on random matrices, weights and vertices): `P4PC_SKIN_SIMD=0` runs the scalar kernel. The Im2D bounding box and colour are computed only for a draw that is logged (`p4gl_drawlog_wanted`), and the recorded fixed-function state
   (blend, depth, cull, masks, enables) is compared with the driver's only after something recorded it.
 
 ## GL state and draw windows
@@ -300,6 +302,8 @@ A flip passes one 60 Hz tick when the game thread's work for it is longer than 1
 how busy the core looked in the last few milliseconds, and the game thread sleeps for the part of each frame it does not need: a core that was busy 45 % of the time is given the clock for 45 %, the work
 takes longer, and the flip lands nearer the tick. Touching the screen makes the system raise the clock for a moment (touch boost), so a player saw full speed only while turning the on-screen pad
 (public issue #14). `include/p4pc/clock_hold.h` watches the work of each flip (`p4pc_flip_observer`): when a tenth of the last two seconds' flips took more than 10 ms, `p4pc_clock_hold` is set and the
-frame waits in `src/platform/kernel_thread.c` (only those of up to 40 ms) are spun instead of slept, so the core is busy all the time and gets the clock the work needs. It is released after ten seconds in which
-that stopped being so; a phone whose flips take 4 to 8 ms never starts it. `P4PC_CLOCK_HOLD=0` turns it off, `=1` holds always. The log says `clock hold on/off` when it changes and, every ten seconds,
+frame waits in `src/platform/kernel_thread.c` (only those of up to 40 ms) are spun instead of slept, so the core is busy all the time and gets the clock the work needs. A spinning core costs
+battery and heat, so the hold lasts as long as the need was seen: a cluster of heavy flips (an area load, a battle start) is held for three seconds after its last heavy flip; heavy flips that come back
+within thirty seconds of the hold's end, or that keep coming through its first three seconds, prove a slow clock and the hold lasts ten seconds past the last of them, as before. A phone whose flips take 4
+to 8 ms never starts it. `P4PC_CLOCK_HOLD=0` turns it off, `=1` holds always. The log says `clock hold on/off` when it changes and, every ten seconds,
 `cores flip N: game cpuX at M MHz mean (lowest, max); render ...`, which shows whether the game and render threads sat on a slow core at a low clock.

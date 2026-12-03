@@ -21,6 +21,15 @@
 
 #include "p4pc/os.h"
 
+/* The unit's delta-time hooks (overrides/00451430.c, 00451cf0.c; src/platform/dt.c): the mode is off here, every update is a tick. */
+float p4_dt = 1.0f;
+int32_t p4_dt_ticks = 1;
+int32_t p4_dt_active = 0;
+int p4dt_task_runs_sub(const char *name) { (void)name; return 1; }
+void p4dt_pad_live(uint8_t *out) { (void)out; }
+void p4dt_probe_task_begin(const void *task) { (void)task; }
+void p4dt_probe_task_end(const void *task) { (void)task; }
+
 /* The unit reads gp-relative globals, the allocator slots and strings as linker symbols at retail
  * addresses on the i386 build (the 64-bit build rewrites them to guest-block accesses). */
 #ifndef P4_GUEST64

@@ -21,6 +21,8 @@
 #include "platform/config/support_page.h"
 #include "platform/golden/golden_cpk_vfs.h"
 #include "platform/golden/golden_bgm.h"
+extern uint32_t p4pc_heap_break_used(uint32_t *capacity);
+extern int p4pc_heap_overflow_enable(size_t bytes);
 #include "platform/golden/golden_watchdog.h"
 #include "p4pc/golden_composed.h"
 #include "p4pc/vfs_source.h"
@@ -219,7 +221,7 @@ int main(int argc, char **argv) {
         }
     }
     if (mode == P4_GAME_MODE_GOLDEN) p4_golden_cpk_vfs_set_bf_presence(p4_golden_vm_native_bf_present, NULL);
-    if (mode == P4_GAME_MODE_GOLDEN) p4_golden_cpk_vfs_set_bgm_builder(p4_golden_bgm_track_to_adx);
+    if (mode == P4_GAME_MODE_GOLDEN) { p4_golden_cpk_vfs_set_bgm_builder(p4_golden_bgm_track_to_adx); p4_golden_cpk_vfs_set_heap_probe(p4pc_heap_break_used); if (p4pc_heap_overflow_enable(128u << 20)) fprintf(stderr, "p4pc: Golden mode: the heap overflow arena could not be reserved\n"); }
     if (mode == P4_GAME_MODE_GOLDEN && p4_golden_cpk_vfs_start()) {
         fprintf(stderr, "p4pc: cannot mount the verified Golden archives\n");
         return 1;

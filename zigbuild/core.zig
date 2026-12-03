@@ -625,7 +625,7 @@ pub fn readOptions(b: *Build) Options {
         .debug_info = b.option([]const u8, "debug-info", "Debug info of every unit: g, g1, or none (P4_DEBUG_INFO)") orelse "g1",
         .auto_init = b.option([]const u8, "auto-init", "clang -ftrivial-auto-var-init mode: pattern or zero (P4_AUTO_INIT)"),
         .ee_float = b.option(bool, "ee-float", "Rewrite add/sub/div/sqrt in the decomp mirror to the EE's arithmetic (P4_EE_FLOAT)") orelse true,
-        .ee_float_ops = b.option([]const u8, "ee-float-ops", "Which rewrites tools/ee_float_cc.py applies (P4_EE_FLOAT_OPS)") orelse "div,sqrt,add",
+        .ee_float_ops = b.option([]const u8, "ee-float-ops", "Which rewrites tools/ee_float_cc.py applies (P4_EE_FLOAT_OPS)") orelse "div,sqrt,addhw",
         .rw_clean = b.option([]const u8, "rw-clean", "RenderWare clean subsystems to compile (config/rw_clean.json), comma-separated; empty: none (P4_RW_CLEAN; a lane's P4PC_RW_CLEAN is passed here)") orelse "",
         .port64 = b.option(bool, "port64", "Rewrite and compile the decomp mirror for the 64-bit model (P4_PORT64)") orelse true,
         .port64_opt = b.option([]const u8, "port64-opt", "Optimisation level of the 64-bit mirror (qualified P4_PORT64_OPT)") orelse "O2",
@@ -907,7 +907,8 @@ const p4port_sources_head = [_][]const u8{
     "src/platform/ee_bytes.c",                     "src/platform/ps2_dma.c",
     // 110-platform-shell
     "src/platform/config/p4cfg.c",                 "src/platform/config/game_mode.c",
-    "src/platform/config/p4iso.c",                "src/platform/pad/ps2_pad.c",
+    "src/platform/config/p4iso.c",                "src/platform/dt.c",                          "src/platform/dt_core.c",
+    "src/platform/pad/ps2_pad.c",
     "src/platform/pad/pad_sdl.c",                  "src/platform/pad/walk_script.c",             "src/platform/nav_probe.c",
     "src/platform/gport.c",                        "src/platform/diag/p4diag.c",
     "src/platform/diag/p4latency.c",               "src/platform/diag/p4latency_install.c",

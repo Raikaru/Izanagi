@@ -5,6 +5,8 @@
  * is looked up in the Golden-only command table (p4_golden_bf_field_*); every id the PS2 table implements takes the retail
  * path, and PS2 mode never leaves it. A Golden-mode command that neither implements stops by name, never a silent no-op. */
 #include "p4pc/golden_bf_field.h"
+extern s32 chkmemGetBytes(void);
+extern u32 p4pc_heap_break_used(u32 *capacity);
 u32 scrOpCallCommand(u8 *context)
 {
     ScrScriptWork *ctx;
@@ -26,7 +28,7 @@ u32 scrOpCallCommand(u8 *context)
     cmdId = ctx->instrContent[ctx->pc].opOperand16.sOperand;
     K_ASSERT(cmdId >= 0, 0x175);
     fullId = cmdId;
-    p4_golden_bf_trace(fullId, ctx->scrName, ctx->pc);
+    p4_golden_bf_trace(fullId, ctx->scrName, ctx->pc, chkmemGetBytes(), (s32)p4pc_heap_break_used(NULL));
     groupOffset = ((cmdId >> 12) & 0xFF) << 3;
     cmdId &= 0xFFF;
     inTable = 0;

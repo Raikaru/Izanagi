@@ -83,6 +83,11 @@ thread prints it:
 
 - `audio underrun? …`: a device callback came more than 1.75 buffer periods after the last one, so the device probably ran dry; the
   line gives the gap, the buffer, the time and the area. (SDL does not report underruns; this is how they are seen.)
+- `audio underrun t=…`: on Android's own AAudio output (`normal`, `low`): the device reported underruns, or the ring of mixed sound held less than one request; the line gives how many and the
+  device buffer after the output grew it. The `audio output t=…` line next to each `audio t=…` line gives the stream's burst, the device buffer, the longest run of back-to-back requests
+  ("request-group"), the ring's fill, the underruns (the device's and the ring's) and how often the sizes grew. On this output `late` counts those underruns, not the pattern of callbacks.
+- `P4PC_AAUDIO_BUFFER` / `P4PC_AAUDIO_FILL` (frames, Android's own AAudio output): the first device buffer and ring fill, instead of the ones chosen from the stream; for trying how the
+  output grows from a short start on a phone that does not underrun by itself. The growth on underruns still applies.
 - `audio slow render …`: a callback took 80% or more of the time of the audio it made: no margin left.
 - `audio lock wait …`: the callback waited 1 ms or more for the mixer lock, which the game thread held.
 - `audio stream gap …`: a sound stream (a voice line, music, a movie's sound) ran dry in the middle and then had data again, so the output had that much silence in it: a click or a

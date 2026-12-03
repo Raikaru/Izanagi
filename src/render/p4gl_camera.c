@@ -10,6 +10,7 @@
 
 #include "p4gl.h"
 #include "p4pc/platform.h"
+#include "p4pc/dt.h"
 #include "p4pc/capture_state.h"
 #include "p4pc/battle_live.h"
 #include "p4gl_gl.h"
@@ -634,6 +635,6 @@ int32_t func_003f79b0(void *pOut, void *pInOut, int32_t nI)
     p4pc_lockstep_frame(p4gl_context_capture_next);
     p4gl_context_present();
     p4pc_lockstep_presented();
-    p4pc_vsync_wait();
+    p4dt_flip();
     return 1;
 }

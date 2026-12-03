@@ -16,6 +16,49 @@ static _Noreturn void refuse(const char *id,const char *consumer,uint32_t messag
         detail?(unsigned)detail->token.code:0,detail && detail->open?detail->open:"binding");
     p4_package_boot_runtime_failed(reason);
 }
+/* A relocated record whose pointers were fixed up for another address (the guest relocated it in place inside the script buffer it came in, then the record was
+ * copied out: observed with the field bank of f008_002, a 91,305-byte record whose pointers are overflow-arena addresses while it lives in the retail heap). The
+ * old base is recovered from the first directory entry (the first dialog's data follows the directory and the 16-byte speaker header: base + count * 8 + 16) and
+ * every word of the relocation stream is moved to the record's own address. Stage-A deviation (docs/golden_mode/golden-stage-a-deviations.md). Returns 1 when moved. */
+static int heal_stale_relocation(uint8_t *bytes,uint32_t size,uint32_t address)
+{
+    if(bytes[28]!=1 || size<64) return 0;
+    const uint32_t count=(uint32_t)bytes[24]|(uint32_t)bytes[25]<<8|(uint32_t)bytes[26]<<16|(uint32_t)bytes[27]<<24;
+    if(!count || count>(size-32u)/8u) return 0;
+    const uint32_t base=address+32u;
+    uint32_t first;
+    memcpy(&first,bytes+32u+4u,4);                                               /* entry 0: {kind, data pointer} */
+    const uint32_t tail_start=count*8u+16u;
+    if(first>=base+tail_start && first<base+size-32u) return 0;                   /* consistent with the record's own address */
+    const uint32_t old_base=first-tail_start;
+    const uint32_t delta=base-old_base;
+    uint32_t roff,rsize;
+    memcpy(&roff,bytes+16,4); memcpy(&rsize,bytes+20,4);
+    if(roff>size || rsize>size-roff) return 0;
+    const uint8_t *cursor=bytes+roff,*end=cursor+rsize;
+    uint8_t *word=bytes+32;                                                      /* the relocation stream counts words from base */
+    uint32_t moved=0;
+    while(cursor<end) {
+        const uint8_t code=*cursor++;
+        uint32_t step;
+        if(!(code&1)) step=code>>1;
+        else if(!(code&2)) { if(cursor>=end) return 0; step=((uint32_t)code|(uint32_t)cursor[0]<<8)>>2; cursor+=1; }
+        else if(!(code&4)) { if(cursor+1>=end) return 0; step=((uint32_t)code|(uint32_t)cursor[0]<<8|(uint32_t)cursor[1]<<16)>>3; cursor+=2; }
+        else {
+            const uint32_t run=(code>>3)+2u;
+            for(uint32_t i=0;i<run;++i) {
+                word+=4; if(word+4>bytes+size) return 0;
+                uint32_t v; memcpy(&v,word,4); v+=delta; memcpy(word,&v,4); ++moved;
+            }
+            continue;
+        }
+        word+=(size_t)step*4u; if(word+4>bytes+size) return 0;
+        uint32_t v; memcpy(&v,word,4); v+=delta; memcpy(word,&v,4); ++moved;
+    }
+    fprintf(stderr,"Golden message record 0x%08x (%u bytes): %u pointers fixed up for another address (0x%08x) were moved to the record's own address (stage-A deviation)%c",
+            (unsigned)address,(unsigned)size,(unsigned)moved,(unsigned)old_base,10);
+    return 1;
+}
 static void open_record(const void *record,P4GoldenMessage *out,const char *consumer,uint32_t id)
 {
     if(!p4_guest_asset_buffer_contains(record,32))
@@ -25,8 +68,30 @@ static void open_record(const void *record,P4GoldenMessage *out,const char *cons
     const uint32_t size=(uint32_t)bytes[4]|(uint32_t)bytes[5]<<8|(uint32_t)bytes[6]<<16|(uint32_t)bytes[7]<<24;
     if(size<32 || !p4_guest_asset_buffer_contains(record,size))
         refuse("message.declared-span",consumer,id,NULL);
+    heal_stale_relocation((uint8_t *)record,size,address);
     const char *error=p4_golden_message_open_guest(bytes,size,address,out);
-    if(error) refuse(error,consumer,id,NULL);
+    if(error) {
+        /* the framing words of the refused record, for the diagnosis of a bank the parser rejects (no text) */
+        const uint32_t count=(uint32_t)bytes[24]|(uint32_t)bytes[25]<<8|(uint32_t)bytes[26]<<16|(uint32_t)bytes[27]<<24;
+        const size_t header=32+(size_t)count*8;
+        uint32_t words[4]={0,0,0,0};
+        if(header+16<=size) for(unsigned i=0;i<4;++i) words[i]=(uint32_t)bytes[header+4*i]|(uint32_t)bytes[header+4*i+1]<<8|(uint32_t)bytes[header+4*i+2]<<16|(uint32_t)bytes[header+4*i+3]<<24;
+        fprintf(stderr,"Golden message record refused (%s): guest 0x%08x size %u dialogs %u relocated %u speaker header %08x %08x %08x %08x%c",
+                error,(unsigned)address,(unsigned)size,(unsigned)count,(unsigned)bytes[28],(unsigned)words[0],(unsigned)words[1],(unsigned)words[2],(unsigned)words[3],10);
+        {   /* diagnosis: framing of the refused record */
+            uint32_t w[24];
+            memcpy(w,bytes,sizeof w);
+            fprintf(stderr,"Golden message record header words:");
+            for(unsigned i=0;i<8;++i) fprintf(stderr," %08x",(unsigned)w[i]);
+            fprintf(stderr," | entries:");
+            for(unsigned i=8;i<16;++i) fprintf(stderr," %08x",(unsigned)w[i]);
+            const uint32_t roff=(uint32_t)bytes[16]|(uint32_t)bytes[17]<<8|(uint32_t)bytes[18]<<16|(uint32_t)bytes[19]<<24;
+            fprintf(stderr," | reloc offset %u:",(unsigned)roff);
+            if(roff+32<=size) { uint32_t r[8]; memcpy(r,bytes+roff,sizeof r); for(unsigned i=0;i<8;++i) fprintf(stderr," %08x",(unsigned)r[i]); }
+            fprintf(stderr,"%c",10);
+        }
+        refuse(error,consumer,id,NULL);
+    }
 }
 /* Stage-A text admission (docs/golden_mode/golden-stage-a-deviations.md; docs/golden_mode/specs/re/message-bmd-golden-vs-ps2.md sections 4 and 5).
  * Golden's BMD record is the PS2 message record (same header, directory, page and label tables) and its text is the PS2 stream (ASCII bytes, 0x80.. pairs,

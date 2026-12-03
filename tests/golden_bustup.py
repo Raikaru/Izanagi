@@ -111,9 +111,10 @@ def sample_bilinear(src, sw, sh, x, y):
     return tuple(out)
 
 
-def transform_body(src, sw, sh, s, tx, ty, dw=PS2_BODY[0], dh=PS2_BODY[1], taps=2):
+def transform_body(src, sw, sh, s, tx, ty, dw=PS2_BODY[0], dh=PS2_BODY[1], taps=2, dest_row0=0, src_row0=0.0):
     """The Golden body placed on the PS2 canvas: destination (X, Y) takes the source at ((X - tx) / s, (Y - ty) / s).  Box-filters with taps x taps samples per
-    destination pixel (scale below 1 needs the average, not a point sample).  Returns RGBA, colours 0..255 non-premultiplied, alpha in the GS convention (0..0x80)."""
+    destination pixel (scale below 1 needs the average, not a point sample).  Returns RGBA, colours 0..255 non-premultiplied, alpha in the GS convention (0..0x80).
+    dest_row0 / src_row0 (the strip): destination row Y is body row Y + dest_row0 and the source image starts src_row0 source rows below the body's top (default 0 = the body itself)."""
     out = []
     inv = 1.0 / s
     for Y in range(dh):
@@ -122,7 +123,7 @@ def transform_body(src, sw, sh, s, tx, ty, dw=PS2_BODY[0], dh=PS2_BODY[1], taps=
             for j in range(taps):
                 for i in range(taps):
                     sx = (X + (i + 0.5) / taps - tx) * inv - 0.5
-                    sy = (Y + (j + 0.5) / taps - ty) * inv - 0.5
+                    sy = (Y + dest_row0 + (j + 0.5) / taps - ty) * inv - 0.5 - src_row0
                     p = sample_bilinear(src, sw, sh, sx, sy)
                     for k in range(4):
                         acc[k] += p[k]

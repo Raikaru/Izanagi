@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Compiler launcher for the decomp mirror: the EE's add, subtract, divide and square root (docs/porting.md, "EE float mode").
 
-    ee_float_cc.py [--modes=div,sqrt,add] <clang> <args...> -c file.c -o file.o
+    ee_float_cc.py [--modes=div,sqrt,addhw] <clang> <args...> -c file.c -o file.o
 
 The game's float code runs with MXCSR round-toward-zero (include/p4pc/hostmath.h), which is right for multiplication but not for the other four operations: the
 golden traces (retail code run in PCSX2, tools/mipsdiff/replay_notes.md) show add.s/sub.s as a guard-bit truncating adder and div.s/sqrt.s rounded to nearest, with
 x / 0 and sqrt of a negative number defined. The launcher compiles the unit to unoptimised LLVM IR (the type information a source-level rewrite would need), rewrites
 exactly those operations, and compiles the IR to the object file with the same flags:
 
-  fadd / fsub float   -> call p4pc_ee_add / p4pc_ee_sub        (include/p4pc/eefloat.h, src/platform/ee_float.c)
+  fadd / fsub float   -> call p4pc_ee_add / p4pc_ee_sub        (include/p4pc/eefloat.h, src/platform/ee_float.c)    mode `add`
+                      -> the host adder inline, see ADDHW_IR        (x86-64 and AArch64 targets; any other target keeps the call)    mode `addhw`
   fdiv float          -> call p4pc_ee_div
   sqrtf(x), llvm.sqrt.f32 -> call p4pc_ee_sqrt
 
@@ -39,6 +40,136 @@ RE_FSUB = re.compile(rf"^(\s*)({NAME}) = fsub {FLAGS}float ([^\s,]+), ([^\s,]+){
 RE_SQRT = re.compile(rf"^(\s*)({NAME}) = (?:tail )?call (?:[\w()]+ )*float @(?:llvm\.sqrt\.f32|sqrtf)\(float (?:[a-z]+(?:\([^)]*\))? )*([^\s,)]+)\)(?: #\d+)?{TAIL}")
 RE_DEFINE = re.compile(r"^define .* @(\"[^\"]+\"|[\w.$-]+)\(")
 
+# Mode `addhw`: the EE adder as the host's own add instruction in the EE float mode (round toward zero, flush to zero), inlined at every site, branch-free, no call
+# and no run-time switch (src/platform/ee_float.c, include/p4pc/eefloat.h).
+#
+# The EE adder keeps one guard bit below the larger operand's last place and drops the smaller operand's bits below it; the host adder, under round toward zero,
+# truncates the exact sum. The two differ only when the operands have opposite signs and exponents two or more apart (equal signs: the dropped bits lie below the
+# truncation point of the result; one apart: no bit is dropped). So the smaller operand's low bits are cleared first (the sum of the larger operand and the
+# cleared one is representable in 26 bits, whose truncation is the EE's) and the hardware adds. The clearing mask depends on the exponent difference only, so one
+# table (p4pc_ee_addmask: 1022 words, the first 511 the first operand's mask and the next 511 the second's, both indexed by the difference d = first - second
+# exponent field, so there is one index and no arithmetic on it) gives the mask of each operand (all ones when the exponent is not two or more below the other's),
+# and the sequence has no branch on the data: the two exponents move to the integer unit, the masks are loaded straight into float registers, ANDed there, and
+# the operands never leave the float unit. A mask of zero (difference 25 or more) clears the sign too: the larger operand plus a zero of either sign is the larger
+# operand. An exponent-255 operand (the EE reads it as +-FLT_MAX, the host would make Inf or NaN) takes the one branch, to p4pc_ee_add_slow, the integer adder; the
+# exponents are in registers already, so the test is two compares. The masked operands go through an empty asm so that the optimiser cannot fold the add of two constants with the
+# round-to-nearest rules it assumes (the EE mode is a run-time state), nor `x - 0.0` to `x` (which keeps a denormal x the hardware flushes); an operand that is a
+# literal still gives the optimiser its exponent. The slow call has the preserve_all convention so that call sites keep their registers. Needs typed-pointer-free IR (LLVM 15 and later) and the EE mode on every thread that runs the code; any other target keeps the call to p4pc_ee_add.
+# tests/ee_libm_test.c compiles functions through this launcher and compares them with p4pc_ee_add_bits on hundreds of millions of operand pairs.
+ADDHW_TRIPLES = (("x86_64", "x"), ("aarch64", "w"), ("arm64", "w"))
+ADDHW_TABLE = 1022
+
+
+def addhw_ir(cls, dbg=None, check=False):
+    """The two inline adders: add and sub differ in the last operation and in the sign the slow call passes. `dbg` = (the first free metadata id, the DICompileUnit's
+    id, its DIFile's id) when the module has debug info: each adder then is a DISubprogram of its own with every instruction located in it, so that a profiler
+    and the P4PC_FPTRAP report name the inlined frame (p4pc_ee_add_inl, matched by config/fptrap_expected.json), not the guest function it was inlined into."""
+    out = []
+    for name, op, call_b in (("add", "fadd", "%b"), ("sub", "fsub", "%nb")):
+        # check build (mode addhwchk): every fast-path sum is compared with the integer adder (p4pc_ee_add_verify) before it is returned
+        verify = f"  call void @p4pc_ee_add_verify(float %a, float {'%nb2' if name == 'sub' else '%b'}, float %r)\n" if check else ""
+        verify = ("  %nb2 = fneg float %b\n" + verify) if check and name == "sub" else verify
+        slowcall = "  %nb = fneg float %b\n" if name == "sub" else ""
+        out.append(f"""
+define internal float @p4pc_ee_{name}_inl(float %a, float %b) alwaysinline nounwind willreturn {{
+entry:
+  %x = bitcast float %a to i32
+  %y = bitcast float %b to i32
+  %xs = lshr i32 %x, 23
+  %ys = lshr i32 %y, 23
+  %ex = and i32 %xs, 255
+  %ey = and i32 %ys, 255
+  %xbig = icmp eq i32 %ex, 255
+  %ybig = icmp eq i32 %ey, 255
+  %big = or i1 %xbig, %ybig
+  %cold = call i1 @llvm.expect.i1(i1 %big, i1 false)
+  br i1 %cold, label %slowpath, label %fast
+
+slowpath:
+{slowcall}  %s = call preserve_allcc float @p4pc_ee_add_slow(float %a, float {call_b})
+  ret float %s
+
+fast:
+  %d = sub i32 %ex, %ey
+  %dx = sext i32 %d to i64
+  %ja = add i64 %dx, 255
+  %jb = add i64 %dx, 766
+  %pa = getelementptr inbounds [{ADDHW_TABLE} x i32], ptr @p4pc_ee_addmask, i64 0, i64 %ja
+  %pb = getelementptr inbounds [{ADDHW_TABLE} x i32], ptr @p4pc_ee_addmask, i64 0, i64 %jb
+  %ma = load i32, ptr %pa, align 4
+  %mb = load i32, ptr %pb, align 4
+  %mav = insertelement <4 x i32> zeroinitializer, i32 %ma, i32 0
+  %mbv = insertelement <4 x i32> zeroinitializer, i32 %mb, i32 0
+  %av = insertelement <4 x float> zeroinitializer, float %a, i32 0
+  %bv = insertelement <4 x float> zeroinitializer, float %b, i32 0
+  %avi = bitcast <4 x float> %av to <4 x i32>
+  %bvi = bitcast <4 x float> %bv to <4 x i32>
+  %cai = and <4 x i32> %avi, %mav
+  %cbi = and <4 x i32> %bvi, %mbv
+  %caf = bitcast <4 x i32> %cai to <4 x float>
+  %cbf = bitcast <4 x i32> %cbi to <4 x float>
+  %ca0 = extractelement <4 x float> %caf, i32 0
+  %cb0 = extractelement <4 x float> %cbf, i32 0
+  %ca = call float asm "", "={cls},0"(float %ca0)
+  %cb = call float asm "", "={cls},0"(float %cb0)
+  %r = {op} float %ca, %cb
+{verify}  ret float %r
+}}
+""")
+    out.append(f"""
+@p4pc_ee_addmask = external hidden constant [{ADDHW_TABLE} x i32], align 4
+declare i1 @llvm.expect.i1(i1, i1)
+declare preserve_allcc float @p4pc_ee_add_slow(float, float) nounwind readnone willreturn
+""" + ("declare void @p4pc_ee_add_verify(float, float, float)\n" if check else ""))
+    text = "".join(out)
+    return addhw_decorate(text, dbg) if dbg else text
+
+
+def addhw_decorate(text, dbg):
+    """Debug locations for the inline adders (see addhw_ir). Metadata ids: sp, loc for each adder, then the shared subroutine type."""
+    first, cu, file = dbg
+    typ = first + 4
+    out = []
+    meta = []
+    n = 0
+    sp = loc = 0
+    for line in text.splitlines(keepends=True):
+        m = re.match(r"define internal float @(p4pc_ee_(?:add|sub)_inl)\(", line)
+        if m:
+            sp, loc = first + 2 * n, first + 2 * n + 1
+            n += 1
+            line = line.replace(" {", f" !dbg !{sp} {{")
+            meta.append(f"!{sp} = distinct !DISubprogram(name: {chr(34)}{m.group(1)}{chr(34)}, scope: !{file}, file: !{file}, line: 1, type: !{typ}, scopeLine: 1, spFlags: DISPFlagDefinition, unit: !{cu})")
+            meta.append(f"!{loc} = !DILocation(line: 1, scope: !{sp})")
+        elif sp and line.startswith("  ") and not line.startswith("  ;") and line.strip():
+            line = line.rstrip(chr(10)) + f", !dbg !{loc}" + chr(10)
+        out.append(line)
+    meta.append(f"!{typ} = !DISubroutineType(types: !{{}})")
+    return "".join(out) + chr(10).join(meta) + chr(10)
+
+
+def addhw_debug_ids(text):
+    """(first free metadata id, the DICompileUnit id, its DIFile id) of a module with debug info, else None."""
+    cu = re.search(r"^!llvm\.dbg\.cu = !\{!(\d+)", text, re.M)
+    if not cu:
+        return None
+    ids = [int(x) for x in re.findall(r"^!(\d+) = ", text, re.M)]
+    f = re.search(rf"^!{cu.group(1)} = distinct !DICompileUnit\(.*?file: !(\d+)", text, re.M)
+    return (max(ids) + 1, int(cu.group(1)), int(f.group(1))) if f and ids else None
+
+
+def addhw_constraint(text):
+    """The asm register class of the module's target for the inline adder, or None when the target (or the IR dialect) keeps the call."""
+    m = re.search(r'^target triple = "([^"]+)"', text, re.M)
+    if not m or not re.search(r"\bptr\b", text):
+        return None
+    arch = m.group(1).split("-")[0]
+    for name, cls in ADDHW_TRIPLES:
+        if arch == name:
+            return cls
+    return None
+
+
 DECLS = {
     "add": "declare float @p4pc_ee_add(float, float) nounwind readnone willreturn\ndeclare float @p4pc_ee_sub(float, float) nounwind readnone willreturn\n",
     "div": "declare float @p4pc_ee_div(float, float) nounwind readnone willreturn\n",
@@ -56,16 +187,22 @@ class Fn:
         return f"%ee{self.n}"
 
 
-def rewrite_function(lines, modes):
+def rewrite_function(lines, modes, inline_add=False):
     """lines: the body of one function (after `define`, up to and including `}`)."""
     st = Fn()
-    do_div, do_sqrt, do_add = "div" in modes, "sqrt" in modes, "add" in modes
+    do_div, do_sqrt, do_add = "div" in modes, "sqrt" in modes, "add" in modes or "addhw" in modes or "addhwchk" in modes
     out = []
     for line in lines:
         if do_add:
             hit = False
             for rx, fn in ((RE_FADD, "p4pc_ee_add"), (RE_FSUB, "p4pc_ee_sub")):
                 m = rx.match(line)
+                if m and inline_add:
+                    ind, res, a, b, tail = m.groups()
+                    out.append(f"{ind}{res} = call float @{fn}_inl(float {a}, float {b}){tail}\n")
+                    st.add += 1
+                    hit = True
+                    break
                 if m:
                     ind, res, a, b, tail = m.groups()
                     out.append(f"{ind}{res} = call float @{fn}(float {a}, float {b}){tail}\n")
@@ -92,6 +229,7 @@ def rewrite_function(lines, modes):
 
 def rewrite_ir(text, modes, report):
     lines = text.splitlines(keepends=True)
+    cls = addhw_constraint(text) if "addhw" in modes or "addhwchk" in modes else None
     out = []
     i = 0
     used = set()
@@ -101,7 +239,7 @@ def rewrite_ir(text, modes, report):
             j = i + 1
             while not lines[j].startswith("}"):
                 j += 1
-            body, st = rewrite_function(lines[i + 1:j + 1], modes)
+            body, st = rewrite_function(lines[i + 1:j + 1], modes, cls is not None)
             out.append(line)
             out += body
             for key, n in (("add", st.add), ("div", st.div), ("sqrt", st.sqrt)):
@@ -115,6 +253,9 @@ def rewrite_ir(text, modes, report):
         out.append(line)
         i += 1
     for key in sorted(used):
+        if key == "add" and cls is not None:
+            out.append(addhw_ir(cls, addhw_debug_ids(text), "addhwchk" in modes))
+            continue
         for decl in DECLS[key].splitlines(keepends=True):
             name = re.search(r"@(\w+)\(", decl).group(1)
             if not re.search(rf"^declare .*@{name}\(", text, re.M):      # the unit's own C may declare it (eefloat.h), clang already emitted that

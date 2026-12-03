@@ -2,6 +2,8 @@ target_sources(p4port PRIVATE
   src/platform/config/p4cfg.c
   src/platform/config/game_mode.c
   src/platform/config/p4iso.c
+  src/platform/dt.c
+  src/platform/dt_core.c
   src/platform/diag/p4diag.c
   src/platform/diag/p4latency.c
   src/platform/diag/p4latency_install.c

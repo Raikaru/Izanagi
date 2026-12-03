@@ -279,7 +279,7 @@ set_tests_properties(ee_scanf_retail_oracle PROPERTIES SKIP_RETURN_CODE 77 TIMEO
 # The retail libm cores (ee_libm.c, through the EE float launcher like the game) in the EE float mode: one hash per function over a fixed sweep, the same on
 # both targets (tests/ee_libm_test.c, hashes in ee_libm_expect.h, recorded from the Linux build).
 if(P4_EE_FLOAT)
-  add_library(ee_libm_obj OBJECT "${CMAKE_SOURCE_DIR}/src/platform/ee_libm.c")
+  add_library(ee_libm_obj OBJECT "${CMAKE_SOURCE_DIR}/src/platform/ee_libm.c" "${CMAKE_SOURCE_DIR}/tests/ee_add_inline_fn.c")
   set_target_properties(ee_libm_obj PROPERTIES C_COMPILER_LAUNCHER "${P4_PYTHON};${CMAKE_SOURCE_DIR}/tools/ee_float_cc.py;--modes=${P4_EE_FLOAT_OPS}")
   add_executable(ee_libm_test ee_libm_test.c "${CMAKE_SOURCE_DIR}/src/platform/ee_float.c" $<TARGET_OBJECTS:ee_libm_obj>)
   target_link_libraries(ee_libm_test m)
@@ -402,6 +402,11 @@ add_executable(p4latency_test p4latency_test.c "${CMAKE_SOURCE_DIR}/src/platform
 target_link_libraries(p4latency_test m ${P4_SDL3_LIB})
 target_compile_definitions(p4latency_test PRIVATE ${P4_PORT_DEFINES})
 add_test(NAME p4latency COMMAND p4latency_test "${CMAKE_BINARY_DIR}/p4latency_scratch.csv")
+# The delta-time clock (include/p4pc/dt.h): whole ticks out of display-rate updates, no drift, no step above the pinned one, the deadline grid.
+add_executable(dt_test dt_test.c "${CMAKE_SOURCE_DIR}/src/platform/dt_core.c")
+target_link_libraries(dt_test m)
+target_compile_definitions(dt_test PRIVATE ${P4_PORT_DEFINES})
+add_test(NAME dt COMMAND dt_test)
 # Crash reports (the zip, the redaction, the pending notice), the update check (versions, the release JSON, the schedule, a fake transport) and the Config SUPPORT page
 # that drives both (docs/platform/diagnostics.md). None of them connects, opens a window or reads a game file.
 add_executable(p4report_test p4report_test.c "${CMAKE_SOURCE_DIR}/src/platform/diag/p4report.c" "${P4_OS_SRC}")

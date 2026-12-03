@@ -173,7 +173,10 @@ int main(int argc, char **argv)
     CHECK(!vfs_origin(fd, &origin) && origin.chain && !strcmp(origin.chain, "golden-generated::SPU/COMSE.HD"));
     CHECK(!vfs_close(fd));
     /* Same-name Golden files in another layout that still have no converter are refused by name, never served as is (they overrun the PS2 buffers). */
-    CHECK(vfs_open("DATA/FIELD/TRAEST.EPL", 0) == -1);
+    /* The field transition effect is generated: the empty effect of the PS2 shape (0x90 bytes, part count 0, the array offset 0x90 at +0x88), whatever Golden's own file holds. */
+    fd = vfs_open("DATA/FIELD/TRAEST.EPL", 0);
+    CHECK(fd >= 0 && vfs_read(fd, bytes, sizeof bytes) == 0x90 && (unsigned char)bytes[0x88] == 0x90 && bytes[0x80] == 0 && bytes[0x8C] == 0 && memcmp(bytes, "golden-traest", 13));
+    CHECK(!vfs_close(fd));
     /* Third wave: the title archive (18 PS2 members, models carry the field base model), the field data task files, the map sprites. */
     fd = vfs_open("DATA/TITLE/TITLE.BIN", 0);
     CHECK(fd >= 0 && (size = vfs_read(fd, bytes, sizeof bytes)) > 0x100 * 18 && size < 2552320 && !strcmp(bytes, "p4_tittle01.spr"));

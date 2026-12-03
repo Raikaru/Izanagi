@@ -23,6 +23,7 @@ import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.view.WindowInsets;
+import android.widget.Toast;
 
 import org.libsdl.app.SDLActivity;
 
@@ -71,6 +72,10 @@ final class PadOverlay extends View {
     private PadCustomization custom = new PadCustomization();
     private final float[] baseX = new float[PadCustomization.COUNT], baseY = new float[PadCustomization.COUNT];
     private final float[] halfW = new float[PadCustomization.COUNT], halfH = new float[PadCustomization.COUNT];
+    /** Half size of each control's touch region: the drawn size, except that SELECT and START are drawn small and touched at 48 dp. */
+    private final float[] touchW = new float[PadCustomization.COUNT], touchH = new float[PadCustomization.COUNT];
+    /** The unit SELECT and START are drawn in (PadLayout.smallUnit). */
+    private float smallU;
     private float safeLeft, safeTop, safeWidth, safeHeight;
     private boolean editing, updatingSliders;
     private int selected = -1;
@@ -99,11 +104,16 @@ final class PadOverlay extends View {
         SDLActivity.onNativeKeyUp(KeyEvent.KEYCODE_F1);
     };
     private final int[] where = new int[2];
+    /** A saved layout that is not a clean current one, waiting for the geometry it is put right against (settle). */
+    private PadCustomization.Loaded needsSettling;
+    private PadLayout currentLayout;
+    private LegacyPadLayout legacyLayout;
+    private String lastNotice = "";
 
     /** `saved` is the layout already in the settings file (PadCustomization.fromIni), so the very first draw is the player's own, not the default. */
     PadOverlay(Context c, String saved) {
         super(c);
-        custom = PadCustomization.parse(saved);
+        adopt(saved);
         line.setStyle(Paint.Style.STROKE);
         line.setColor(0xCCFFFFFF);
         fill.setStyle(Paint.Style.FILL);
@@ -197,6 +207,20 @@ final class PadOverlay extends View {
         getLocationInWindow(viewPos);
         final PadLayout layout = new PadLayout(w, h, root.getWidth(), root.getHeight(),
                 viewPos[0] - rootPos[0], viewPos[1] - rootPos[1], left, top, right, bottom, getResources().getDisplayMetrics().density);
+        currentLayout = layout;
+        legacyLayout = null;
+        if (insets != null) {
+            // 0.1.4's pad also kept clear of the system bars (and the cut-out), whatever they were then: the same call it made (kept for a layout of that version that arrives later)
+            int ll = insets.getSystemWindowInsetLeft(), lt = insets.getSystemWindowInsetTop();
+            int lr = insets.getSystemWindowInsetRight(), lb = insets.getSystemWindowInsetBottom();
+            if (Build.VERSION.SDK_INT >= 28 && insets.getDisplayCutout() != null) {
+                final DisplayCutout cutout = insets.getDisplayCutout();
+                ll = Math.max(ll, cutout.getSafeInsetLeft()); lt = Math.max(lt, cutout.getSafeInsetTop());
+                lr = Math.max(lr, cutout.getSafeInsetRight()); lb = Math.max(lb, cutout.getSafeInsetBottom());
+            }
+            legacyLayout = new LegacyPadLayout(w, h, root.getWidth(), root.getHeight(), viewPos[0] - rootPos[0], viewPos[1] - rootPos[1], ll, lt, lr, lb);
+        }
+        settle();
         safeLeft = layout.left;
         safeTop = layout.top;
         safeWidth = layout.width;
@@ -215,7 +239,12 @@ final class PadOverlay extends View {
         line.setStrokeWidth(Math.max(2f, u * 0.08f));
         text.setTextSize(0.46f * u);
         text.setShadowLayer(Math.max(2f, u * 0.1f), 0f, 0f, 0xFF000000); // legible over a bright picture where the pad overlays it
-        for (int i = 0; i < PadCustomization.COUNT; i++) bounds(i, layout.cx[i], layout.cy[i], layout.halfW[i], layout.halfH[i]);
+        smallU = layout.smallUnit;
+        for (int i = 0; i < PadCustomization.COUNT; i++) {
+            bounds(i, layout.cx[i], layout.cy[i], layout.halfW[i], layout.halfH[i]);
+            touchW[i] = layout.touchHalfW[i];
+            touchH[i] = layout.touchHalfH[i];
+        }
         for (int i = START; i < COUNT; i++) setRect(rect[i], PadCustomization.START + i - START);
         setRect(stickToggle, PadCustomization.TOGGLE);
         releaseStick();
@@ -318,26 +347,10 @@ final class PadOverlay extends View {
     private void bounds(int id, float x, float y, float w, float h) {
         baseX[id] = x; baseY[id] = y; halfW[id] = w; halfH[id] = h;
     }
-    /** Where a control's customization lives: the stick follows the d-pad's place and size until it has been moved or resized itself. */
-    private int src(int id) {
-        return id == PadCustomization.STICK && custom.x[id] < 0 && custom.scale[id] == 1f ? PadCustomization.DPAD : id;
-    }
-    private float scaleOf(int id) { return custom.scale[src(id)]; }
-    private float actualScale(int id) {
-        float maxX = halfW[id] > 0 ? safeWidth / (2f * halfW[id]) : scaleOf(id);
-        float maxY = halfH[id] > 0 ? safeHeight / (2f * halfH[id]) : scaleOf(id);
-        return Math.max(.001f, Math.min(scaleOf(id), Math.min(maxX, maxY)));
-    }
-    private float cx(int id) {
-        final int s = src(id);
-        float x = custom.x[s] < 0 ? baseX[id] : safeLeft + custom.x[s] * safeWidth;
-        return PadCustomization.clampCenter(x, halfW[id] * actualScale(id), safeLeft, safeWidth);
-    }
-    private float cy(int id) {
-        final int s = src(id);
-        float y = custom.y[s] < 0 ? baseY[id] : safeTop + custom.y[s] * safeHeight;
-        return PadCustomization.clampCenter(y, halfH[id] * actualScale(id), safeTop, safeHeight);
-    }
+    private float scaleOf(int id) { return custom.scaleOf(id); }
+    private float actualScale(int id) { return custom.actualScale(id, halfW[id], halfH[id], safeWidth, safeHeight); }
+    private float cx(int id) { return custom.centerX(id, baseX[id], halfW[id], halfH[id], safeLeft, safeWidth, safeHeight); }
+    private float cy(int id) { return custom.centerY(id, baseY[id], halfW[id], halfH[id], safeTop, safeWidth, safeHeight); }
     private float localX(int id, float x) { return baseX[id] + (x - cx(id)) / actualScale(id); }
     private float localY(int id, float y) { return baseY[id] + (y - cy(id)) / actualScale(id); }
     private boolean contains(int id, float x, float y) {
@@ -348,10 +361,11 @@ final class PadOverlay extends View {
             final float rx = halfW[id] * slop, ry = halfH[id] * slop;
             return x * x / (rx * rx) + y * y / (ry * ry) <= 1f;
         }
-        float radius = Math.min(.4f * u, Math.min(halfW[id], halfH[id]));
-        float dx = Math.max(0f, Math.abs(x) - (halfW[id] - radius));
-        float dy = Math.max(0f, Math.abs(y) - (halfH[id] - radius));
-        return Math.abs(x) <= halfW[id] && Math.abs(y) <= halfH[id] && dx * dx + dy * dy <= radius * radius;
+        final float hw = touchW[id], hh = touchH[id];
+        float radius = Math.min(.4f * u, Math.min(hw, hh));
+        float dx = Math.max(0f, Math.abs(x) - (hw - radius));
+        float dy = Math.max(0f, Math.abs(y) - (hh - radius));
+        return Math.abs(x) <= hw && Math.abs(y) <= hh && dx * dx + dy * dy <= radius * radius;
     }
     private void beginControl(Canvas c, int id) {
         float scale = actualScale(id), alpha = custom.globalOpacity * custom.opacity[id];
@@ -385,8 +399,40 @@ final class PadOverlay extends View {
         }
         invalidate(); return true;
     }
+    /**
+     * Takes a saved layout string. A layout from 0.1.4 (version 1), a damaged one or an unreadable one is first put right against the pad's
+     * geometry (PadMigration) and saved again, so that the next start reads a whole current one, and the player is told once (a toast).
+     */
+    private void adopt(String value) {
+        final PadCustomization.Loaded loaded = PadCustomization.load(value);
+        custom = loaded.layout;
+        needsSettling = loaded.legacy || loaded.unreadable || loaded.damaged > 0 ? loaded : null;
+        if (currentLayout != null) settle();
+    }
+
+    private void settle() {
+        final PadCustomization.Loaded loaded = needsSettling;
+        if (loaded == null || (loaded.legacy && legacyLayout == null)) return; // 0.1.4's bars are only known once the window has insets
+        needsSettling = null;
+        int resets = 0;
+        if (loaded.legacy) {
+            resets = PadMigration.migrate(custom, legacyLayout, currentLayout,
+                    getContext().getSharedPreferences("pad", Context.MODE_PRIVATE).getBoolean("stick", false));
+        } else if (!loaded.unreadable) {
+            resets = PadMigration.resolve(custom, currentLayout);
+        }
+        final String notice = PadMigration.notice(loaded, resets);
+        Log.i("p4pc", "pad: saved layout " + (loaded.legacy ? "from 0.1.4 migrated" : loaded.unreadable ? "unreadable, reset" : "repaired")
+                + ", " + loaded.damaged + " invalid settings, " + resets + " controls back to default");
+        saveCustomization();
+        if (!notice.isEmpty() && !notice.equals(lastNotice)) {
+            lastNotice = notice;
+            Toast.makeText(getContext(), notice, Toast.LENGTH_LONG).show();
+        }
+    }
+
     void loadCustomization(String value) {
-        custom = PadCustomization.parse(value);
+        adopt(value);
         releaseStick();
         updateGestureExclusion();
         if (editing) updateSelection();
@@ -590,12 +636,12 @@ final class PadOverlay extends View {
     }
 
     /** A labelled pill; the label goes dark while it is held so it stays readable on the lit fill. */
-    private void pill(Canvas c, RectF r, String label, boolean on) {
+    private void pill(Canvas c, RectF r, String label, boolean on, float unit) {
         fill.setColor(on ? 0x99FFFFFF : 0x33000000);
-        c.drawRoundRect(r, 0.4f * u, 0.4f * u, fill);
-        c.drawRoundRect(r, 0.4f * u, 0.4f * u, line);
+        c.drawRoundRect(r, 0.4f * unit, 0.4f * unit, fill);
+        c.drawRoundRect(r, 0.4f * unit, 0.4f * unit, line);
         text.setColor(on ? 0xFF000000 : 0xE6FFFFFF);
-        text.setTextSize(0.46f * u);
+        text.setTextSize(0.46f * unit);
         final Paint.FontMetrics m = text.getFontMetrics();
         c.drawText(label, r.centerX(), r.centerY() - (m.ascent + m.descent) / 2f, text);
     }
@@ -681,12 +727,12 @@ final class PadOverlay extends View {
         for (int i = START; i < COUNT; i++) {
             if (!drawn(PadCustomization.START + i - START)) continue;
             beginControl(c, PadCustomization.START + i - START);
-            pill(c, rect[i], LABELS[i - START], down[i]);
+            pill(c, rect[i], LABELS[i - START], down[i], i == START || i == SELECT ? smallU : u);
             endControl(c);
         }
         if (drawn(PadCustomization.TOGGLE)) {
             beginControl(c, PadCustomization.TOGGLE);
-            pill(c, stickToggle, custom.stickMode ? "D-PAD" : "STICK", false);
+            pill(c, stickToggle, custom.stickMode ? "D-PAD" : "STICK", false, u);
             endControl(c);
         }
     }

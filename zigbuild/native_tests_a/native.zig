@@ -154,6 +154,7 @@ const tests = [_]Test{
     .{ .name = "fpu_state", .exe = "fpu_state_test", .sources = &.{ "tests/fpu_state_test.c", "tests/state_dump_test_stubs.c", "src/platform/state_dump.c", "@os" }, .math = true, .skip = 77 },
     .{ .name = "p4iso", .exe = "p4iso_test", .sources = &.{ "tests/p4iso_test.c", "src/platform/config/p4iso.c", "src/platform/config/p4cfg.c", "src/platform/files/iso9660.c", "@os" }, .defines = true, .math = true, .sdl = true },
     .{ .name = "p4diag", .exe = "p4diag_test", .sources = &.{ "tests/p4diag_test.c", "src/platform/diag/p4diag.c", "src/platform/diag/p4latency.c", "src/platform/config/p4cfg.c", "src/platform/guest.c", "@os" }, .defines = true, .math = true, .sdl = true },
+    .{ .name = "dt", .exe = "dt_test", .sources = &.{ "tests/dt_test.c", "src/platform/dt_core.c" }, .defines = true, .math = true },
     .{ .name = "p4latency", .exe = "p4latency_test", .sources = &.{ "tests/p4latency_test.c", "src/platform/diag/p4latency.c", "@os" }, .defines = true, .math = true, .sdl = true },
     .{ .name = "p4report", .exe = "p4report_test", .sources = &.{ "tests/p4report_test.c", "src/platform/diag/p4report.c", "@os" }, .defines = true, .math = true, .sdl = true },
     .{ .name = "p4update", .exe = "p4update_test", .sources = &.{ "tests/p4update_test.c", "src/platform/diag/p4update.c", "src/platform/diag/p4update_net.c", "src/platform/config/p4cfg.c", "@os" }, .defines = true, .math = true, .sdl = true },
@@ -165,6 +166,7 @@ const tests = [_]Test{
     .{ .name = "content_source", .exe = "content_source_test", .sources = &.{ "tests/content_source_test.c", "src/platform/p4content_source.c", "src/platform/content_digest.c", "src/platform/ee_bytes.c" }, .includes = &.{ "include", "src/render" } },
     .{ .name = "dynamic_resolution", .exe = "dynamic_resolution_test", .sources = &.{"tests/dynamic_resolution_test.c"}, .includes = &.{"src/render"}, .math = true },
     .{ .name = "alpha_pass_cull", .exe = "alpha_pass_cull_test", .sources = &.{"tests/alpha_pass_cull_test.c"}, .includes = &.{"src/render"}, .math = true },
+    .{ .name = "skin_simd", .exe = "skin_simd_test", .sources = &.{"tests/skin_simd_test.c"}, .includes = &.{ "include", "src/render" }, .math = true },
     .{ .name = "cell_index", .exe = "cell_index_test", .sources = &.{"tests/cell_index_test.c"}, .includes = &.{"src/render"}, .math = true },
     .{ .name = "program_cache", .exe = "program_cache_test", .sources = &.{"tests/program_cache_test.c"}, .includes = &.{"src/render"} },
     .{ .name = "content_mips", .exe = "content_mips_test", .sources = &.{ "tests/content_mips_test.c", "src/render/p4content_mips.c" }, .includes = &.{"src/render"} },
@@ -258,7 +260,7 @@ pub fn register(b: *std.Build, graph: *core.Graph, nonserial: *std.Build.Step, d
         .launcher = .{ .printf = .{ .root = b.pathJoin(&.{ graph.root, "tests/data" }), .modes = "none" } },
     });
     const ee_libm_obj = if (vars.ee_float_ops) |modes| core.twinBaseLibrary(graph, .{
-        .name = "ee_libm_obj", .sources = &.{"src/platform/ee_libm.c"}, .launcher = .{ .ee_float = modes },
+        .name = "ee_libm_obj", .sources = &.{ "src/platform/ee_libm.c", "tests/ee_add_inline_fn.c" }, .launcher = .{ .ee_float = modes },
     }) else null;
     const host_label = b.step("native-a-native-label-host", "Native host-labeled 000-030 fixtures");
     const gl_label = b.step("native-a-native-label-gl", "Native GL-labeled 000-030 fixtures");

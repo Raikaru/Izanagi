@@ -18,6 +18,7 @@
 #include "p4gl_gl.h"
 #include "p4gl_passcull.h"
 #include "p4gl_profile.h"
+#include "p4gl_skin.h"
 #include "p4pc/gmem.h"
 
 /* RwObject.type of an atomic (rpATOMIC in decomp/include/rw/sky2/rpworld.h). */
@@ -264,7 +265,8 @@ typedef struct AtomicProgram {
     float sent[P4_ATOMIC_PACKED_COUNT][4]; /* what the program holds: d_flush copies all of sD into it (it was [23] after the count grew to 24, and the extra vec4
                                               overwrote the next program's handle on every flush) */
 } AtomicProgram;
-#define P4_ATOMIC_VARIANTS 128 /* the draw states (variant_key: 7 bits) */
+#define P4_ATOMIC_DEFINES 7 /* the draw-state bits of variant_key, one #define each (A_DATE ... A_FOG) */
+#define P4_ATOMIC_VARIANTS (1 << P4_ATOMIC_DEFINES) /* the draw states */
 static AtomicProgram sPrograms[P4_ATOMIC_VARIANTS + 1]; /* [P4_ATOMIC_VARIANTS]: the one program that branches at run time (P4PC_ATOMIC_VARIANTS=0) */
 static unsigned sProgramBuilds;
 static int sProgramKey = -1; /* the variant in use */
@@ -362,24 +364,24 @@ static float f32_at(const void *base, size_t off)
 /* Builds (once) and uses the program of a draw state (variant_key). The defines go to the compiler as separate pieces of source: no text is joined here. */
 static int program_select(int key)
 {
-    static const char *const kDefine[7][2] = {
+    static const char *const kDefine[P4_ATOMIC_DEFINES][2] = {
         {"#define A_DATE false\n", "#define A_DATE true\n"}, {"#define A_MODELUV false\n", "#define A_MODELUV true\n"}, {"#define A_TEX false\n", "#define A_TEX true\n"},
         {"#define A_BORDER false\n", "#define A_BORDER true\n"}, {"#define A_ALPHA false\n", "#define A_ALPHA true\n"}, {"#define A_LIT false\n", "#define A_LIT true\n"},
         {"#define A_FOG false\n", "#define A_FOG true\n"}};
     AtomicProgram *prog = &sPrograms[key];
 
     if (prog->program == 0) {
-        const char *pieces[7];
+        const char *pieces[P4_ATOMIC_DEFINES];
         static const char *const kNames[] = {"uD[0]", "uTex", "uDest"};
         GLint loc[3];
 
-        for (int i = 0; i < 7; i++) {
+        for (int i = 0; i < P4_ATOMIC_DEFINES; i++) {
             pieces[i] = kDefine[i][(key >> i) & 1];
         }
         if (key == P4_ATOMIC_VARIANTS) {
             pieces[0] = "#define A_RUNTIME 1\n";
         }
-        prog->program = p4gl_gl_build_program_defs(kAtomicVertexSource, kAtomicFragmentSource, "atomic", pieces, key == P4_ATOMIC_VARIANTS ? 1 : 7);
+        prog->program = p4gl_gl_build_program_defs(kAtomicVertexSource, kAtomicFragmentSource, "atomic", pieces, key == P4_ATOMIC_VARIANTS ? 1 : P4_ATOMIC_DEFINES);
         if (prog->program == 0) {
             return 0;
         }
@@ -505,6 +507,17 @@ uint32_t p4gl_atomic_test_program(int key)
     return key >= 0 && key <= P4_ATOMIC_VARIANTS ? (uint32_t)sPrograms[key].program : 0u;
 }
 
+/* The programs that exist: it equals the builds since the context came while no write lands in the wrong program's slot. */
+unsigned p4gl_atomic_test_program_count(void)
+{
+    unsigned count = 0;
+
+    for (int i = 0; i <= P4_ATOMIC_VARIANTS; i++) {
+        count += sPrograms[i].program != 0;
+    }
+    return count;
+}
+
 int p4gl_atomic_test_select(int key)
 {
     return key >= 0 && key <= P4_ATOMIC_VARIANTS && program_select(key);
@@ -529,6 +542,7 @@ void p4gl_atomic_context_lost(void)
     sModelUvActive = 0;
     sModelAnchorValid = 0;
     memset(sPrograms, 0, sizeof sPrograms);
+    sProgramBuilds = 0;
     sProgramKey = -1;
     sReady = 0;
 }
@@ -1009,21 +1023,6 @@ static const void *hierarchy_of(const void *atomic)
     return off != 0 ? ptr_at(atomic, off) : NULL;
 }
 
-/* out = a * b for RwMatrix (row vectors: right, up, at, pos rows of 16 bytes). */
-static void mat_mul(const float *a, const float *b, float *out)
-{
-    int r;
-    int c;
-
-    for (r = 0; r < 4; r++) {
-        for (c = 0; c < 3; c++) {
-            out[r * 4 + c] = a[r * 4 + 0] * b[0 * 4 + c] + a[r * 4 + 1] * b[1 * 4 + c] + a[r * 4 + 2] * b[2 * 4 + c] +
-                             (r == 3 ? b[3 * 4 + c] : 0.0f);
-        }
-        out[r * 4 + 3] = 0.0f;
-    }
-}
-
 /* The static part of a skinned vertex (texture coordinates, colour) of the entry, kept while its sources are the bytes it was made from. */
 static inline __attribute__((always_inline)) int bytes_equal(const uint8_t *a, const uint8_t *b, size_t n)
 {
@@ -1103,6 +1102,7 @@ static inline __attribute__((always_inline)) void skin_static_build(P4AtomicCach
 
 /* Rebuilds the entry's vertex buffer from the skinned geometry. Returns 1 when the skin applied. */
 static int sSkinFast = -1;
+static int sSkinSimd = -1;
 
 static int skin_upload(P4AtomicCacheEntry *e, const void *geometry, const void *morph, const void *skin,
                        const void *hier)
@@ -1121,9 +1121,8 @@ static int skin_upload(P4AtomicCacheEntry *e, const void *geometry, const void *
     const uint8_t *uv = ptr_at(geometry, P4_GEOM_TEXCOORDS);
     const uint8_t *prelit = ptr_at(geometry, P4_GEOM_PRELIT);
     const uint8_t *uv2;
-    static float bones[P4_MAX_BONES][16];
+    static float bones[P4_MAX_BONES][16] __attribute__((aligned(16)));
     int32_t i;
-    int32_t k;
     int32_t usable;
     uint8_t aLo = 255, aHi = 0;
     int lit, useStatic, haveNormals;
@@ -1139,8 +1138,16 @@ static int skin_upload(P4AtomicCacheEntry *e, const void *geometry, const void *
     if (usable > P4_MAX_BONES) {
         usable = P4_MAX_BONES;
     }
-    for (i = 0; i < usable; i++) {
-        mat_mul(skinToBone + 16 * i, nodes + 16 * i, bones[i]);
+    if (sSkinSimd < 0) {
+        sSkinSimd = P4GL_SKIN_SIMD && p4gl_gl_feature("P4PC_SKIN_SIMD"); /* 0: the scalar kernels (p4gl_skin.h), the same bits */
+    }
+#if P4GL_SKIN_SIMD
+    if (sSkinSimd) {
+        p4gl_skin_bones_simd(skinToBone, nodes, usable, bones);
+    } else
+#endif
+    {
+        p4gl_skin_bones_scalar(skinToBone, nodes, usable, bones);
     }
     if (scratchCap < numVertices) {
         free(scratch);
@@ -1160,51 +1167,17 @@ static int skin_upload(P4AtomicCacheEntry *e, const void *geometry, const void *
         skin_static_build(e, numVertices, uv, uv2, prelit, lit);
     }
     useStatic = useStatic && e->skinStatic != NULL;
+#if P4GL_SKIN_SIMD
+    if (sSkinSimd) {
+        p4gl_skin_verts_simd((uint8_t *)scratch, sizeof *scratch, verts, normals, weights, indices, (const float (*)[16])bones, usable, numVertices, haveNormals);
+    } else
+#endif
+    {
+        p4gl_skin_verts_scalar((uint8_t *)scratch, sizeof *scratch, verts, normals, weights, indices, (const float (*)[16])bones, usable, numVertices, haveNormals);
+    }
     for (i = 0; i < numVertices; i++) {
         P4AtomicVertex *v = &scratch[i];
-        float p[3];
-        float n[3] = {0.0f, 0.0f, 0.0f};
-        float acc[3] = {0.0f, 0.0f, 0.0f};
-        float wsum = 0.0f;
-        float w[4];
 
-        memcpy(p, verts + (size_t)i * 12u, 12);
-        if (normals != NULL) {
-            memcpy(n, normals + (size_t)i * 12u, 12);
-        }
-        memcpy(w, weights + 4 * i, sizeof w);
-        v->nrm[0] = v->nrm[1] = v->nrm[2] = 0.0f;
-        for (k = 0; k < 4; k++) {
-            const uint32_t bi = (indices[i] >> (8 * k)) & 0xFFu;
-            const float *m;
-
-            if (w[k] == 0.0f || (int32_t)bi >= usable) {
-                continue;
-            }
-            m = bones[bi];
-            acc[0] += w[k] * (p[0] * m[0] + p[1] * m[4] + p[2] * m[8] + m[12]);
-            acc[1] += w[k] * (p[0] * m[1] + p[1] * m[5] + p[2] * m[9] + m[13]);
-            acc[2] += w[k] * (p[0] * m[2] + p[1] * m[6] + p[2] * m[10] + m[14]);
-            if (haveNormals) {
-                v->nrm[0] += w[k] * (n[0] * m[0] + n[1] * m[4] + n[2] * m[8]);
-                v->nrm[1] += w[k] * (n[0] * m[1] + n[1] * m[5] + n[2] * m[9]);
-                v->nrm[2] += w[k] * (n[0] * m[2] + n[1] * m[6] + n[2] * m[10]);
-            }
-            wsum += w[k];
-        }
-        if (wsum > 0.0f) {
-            v->pos[0] = acc[0] / wsum;
-            v->pos[1] = acc[1] / wsum;
-            v->pos[2] = acc[2] / wsum;
-            if (haveNormals) {
-                v->nrm[0] /= wsum;
-                v->nrm[1] /= wsum;
-                v->nrm[2] /= wsum;
-            }
-        } else {
-            memcpy(v->pos, p, 12);
-            memcpy(v->nrm, n, 12);
-        }
         if (useStatic) {
             memcpy(v->uv, e->skinStatic + (size_t)i * P4_SKIN_STATIC_BYTES, P4_SKIN_STATIC_BYTES); /* uv, rgba, uv2: the vertex's last 20 bytes */
             continue;
@@ -1857,6 +1830,27 @@ static void atomic_gs_log(const void *frame, const void *camera, const void *mor
                          p4gl_render_state_or(P4GL_RS_VERTEXALPHAENABLE, 0u) != 0u ? p4gl_sky_alpha_raw() : 0u, p4gl_sky_test_raw(),
                          (unsigned)p4gl_render_state_or(P4GL_RS_ZTESTENABLE, 1u), (unsigned)p4gl_render_state_or(P4GL_RS_ZWRITEENABLE, 1u));
     }
+}
+
+int p4gl_fog_state(float *start, float *end, float rgb[3])
+{
+    const void *camera = p4gl_camera_current();
+    const uint32_t fogColor = p4gl_render_state_or(P4GL_RS_FOGCOLOR, 0u);
+
+    *start = 0.0f;
+    *end = 1.0f;
+    rgb[0] = (float)((fogColor >> 16) & 0xffu) / 255.0f;
+    rgb[1] = (float)((fogColor >> 8) & 0xffu) / 255.0f;
+    rgb[2] = (float)(fogColor & 0xffu) / 255.0f;
+    if (camera == NULL || p4gl_render_state_or(P4GL_RS_FOGENABLE, 0u) == 0u) {
+        return 0;
+    }
+    *start = f32_at(camera, P4_CAMERA_FOGPLANE);
+    *end = p4gl_sky_far_fog(*start);
+    if (*end == 0.0f) {
+        *end = f32_at(camera, P4_CAMERA_FAR);
+    }
+    return 1;
 }
 
 /* Draw one RpAtomic inside a camera update (p4gl_camera_current). Returns 1 when drawn, 0

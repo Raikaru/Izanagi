@@ -20,6 +20,7 @@ Repository-relative source paths in the pages identify the implementation owners
 - [Movies](platform/movies.md): Sofdec seams, decoding and audio/video scheduling.
 - [Performance and profiling](platform/performance.md): optimized builds, draw windows and observers.
 - [Render thread](platform/render_thread.md): the GL driver calls and the swap on a thread of their own.
+- [Delta time](platform/delta_time.md): the display-rate update loop (`video.framerate`, 30 to 144, opt-in: the default is 30) for the converted parts of the game, the tick rule for everything else, the roster, the pad, the pacing.
 - [Input-to-screen latency](platform/latency.md): the P4PC_LATENCY_TRACE stage stamps, what each stage costs, the swap-queue, vblank phase-lock and pad-read trims.
 - [Diagnostics and bug reports](platform/diagnostics.md): the log header, frame-time and audio statistics per area, where the logs are, Android's Export logs.
 - [Numeric determinism](platform/numeric_determinism.md): floating-point state and cross-target checks.

@@ -54,6 +54,9 @@ int p4_golden_mode_sources_register(void) { return 0; }
 int p4_golden_cpk_vfs_start(void) { ++vfs_called; return vfs_fail; }
 void p4_golden_cpk_vfs_set_bf_presence(P4GoldenVfsBfPresent present, void *context) { (void)present; (void)context; }
 void p4_golden_cpk_vfs_set_bgm_builder(P4GoldenVfsBgmBuilder builder) { (void)builder; }
+void p4_golden_cpk_vfs_set_heap_probe(uint32_t (*probe)(uint32_t *capacity)) { (void)probe; }
+uint32_t p4pc_heap_break_used(uint32_t *capacity) { if (capacity) *capacity = 0; return 0; }
+int p4pc_heap_overflow_enable(size_t bytes) { (void)bytes; return 0; }
 int p4_golden_bgm_track_to_adx(const P4GoldenBgmSource *source, unsigned track, uint8_t **out, size_t *out_size, char *reason, size_t capacity)
 { (void)source; (void)track; (void)out; (void)out_size; (void)reason; (void)capacity; return 1; }
 int p4_golden_vm_native_bf_present(void *context, const char *key, unsigned group, unsigned index)

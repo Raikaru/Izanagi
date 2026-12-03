@@ -19,4 +19,6 @@ int p4_golden_vm_native_bf_present(void *context, const char *key, unsigned grou
 struct P4GoldenBgmSource;
 typedef int (*P4GoldenVfsBgmBuilder)(const struct P4GoldenBgmSource *source, unsigned track, unsigned char **out, size_t *out_size, char *reason, size_t capacity);
 void p4_golden_cpk_vfs_set_bgm_builder(P4GoldenVfsBgmBuilder builder);
+/* Diagnostic: bytes of the retail heap below its break and its capacity (the portrait lines of the log carry them). */
+void p4_golden_cpk_vfs_set_heap_probe(uint32_t (*probe)(uint32_t *capacity));
 #endif

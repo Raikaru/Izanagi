@@ -33,8 +33,26 @@ static int root_count(void)
     }
     return found;
 }
+/* The Audio latency row (audio.latency, every platform): present once, general availability, applies on restart, shows the configured path. */
+static void audio_latency_row(const char *want)
+{
+    int found = 0;
+    for (int i = 0; i < p4_settings_entry_count(); ++i) {
+        char label[192], value[128];
+        const int restart = p4_settings_entry(i, label, sizeof label, value, sizeof value);
+        if (strcmp(label, "Audio latency")) continue;
+        ++found;
+        CHECK(i >= P4_SETTINGS_MODEL_BUILTINS);
+        CHECK(restart == 1);
+        CHECK(!strcmp(value, want));
+        CHECK(p4_settings_entry_flags(i) == 0);
+        CHECK(p4_settings_entry_available(i));
+    }
+    CHECK(found == 1);
+}
 int main(void)
 {
+    p4_os_setenv("P4PC_AUDIO_LATENCY", "safe", 1);
     p4_os_setenv("P4PC_INPUT", "script", 1);
     p4_os_setenv("SDL_AUDIODRIVER", "dummy", 1);
     p4_os_setenv("P4PC_CONFIG", "none", 1);
@@ -43,6 +61,7 @@ int main(void)
     CHECK(p4_mod_settings_init() == 0);
     CHECK(p4_settings_entry_count() == before + 1);
     CHECK(root_count() == 1);
+    audio_latency_row("Safe");
     static int ownerA, ownerB;
     P4SettingsPage page = {.key="service/unit-one", .title="NATIVE SERVICE", .detail=body};
     CHECK(p4_settings_page_register(&page) == 0);

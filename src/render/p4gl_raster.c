@@ -1044,8 +1044,8 @@ int p4gl_raster_is_frame(const P4RwRaster *raster)
 #define P4_SKY_DISPLAY_RASTER (*(volatile int32_t *)P4_G2H(0x007649F0u)) /* skyDisplayRaster */
 #define P4_SKY_DRAW_RASTER (*(volatile int32_t *)P4_G2H(0x007649F4u))    /* skyDrawRaster */
 
-#define P4_FRAME_W 640
-#define P4_FRAME_H 448
+#define P4_FRAME_W P4GL_FRAME_WIDTH
+#define P4_FRAME_H P4GL_FRAME_HEIGHT
 
 static P4RwRaster *sFrameRaster[2];
 static GLuint sCopyFbo;
@@ -1118,8 +1118,10 @@ void p4gl_frame_rasters_open(void)
             return;
         }
         r->parent = P4_H2G(r);
-        r->width = r->originalWidth = P4_FRAME_W;
-        r->height = r->originalHeight = P4_FRAME_H;
+        /* The retail sky rasters are 1024x512 (RwRaster width 1024, height 512, stride 2560: the GS texture is the power-of-two size and the 640x448 frame is the
+         * top left of it); the game's frame reads take their coordinates from that size, or from the raster's width, so it has to see it. */
+        r->width = r->originalWidth = P4GL_FRAME_DECLARED_WIDTH;
+        r->height = r->originalHeight = P4GL_FRAME_DECLARED_HEIGHT;
         r->depth = 32;
         r->stride = r->originalStride = P4_FRAME_W * 4;
         r->cType = P4_RASTER_TYPE_CAMERA;

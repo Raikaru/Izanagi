@@ -27,8 +27,10 @@ typedef struct GameModel {
     struct GameModel *next;
     void *model, *clump;
     int32_t alarm;
+    int deferred;   /* the frame-boundary alarm table (16 slots) was full when the model was created: the alarm is taken by a later poll */
     int published;
     int inert;      /* title character/shadow model: no node/motion producer yet (labelled stage-A deviation) */
+    int door;       /* a field object from a P3FieldPos ..._door (1) or ..._door_atari (2) bone: stands for the PS2's per4DungeonDoor / per4DungeonDoorCollis clump user data */
     int hold_pose;  /* real Golden title character: frame 0 of Golden's one motion is held until the PS2 title asks for its reaction clip (animation id 2) */
     int32_t clip_alarm;     /* the reaction clip's time driver (a repeating 1/60 s alarm), 0 when idle */
     double clip_seconds;    /* elapsed clip time: one tick per alarm, so the clip is deterministic in lockstep runs */
@@ -58,8 +60,13 @@ int p4_golden_game_model_name(uint32_t type, uint16_t id,
         else n = snprintf(name,sizeof name,"model/player/bc%03X.AMD",(unsigned)id);
         break;
     case 2: n = snprintf(name,sizeof name,"model/enemy/em%03X.AMD",(unsigned)id); break;
-    case 3: n = snprintf(name,sizeof name,"model/persona/ps%03X.AMD",(unsigned)id); break;
-    case 4: n = snprintf(name,sizeof name,"model/field/fc_%02u_%02u.AMD",id >> 8,id & 255u); break;
+    case 3:
+    case 11: n = snprintf(name,sizeof name,"model/persona/ps%03X.AMD",(unsigned)id); break;     /* PS2 type 11 (facilityp) = the combine effect's persona model */
+    case 4:
+    case 9: n = snprintf(name,sizeof name,"model/field/fc_%02u_%02u.AMD",id >> 8,id & 255u); break;     /* PS2 type 9 = %sfield/fc_%02d_%02d (btlBossResolveModelName) */
+    case 7:
+    case 10: n = snprintf(name,sizeof name,"model/weapon/wp%03X.AMD",(unsigned)id); break;           /* PS2: %sweapon/wp%03X (the costume form _c1 is the PS2's winter model: not selected) */
+    case 8: n = snprintf(name,sizeof name,"model/symbol/es%03X.AMD",(unsigned)id); break;           /* PS2: %ssymbol/es%03X */
     case 5: {
         uint32_t variant;
         if (!definition) return fail(error,error_capacity,"pending:U12-npc-definition-source");
@@ -71,7 +78,11 @@ int p4_golden_game_model_name(uint32_t type, uint16_t id,
         n = snprintf(name,sizeof name,"model/%s/n%u_%u.AMD",id < 0xc50u ? "npc" : "npc2",id,variant);
         break;
     }
-    default: return fail(error,error_capacity,"pending:U12-model-kind-selector");
+    default: {
+        char reason[96];
+        snprintf(reason,sizeof reason,"pending:U12-model-kind-selector type=%u id=%u",(unsigned)type,(unsigned)id);
+        return fail(error,error_capacity,reason);
+    }
     }
     if (n < 4 || (size_t)n >= sizeof name || !out || !capacity)
         return fail(error,error_capacity,"Golden model name capacity");
@@ -95,13 +106,15 @@ int p4_golden_game_model_path(uint32_t type, uint16_t id, int packed, char *out)
     uint8_t definition[1508];
     size_t size = 0;
     char error[256];
-    /* M11m asks the real current encounter before costume/flag/day inputs.
-     * No typed Golden controller is bound here; NSO battle+0x1230 is not
-     * an admitted Steam layout, and an absent provider is not no battle. */
-    if ((type & 0xffffu) == 1)
-        refuse("pending:M11m-model-mode-current-encounter; "
-               "pending:M11m-costume-calendar-state; "
-               "pending:M11m-flag1438-Steam-writer-BBV");
+    /* Stage A (labelled deviation): the live costume, calendar, flag and encounter state of M11m has no producer yet. The player model is the normal (field, no
+     * encounter) uniform with no costume suffix and not the special hero model, and an NPC takes the variant of the default state (selector f0 = 0, no secondary
+     * selectors): its costume/season does not follow the calendar. Pending items: M11m-model-mode-current-encounter, M11m-costume-calendar-state, M11m-flag1438. */
+    static const P4GoldenModelSelectors stage_a = {1, 0, 0, 0, 0, 0, 1, 0, 0};
+    static int noted;
+    if (!noted) {
+        noted = 1;
+        fprintf(stderr, "Golden model names: the costume/calendar state of the player and NPC models is the default (stage-A deviation: pending M11m)%c", 10);
+    }
     if ((type & 0xffffu) == 5) {
         int fd = vfs_open("event/npc_def.dat",0);
         P4VfsOrigin origin;
@@ -113,9 +126,29 @@ int p4_golden_game_model_path(uint32_t type, uint16_t id, int packed, char *out)
         }
         vfs_close(fd); size = sizeof definition;
     }
-    if (p4_golden_game_model_name(type,id,NULL,size?definition:NULL,size,packed,out,256,error,sizeof error))
+    if (p4_golden_game_model_name(type,id,&stage_a,size?definition:NULL,size,packed,out,256,error,sizeof error))
         refuse(error);
     return 1;
+}
+/* The same name as p4_golden_game_model_path, but 0 instead of the named refusal (the memory seam below tries it for a model it has no path for). */
+static int model_path_try(uint32_t type, uint16_t id, int packed, char *out)
+{
+    uint8_t definition[1508];
+    size_t size = 0;
+    char error[256];
+    static const P4GoldenModelSelectors stage_a = {1, 0, 0, 0, 0, 0, 1, 0, 0};
+    if ((type & 0xffffu) == 5) {
+        int fd = vfs_open("event/npc_def.dat",0);
+        P4VfsOrigin origin;
+        if (fd < 0) return 0;
+        long long length = vfs_seek(fd,0,2);
+        if (length != (long long)sizeof definition || vfs_origin(fd,&origin) || origin.kind != P4_VFS_GOLDEN ||
+            vfs_seek(fd,0,0) < 0 || vfs_read(fd,definition,(int)sizeof definition) != (int)sizeof definition) {
+            vfs_close(fd); return 0;
+        }
+        vfs_close(fd); size = sizeof definition;
+    }
+    return !p4_golden_game_model_name(type,id,&stage_a,size?definition:NULL,size,packed,out,256,error,sizeof error);
 }
 static GameModel *find(const void *model)
 {
@@ -138,36 +171,30 @@ static uint32_t complete(int32_t alarm, void *user)
     if (r->alarm == alarm) r->alarm = 0;
     return 0;
 }
-static int prefix_nocase(const char *s, const char *prefix)
-{
-    for (; *prefix; ++s, ++prefix) {
-        char a = *s, b = *prefix;
-        if (a >= 'a' && a <= 'z') a = (char)(a - 32);
-        if (a != b) return 0;
-    }
-    return 1;
-}
-void p4_golden_game_model_begin(void *model, const char *path)
+static void model_begin(void *model, const char *path, const uint8_t *memory, size_t memory_size)
 {
     if (!p4_golden_game_models_active()) return;
-    if (!model || !path || !*path || find(model))
+    if (!model || !((path && *path) || memory) || find(model))
         refuse("pending:U12-model-source-identity");
     GameModel *r = calloc(1,sizeof *r);
     if (!r) refuse("Golden model pending allocation");
     r->model = model;
     char error[256] = "";
-    /* Field object models (FIELD/OBJ/..., FIELD/GRMD/...) are built without their EFFECT_* adjuncts, as the field scenery is (labelled stage-A deviation) */
-    int object_model = prefix_nocase(path,"FIELD/OBJ/") || prefix_nocase(path,"FIELD/GRMD/");
+    /* Every in-game model (field objects, NPCs, party, enemies) is built without its EFFECT_* adjuncts and with the stage-A material leniency, as the field scenery is
+     * (labelled stage-A deviation): an NPC such as the car N22801_0 carries multiple material layers that the native builder refuses (U05) */
+    int object_model = 1;
     int previous_ignore = object_model ? p4_golden_model_ignore_effect_adjuncts(1) : 0;
-    r->clump = p4_golden_model_load_ingame(path,error,sizeof error);
+    r->clump = memory ? p4_golden_model_load_memory(memory,memory_size,error,sizeof error) : p4_golden_model_load_ingame(path,error,sizeof error);
     if (object_model) p4_golden_model_ignore_effect_adjuncts(previous_ignore);
     if (!r->clump) { free(r); refuse(error); }
     r->alarm = p4pc_set_frame_boundary_alarm(complete,r);
     if (r->alarm < 0) {
-        p4_golden_model_destroy(r->clump); free(r); refuse("Golden model frame publication unavailable");
+        /* A field with many models (NPCs, objects) creates more than the 16 alarm slots within one frame (seen in an unpaced run): the model is published once a slot is free */
+        r->alarm = 0; r->deferred = 1;
     }
     r->next = models; models = r;
 }
+void p4_golden_game_model_begin(void *model, const char *path) { model_begin(model,path,NULL,0); }
 /* The eight Golden title characters (title/title.bin fc001..fc008_title01.AMD == the PS2 tc01..tc08.RMD, title-models-golden-vs-ps2.md) carry ONE motion = the PS2 animation id 2;
  * the PS2 idle clips (ids 0 and 1) have no Golden clip. Until a time driver forwards the motion, the character holds frame 0 of that motion and every motion request is a no-op. */
 #define CLIP_TICK_US 16667u         /* one PS2 frame */
@@ -204,6 +231,18 @@ int p4_golden_game_model_poll(void *model)
 {
     GameModel *r = find(model);
     if (!r) refuse("pending:U12-model-memory-source");
+    {   /* a model created with the synchronous flag (0x4000: an effect's model, mdlCreateModelObjectFromMemory flags 1) is read by its creator right after the call: no frame-boundary wait */
+        uint32_t flags; memcpy(&flags,(const uint8_t *)model + 0xd8,4);
+        if ((flags & 0x4000u) && (r->alarm || r->deferred)) {
+            if (r->alarm) { p4pc_cancel_alarm(r->alarm); r->alarm = 0; }
+            r->deferred = 0;
+        }
+    }
+    if (r->deferred) {
+        int32_t alarm = p4pc_set_frame_boundary_alarm(complete,r);
+        if (alarm > 0) { r->alarm = alarm; r->deferred = 0; }
+        return 0;
+    }
     if (r->alarm) return 0;
     if (!r->published) {
         put_pointer(model,MODEL_CLUMP,r->clump);
@@ -223,6 +262,7 @@ void p4_golden_game_model_copy(void *source, void *destination)
     if (!r->clump) { free(r); refuse(error); }
     r->published = 1;
     r->inert = from->inert;
+    r->door = from->door;       /* the cloned part keeps its door objects' kind (FldResource_CloneRotated clones the child models of a part) */
     r->hold_pose = from->hold_pose;
     if (r->hold_pose) hold_title_pose(r->clump);
     put_pointer(destination,MODEL_CLUMP,r->clump);
@@ -271,6 +311,28 @@ static int memory_is_source(const char *path, const uint8_t *memory, size_t size
     vfs_close(fd);
     return same;
 }
+/* A packed model (model/pack/<name>.pac): the VFS serves it as the PS2 kind-1 archive {AMD, sound bank}; the pair the guest hands over is entry 0, the AMD member: its 0x100-byte header names the size
+ * (u32 at +0xFC) and the payload follows. The memory is that member when the size matches and every byte is equal. */
+static int memory_is_pac_model(const char *path, const uint8_t *memory, size_t size)
+{
+    uint8_t chunk[4096];
+    P4VfsOrigin origin;
+    int fd = vfs_open(path,0), same = 0;
+    if (fd < 0) return 0;
+    uint8_t header[0x100];
+    if (!vfs_origin(fd,&origin) && origin.kind == P4_VFS_GOLDEN && vfs_seek(fd,0,0) == 0 && vfs_read(fd,header,(int)sizeof header) == (int)sizeof header &&
+        ((uint32_t)header[0xFC] | (uint32_t)header[0xFD] << 8 | (uint32_t)header[0xFE] << 16 | (uint32_t)header[0xFF] << 24) == (uint32_t)size) {
+        size_t done = 0;
+        same = 1;
+        while (same && done < size) {
+            size_t n = size - done < sizeof chunk ? size - done : sizeof chunk;
+            if (vfs_read(fd,chunk,(int)n) != (int)n || memcmp(chunk,memory + done,n)) same = 0;
+            done += n;
+        }
+    }
+    vfs_close(fd);
+    return same;
+}
 void p4_golden_game_model_memory(void *model, const void *pair)
 {
     uint32_t guest, size;
@@ -293,6 +355,35 @@ void p4_golden_game_model_memory(void *model, const void *pair)
                 return;
             }
     }
+    /* A model the guest loaded from the volume itself (an event's attached or packed model, read through the filer and built from memory): when the memory is byte for byte the Golden file
+     * its (type, id) selects, under either name form (the packed PAC of the PS2 pack form, or the plain AMD), the model is that file's native build (stage A: costume/calendar default,
+     * PAC sound member not played). Anything else keeps the named refusal. */
+    if (guest && size) {
+        uint16_t type, id;
+        char path[256];
+        memcpy(&type,(const uint8_t *)model + MODEL_TYPE,2); memcpy(&id,(const uint8_t *)model + MODEL_ID,2);
+        const uint8_t *memory = P4_G2H(guest);
+        for (int packed = 1; packed >= 0; --packed)
+            if (model_path_try(type,id,packed,path) && (packed ? memory_is_pac_model(path,memory,size) : memory_is_source(path,memory,size))) {
+                static unsigned noted;
+                if (noted++ < 12) fprintf(stderr,"Golden model memory: type %u id %u (%u bytes) is %s%c",(unsigned)type,(unsigned)id,(unsigned)size,path,10);
+                p4_golden_game_model_begin(model,path);
+                return;
+            }
+        /* No file by that name (the event asks for an NPC id Golden has no file for and uses a placeholder it holds in memory): a Golden AMD in memory is built as it is. */
+        if (size >= 16 && (!memcmp(memory,"CHNK",4) || !memcmp(memory,"OMG.",4))) {
+            static unsigned noted;
+            if (noted++ < 12) fprintf(stderr,"Golden model memory: type %u id %u (%u bytes) is a Golden AMD held in memory, built as it is%c",(unsigned)type,(unsigned)id,(unsigned)size,10);
+            model_begin(model,NULL,memory,size);
+            return;
+        }
+        {
+            uint8_t head[16] = {0};
+            memcpy(head,P4_G2H(guest),size < sizeof head ? size : sizeof head);
+            fprintf(stderr,"Golden model memory refused: type %u id %u, %u bytes at guest 0x%08x, head %02x%02x%02x%02x %02x%02x%02x%02x %02x%02x%02x%02x %02x%02x%02x%02x%c",(unsigned)type,(unsigned)id,(unsigned)size,(unsigned)guest,
+                    head[0],head[1],head[2],head[3],head[4],head[5],head[6],head[7],head[8],head[9],head[10],head[11],head[12],head[13],head[14],head[15],10);
+        }
+    }
     refuse("pending:U12-model-memory-source");
 }
 /* ---- Field scenery ---------------------------------------------------------------------------------------------------------------------------
@@ -305,7 +396,7 @@ typedef struct FieldObject {
     int has_entry;
     char key[48];                   /* VFS key of the object's model */
 } FieldObject;
-typedef struct FieldScenery { struct FieldScenery *next; const void *resource; void *clump; unsigned major, minor; FieldObject *objects; size_t object_count; } FieldScenery;
+typedef struct FieldScenery { struct FieldScenery *next; const void *resource; void *clump, *hit; unsigned major, minor; FieldObject *objects; size_t object_count; } FieldScenery;
 static FieldScenery *sceneries;
 static int bone_translation_euler(const P4GoldenModel *m, uint32_t node, float t[3], float e[3])
 {
@@ -388,6 +479,7 @@ int p4_golden_game_field_objects(void *resource)
         extern void *mdlCreateModelObjectFromData(uint32_t type, uint16_t id, void *path, uint32_t flags);
         void *model = mdlCreateModelObjectFromData(4, f->entry_type == 2 ? (uint16_t)(f->o.id + 0x3E8) : f->o.id, P4_G2H(p4_gport_str(f->key)), 0);
         if (!model) continue;
+        { GameModel *door = find(model); if (door) door->door = (f->o.flags & 2u) ? 2 : (f->o.flags & 1u) ? 1 : 0; }
         uint8_t *e = res + 0x120 + 0x18 * (size_t)count;
         uint32_t frame = P4_H2G(f->frame), mdl = P4_H2G(model);
         uint16_t v;
@@ -418,13 +510,18 @@ void *p4_golden_game_field_scenery(void *resource)
 {
     if (!p4_golden_game_models_active() || !resource) return NULL;
     for (const FieldScenery *s = sceneries; s; s = s->next)
-        if (s->resource == resource) return NULL;
+        if (s->resource == resource) {
+            static unsigned logged;
+            if (logged < 8) { ++logged; fprintf(stderr, "Golden field scenery f%03u_%03u: the resource already owns its native model; none installed again (the main clump slot is empty)%c", (unsigned)s->major, (unsigned)s->minor, 10); }
+            return NULL;
+        }
     uint16_t major, minor;
     memcpy(&major, (const uint8_t *)resource + 4, 2); memcpy(&minor, (const uint8_t *)resource + 6, 2);
     char key[40], error[256] = "";
     snprintf(key, sizeof key, "FIELD/MODEL/F%03u_%03u.AMD", (unsigned)major % 1000u, (unsigned)minor % 1000u);
     /* Field scenery is built without its EFFECT_* adjuncts (water/tree/lamp effects; the native effect path is M8f): labelled stage-A deviation */
     int previous_ignore = p4_golden_model_ignore_effect_adjuncts(1);
+    int previous_space = p4_golden_model_ps2_space(1);
     void *clump = p4_golden_model_load_ingame(key, error, sizeof error);
     /* A dungeon floor's pieces (majors 40..49, minor = piece number) live as members fNNN_PPP.AMD of the floor's model arcs fNNN_000/001/002.arc (route form Fnnn_ppp_k.AMD, k = arc minor) */
     for (unsigned arc = 0; !clump && major >= 40 && major <= 49 && arc < 3; ++arc) {
@@ -432,6 +529,7 @@ void *p4_golden_game_field_scenery(void *resource)
         error[0] = 0;
         clump = p4_golden_model_load_ingame(key, error, sizeof error);
     }
+    p4_golden_model_ps2_space(previous_space);
     p4_golden_model_ignore_effect_adjuncts(previous_ignore);
     if (!clump) {
         fprintf(stderr, "Golden field scenery f%03u_%03u: no native model (%s); the field stays without scenery (labelled stage-A deviation)%c", (unsigned)major, (unsigned)minor,
@@ -441,9 +539,56 @@ void *p4_golden_game_field_scenery(void *resource)
     FieldScenery *s = calloc(1, sizeof *s);
     if (!s) { p4_golden_model_destroy(clump); return NULL; }
     s->resource = resource; s->clump = clump; s->major = major; s->minor = minor; s->next = sceneries; sceneries = s;
+    /* The field's collision volume (hNNN_MMM.AMD: the atari_NN parts, same space as the scenery) is the resource's main clump slot, as the dungeon parts' hit volume is; a field without one has no collision */
+    {
+        char hkey[40], herror[256] = "";
+        snprintf(hkey, sizeof hkey, "FIELD/MODEL/H%03u_%03u.AMD", (unsigned)major % 1000u, (unsigned)minor % 1000u);
+        int hprev = p4_golden_model_ignore_effect_adjuncts(1), hspace = p4_golden_model_ps2_space(1);
+        if (major < 40 || major > 59) s->hit = p4_golden_model_load_ingame(hkey, herror, sizeof herror);
+        /* a dungeon part: hNNN_PPP.AMD sits in the same one of the floor's three arcs as the part's scenery */
+        for (unsigned arc = 0; !s->hit && major >= 40 && major <= 59 && arc < 3; ++arc) {
+            snprintf(hkey, sizeof hkey, "FIELD/MODEL/H%03u_%03u_%u.AMD", (unsigned)major, (unsigned)minor % 1000u, arc);
+            herror[0] = 0;
+            s->hit = p4_golden_model_load_ingame(hkey, herror, sizeof herror);
+        }
+        p4_golden_model_ps2_space(hspace);
+        p4_golden_model_ignore_effect_adjuncts(hprev);
+        fprintf(stderr, "Golden field hit volume f%03u_%03u: %s%s%s%c", major, minor, s->hit ? "native collision clump installed" : "none (", s->hit ? "" : (herror[0] ? herror : "not served"), s->hit ? "" : "); the field has no collision", 10);
+    }
     build_field_objects(s);
     fprintf(stderr, "Golden field scenery f%03u_%03u: native model installed as the main scenery clump%c", (unsigned)major, (unsigned)minor, 10);
     return clump;
+}
+/* FldStepRefreshBandResVisibility asks whether a field model's clump carries the RenderWare user data per4DungeonDoor (kind 1: play the open request when the cell opens) or per4DungeonDoorCollis (kind 2:
+ * switch the collision off): a native Golden door object (the bones named ..._door and ..._door_atari) answers yes, so a closed door opens when its cell does (the open motion itself is the no-op of every
+ * in-game model: the door keeps its closed pose, stage-A deviation pending U08), instead of blocking the corridor for good. `model` is the guest address of the model object. */
+int p4_golden_game_door_model(int32_t model, int kind)
+{
+    if (!p4_golden_game_models_active() || model <= 0) return 0;
+    const GameModel *r = find(P4_G2H((uint32_t)model));
+    if (r && r->door) {
+        static int traced; static const char *on;
+        if (!on) on = getenv("P4PC_DOOR_TRACE") ? "1" : "0";
+        if (on[0] == '1' && traced < 40 && r->door == kind) fprintf(stderr, "Golden door query: model %08x kind %d%c", (unsigned)model, kind, 10), traced++;
+    }
+    return r && r->door == kind;
+}
+void *p4_golden_game_field_hit(const void *resource)
+{
+    for (const FieldScenery *s = sceneries; s; s = s->next)
+        if (s->resource == resource) return s->hit;
+    return NULL;
+}
+uint32_t p4_golden_game_field_hit_slot(const void *resource)
+{
+    void *hit = p4_golden_game_field_hit(resource);
+    return hit ? P4_H2G(hit) : 0u;
+}
+/* The guest's script/message pool (sdkMalloc.c poolAlloc, set up once at boot by the kernel init): 0x62000 bytes on the PS2, enough for its field scripts; Golden's are up to 200 KB each
+ * and the pool held the field script, the event scripts and the message banks together, so Golden mode asks for 4 MiB (hook in config/mirror_fixes.txt). */
+unsigned p4_golden_pool_bytes(void)
+{
+    return p4_game_mode() == P4_GAME_MODE_GOLDEN ? 0x400000u : 0x62000u;
 }
 int p4_golden_game_field_scenery_owned(const void *resource)
 {
@@ -458,6 +603,7 @@ void p4_golden_game_field_scenery_release(void *resource)
     if (!*slot) return;
     FieldScenery *s = *slot; *slot = s->next;
     put_pointer(resource, 8, NULL);
+    if (s->hit) p4_golden_model_destroy(s->hit);
     p4_golden_model_destroy(s->clump);
     free(s->objects);
     free(s);

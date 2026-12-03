@@ -6,6 +6,7 @@
 #include "golden_effpack.h"
 #include "golden_cmm_pack.h"
 #include "golden_ps2_packs.h"
+#include "golden_bustup.h"
 #include "golden_bgm.h"
 #include "p4pc/golden_audio.h"
 #include "p4pc/golden_source.h"
@@ -46,6 +47,8 @@ static P4GoldenVfsBfPresent bf_present;
 static void *bf_context;
 static P4GoldenVfsBgmBuilder bgm_builder;
 void p4_golden_cpk_vfs_set_bgm_builder(P4GoldenVfsBgmBuilder builder) { bgm_builder = builder; }
+static uint32_t (*heap_probe)(uint32_t *capacity);
+void p4_golden_cpk_vfs_set_heap_probe(uint32_t (*probe)(uint32_t *capacity)) { heap_probe = probe; }
 void p4_golden_cpk_vfs_set_bf_presence(P4GoldenVfsBfPresent present, void *context)
 {
     bf_present = present; bf_context = context;
@@ -372,7 +375,7 @@ static void debug_atlas_bytes(unsigned char *bytes)
  * the effect init reads (golden_effpack.c, effect-pack-golden-vs-ps2.md); Z0.TMX is the same texture byte for byte. */
 typedef enum { ROUTE_NONE = 0, ROUTE_EFFPACK, ROUTE_AS_IS, ROUTE_CMM, ROUTE_ICON, ROUTE_FNT, ROUTE_DATMSG, ROUTE_PANEL, ROUTE_PANEL_OP,
                 ROUTE_PSMODEL, ROUTE_ITEMTBL, ROUTE_COMMUNITY, ROUTE_FISHING, ROUTE_FILTER, ROUTE_BTLEFF,
-                ROUTE_TITLE, ROUTE_FLD_SMAP, ROUTE_FLD_EFFECT, ROUTE_LMAP, ROUTE_COMUTBL, ROUTE_ENEMY, ROUTE_DUNGEON, ROUTE_SPR_PASS, ROUTE_FIELD_P00, ROUTE_FIELD_P01, ROUTE_PM } Route;
+                ROUTE_TITLE, ROUTE_FLD_SMAP, ROUTE_FLD_EFFECT, ROUTE_LMAP, ROUTE_COMUTBL, ROUTE_ENEMY, ROUTE_DUNGEON, ROUTE_SPR_PASS, ROUTE_FIELD_P00, ROUTE_FIELD_P01, ROUTE_PM, ROUTE_MAP_PASS, ROUTE_TRAEST, ROUTE_PAC, ROUTE_SKILL_SE } Route;
 /* True when an archive of the install holds `key` (the pack names of the field route). */
 static int arc_exists(const char *key)
 {
@@ -418,6 +421,9 @@ static Route effect_route(const char *key, const char **golden)
     /* The other boot-time files of the PS2 init chain that Golden keeps as members of init.bin (specs: event-icon-bin, npc-def-dat,
      * font0-fnt, init-bin-members, btlpanel-bin). EVENT/NPC_DEF.DAT and FIELD/F_ICON01..03.EPL are served as is. */
     if (upper_equals(key, "EVENT/ICON.BIN")) { *golden = "init.bin/event/icon.bin"; return ROUTE_ICON; }
+    /* The field transition effect (escape, and the field-to-battle start: FldRc_CreateTransitionTask): Golden's own file is another effect set (kind 5 first part, 20 parts, 52,224 bytes against the PS2's 58,496), so
+     * the transition task gets the empty effect of the PS2 shape; its 50-frame timing, fade and sound still run. */
+    if (upper_equals(key, "FIELD/TRAEST.EPL")) { *golden = "field/traest.epl"; return ROUTE_TRAEST; }
     if (upper_equals(key, "EVENT/NPC_DEF.DAT")) { *golden = "init.bin/event/npc_def.dat"; return ROUTE_AS_IS; }
     if (upper_equals(key, "FONT/FONT0.FNT")) { *golden = "init.bin/system/font/font0.fnt"; return ROUTE_FNT; }
     if (upper_equals(key, "HELP/DATMSG.PAK")) { *golden = "init.bin/init/datMsg.pak"; return ROUTE_DATMSG; }
@@ -442,6 +448,7 @@ static Route effect_route(const char *key, const char **golden)
     if (upper_equals(key, "FIELD/TABLE/COMUTBL.BIN")) { *golden = "init_free.bin/field/table/comutbl.bin"; return ROUTE_COMUTBL; }
     if (upper_equals(key, "FIELD/TABLE/ENEMY.BIN")) { *golden = "init_free.bin/field/table/enemy.bin"; return ROUTE_ENEMY; }
     if (upper_equals(key, "FIELD/TABLE/DUNGEON.BIN")) { *golden = "init_free.bin/field/table/dungeon.bin"; return ROUTE_DUNGEON; }
+    if (upper_equals(key, "MODEL/FIELD/KASA_TOUMEI.RMD")) { *golden = "model/field/kasa_toumei.amd"; return ROUTE_AS_IS; }   /* the transparent umbrella: the same asset, Golden's model format */
     if (upper_equals(key, "SMAP/FLD_MAP_01.SPR")) { *golden = "init_free.bin/smap/fld_map_01.spr"; return ROUTE_SPR_PASS; }
     {
         /* FLD_LMAPk.BIN <- l_map_0(k-1).arc, measured by art similarity (boot-chain-survey-b10) */
@@ -481,6 +488,12 @@ static Route effect_route(const char *key, const char **golden)
         unsigned a = 0, b = 0, route_arc = 0;
         char tail[8] = {0};
         size_t n = strlen(key);
+        /* A fixed room's saved board (band B majors 60..69, FIELD/MAP/Fnnn_mmm.MAP, 6,656 bytes): Golden ships the same files byte for byte (dungeon-floors-golden-vs-ps2.md section 8). */
+        if (n == 22 && !strncmp(key, "FIELD/MAP/F", 11) && sscanf(key + 11, "%3u_%3u.%3s", &a, &b, tail) == 3 && upper_equals(tail, "MAP") && a >= 60 && a <= 69) {
+            snprintf(field_key, sizeof field_key, "field/map/f%03u_%03u.map", a, b);
+            *golden = field_key;
+            return ROUTE_MAP_PASS;
+        }
         if (n == 23 && !strncmp(key, "FIELD/PACK/F", 12) && sscanf(key + 12, "%3u_%3u.%3s", &a, &b, tail) == 3 && (!strcmp(tail, "P00") || !strcmp(tail, "P01"))) {
             field_arc_for_ps2(a, b, field_key, sizeof field_key);
             route_major = a; route_minor = b;
@@ -490,6 +503,12 @@ static Route effect_route(const char *key, const char **golden)
         /* Golden's own field model: FIELD/MODEL/Fnnn_mmm.AMD (never requested by the PS2) = field/pack/fNNN_MMM.arc::fNNN_MMM.AMD, read by the native scenery route. */
         if (n == 24 && !strncmp(key, "FIELD/MODEL/F", 13) && sscanf(key + 13, "%3u_%3u", &a, &b) == 2 && key[16] == '_' && upper_equals(key + 20, ".AMD")) {
             snprintf(field_key, sizeof field_key, "field/pack/f%03u_%03u.arc/f%03u_%03u.AMD", a, b, a, b);
+            *golden = field_key;
+            return ROUTE_AS_IS;
+        }
+        /* Golden's field collision volume: FIELD/MODEL/Hnnn_mmm.AMD = field/pack/fNNN_MMM.arc::hNNN_MMM.AMD (the atari_NN parts; absent in some packs). */
+        if (n == 24 && !strncmp(key, "FIELD/MODEL/H", 13) && sscanf(key + 13, "%3u_%3u", &a, &b) == 2 && key[16] == '_' && upper_equals(key + 20, ".AMD")) {
+            snprintf(field_key, sizeof field_key, "field/pack/f%03u_%03u.arc/h%03u_%03u.AMD", a, b, a, b);
             *golden = field_key;
             return ROUTE_AS_IS;
         }
@@ -514,11 +533,24 @@ static Route effect_route(const char *key, const char **golden)
                     *golden = field_key;
                     return ROUTE_AS_IS;
                 }
+                /* A dungeon's backdrop dome (dobjNNN: the sky/far scenery object of floor NNN, FIELD/GRMD/DOBJnnn.RMD) = field/grmd/dobjNNN.AMD */
+                if (kn == 22 && !strncmp(up, "FIELD/GRMD/DOBJ", 15) && sscanf(up + 15, "%3u", &a) == 1 && up[18] == '.' && (!strcmp(up + 18, ".RMD") || !strcmp(up + 18, ".AMD"))) {
+                    snprintf(field_key, sizeof field_key, "field/grmd/dobj%03u.AMD", a);
+                    *golden = field_key;
+                    return ROUTE_AS_IS;
+                }
             }
         }
         if (n == 26 && !strncmp(key, "FIELD/MODEL/F", 13) && sscanf(key + 13, "%3u_%3u_%1u", &a, &b, &route_arc) == 3 && key[16] == '_' && key[20] == '_' && route_arc < 3 &&
             a >= 40 && a <= 49 && upper_equals(key + 22, ".AMD")) {
             snprintf(field_key, sizeof field_key, "field/pack/f%03u_%03u.arc/f%03u_%03u.AMD", a, route_arc, a, b);
+            *golden = field_key;
+            return ROUTE_AS_IS;
+        }
+        /* A dungeon part's hit volume: FIELD/MODEL/Hnnn_ppp_k.AMD = field/pack/fNNN_00k.arc::hNNN_PPP.AMD (the part's arc k of the floor's three) */
+        if (n == 26 && !strncmp(key, "FIELD/MODEL/H", 13) && sscanf(key + 13, "%3u_%3u_%1u", &a, &b, &route_arc) == 3 && key[16] == '_' && key[20] == '_' && route_arc < 3 &&
+            a >= 40 && a <= 49 && upper_equals(key + 22, ".AMD")) {
+            snprintf(field_key, sizeof field_key, "field/pack/f%03u_%03u.arc/h%03u_%03u.AMD", a, route_arc, a, b);
             *golden = field_key;
             return ROUTE_AS_IS;
         }
@@ -528,6 +560,45 @@ static Route effect_route(const char *key, const char **golden)
             snprintf(route_name, sizeof route_name, "%s", key);
             *golden = field_key;
             return ROUTE_PM;
+        }
+    }
+    {
+        /* BTL:SKILL/<hhh>.BED (a battle skill's effect bank, hhh = the skill id in hex): Golden keeps it as the member <HHH>.BED of the pack skill/<hhh>.pac (PAK v2 {<HHH>.BED, <HHH>.acb}); served as it is
+         * (same extension and role: the PS2 effect code takes it as the bank it parses). */
+        static char skill_key[64];
+        if (strlen(key) == 12 && !strncmp(key, "SKILL/", 6) && upper_equals(key + 9, ".SE")) {
+            /* the skill's sound bank: Golden's sound is an ACB cue sheet the PS2 bank loader cannot read; the PS2 shape with nothing in it (three bank headers of size 0), silent (labelled stage-A deviation) */
+            snprintf(skill_key, sizeof skill_key, "skill/%c%c%c.pac/%c%c%c.BED", key[6] >= 'A' && key[6] <= 'F' ? key[6] + 32 : key[6], key[7] >= 'A' && key[7] <= 'F' ? key[7] + 32 : key[7], key[8] >= 'A' && key[8] <= 'F' ? key[8] + 32 : key[8], key[6] >= 'a' && key[6] <= 'f' ? key[6] - 32 : key[6], key[7] >= 'a' && key[7] <= 'f' ? key[7] - 32 : key[7], key[8] >= 'a' && key[8] <= 'f' ? key[8] - 32 : key[8]);
+            *golden = skill_key; return ROUTE_SKILL_SE;
+        }
+        if (strlen(key) == 13 && !strncmp(key, "SKILL/", 6) && upper_equals(key + 9, ".BED")) {
+            int hex = 1;
+            for (int i = 6; i < 9; ++i) if (!((key[i] >= '0' && key[i] <= '9') || (key[i] >= 'A' && key[i] <= 'F') || (key[i] >= 'a' && key[i] <= 'f'))) hex = 0;
+            if (hex) {
+                char lower[4] = {key[6], key[7], key[8], 0}, upper[4];
+                for (int i = 0; i < 3; ++i) { upper[i] = (char)(lower[i] >= 'a' && lower[i] <= 'f' ? lower[i] - 32 : lower[i]); lower[i] = (char)(lower[i] >= 'A' && lower[i] <= 'F' ? lower[i] + 32 : lower[i]); }
+                upper[3] = 0;
+                snprintf(skill_key, sizeof skill_key, "skill/%s.pac/%s.BED", lower, upper);
+                *golden = skill_key; return ROUTE_AS_IS;
+            }
+        }
+    }
+    {
+        /* MODEL/PACK/<NAME>.PAC (the battle player bcNNN, the enemies emNNN, the packed event models): Golden's model/pack/<name>.pac is a PAK v2 {sound, AMD}; the PS2 reads the file as a kind-1 archive
+         * {model, sound} (H_Cdvd_GetArchiveEntry), so it is rebuilt in that container (golden_ps2_packs.c p4_golden_pac_to_ps2). Case-insensitive: the model-memory seam asks by its lower-case Golden name. */
+        static char pac_key[64];
+        const size_t pn = strlen(key);
+        if (pn > 15 && pn < 40 && upper_equals(key + pn - 4, ".PAC") && !strchr(key + 11, '/')) {
+            char head[12];
+            for (size_t i = 0; i < 11; ++i) head[i] = (char)(key[i] >= 'a' && key[i] <= 'z' ? key[i] - 32 : key[i]);
+            head[11] = 0;
+            if (!strcmp(head, "MODEL/PACK/")) {
+                snprintf(pac_key, sizeof pac_key, "model/pack/");
+                size_t at = strlen(pac_key);
+                for (size_t i = 11; key[i]; ++i) pac_key[at++] = (char)(key[i] >= 'A' && key[i] <= 'Z' ? key[i] + 32 : key[i]);
+                pac_key[at] = 0;
+                *golden = pac_key; return ROUTE_PAC;
+            }
         }
     }
     /* Same name, same container form, same size or any-size TMX: served as is. */
@@ -569,8 +640,10 @@ static int fetch_member(GoldenVfs *vfs, const char *key, OpenFile **out)
     }
     return 1;
 }
+extern void p4pc_heap_report_tick(const char *tag) __attribute__((weak));   /* kernel_heap.c; absent in the unit tests */
 static int route_convert(GoldenVfs *vfs, Route route, OpenFile *file)
 {
+    if (p4pc_heap_report_tick) p4pc_heap_report_tick("vfs");
     unsigned char *pack = NULL; size_t pack_size = 0; char reason[160]; const char *what = "pack"; int refused = 0;
     if (route != ROUTE_AS_IS && materialize(file)) { fprintf(stderr, "Golden VFS: a file to convert could not be read%c", 10); return -1; }
     switch (route) {
@@ -585,6 +658,11 @@ static int route_convert(GoldenVfs *vfs, Route route, OpenFile *file)
     case ROUTE_DUNGEON:
         /* copied to a fixed buffer with a bound of 0xBFF bytes, 16-byte rows */
         if (file->size > 0xBFF || file->size % 16) { fprintf(stderr, "Golden VFS: dungeon table refused: %llu bytes%c", (unsigned long long)file->size, 10); return -1; }
+        return 0;
+    case ROUTE_MAP_PASS:
+        /* A fixed room's saved board: u32 header (room << 16 | field) then the 24 x 16 x 16-byte cell array the guest copies (0x1800 bytes from +4); the family gate does not apply to a file
+         * whose layout equals the PS2's (6,656 bytes for the floors' fixed rooms, 6,212 for Golden's own f069 rooms). */
+        if (file->size < 4 + 0x1800) { fprintf(stderr, "Golden VFS: fixed room board refused: %llu bytes are fewer than the 6,148 the loader copies%c", (unsigned long long)file->size, 10); return -1; }
         return 0;
     case ROUTE_SPR_PASS:
         /* fld_map_01.spr: same 28,896-byte SPR0 shape (4 textures, 20 sprites), identical texture bytes, rectangles and draw-read fields (minimap-spr spec); the SPR
@@ -611,8 +689,23 @@ static int route_convert(GoldenVfs *vfs, Route route, OpenFile *file)
         break; }
     case ROUTE_FIELD_P01:
         what = "field scenery";
-        refused = p4_golden_p01_stand_in(route_major, route_minor, &pack, &pack_size, reason, sizeof reason);
-        if (!refused) fprintf(stderr, "Golden VFS: field scenery f%03u_%03u: empty stand-in, no field geometry (labelled stage-A deviation)%c", route_major, route_minor, 10);
+        {
+            /* the field's camera path (the PS2 keeps it as chunk 0x0C of the scenery stream): Golden's own spline model, when the field has one */
+            float keys[32][3];
+            unsigned key_count = 0;
+            OpenFile *spline = NULL;
+            char spline_key[96];
+            snprintf(spline_key, sizeof spline_key, "field/pack/f%03u_%03u.arc/f%03u_%03u_spline.AMD", route_major, route_minor, route_major, route_minor);
+            if (route_major < 40 && !fetch_member(vfs, spline_key, &spline)) {
+                if (p4_golden_spline_from_amd(spline->data, spline->size, keys, 32, &key_count, reason, sizeof reason)) {
+                    fprintf(stderr, "Golden VFS: field camera spline f%03u_%03u refused: %s (the camera stays at its first record)%c", route_major, route_minor, reason, 10);
+                    key_count = 0;
+                }
+                release_file(NULL, spline);
+            }
+            refused = p4_golden_p01_stand_in_camera(route_major, route_minor, keys, key_count, &pack, &pack_size, reason, sizeof reason);
+            if (!refused) fprintf(stderr, "Golden VFS: field scenery f%03u_%03u: empty stand-in, no field geometry%s (labelled stage-A deviation)%c", route_major, route_minor, key_count ? ", the camera spline is Golden's" : "", 10);
+        }
         break;
     case ROUTE_PM: {
         /* safe as is, except event/e550/e550_080.pm1: 6,368 bytes that declare 6,384 (served padded) */
@@ -630,10 +723,24 @@ static int route_convert(GoldenVfs *vfs, Route route, OpenFile *file)
         if (!refused) return 0;
         break; }
     case ROUTE_FLD_SMAP: what = "field map textures"; refused = p4_golden_fld_smap_to_ps2(file->data, file->size, &pack, &pack_size, reason, sizeof reason); break;
+    case ROUTE_SKILL_SE: {
+        what = "skill sound bank";
+        pack = calloc(1, 768); pack_size = 768;
+        if (!pack) return -1;
+        break; }
+    case ROUTE_PAC: what = "model pack"; refused = p4_golden_pac_to_ps2(file->data, file->size, &pack, &pack_size, reason, sizeof reason); break;
     case ROUTE_FLD_EFFECT: what = "field effect archive"; refused = p4_golden_fld_effect_to_ps2(file->data, file->size, &pack, &pack_size, reason, sizeof reason); break;
     case ROUTE_LMAP: what = "area map sprites"; refused = p4_golden_lmap_area_to_ps2(file->data, file->size, &pack, &pack_size, reason, sizeof reason); break;
     case ROUTE_EFFPACK: what = "effect pack"; refused = p4_golden_effpack_to_ps2(file->data, file->size, &pack, &pack_size, reason, sizeof reason); break;
     case ROUTE_CMM: what = "community pack"; refused = p4_golden_cmm_to_ps2(file->data, file->size, &pack, &pack_size, reason, sizeof reason); break;
+    case ROUTE_TRAEST: {
+        size_t empty_size = 0;
+        uint8_t *empty = p4_golden_empty_epl(&empty_size);
+        what = "field transition effect";
+        if (!empty) { fprintf(stderr, "Golden VFS: field transition effect refused: out of memory%c", 10); return -1; }
+        pack = empty; pack_size = empty_size;
+        fprintf(stderr, "Golden VFS: FIELD/TRAEST.EPL: the empty transition effect (labelled stage-A deviation: the escape and battle-start transition draws nothing)%c", 10);
+        break; }
     case ROUTE_ICON: {
         unsigned replaced = 0;
         what = "event icon pack";
@@ -918,7 +1025,6 @@ static int open_afs(GoldenVfs *vfs, void *user, const AfsPartition *partition, c
  * would overrun those buffers (a hidden boot of TITLE/TITLE.BIN as is crashed the title task), so each is refused by name until
  * its converter exists (TITLE.BIN and FLD_EFFECT.BIN have theirs now). Every row is a pending item, not a deviation. */
 static const struct { const char *key, *reason; } pending_converters[] = {
-    {"FIELD/TRAEST.EPL", "field effect: PS2 58496 bytes vs Golden 52224 bytes, no converter yet (pending:golden-converter-traest-epl)"},
     {"CARD/PSC_BASIC.BIN", "card table: PS2 242456 bytes vs Golden 235008 bytes, no converter yet (pending:golden-converter-psc-basic-bin)"}};
 static int open_file(void *user, const char *key, size_t *size, void **handle,
                      char *chain, size_t chain_capacity, char sha256[65])
@@ -930,19 +1036,46 @@ static int open_file(void *user, const char *key, size_t *size, void **handle,
             return 1;
         }
     {
-        /* BUSTUP/<name>.BIN: portraits are a stage-A stand-in (transparent shells of the PS2 shape); Golden's 1024 x 1024 RGBA files are not PS2 TMX data */
+        /* BUSTUP/<name>.BIN (bustup-golden-vs-ps2.md): Golden's portrait of the same name converted to the PS2 BIN (Golden's body and its blink strip, 255 colours each);
+         * a name Golden does not have, or a body that is not 1024 x 1024 RGBA32, is a transparent shell of the PS2 shape */
         const char *plain = strip_label(key);
         size_t length = strlen(plain);
         if (length > 11 && length < 40 && !strncmp(plain, "BUSTUP/", 7) && !strchr(plain + 7, '/') && upper_equals(plain + length - 4, ".BIN")) {
             uint8_t *shell = NULL;
             size_t shell_size = 0;
+            const char *how = "generated transparent portrait shell (labelled stage-A deviation: no Golden portrait of this name)";
             OpenFile *file = calloc(1, sizeof *file);
-            if (!file || p4_golden_bustup_shell(plain + 7, &shell, &shell_size)) { free(file); return -1; }
+            if (!file) return -1;
+            {
+                char suffix[40], member[64];
+                const char *name = plain + 7;                              /* "B33_1_0.BIN" */
+                const size_t n = length - 7 - 4;                           /* "B33_1_0" */
+                if (n >= 2 && n - 1 < sizeof suffix && (name[0] == 'B' || name[0] == 'b')) {
+                    unsigned character = 0;
+                    size_t k = 0;
+                    for (; k + 1 < n; ++k) suffix[k] = (char)(name[1 + k] >= 'A' && name[1 + k] <= 'Z' ? name[1 + k] + 32 : name[1 + k]);
+                    suffix[k] = 0;
+                    for (k = 0; suffix[k] >= '0' && suffix[k] <= '9' && k < 5; ++k) character = character * 10 + (unsigned)(suffix[k] - '0');
+                    snprintf(member, sizeof member, "bustup/b%s.bin", suffix);
+                    OpenFile *golden = NULL;
+                    if (!fetch_member(vfs, member, &golden)) {
+                        char reason[160];
+                        const int converted = p4_golden_bustup_to_ps2(golden->data, golden->size, character, suffix, &shell, &shell_size, reason, sizeof reason);
+                        release_file(NULL, golden);
+                        if (!converted) how = "Golden portrait converted to the PS2 body + blink strip BIN (labelled stage-A deviation: 255 colours each)";
+                        else shell = NULL;
+                    }
+                }
+            }
+            if (!shell && p4_golden_bustup_shell(plain + 7, &shell, &shell_size)) { free(file); return -1; }
             file->archive = &vfs->archives[0]; file->owned = shell; file->data = shell; file->size = shell_size;
             if (digest_file(file, sha256) || snprintf(chain, chain_capacity, "golden-generated::%s", plain) >= (int)chain_capacity) {
                 release_file(user, file); return -1;
             }
-            fprintf(stderr, "Golden VFS: %s -> generated transparent portrait shell, %llu bytes (labelled stage-A deviation: portraits are not converted)%c", key, (unsigned long long)shell_size, 10);
+            {
+                uint32_t heap_capacity = 0, heap_break = heap_probe ? heap_probe(&heap_capacity) : 0;
+                fprintf(stderr, "Golden VFS: %s -> %s, %llu bytes (guest heap break %u of %u KiB)%c", key, how, (unsigned long long)shell_size, (unsigned)(heap_break / 1024), (unsigned)(heap_capacity / 1024), 10);
+            }
             *size = shell_size; *handle = file;
             return 0;
         }
@@ -972,15 +1105,17 @@ static int open_file(void *user, const char *key, size_t *size, void **handle,
         char reason[160];
         int generated = -2;
         const char *event_name = !strncmp(strip_label(key), "SOUND/EVENT/EVE_", 16) ? strip_label(key) + 16 : NULL;
-        if (bgm_builder && (event_name || !strncmp(key, "BGM/", 4))) {
+        const char *env_name = !strncmp(key, "ENV/ENV_", 8) ? key + 8 : NULL;   /* ENV_301..366: the cue of the same number (bgm-content-fingerprint section 7) */
+        if (bgm_builder && (event_name || env_name || !strncmp(key, "BGM/", 4))) {
             /* real music: BGM/NN.ADX -> the cue of the track (bgm-golden-vs-ps2.md), HCA decoded and re-encoded as the PS2 ADX the guest streams.
              * SOUND/EVENT/EVE_nnn.ADX (event music and jingles) -> the cue 1000 + nnn of the same cue sheet (305 of the 307 PS2 files have the Golden cue of the same
              * name, bgm-content-fingerprint-golden-vs-ps2.md section 7); a track number of 1000 or more is that cue id */
-            const char *name = event_name ? event_name : key + 4;
+            const char *name = event_name ? event_name : env_name ? env_name : key + 4;
             unsigned track = 0, digits = 0;
             while (name[digits] >= '0' && name[digits] <= '9' && digits < 4) track = track * 10 + (unsigned)(name[digits++] - '0');
             if ((digits == 2 || digits == 3) && !upper_equals(name + digits, ".ADX")) digits = 0;
             if (event_name) { if (digits == 3) track += 1000; else digits = 0; }
+            if (env_name && digits != 3) digits = 0;
             if (digits == 2 || digits == 3) {
                 BgmContext context;
                 P4GoldenBgmSource bgm;
@@ -1056,7 +1191,7 @@ static int open_file(void *user, const char *key, size_t *size, void **handle,
                 release_file(user, file); return -1;
             }
             if (route && route_convert(vfs, route, file)) { release_file(user, file); return -1; }
-            if (route != ROUTE_FILTER && route != ROUTE_SPR_PASS && route != ROUTE_PM && gate_refuses(file, key)) { release_file(user, file); return 1; }
+            if (route != ROUTE_FILTER && route != ROUTE_SPR_PASS && route != ROUTE_PM && route != ROUTE_MAP_PASS && gate_refuses(file, key)) { release_file(user, file); return 1; }
             if (digest_file(file, sha256) || snprintf(chain, chain_capacity, "%s::%s", archive->name, keys[k]) >= (int)chain_capacity) {
                 release_file(user, file); return -1;
             }

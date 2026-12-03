@@ -50,8 +50,12 @@ static const char kIm3DVertexSource[] =
     "out vec4 vCol;\n"
     "out float vColorW;\n"
     "out vec2 vUv;\n"
+    "out float vFog;\n"
+    "uniform vec4 uFog;\n"
     "void main() {\n"
     "    gl_Position = aPos;\n"
+    "    /* The vertex fog byte, linear in the camera depth as the atomic shader computes it (affine in screen space like the colour). */\n"
+    "    vFog = clamp((uFog.y - aPos.w) / max(uFog.y - uFog.x, 1e-3), 0.0, 1.0) * aPos.w;\n"
     "    /* Screen-affine GS RGBA, without a GLES noperspective extension. */\n"
     "    vCol = aCol * aPos.w;\n"
     "    vColorW = aPos.w;\n"
@@ -62,6 +66,9 @@ static const char kIm3DFragmentSource[] =
     "in vec4 vCol;\n"
     "in float vColorW;\n"
     "in vec2 vUv;\n"
+    "in float vFog;\n"
+    "uniform vec4 uFog;\n"
+    "uniform vec3 uFogColor;\n"
     "uniform sampler2D uTex;\n"
     "uniform int uTextured;\n"
     "uniform int uBorder;\n"
@@ -86,8 +93,17 @@ static const char kIm3DFragmentSource[] =
     "    if (uTextured != 0) {\n"
     "        c *= (uBorder != 0) ? p4SampleBorder(uTex, vUv, uBorder) : texture(uTex, vUv);\n"
     "    }\n"
+    "    /* The GS computes the fragment alpha as an integer (texel alpha * vertex alpha >> 7): the PTank rain haze (texel alpha 2 to 4 of 128) blends a third less than the float product. */\n"
+    "    c.a = floor(p4GsAlpha(c.a)) / 128.0;\n"
     "    if (uAlphaFunc != 0 && alphaPasses(c.a) == (uAlphaInvert != 0)) {\n"
     "        discard;\n"
+    "    }\n"
+    "    if (uFog.z != 0.0) {\n"
+    "        /* The GS fog stage as the atomic shader applies it: C = FOGCOL + ((C - FOGCOL) * F >> 8) on the 8-bit colour and fog byte. */\n"
+    "        vec3 c8 = floor(clamp(c.rgb, 0.0, 1.0) * 255.0 + 1.0 / 512.0);\n"
+    "        float f8 = floor(clamp(vFog / vColorW, 0.0, 1.0) * 255.0 + 0.5);\n"
+    "        vec3 fc8 = floor(uFogColor * 255.0 + 0.5);\n"
+    "        c.rgb = (fc8 + floor((c8 - fc8) * f8 / 256.0) + 1.0 / 128.0) / 255.0;\n"
     "    }\n"
     "#ifdef P4_ROUND_BIAS\n"
     "    c.rgb = p4GsTruncate(c.rgb);\n"
@@ -110,6 +126,8 @@ static GLint sLocMatColor;
 static GLint sLocAlphaFunc;
 static GLint sLocAlphaRef;
 static GLint sLocAlphaInvert;
+static GLint sLocFog;
+static GLint sLocFogColor;
 static GLuint sVao;
 static GLuint sVbo;
 static GLuint sEbo;
@@ -205,6 +223,8 @@ static int ensure_ready(void)
     sLocAlphaFunc = p4gl_glGetUniformLocation(sProgram, "uAlphaFunc");
     sLocAlphaRef = p4gl_glGetUniformLocation(sProgram, "uAlphaRef");
     sLocAlphaInvert = p4gl_glGetUniformLocation(sProgram, "uAlphaInvert");
+    sLocFog = p4gl_glGetUniformLocation(sProgram, "uFog");
+    sLocFogColor = p4gl_glGetUniformLocation(sProgram, "uFogColor");
 
     p4gl_glGenVertexArrays(1, &sVao);
     p4gl_glGenBuffers(1, &sVbo);
@@ -427,6 +447,13 @@ static int draw_common(GLenum mode, const P4ClipVertex *verts, uint32_t numVerts
         p4gl_glUniform1i(sLocBorder, textured ? p4gl_texture_border_mode() : 0);
     }
     p4gl_glUniform4f(sLocMatColor, dp->color[0], dp->color[1], dp->color[2], dp->color[3]);
+    {
+        float fogStart, fogEnd, fogRgb[3];
+        const int fogOn = p4gl_fog_state(&fogStart, &fogEnd, fogRgb);
+
+        p4gl_glUniform4f(sLocFog, fogStart, fogEnd, fogOn ? 1.0f : 0.0f, 0.0f);
+        p4gl_glUniform3f(sLocFogColor, fogRgb[0], fogRgb[1], fogRgb[2]);
+    }
     if (dp->own) {
         if (dp->blend) {
             p4gl_gs_alpha_apply(dp->alpha);

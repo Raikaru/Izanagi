@@ -662,7 +662,8 @@ all game code with `-mfpmath=sse -msse2 -ffp-contract=off`, so single-precision 
   add" per function and `tools/ee_float_sites.py` compares it with the retail div.s/sqrt.s counts (on the build tree of this commit 92 of the 106 mirror
   functions with a rewritten div/sqrt match the retail counts; the others are overrides written differently from the retail code, or sqrt.s that objdump
   prints as a coprocessor instruction).
-- **Add and subtract through the host adder (`P4PC_EE_ADD_HW`).** `p4pc_ee_add`/`p4pc_ee_sub` (the calls the launcher puts in place of every float `fadd`/`fsub`) do
+- **Add and subtract through the host adder (`P4PC_EE_ADD_HW`).** `p4pc_ee_add`/`p4pc_ee_sub` (the out-of-line functions: port natives call them, and a build with
+  `P4_EE_FLOAT_OPS=div,sqrt,add` has the launcher call them for every float `fadd`/`fsub`; the default build inlines the adder instead, next item) do
   not run the integer guard-bit adder when the game thread is in the EE mode: they use `p4pc_ee_add_hw_bits` (`include/p4pc/eefloat.h`). Round toward zero with
   flush-to-zero and denormals-are-zero makes the host adder the EE's for every operand pair but one kind. The host truncates the exact sum; the EE adder truncates
   it after dropping the smaller operand's bits below one guard bit under the larger one's last place. For the same sign the dropped bits lie below the
@@ -675,6 +676,27 @@ all game code with `-mfpmath=sse -msse2 -ffp-contract=off`, so single-precision 
   `tests/ee_float_test.c` compares the two on 290 million results (every exponent pair with 11 mantissa patterns and all four sign combinations, six kinds of random
   operands, near-cancelling pairs). The hardware path needs the mode: `p4pc_kernel_pre_init` enables it only for a thread that is in it (`P4PC_EE_ROUNDING=near`,
   or `P4PC_EE_ADD_HW=0`, keeps the integer adder); `P4PC_EE_ADD_HW=check` runs both on every call and traps on the first difference, with the integer result returned.
+- **Add and subtract inline (`P4_EE_FLOAT_OPS=...,addhw`, the default).** On x86-64 and AArch64 `tools/ee_float_cc.py` does not emit the call to `p4pc_ee_add` /
+  `p4pc_ee_sub` at all: it appends `alwaysinline` IR functions to the unit (`p4pc_ee_add_inl`, `p4pc_ee_sub_inl`) to the unit and the optimiser inlines them at every site; an operand that is a literal gives it its exponent at compile time. Any other target, an IR without opaque pointers, or
+  `P4_EE_FLOAT_OPS=div,sqrt,add`, keeps the call. The sequence is branch-free on the data and needs no run-time switch: the two exponent fields move to the integer unit
+  (two moves), their difference `d` indexes `p4pc_ee_addmask` (1022 words in `src/platform/ee_float.c`: the first operand's mask at `d + 255`, the second's at
+  `511 + d + 255`, so one index serves both loads), and the two masks are loaded straight into float registers and ANDed with the operands there. An operand two or
+  more exponents below the other loses its low `-d - 1` bits (all of it, sign included, from `-d - 1 >= 24`: the larger operand plus a zero of either sign is the
+  larger operand), every other mask is all ones, and the hardware adds the two. That is the guard-bit adder: the hardware sum is the EE's sum for every pair but
+  opposite signs with exponents two or more apart, and for those the cleared smaller operand makes the sum representable in 26 bits, whose truncation under round
+  toward zero is the EE's (the argument of `p4pc_ee_add_hw_bits` above); clearing the bits of an operand of equal sign changes nothing the result can see, so the
+  sequence never looks at the signs. An exponent-255 operand (the EE reads it as +-FLT_MAX; the host would make Inf or NaN) is the one branch, to
+  `p4pc_ee_add_slow` (the integer adder, `preserve_all` so that the call sites keep their registers). The masked operands go through an empty `asm`: without it the
+  optimiser would fold the add of two constants with the round-to-nearest rules it assumes for them (the EE mode is a run-time state), and `x - 0.0` to `x`, which
+  keeps a denormal `x` that the hardware flushes. Every thread that runs rewritten code must be in the EE mode: there is no
+  `P4PC_EE_ADD_HW=0` for these sites (`P4PC_EE_ADD_HW` still selects the out-of-line functions). With debug info the inlined adders are frames of their own
+  (`p4pc_ee_add_inl`), so profiles and the `P4PC_FPTRAP` report name them. `P4_EE_FLOAT_OPS=div,sqrt,addhwchk` builds the same sequence and compares every sum with
+  the integer adder before returning it (`p4pc_ee_add_verify`, the trap of `P4PC_EE_ADD_HW=check`), for a whole walk through the real game. The first version was a
+  fast path with a branch to the exact routine for opposite signs with a large exponent difference; on random operands that branch is data dependent and costs a
+  mispredict in about a quarter of the adds (PC microbenchmark: 9.9 against 2.5 ticks per add on independent adds), so it was replaced by the masks. The generated
+  code is compared with `p4pc_ee_add_bits` by `ee_libm` (`tests/ee_libm_test.c`: 416 million add/subtract results, every exponent pair and the edge values, with
+  non-constant operands and with twelve constants in all four forms, and the table against its definition; the functions are `tests/ee_add_inline_fn.c`, compiled
+  through the launcher), on every host that runs the test, the Android arm64 phone units included.
 - **mul.s truncates and madd.s/msub.s are not fused.** The truncation comes from MXCSR. Fusing `c + a * b` into one truncation (the exact product, as the
   EE's accumulator suggests) was measured and loses golden exactness (six functions lose 35 cases, one gains 1; `func_00415bc0` 9/12 -> 0/12), so a
   plain C multiply and add, each step through the machinery above, is right. The VU0 helpers (`include/p4pc/vu0.h`) keep the truncated exact sum: the

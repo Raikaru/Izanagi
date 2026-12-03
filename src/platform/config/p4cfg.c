@@ -2,6 +2,7 @@
 #include "p4cfg.h"
 
 #include <ctype.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -36,7 +37,7 @@ static const struct {
     {"video.cutscene_fov", "P4PC_CUTSCENE_FOV"},
     {"input.deadzone", "P4PC_STICK_DEADZONE"},
     {"video.aspect", "P4PC_ASPECT"},
-    {"video.movie_fit", "P4PC_MOVIE_FIT"}, {"video.dynamic", "P4PC_DYNRES"}, {"video.feedback", "P4PC_FEEDBACK"},
+    {"video.movie_fit", "P4PC_MOVIE_FIT"}, {"video.dynamic", "P4PC_DYNRES"}, {"video.feedback", "P4PC_FEEDBACK"}, {"video.framerate", "P4PC_FRAMERATE"},
     {"lockstep.directory", "P4PC_LOCKSTEP_DIR"}, {"lockstep.hotkey", "P4PC_LOCKSTEP_HOTKEY"}, {"lockstep.interval", "P4PC_LOCKSTEP_INTERVAL"},
     {"game.mode", "P4PC_MODE"},
     {"movie.hwdecode", "P4PC_MOVIE_HWDECODE"}, {"movie.hwverify", "P4PC_MOVIE_HWVERIFY"}, {"movie.gpuscale", "P4PC_MOVIE_GPUSCALE"},
@@ -64,6 +65,9 @@ const char *p4cfg_template(void)
            "height = 960\n"
            "# auto: wait for the display's vertical blank when it runs at 60 Hz, else pace by the clock; on: always wait for the display; off: never.\n"
            "vsync = auto\n"
+           "# Game updates per second, 30 to 144 (delta time: docs/platform/delta_time.md). 30 is the original PS2 update everywhere. Above 30 the parts of the game that run on\n"
+           "# delta time (the field so far) update at this rate and the rest stays at 30. Left out (the default): 30.\n"
+           "# framerate = 30\n"
            "# Internal rendering resolution: native (fitted output pixels), native:N (native, at most N times the original), WxH, or scale:N (1 to 8 times the original).\n"
            "# Left out (the default): native:3 on a computer, native:2 on a phone. Test and harness runs always draw at scale:1.\n"
            "# resolution = native:3\n"
@@ -613,6 +617,59 @@ static void videoResolution(P4CfgVideo *video, const char *v)
     fprintf(stderr, "p4pc: invalid video.resolution '%s': expected native, native:1..8, WxH (1..16384), or scale:1..8; using scale:1\n", v);
 }
 
+/* digits with at most one '.', at least one digit (strtod alone would take hex, exponents, inf and nan) */
+static int plainNumber(const char *s, const char *end)
+{
+    int digits = 0, dots = 0;
+    for (; s < end; s++) {
+        if (isdigit((unsigned char)*s)) digits++;
+        else if (*s == '.') dots++;
+        else return 0;
+    }
+    return digits > 0 && dots <= 1;
+}
+
+/* video.aspect: 4:3 (the default), 16:9, auto (the drawable's), or any fixed N:M ratio (decimals allowed: 21:9, 16:10, 32:9, 2.39:1; each
+ * number above 0, the ratio between 1:2 and 8:1). 4:3 and 16:9 spelled as N:M (12:9, 32:18) are those modes. Anything else is reported
+ * once and stays 4:3. */
+static void videoAspect(P4CfgVideo *video, const char *v)
+{
+    static char warned[64];
+    char *end;
+    double n, m;
+
+    video->aspect = P4CFG_ASPECT_4_3;
+    video->aspectRatio = 0.0f;
+    if (v == NULL || v[0] == '\0' || strcmp(v, "4:3") == 0) return;
+    if (strcmp(v, "16:9") == 0) {
+        video->aspect = P4CFG_ASPECT_16_9;
+        return;
+    }
+    if (SDL_strcasecmp(v, "auto") == 0) {
+        video->aspect = P4CFG_ASPECT_AUTO;
+        return;
+    }
+    n = strtod(v, &end);
+    if (end != v && *end == ':' && plainNumber(v, end) && plainNumber(end + 1, end + 1 + strlen(end + 1))) {
+        m = strtod(end + 1, &end);
+        if (*end == '\0' && n > 0.0 && m > 0.0 && n / m >= 0.5 && n / m <= 8.0) {
+            const double ratio = n / m;
+            if (fabs(ratio - 4.0 / 3.0) < 1e-6) return;
+            if (fabs(ratio - 16.0 / 9.0) < 1e-6) {
+                video->aspect = P4CFG_ASPECT_16_9;
+                return;
+            }
+            video->aspect = P4CFG_ASPECT_FIXED;
+            video->aspectRatio = (float)ratio;
+            return;
+        }
+    }
+    if (strncmp(warned, v, sizeof warned) != 0) {
+        snprintf(warned, sizeof warned, "%s", v);
+        fprintf(stderr, "p4pc: invalid video.aspect '%s': expected 4:3, 16:9, auto, or N:M (e.g. 21:9, 16:10, between 1:2 and 8:1); using 4:3\n", v);
+    }
+}
+
 static void readVideo(P4CfgVideo *video, const char *resolution)
 {
     const char *v;
@@ -627,8 +684,7 @@ static void readVideo(P4CfgVideo *video, const char *resolution)
     video->height = clampInt(p4cfg_int("video.height", 448), 112, 16384);
     videoResolution(video, resolution != NULL && resolution[0] != '\0' ? resolution : p4cfg_default_resolution(p4cfg_player_run(), device));
     v = p4cfg_get("video.aspect");
-    video->aspect = v != NULL && strcmp(v, "16:9") == 0 ? P4CFG_ASPECT_16_9 :
-                    v != NULL && strcmp(v, "auto") == 0 ? P4CFG_ASPECT_AUTO : P4CFG_ASPECT_4_3;
+    videoAspect(video, v);
     v = p4cfg_get("video.movie_fit");
     video->movieFit = v != NULL && strcmp(v, "zoom") == 0 ? P4CFG_MOVIE_ZOOM :
                       v != NULL && strcmp(v, "stretch") == 0 ? P4CFG_MOVIE_STRETCH : P4CFG_MOVIE_BARS;

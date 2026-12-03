@@ -55,23 +55,33 @@ static void frame(void)
     }
 }
 static void *scenery_clump; static int scenery_missing; static const char *scenery_only;   /* only this key is served when set */
+static void *hit_clump; static unsigned hit_loads; static char hit_path[48];            /* the field collision volume (FIELD/MODEL/Hnnn_mmm.AMD): NULL = not served */
 const P4GoldenModelScene *p4_golden_model_scene_of(void *clump) { (void)clump; return NULL; }   /* the scenery here is a stub clump: no P3FieldPos bones, so no field objects */
 void *RwFrameCreate(void) { return NULL; }
 void *RwFrameAddChild(void *parent,void *child) { (void)parent; return child; }
 void *func_003e9cb0(void *frame,const void *matrix,int32_t combine) { (void)matrix; (void)combine; return frame; }
 void *mdlCreateModelObjectFromData(uint32_t type,uint16_t id,void *path,uint32_t flags) { (void)type; (void)id; (void)path; (void)flags; return NULL; }
 static int ignore_effects_now, ignore_effects_seen;   /* the field scenery load runs with the effect adjuncts skipped, and restores the switch */
+static int ps2_space_now, ps2_space_seen;   /* the field scenery and its hit volume are built in the PS2 field space, and the switch is restored */
+int p4_golden_model_ps2_space(int on) { int previous=ps2_space_now; ps2_space_now=on!=0; return previous; }
 int p4_golden_model_ignore_effect_adjuncts(int ignore) { int previous=ignore_effects_now; ignore_effects_now=ignore!=0; return previous; }
 void *p4_golden_model_load_ingame(const char *path,char *error,size_t capacity)
 {
+    if (!strncmp(path,"FIELD/MODEL/H",13)) { ++hit_loads; if (ps2_space_now) ps2_space_seen=1; snprintf(hit_path,sizeof hit_path,"%s",path); if (!hit_clump) { snprintf(error,capacity,"not served"); return NULL; } return hit_clump; }
     if (!strncmp(path,"FIELD/MODEL/",12)) {
-        snprintf(loaded_path,sizeof loaded_path,"%s",path); ++loads; if (ignore_effects_now) ignore_effects_seen=1;
+        snprintf(loaded_path,sizeof loaded_path,"%s",path); ++loads; if (ignore_effects_now) ignore_effects_seen=1; if (ps2_space_now) ps2_space_seen=1;
         if (scenery_missing || (scenery_only && strcmp(path,scenery_only))) { snprintf(error,capacity,"not served"); return NULL; }
         return scenery_clump;
     }
     (void)error; (void)capacity;
     snprintf(loaded_path,sizeof loaded_path,"%s",path);
     void *p=clumps[loads+clones]; ++loads; return p;
+}
+static unsigned memory_loads; static uint8_t memory_seen[16];
+void *p4_golden_model_load_memory(const uint8_t *bytes,size_t size,char *error,size_t capacity)
+{
+    (void)error; (void)capacity; assert(size==16); memcpy(memory_seen,bytes,16); ++memory_loads;
+    return clumps[27];
 }
 void *p4_golden_model_clone(void *source,char *error,size_t capacity)
 {
@@ -138,11 +148,8 @@ int main(void)
     char out[256],error[256];
     unsigned before_opens=vfs_opens;
     strcpy(out,"untouched");
-    if (!setjmp(failure)) { p4_golden_game_model_path(0x10001,1,1,out); assert(0); }
-    assert(strstr(refused,"pending:M11m-model-mode-current-encounter")==refused);
-    assert(strstr(refused,"pending:M11m-costume-calendar-state"));
-    assert(strstr(refused,"pending:M11m-flag1438-Steam-writer-BBV"));
-    assert(vfs_opens==before_opens && !strcmp(out,"untouched"));
+    /* stage A: the player model path uses the default costume state (no encounter, no costume suffix, not the special hero) */
+    assert(p4_golden_game_model_path(0x10001,1,1,out)==1 && !strcmp(out,"model/pack/bc001.pac") && vfs_opens==before_opens);
     assert(p4_golden_game_model_name(1,1,NULL,NULL,0,1,out,sizeof out,error,sizeof error));
     assert(strstr(error,"pending:M11m-costume-calendar-state"));
     P4GoldenModelSelectors s={0}; s.character_ready=1; s.costume=3;
@@ -251,6 +258,17 @@ int main(void)
         pair[1]=4; refused[0]=0;
         if (!setjmp(failure)) { p4_golden_game_model_memory(e,pair); assert(0); }
         assert(strstr(refused,"pending:U12-model-memory-source") && loads==loads_after_title);
+        {   /* a Golden AMD (CHNK) the guest holds: built as it is, the stub standing for p4_golden_model_load_memory */
+            void *m=p4t_galloc(0x310,16);
+            uint8_t *cmem=p4t_galloc(16,16);
+            memcpy(cmem,"CHNK\1\0\0\0MODEL_DA",16);
+            uint32_t cpair[2]={P4_H2G(cmem),16u};
+            refused[0]=0;
+            p4_golden_game_model_memory(m,cpair);
+            assert(!refused[0] && memory_loads==1 && !memcmp(memory_seen,"CHNK",4) && loads==loads_after_title);
+            frame(); assert(p4_golden_game_model_poll(m)==1);
+            p4_golden_game_model_release(m);
+        }
     }
     /* Field scenery: one native clump per field resource (majorId +4, minorId +6, main scenery slot +8), keyed by the resource, released before the resource is freed. */
     {
@@ -261,7 +279,7 @@ int main(void)
         unsigned loads_before=loads, destroys_before=destroys;
         assert(!p4_golden_game_field_scenery_owned(resource));
         assert(p4_golden_game_field_scenery(resource)==clumps[31] && !strcmp(loaded_path,"FIELD/MODEL/F008_003.AMD") && loads==loads_before+1);
-        assert(ignore_effects_seen && !ignore_effects_now);
+        assert(ignore_effects_seen && !ignore_effects_now && ps2_space_seen && !ps2_space_now);
         assert(p4_golden_game_field_scenery_owned(resource) && !p4_golden_game_field_scenery_owned(other));
         assert(p4_golden_game_field_scenery(resource)==NULL && loads==loads_before+1);          /* a resource owns one clump */
         uint32_t guest=P4_H2G(clumps[31]); memcpy(resource+8,&guest,4);
@@ -277,6 +295,16 @@ int main(void)
         p4_golden_game_field_scenery_release(resource);                                         /* unknown resource: nothing */
         p4_golden_game_field_scenery_release(other);
         assert(destroys==destroys_before+2);
+        /* the collision volume: loaded next to the scenery (a field: hNNN_MMM.AMD; a floor piece: hNNN_PPP in the floor's three arcs), handed out by the resource, destroyed with the scenery */
+        assert(hit_loads==4 && !strcmp(hit_path,"FIELD/MODEL/H041_001_2.AMD") && p4_golden_game_field_hit(resource)==NULL);   /* the first field (H008_003) found none, the floor piece probed its three arcs */
+        uint8_t *third=p4t_galloc(64,16); memset(third,0,64);
+        int16_t major3=8, minor3=2; memcpy(third+4,&major3,2); memcpy(third+6,&minor3,2);
+        scenery_clump=clumps[28]; hit_clump=clumps[29];
+        unsigned destroys_hit=destroys;
+        assert(p4_golden_game_field_scenery(third)==clumps[28] && p4_golden_game_field_hit(third)==clumps[29] && hit_loads==5 && !strcmp(hit_path,"FIELD/MODEL/H008_002.AMD"));
+        assert(p4_golden_game_field_hit(other)==NULL);
+        p4_golden_game_field_scenery_release(third);
+        assert(destroys==destroys_hit+2 && p4_golden_game_field_hit(third)==NULL);
     }
     mode=P4_GAME_MODE_PS2;
     assert(p4_golden_game_field_scenery(NULL)==NULL);

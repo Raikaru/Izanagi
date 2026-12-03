@@ -24,9 +24,9 @@
     {
       "id": "DIV-VIDEO-ASPECT",
       "area": "video",
-      "title": "Widescreen camera (16:9 / auto)",
+      "title": "Widescreen camera (16:9 / auto / N:M)",
       "ps2": "Every 3D camera has the fixed 4:3 view window.",
-      "port": "With video.aspect 16:9 or auto, every perspective RenderWare camera (field, battle and event/cutscene cameras alike; camera-texture targets excepted) gets a horizontally wider view window while the vertical view is kept (Hor+). The view matrix, clip planes and bounding box are rebuilt from the wider window, so RenderWare's own culling widens with it. The interface stays 4:3 in the centre. video.cutscene_fov=wide additionally zooms event cameras the way PCSX2's widescreen patch does (docs/platform/video_presentation.md); the default (matched) keeps the Hor+ view described above.",
+      "port": "With video.aspect 16:9, auto or any fixed N:M (21:9, 16:10), every perspective RenderWare camera (field, battle and event/cutscene cameras alike; camera-texture targets excepted) gets a horizontally wider view window while the vertical view is kept (Hor+). The view matrix, clip planes and bounding box are rebuilt from the wider window, so RenderWare's own culling widens with it. The interface stays 4:3 in the centre. video.cutscene_fov=wide additionally zooms event cameras the way PCSX2's widescreen patch does (docs/platform/video_presentation.md); the default (matched) keeps the Hor+ view described above.",
       "switches": ["video.aspect", "P4PC_ASPECT", "video.cutscene_fov", "P4PC_CUTSCENE_FOV"],
       "default": "4:3 (no change)",
       "game_state": false,
@@ -93,6 +93,21 @@
       "status": "accepted"
     },
     {
+      "id": "DIV-VIDEO-DELTA-TIME",
+      "area": "video",
+      "title": "Delta-time update above 30 Hz (field free roam)",
+      "ps2": "One update every 33.3 ms (two VBLANKs); all game state advances in whole ticks.",
+      "port": "With video.framerate above 30 (opt-in: every run, player or test, defaults to 30) the update runs at that rate while every task alive is one the delta-time roster knows (the field's free roam so far): continuous state (the player's step, heading turns, the camera's orbit and recovery, the animation clock, the filter blend) advances by the update's share of a tick, and everything discrete (counters, waits, animation switches, random draws, triggers, pad edges, the disc, sound and CRI services) stays on the 30 Hz tick. Held buttons and sticks are sampled every update. Any other game state (events, menus, battles, shops, loading, effects) runs the plain 30 Hz update, and at 30 the game's memory, draw calls, random draws and pad reads are those of a build without the mode.",
+      "switches": ["video.framerate", "P4PC_FRAMERATE", "P4PC_DT_LOG", "P4PC_DT_PROBE"],
+      "default": "30 everywhere (opt-in)",
+      "game_state": false,
+      "shows": "Smoother motion in the field at the chosen rate; NPCs and effects still step at 30 Hz in this slice; one whole-tick step of motion when the mode switches off; a mod's pad override and the lockstep tape act at the tick. Event, battle and random timing are designed to equal the PS2's at every rate and are only proven for the field walk so far.",
+      "code": ["src/platform/dt.c", "src/platform/dt_core.c", "include/p4pc/dt.h", "src/platform/kernel_thread.c", "config/mirror_fixes.txt"],
+      "docs": ["docs/platform/delta_time.md"],
+      "open": "Slice 1 covers the field free roam only: NPCs, followers, effects, events, battle and the menus still run at 30 Hz; the rate sweep proves the field walk (same distance in the same ticks at 30 and 60) and has not been run at 120 and 144 on the event, battle and RNG corpora; the audio path (no ADXM wait while the mode is on) has not been listened to on the owner's machine.",
+      "status": "to-check"
+    },
+    {
       "id": "DIV-RENDER-GLES-SEAM",
       "area": "render",
       "title": "RenderWare back end replaced by OpenGL ES / OpenGL",
@@ -105,6 +120,26 @@
       "code": ["src/render/p4gl_atomic.c", "src/render/p4gl_gl.c", "src/render/p4gl_raster.c"],
       "docs": ["docs/renderer_port.md", "docs/platform/video_presentation.md#present-and-window"],
       "status": "accepted"
+    },
+    {
+      "id": "DIV-RENDER-RAIN-HAZE",
+      "area": "render",
+      "title": "Rain haze: the GS's per-layer blend floor",
+      "ps2": "The GS computes a fragment's alpha as an integer ((texel alpha * vertex alpha) >> 7) and blends each layer into the 8-bit frame as Cd = Cd + ((Cs - Cd) * As >> 7), flooring every layer. The field rain's haze is about twenty screen-sized PTank sprites of fragment alpha 2 to 4 of 128, about seven of them over any pixel.",
+      "port": "Im3D and PTank draws take the GS's fog stage and the integer fragment alpha (p4gl_im3d.c), which removed most of the rain's brightening (the port was 10 to 12 percent brighter than retail in rain, mean absolute difference 8 to 12 of 255 over the picture; now 5 to 8, the clear-weather floor is 2.5). The blend itself is the GL fixed-function blend on the 8-bit target, which rounds once per layer instead of flooring it, so a stack of faint layers still ends about 4 percent brighter than retail.",
+      "switches": [],
+      "default": "always (rain weather only)",
+      "game_state": false,
+      "shows": "Rain days are a little brighter than on a PS2, evenly over the 3D picture (the retail rain tone gate, scenes weather-*-w1 of the retail corpus, holds its size); clear and cloudy days are unaffected.",
+      "code": [
+        "src/render/p4gl_im3d.c",
+        "src/render/p4gl_atomic.c"
+      ],
+      "docs": [
+        "docs/renderer_port.md"
+      ],
+      "status": "to-check",
+      "open": "Exact only with framebuffer fetch (EXT_shader_framebuffer_fetch, present on Adreno and Mesa, absent on the RTX 4080's ES/core contexts): the shader would blend each layer itself with the GS's flooring. PerfSteps already adds that extension for the DATE path (the #extension placement after the header's precision lines solved there); a follow-up can reuse it for an exact Im3D/PTank blend where the extension exists and keep the fixed-function blend elsewhere."
     },
     {
       "id": "DIV-RENDER-THREAD",
@@ -473,6 +508,7 @@
     "video.fit": {"divergence": "DIV-VIDEO-WINDOW"},
     "video.present": {"divergence": "DIV-VIDEO-WINDOW"},
     "video.vsync": {"divergence": "DIV-VIDEO-VSYNC"},
+    "video.framerate": {"divergence": "DIV-VIDEO-DELTA-TIME"},
     "video.resolution": {"divergence": "DIV-VIDEO-RESOLUTION"},
     "video.aspect": {"divergence": "DIV-VIDEO-ASPECT"},
     "video.cutscene_fov": {"divergence": "DIV-VIDEO-ASPECT"},

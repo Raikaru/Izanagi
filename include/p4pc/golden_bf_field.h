@@ -31,8 +31,10 @@ int p4_golden_bf_field_active(void);
 /* Called when Golden mode executes a command that neither the PS2 table nor this table implements (a script that
  * the load gate let through for diagnostics). Logs the named refusal and stops the session; never returns, never
  * skips the command. */
-/* Diagnostic trace of every script command reached (env P4PC_GOLDEN_BF_TRACE=1, Golden mode only). */
-void p4_golden_bf_trace(uint32_t command, const char *script, int32_t pc);
+/* Diagnostic trace of every script command reached (env P4PC_GOLDEN_BF_TRACE=1, Golden mode only); heap_bytes = the bytes the game allocator (chkmem) holds. */
+void p4_golden_bf_trace(uint32_t command, const char *script, int32_t pc, int32_t heap_bytes, int32_t heap_break);
+/* Size of the monthly schedule script buffer: the retail size, 0x30000 in Golden mode (Golden schedulers reach 165,188 bytes). */
+int p4_golden_scheduler_script_size(int retail);
 _Noreturn void p4_golden_bf_field_missing(uint32_t command, const char *script, int32_t pc);
 
 #ifdef __cplusplus

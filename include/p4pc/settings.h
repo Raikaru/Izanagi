@@ -27,7 +27,7 @@ typedef struct P4SettingsEntry {
 } P4SettingsEntry;
 /* Copies descriptor; an optional builtin key replaces that row without changing
  * binding indexes; zero flags inherit its availability. Other descriptors append
- * (P4_SETTINGS_EXTENSION_MAX slots; mobile reserves one for Touch scrolling).
+ * (P4_SETTINGS_EXTENSION_MAX slots; Audio latency reserves one, mobile one more for Touch scrolling).
  * Returns 0 on success, -1 for invalid/full registration. Register on the game
  * thread; additions while open preserve the selected row. Callbacks own
  * persistence, live application and errors. */

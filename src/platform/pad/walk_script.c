@@ -23,7 +23,7 @@ static const uint32_t kTaskLists[TASK_LISTS] = {0x00764adcu, 0x00764af4u, 0x0076
 #define STUCK_FRAMES 150
 #define STUCK_PROGRESS 3.0f
 
-typedef enum { C_WALK, C_FACE, C_PRESS, C_WAIT, C_WAITFIELD, C_WAITSTEP, C_WAITSTATE, C_WAITCONTROL, C_WAITMSG, C_SKIPMSG, C_SKIPFOR, C_SKIPFIELD, C_SKIPEVTMSG, C_WAITCHOICE, C_CHOOSE, C_AUTOSKIP, C_BATTLESKIP, C_PLAN, C_BATTLE, C_BATTLERULE, C_BATTLETURN, C_WAITBTL, C_WAITTASK, C_SKIPTASK, C_NAVPROBE, C_NAVDUMP, C_LOG, C_PUSH, C_EXIT } Kind;
+typedef enum { C_WALK, C_FACE, C_PRESS, C_WAIT, C_WAITFIELD, C_WAITSTEP, C_WAITSTATE, C_WAITCONTROL, C_WAITMSG, C_SKIPMSG, C_SKIPFOR, C_SKIPFIELD, C_SKIPEVTMSG, C_WAITCHOICE, C_CHOOSE, C_AUTOSKIP, C_BATTLESKIP, C_PLAN, C_BATTLE, C_BATTLERULE, C_BATTLETURN, C_WAITBTL, C_WAITTASK, C_SKIPTASK, C_NAVPROBE, C_NAVDUMP, C_CHECKS, C_LOG, C_PUSH, C_EXIT } Kind;
 
 typedef struct {
     Kind kind;
@@ -566,6 +566,8 @@ P4Walk *p4walk_parse(const char *text, char *err, size_t errsz) {
             if (!strcmp(s + 5, "on")) c->on = 1;
             else if (!strcmp(s + 5, "off")) c->on = 0;
             else goto bad;
+        } else if (!strcmp(s, "checks")) {
+            c->kind = C_CHECKS;
         } else if (!strcmp(s, "navprobe")) {
             c->kind = C_NAVPROBE;
         } else if (!strncmp(s, "navdump:", 8)) {
@@ -757,6 +759,7 @@ uint32_t p4walk_player_matrix(const P4WalkHost *h) {
     if (!work) return 0;
     uint32_t m = h->read32(h->user, work + 0x48);
 #ifdef P4_GUEST64
+    if (m >= 0x20000000u && m < 0x28000000u) return m;           /* Golden mode: the heap overflow arena (a guest window, kernel_heap.c) holds the player's matrix once the retail heap is full */
     return m < 0x00100000u || m >= P4_GUEST_SIZE ? 0 : m;       /* the game's heap reaches the port half of the block on a 64-bit host */
 #else
     return m < 0x00100000u || m >= 0x02000000u ? 0 : m;
@@ -869,6 +872,14 @@ static void dump_checks(const P4WalkHost *h, uint32_t field, uint32_t room) {
     uint32_t count = h->read32(h->user, FIELD_ROOT_HANDLE + 0x18D8), tab = h->read32(h->user, FIELD_ROOT_HANDLE + 0x18DC);
     snprintf(m, sizeof m, "CHECKS field %u room %u: %u event table entries at %08x", field, room, count, tab);
     h->note(h->user, m);
+    {   /* what FldEvent_ScanNearbyEntries reads: the leader flags (0x7EF9F8, 0x7EFA04), the pad trigger bits (0x8C024E), the player matrix */
+        uint32_t pm = p4walk_player_matrix(h);
+        snprintf(m, sizeof m, "CHECK scan: 7EF9F8 %x 7EFA04 %x 7EFA00 %x pad8C024E %x player pos %.1f %.1f %.1f at %.2f %.2f %.2f", h->read32(h->user, 0x007EF9F8u),
+                 h->read32(h->user, 0x007EFA04u), h->read32(h->user, 0x007EFA00u), h->read32(h->user, 0x008C024Cu) >> 16 & 0xFFu,
+                 pm ? f32_of(h->read32(h->user, pm + 0x30)) : 0.0f, pm ? f32_of(h->read32(h->user, pm + 0x34)) : 0.0f, pm ? f32_of(h->read32(h->user, pm + 0x38)) : 0.0f,
+                 pm ? f32_of(h->read32(h->user, pm + 0x20)) : 0.0f, pm ? f32_of(h->read32(h->user, pm + 0x24)) : 0.0f, pm ? f32_of(h->read32(h->user, pm + 0x28)) : 0.0f);
+        h->note(h->user, m);
+    }
     if (!mgr) return;
     uint32_t p = h->read32(h->user, mgr + 4u * 0xDu);
     for (int i = 0; p && i < 400; i++, p = h->read32(h->user, p + 0x138)) {
@@ -896,10 +907,12 @@ static void dump_checks(const P4WalkHost *h, uint32_t field, uint32_t room) {
     p = h->read32(h->user, mgr + 4u * 0xAu);
     for (int i = 0; p && i < 200; i++, p = h->read32(h->user, p + 0x138)) {
         uint32_t mh = h->read32(h->user, p + 0x144);
-        snprintf(m, sizeof m, "CHECK object %08x id %04x flags %x pos %ld %ld %ld model pos %ld %ld", p, h->read32(h->user, p) & 0xFFFFu,
+        long mx = mh ? round_half_up(f32_of(h->read32(h->user, mh + 0x30))) : 0L, mz = mh ? round_half_up(f32_of(h->read32(h->user, mh + 0x38))) : 0L;
+        long cx = (long)floorf((float)(mx + 600) / 1200.0f), cz = (long)floorf((float)(mz + 600) / 1200.0f);
+        uint32_t cellw = (cx >= 0 && cx < 16 && cz >= 0 && cz < 24) ? h->read32(h->user, FIELD_ROOT_HANDLE + 0x54u + (uint32_t)cz * 0x100u + (uint32_t)cx * 0x10u + 8u) : 0xFFFFFFFFu;
+        snprintf(m, sizeof m, "CHECK object %08x id %04x flags %x pos %ld %ld %ld model pos %ld %ld cell %ld,%ld unk0B %02x value150 %x y %.1f", p, h->read32(h->user, p) & 0xFFFFu,
                  h->read32(h->user, p + 0x28), round_half_up(f32_of(h->read32(h->user, p + 4))), round_half_up(f32_of(h->read32(h->user, p + 8))),
-                 round_half_up(f32_of(h->read32(h->user, p + 12))), mh ? round_half_up(f32_of(h->read32(h->user, mh + 0x30))) : 0L,
-                 mh ? round_half_up(f32_of(h->read32(h->user, mh + 0x38))) : 0L);
+                 round_half_up(f32_of(h->read32(h->user, p + 12))), mx, mz, cx, cz, (cellw >> 24) & 0xFF, h->read32(h->user, p + 0x150), mh ? f32_of(h->read32(h->user, mh + 0x34)) : 0.0f);
         h->note(h->user, m);
     }
     p = h->read32(h->user, mgr + 4u);                                    /* list 0x1: units; 0x400..0x403 the party, 0x460.. shadows and treasure */
@@ -2166,6 +2179,14 @@ static uint32_t walk_step(P4Walk *w, const P4WalkHost *h, uint32_t frame) {
             w->battleskip = c->on;
             done = 1;
             break;
+        case C_CHECKS: {                                  /* the interaction dump now (see p4walk_checks_frame) */
+            uint32_t root = h->read32(h->user, FIELD_ROOT_HANDLE);
+            uint32_t work = root ? h->read32(h->user, root + TASK_WORK) : 0;
+            uint32_t ids = work ? h->read32(h->user, work + 0x18) : 0xFFFFFFFFu;
+            dump_checks(h, ids & 0xFFFF, ids >> 16);
+            done = 1;
+            break;
+        }
         case C_NAVPROBE:
             nav_probe(h);
             done = 1;

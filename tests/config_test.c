@@ -1,6 +1,7 @@
 /* The settings (src/platform/config/p4cfg.c): the INI parser, the environment's precedence over the file, the video policy that keeps the renderer gates
  * exact by default, and the first-run template. SDL is linked only for SDL_GetPrefPath (never called here: the tests name their text). */
 #include <stdio.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -212,6 +213,38 @@ int main(void)
     p4cfg_clear();
     p4cfg_parse_text("[video]\naspect = invalid\n");
     CHECK(p4cfg_video()->aspect == P4CFG_ASPECT_4_3);
+    /* Any N:M is a fixed aspect; 4:3 and 16:9 spelled another way are those modes; unknown or out-of-range values stay 4:3. */
+    p4cfg_clear();
+    p4cfg_parse_text("[video]\naspect = 21:9\npresent = direct\n");
+    CHECK(p4cfg_video()->aspect == P4CFG_ASPECT_FIXED && p4cfg_video()->blit);
+    CHECK(fabsf(p4cfg_video()->aspectRatio - 21.0f / 9.0f) < 1e-5f);
+    p4cfg_clear();
+    p4cfg_parse_text("[video]\naspect = 16:10\n");
+    CHECK(p4cfg_video()->aspect == P4CFG_ASPECT_FIXED && fabsf(p4cfg_video()->aspectRatio - 1.6f) < 1e-5f);
+    p4cfg_clear();
+    p4cfg_parse_text("[video]\naspect = 2.39:1\n");
+    CHECK(p4cfg_video()->aspect == P4CFG_ASPECT_FIXED && fabsf(p4cfg_video()->aspectRatio - 2.39f) < 1e-5f);
+    p4cfg_clear();
+    p4cfg_parse_text("[video]\naspect = 32:18\n");
+    CHECK(p4cfg_video()->aspect == P4CFG_ASPECT_16_9 && p4cfg_video()->aspectRatio == 0.0f);
+    p4cfg_clear();
+    p4cfg_parse_text("[video]\naspect = 12:9\n");
+    CHECK(p4cfg_video()->aspect == P4CFG_ASPECT_4_3 && p4cfg_video()->aspectRatio == 0.0f);
+    {
+        static const char *const bad[] = {"21:", ":9", "0:9", "21:0", "-21:9", "21:9x", "21/9", "100:1", "1:100", "21 : 9", "21:9:1", "nan:1", "wide"};
+        for (unsigned i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+            char text[64];
+            snprintf(text, sizeof text, "[video]\naspect = %s\n", bad[i]);
+            p4cfg_clear();
+            p4cfg_parse_text(text);
+            CHECK(p4cfg_video()->aspect == P4CFG_ASPECT_4_3 && p4cfg_video()->aspectRatio == 0.0f);
+        }
+    }
+    p4_os_setenv("P4PC_ASPECT", "21:9", 1);
+    p4cfg_clear();
+    p4cfg_parse_text("[video]\naspect = 4:3\n");
+    CHECK(p4cfg_video()->aspect == P4CFG_ASPECT_FIXED && fabsf(p4cfg_video()->aspectRatio - 21.0f / 9.0f) < 1e-5f);
+    unsetAll();
     p4_os_setenv("P4PC_ASPECT", "16:9", 1);
     p4cfg_clear();
     p4cfg_parse_text("[video]\naspect = 4:3\n");

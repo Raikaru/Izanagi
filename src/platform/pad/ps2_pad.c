@@ -183,6 +183,20 @@ void p4pc_pad_build_packet(const P4PadSnapshot *snap, int analog, uint8_t *out)
     }
 }
 
+/* The pad as of now, for a sub-tick update of the delta-time mode (src/platform/dt.c): the packet scePadRead would return, without its hooks (the lockstep
+ * packet tape, the mod input sample, the trace): only the 30 Hz read the game makes at a tick is the game's input record. 0 when no pad is connected. */
+int32_t p4pc_pad_peek_packet(uint8_t *out)
+{
+    P4PadSnapshot snap;
+
+    if (!padConnected(0, 0)) {
+        return 0;
+    }
+    p4pc_pad_sdl_read(&snap);
+    p4pc_pad_build_packet(&snap, sAnalog[0], out);
+    return 32;
+}
+
 int32_t func_0042ffa0(int32_t port, int32_t slot, uint8_t *out)
 {
     P4PadSnapshot snap;

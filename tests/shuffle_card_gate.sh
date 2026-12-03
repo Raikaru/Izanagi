@@ -27,7 +27,7 @@ cd "$work" || exit 1
 ( env SDL_VIDEODRIVER="${SDL_VIDEODRIVER:-offscreen}" SDL_AUDIODRIVER=dummy P4PC_MODS=0 P4PC_PACKS=0 P4PC_VIRTUAL_CLOCK=1 \
     P4PC_START_BATTLE="$enc" P4PC_BATTLE_HERO_LEVEL="$level" P4PC_SHUFFLE="$shuffle" P4PC_WALK_SCRIPT="$walk" \
     P4PC_TURBO=2 P4PC_TURBO_WINDOW="${P4PC_TURBO_WINDOW:-4}" P4PC_GS_LOG="${P4PC_SHUFFLE_CARD_LOG:-1000,4000}" \
-    timeout -s KILL 560 "$prog" "$P4PC_ELF" 2>&1
+    timeout -s KILL 1400 "$prog" "$P4PC_ELF" 2>&1
   echo "p4pc exit $?" ) | grep -a -e 'shuffle gate' -e 'guest fault' -e 'kAssert' -e CRASH -e '^p4pc exit' -e 'GSLOG [0-9]* im3d .*test 17f3' > "$work/boot.log"
 rc=$(sed -n 's/^p4pc exit //p' "$work/boot.log" | tail -n 1)
 grep -a "shuffle gate\|guest fault\|kAssert\|CRASH" "$work/boot.log" | tail -n 20

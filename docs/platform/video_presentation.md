@@ -18,6 +18,9 @@ Environment overrides take precedence over the INI file.
   ([default resolution](#default-resolution)).
 - `video.aspect` / `P4PC_ASPECT`: default `4:3`; `16:9` gives a horizontal-plus camera
   view with an unstretched interface, and `auto` follows drawable aspect, including ultrawide.
+  Any other `N:M` is a fixed aspect of that ratio (`21:9`, `16:10`, `32:9`, `2.39:1`; decimals allowed,
+  between `1:2` and `8:1`); `12:9` and `32:18` are the 4:3 and 16:9 modes. An unknown value
+  (`21/9`, `wide`) is reported on stderr and stays `4:3`.
   Aspect and physical resolution are independent policies.
 - `video.cutscene_fov` / `P4PC_CUTSCENE_FOV`: default `matched`; only matters with a wide `video.aspect`. Event scenes (cutscenes,
   the cameras of `MT_Scene_UpdateCameraResource`) were staged for a 4:3 frame: the game parks characters just outside it, and a
@@ -42,6 +45,7 @@ Environment overrides take precedence over the INI file.
   `4:3` adds bars; `integer` fits the largest whole multiple of 640x480 with bars.
 - `video.present` / `P4PC_PRESENT`: default `auto`. `blit` renders offscreen and fits to
   the drawable; `direct` draws into the window; `auto` selects the required path.
+- `video.framerate` / `P4PC_FRAMERATE`: default 30 in every run (60, 90, 120 and 144 are opt-in); 30 to 144. Above 30 the parts of the game that run on delta time (the field's free roam so far, [delta time](delta_time.md)) update at this rate, the rest stays at the PS2's 30; at 30 nothing changes.
 - `video.vsync` / `P4PC_VSYNC`: `on`, `off`, or default `auto` (on unless the display is
   known to run below 59 Hz). See pacing below.
 

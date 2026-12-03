@@ -91,11 +91,13 @@ static const char *const kCont[] = {
     "field event", "rotate pc", "collision controler", "collision update", "field camera controler", "SceneManager Task", "SceneManager Draw",
     /* what the field draws every update */
     "field filter", "field 2d panel", "player icon draw", "DayMonDraw", "fadeDraw", "CalcMsgMng", "itfMsgEff", "bustup",
+    /* the NPCs of the field: path walks and turns (slice 1b) */
+    "npc control",
     NULL,
 };
 static const char *const kOk[] = {
     "fontMan", "MsgAssist", "sequence observer", "loadingProc", "fadeCalc", "effect_crossfade", "effect_epl", "nLine", "fclBank", "DayMonMain",
-    "field root", "npc control", "draw cylinder", "epl(kosaka)",
+    "field root", "draw cylinder", "epl(kosaka)",
     NULL,
 };
 
@@ -273,7 +275,12 @@ void p4dt_begin_update(void)
         sOn = 1;
         p4dtc_reset(&sMeasure, rate);
         p4dtc_reset(&sGrid, rate);
-        p4pc_dt_carry_slack_ns(1000000000ull / rate / 2u);
+        {
+            /* The carried clock keeps its own late limit (kernel_thread.c KT_CARRY_MAX_NS): a shorter one drops scheduler time at every late wait and the audio's
+             * stream producers, which run on that clock, fall behind the device (docs/platform/delta_time.md). P4PC_DT_SLACK_MS overrides it for an experiment. */
+            const char *sl = getenv("P4PC_DT_SLACK_MS");
+            p4pc_dt_carry_slack_ns(sl != NULL ? (uint64_t)(atof(sl) * 1e6) : 0);
+        }
         if (getenv("P4PC_DT_LOG") != NULL)
             fprintf(stderr, "p4pc dt: on at flip %u (%u/s)\n", (unsigned)p4pc_flip_count(), (unsigned)rate);
     }

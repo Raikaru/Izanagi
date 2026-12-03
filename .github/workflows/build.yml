@@ -219,6 +219,9 @@ jobs:
     if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
     runs-on: macos-latest
     timeout-minutes: 180
+    # The Intel package is best effort (the project does not target Intel Macs: docs/platform/macos.md): its job failing does not fail the run,
+    # and the release job attaches its zip only when it was built.
+    continue-on-error: ${{ matrix.arch == 'x86_64' }}
     strategy:
       fail-fast: false
       matrix:
@@ -378,7 +381,7 @@ jobs:
             if [ -z "$run" ]; then
               # A run whose only failed job is the Android one still holds good packages (the Android APK is not released from CI).
               for id in $(jq -r --arg sha "$SHA" '[.[] | select(.head_sha == $sha and .head_branch == "main" and .event == "push" and .status == "completed")] | sort_by(.created_at) | reverse | .[].id' <<<"$runs"); do
-                bad=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" --jq '[.jobs[] | select(.conclusion != "success" and .conclusion != "skipped" and (.name | startswith("Android") | not))] | length')
+                bad=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" --jq '[.jobs[] | select(.conclusion != "success" and .conclusion != "skipped" and (.name | startswith("Android") | not) and (.name | startswith("macOS x86_64") | not))] | length')
                 if [ "$bad" = 0 ]; then run=$id; break; fi
               done
             fi
@@ -396,9 +399,9 @@ jobs:
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
           echo "main's build of $SHA: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run"
-          # its four packages must still be there (artifacts expire)
+          # its packages must still be there (artifacts expire); the Intel macOS one is optional (best effort)
           names=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" --jq '.artifacts[] | select(.expired | not) | .name')
-          for want in p4pc-windows-x64 p4pc-linux-x86_64 p4pc-macos-arm64 p4pc-macos-x86_64; do
+          for want in p4pc-windows-x64 p4pc-linux-x86_64 p4pc-macos-arm64; do
             printf '%s\n' "$names" | grep -qx "$want" || { echo "::error::artifact $want of run $run is missing or expired: re-run that run's jobs on main (they upload it again), then re-run this job"; exit 1; }
           done
       - uses: actions/download-artifact@v4
@@ -415,13 +418,15 @@ jobs:
         run: |
           set -eu
           ls -l dist
-          [ "$(ls dist | wc -l)" -eq 4 ] || { echo "::error::expected four packages in dist"; exit 1; }
+          n=$(ls dist | wc -l)
+          { [ "$n" -eq 4 ] || { [ "$n" -eq 3 ] && ! ls dist/p4pc-macos-x86_64-* >/dev/null 2>&1; }; } || { echo "::error::expected four packages in dist (three without the best-effort Intel macOS one)"; exit 1; }
           hint="main's build was made without the tag: cut releases with tools/public_sync.sh --tag $TAG (main and the tag pushed together)"
           label_of() { sed -n '1s/, commit .*//p' | tr -d '\r'; }   # VERSION.txt: "<label>, commit <sha>"
           for f in dist/*; do
             case $f in *-"$TAG".zip|*-"$TAG".AppImage) ;; *) echo "::error::$f is not named for $TAG: $hint"; exit 1 ;; esac
           done
           for z in dist/p4pc-win64-*.zip dist/p4pc-macos-arm64-*.zip dist/p4pc-macos-x86_64-*.zip; do
+            [ -e "$z" ] || continue   # the Intel macOS zip is best effort
             first=$(unzip -p "$z" '*/VERSION.txt' | head -n 1 | tr -d '\r')
             [ "$(printf '%s\n' "$first" | label_of)" = "$TAG" ] || { echo "::error::$z says '$first', not $TAG: $hint"; exit 1; }
             case $first in *"commit $SHA"*) ;; *) echo "::error::$z is not a build of $SHA"; exit 1 ;; esac

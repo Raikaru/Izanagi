@@ -66,10 +66,11 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
     set(P4_PORT64_ARCH "x86_64" CACHE STRING "architecture of the 64-bit build: x86_64 or aarch64 (cross; tests run under qemu-user)")
   endif()
   set(P4_TARGET_FLAGS -DP4_PC=1 -ffp-contract=off -D_FILE_OFFSET_BITS=64 -D_FORTIFY_SOURCE=0)
-  # Mach-O has no undefined weak symbols: kernel_thread.c's weak kwlnTaskDumpAll and p4cfg_player_run, absent from the platform unit
-  # tests, stay lookups at load time that find nothing (NULL), as they are on ELF; where the decomp or the platform defines them the
-  # link binds them as usual.
-  set(P4_TARGET_LINK_FLAGS -Wl,-U,_kwlnTaskDumpAll -Wl,-U,_p4cfg_player_run)
+  # Mach-O has no undefined weak symbols: the weak externs of kernel_thread.c (kwlnTaskDumpAll, p4cfg_player_run), dt.c (p4pc_pad_peek_packet,
+  # p4gl_rt_counters) and the Golden units (p4pc_heap_report_tick), absent from the unit tests that link those units, stay lookups at load
+  # time that find nothing (NULL), as they are on ELF; where the decomp or the platform defines them the link binds them as usual. A new weak
+  # extern in a unit the tests link needs its name here (the macOS CI job is the only place the omission shows).
+  set(P4_TARGET_LINK_FLAGS -Wl,-U,_kwlnTaskDumpAll -Wl,-U,_p4cfg_player_run -Wl,-U,_p4pc_heap_report_tick -Wl,-U,_p4pc_pad_peek_packet -Wl,-U,_p4gl_rt_counters)
   set(P4_PORT_DEFINES _FILE_OFFSET_BITS=64)
   set(P4_OS_SRC "${CMAKE_SOURCE_DIR}/src/platform/os/os_posix.c")
   set(P4_PS2RAM_LINK_FLAGS)

@@ -13,4 +13,7 @@ void p4_golden_bustup_transform(unsigned character, double *scale, int *tx, int 
 /* `suffix` is the lower-case "N_M_K" of the file name (member name "b<suffix>.tmx"). Returns 0 with a malloc'd PS2 BIN, 1 when the file is not a 1024 x 1024 RGBA32
  * body (the caller keeps its transparent shell), -1 with a reason on malformed input. */
 int p4_golden_bustup_to_ps2(const uint8_t *bin, size_t size, unsigned character, const char *suffix, uint8_t **out, size_t *out_size, char *reason, size_t capacity);
+/* Shuffle Time card faces: the rectangle src = {x0, y0, x1, y1} of a Golden TMX0 (RGBA32 or 8-bit) box-filtered into the rectangle dst of a dw x dh canvas, quantised to a PS2 8-bit TMX0
+ * (255 colours + transparent). Returns 0 with a malloc'd file, -1 with a reason. */
+int p4_golden_card_to_ps2(const uint8_t *tmx, size_t size, const int src[4], unsigned dw, unsigned dh, const int dst[4], uint8_t **out, size_t *out_size, char *reason, size_t capacity);
 #endif

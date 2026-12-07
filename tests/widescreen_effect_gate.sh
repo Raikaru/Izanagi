@@ -11,7 +11,7 @@ if [ -z "${P4PC_ISO:-}" ] || [ -z "${P4PC_ELF:-}" ]; then
 fi
 case "$scene" in
     forecast) frames=2200; seed=story0415; walk=widescreen_forecast.walk ;;
-    card-screen) frames=2800,2900,3000; seed=story0415; walk=widescreen_card_screen.walk ;;
+    card-screen) frames=2800,2900,3000,3700,3900; seed=story0415; walk=widescreen_card_screen.walk ;;
     tv-tunnel) frames=$(seq -s, 2926 2985); seed=story0421; walk=school_to_tv.walk ;;
     battle-frame) frames=6060,6100; seed=story0523tv; walk=save0523tv_to_bathhouse_5f.walk ;;
     calendar) frames=1612,1620,1644; seed=story0417; walk=repro_0417_night.walk ;;

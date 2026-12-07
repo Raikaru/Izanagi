@@ -9,5 +9,7 @@ add_test(NAME battle_ratings COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}
 set_tests_properties(battle_ratings PROPERTIES LABELS port64 TIMEOUT 60)
 add_test(NAME battle_tas COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/battle_tas_test.py")
 set_tests_properties(battle_tas PROPERTIES LABELS port64 TIMEOUT 60)
+add_test(NAME mod_qol_vow_elements COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/mod_qol_vow_elements_test.py")
+set_tests_properties(mod_qol_vow_elements PROPERTIES LABELS port64 TIMEOUT 60)
 add_test(NAME hardmode_attrition COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/test_hardmode_attrition.py")
 set_tests_properties(hardmode_attrition PROPERTIES LABELS port64 TIMEOUT 60)

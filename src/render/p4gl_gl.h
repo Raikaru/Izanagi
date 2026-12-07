@@ -33,9 +33,11 @@ typedef void GLvoid;
 #define GL_TEXTURE_2D 0x0DE1
 #define GL_TEXTURE0 0x84C0
 #define GL_TEXTURE1 0x84C1
+#define GL_TEXTURE2 0x84C2
 #define GL_RGBA 0x1908
 #define GL_RGBA8 0x8058
 #define GL_UNSIGNED_BYTE 0x1401
+#define GL_UNIFORM_BUFFER 0x8A11
 #define GL_UNSIGNED_SHORT 0x1403
 #define GL_FLOAT 0x1406
 #define GL_TEXTURE_MAG_FILTER 0x2800
@@ -140,6 +142,7 @@ extern void (P4GL_APIENTRY *p4gl_glBindVertexArray)(GLuint array);
 extern void (P4GL_APIENTRY *p4gl_glGenBuffers)(GLsizei n, GLuint *buffers);
 extern void (P4GL_APIENTRY *p4gl_glBindBuffer)(GLenum target, GLuint buffer);
 extern void (P4GL_APIENTRY *p4gl_glBufferData)(GLenum target, GLsizeiptr size, const void *data, GLenum usage);
+extern void (P4GL_APIENTRY *p4gl_glBindBufferBase)(GLenum target, GLuint index, GLuint buffer); /* GPU skinning's bone palette (p4gl_atomic.c); ES 3.0 and GL 3.1 core */
 extern void (P4GL_APIENTRY *p4gl_glEnableVertexAttribArray)(GLuint index);
 extern void (P4GL_APIENTRY *p4gl_glVertexAttribPointer)(GLuint index, GLint size, GLenum type,
                                           GLboolean normalized, GLsizei stride,
@@ -262,12 +265,23 @@ GLuint p4gl_gl_build_program(const char *vertexBody, const char *fragmentBody, c
 /* The locations of `n` uniform names of a linked program: what n p4gl_glGetUniformLocation calls give, in one round trip to the render thread when it runs. */
 void p4gl_gl_uniform_locations(GLuint program, int n, const char *const *names, GLint *out);
 int p4gl_gl_opt_in(const char *name); /* a diagnostic switch: set to "1" */
+int p4gl_gl_blend_fetch(void);          /* 1: a destination-alpha test reads the frame buffer in the fragment shader (GL_EXT_shader_framebuffer_fetch) and needs no copy of it */
+void p4gl_gl_blend_fetch_disable(void); /* a fetch program failed to build: the copies are used from now on */
+void p4gl_gl_fetch_build(int on);      /* the fragment shaders built while this is 1 get the extension line and P4_FETCH */
 GLuint p4gl_gl_build_program_defs(const char *vertexBody, const char *fragmentBody, const char *what, const char *const *fragmentPieces, int pieceCount); /* with pieces of source before the fragment body */
+/* The same with pieces of source before the vertex body too (GPU skinning's attributes, palette block and blend function): the program cache keys on them. */
+GLuint p4gl_gl_build_program_vdefs(const char *vertexBody, const char *fragmentBody, const char *what, const char *const *vertexPieces, int vertexPieceCount,
+                                   const char *const *fragmentPieces, int fragmentPieceCount);
+/* The GL viewport the game thread last set (x, y, width, height) in v[]: 1 when it is known (the state filter is on and a viewport was set since the context was made), else 0. */
+int p4gl_gl_viewport(int v[4]);
 int p4gl_gl_feature(const char *name); /* 1 unless the environment variable `name` is "0": the switch of one renderer optimisation */
 /* A render pass of this layer's own, in the middle of a frame (src/render/p4gl_yuv.c, the movie picture conversion). The draws around it
  * set the state they need only when the game's render state changes, so the pass saves what it touches and puts it back: the recorded
  * fixed-function state, viewport, program, vertex array and the textures of units 0..3 with the active unit. begin leaves blend, depth test,
  * culling and the colour mask off/full for the pass. Returns 0 when the pass cannot be undone (P4PC_GLCACHE=0: no record of the state). */
+/* Widescreen void fill: in the margins (leftMargin / rightMargin pixels at the target's edges, outside the 4:3 picture) the pixels no draw wrote (depth cleared, colour
+ * still `clear`) take the colour of the nearest written pixel towards the middle of the row when it lies inside the margin. Returns 1 when it ran. */
+int p4gl_gl_void_fill(unsigned framebuffer, int w, int h, const float clear[4], int leftMargin, int rightMargin);
 int p4gl_gl_pass_begin(void);
 void p4gl_gl_pass_end(void);
 

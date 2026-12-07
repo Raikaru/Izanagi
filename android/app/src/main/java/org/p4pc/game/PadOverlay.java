@@ -7,7 +7,9 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.content.res.ColorStateList;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.util.Log;
 import android.view.DisplayCutout;
@@ -440,8 +442,10 @@ final class PadOverlay extends View {
     }
     private void saveCustomization() { P4Activity.nativeSavePadLayout(custom.serialize()); }
     private SeekBar slider(LinearLayout panel, String label) {
-        TextView title = new TextView(getContext()); title.setText(label); title.setTextColor(0xFF000000); panel.addView(title);
-        SeekBar bar = new SeekBar(getContext()); bar.setMax(100); panel.addView(bar); return bar;
+        TextView title = new TextView(getContext()); title.setText(label); title.setTextColor(EDITOR_TEXT); panel.addView(title);
+        SeekBar bar = new SeekBar(getContext()); bar.setMax(100);
+        bar.setProgressTintList(ColorStateList.valueOf(EDITOR_ACCENT)); bar.setThumbTintList(ColorStateList.valueOf(EDITOR_ACCENT));
+        panel.addView(bar); return bar;
     }
     private void updateSelection() {
         updatingSliders = true;
@@ -460,8 +464,27 @@ final class PadOverlay extends View {
         switchButton.setText(custom.stickMode ? "Edit D-pad" : "Edit stick");
         globalSlider.setProgress(Math.round(custom.globalOpacity * 100f)); updatingSliders = false;
     }
+    /**
+     * The layout editor's panel is a dark see-through sheet with a yellow edge (the game's own menu colours), so that the pad's controls stay visible
+     * behind it: the old near-opaque white one hid every control under it, which is where a player wants to put them.
+     */
+    private static final int EDITOR_ACCENT = 0xFFFFC800, EDITOR_TEXT = 0xFFFFFFFF, EDITOR_HINT = 0xFFE0E0E0;
+    private void styleEditorPanel(LinearLayout panel, float density) {
+        GradientDrawable sheet = new GradientDrawable();
+        sheet.setColor(0x99000000); sheet.setStroke(Math.max(2, (int) (2 * density)), EDITOR_ACCENT); sheet.setCornerRadius(10 * density);
+        panel.setBackground(sheet);
+    }
+    private void styleEditorButton(Button b, float density) {
+        GradientDrawable face = new GradientDrawable();
+        face.setColor(EDITOR_ACCENT); face.setCornerRadius(8 * density);
+        b.setBackground(face); b.setTextColor(0xFF000000); b.setAllCaps(false);
+        b.setMinHeight((int) (48 * density)); b.setMinimumHeight((int) (48 * density));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins((int) (4 * density), (int) (4 * density), (int) (4 * density), (int) (4 * density)); b.setLayoutParams(lp);
+    }
     private CheckBox box(String label) {
-        CheckBox b = new CheckBox(getContext()); b.setText(label); b.setTextColor(0xFF000000);
+        CheckBox b = new CheckBox(getContext()); b.setText(label); b.setTextColor(EDITOR_TEXT);
+        b.setButtonTintList(ColorStateList.valueOf(EDITOR_ACCENT));
         b.setMinHeight((int) (48 * getResources().getDisplayMetrics().density)); return b;
     }
     private void setHidden(int id, boolean hide) {
@@ -475,9 +498,9 @@ final class PadOverlay extends View {
         for (int i = 0; i < COUNT; i++) if (down[i]) { SDLActivity.onNativeKeyUp(KEYS[i]); down[i] = false; }
         final float density = getResources().getDisplayMetrics().density;
         editor = new LinearLayout(getContext()); editor.setOrientation(LinearLayout.VERTICAL);
-        editor.setPadding(12, 8, 12, 8); editor.setBackgroundColor(0xEFFFFFFF);
-        selection = new TextView(getContext()); selection.setTextColor(0xFF000000); editor.addView(selection);
-        TextView hint = new TextView(getContext()); hint.setTextColor(0xFF444444);
+        editor.setPadding(12, 8, 12, 8); styleEditorPanel(editor, density);
+        selection = new TextView(getContext()); selection.setTextColor(EDITOR_ACCENT); selection.setTypeface(Typeface.DEFAULT_BOLD); editor.addView(selection);
+        TextView hint = new TextView(getContext()); hint.setTextColor(EDITOR_HINT);
         hint.setText("With CONFIG hidden, hold two fingers on empty screen for a second to open the settings.");
         hint.setTextSize(12);
         editor.addView(hint);
@@ -520,6 +543,7 @@ final class PadOverlay extends View {
             saveCustomization(); editing = false; ((ViewGroup) editor.getParent()).removeView(editor); editor = null;
             updateGestureExclusion(); invalidate();
         });
+        styleEditorButton(switchButton, density); styleEditorButton(reset, density); styleEditorButton(done, density);
         buttons.addView(switchButton); buttons.addView(reset); buttons.addView(done); editor.addView(buttons);
         final int screenWidth = getResources().getDisplayMetrics().widthPixels;
         android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(

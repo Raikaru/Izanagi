@@ -6,20 +6,25 @@ include("${CMAKE_SOURCE_DIR}/cmake/wine-tests.cmake")
 # '|'-separated list and a gate runs when the loaded GL_RENDERER equals one entry (src/render/p4gl_gl.c renderer_listed), else it skips (77).
 # 1. the reference GPU, the owner's RTX 4080 Laptop (native WGL, driver 610.88), which captured every reference;
 # 2. the Colab L4 (Linux, NVIDIA driver 580.82), for every gate whose L4 frame is byte-identical to the 4080's (evidence: the private renderer-gates notes,
-#    "Qualified renderers").
+#    "Qualified renderers");
+# 3. the Colab T4 --high-mem (Linux, driver 580.82; GL_RENDERER 'Tesla T4/PCIe/SSE2'), the lane's second receipt slot, for every gate whose T4 frame is byte-identical to the
+#    4080's (same evidence, same notes: the T4 and the L4 render every frame of the 325 scenes64 gates byte for byte alike but two 1-level differences far inside their limits).
+#    A tip that lists the T4 here is the one the Colab controller may place on its T4 slot (tools/colab/colab_env.sh job_gpus).
 # A renderer joins this list only with the same byte-for-byte evidence on the gate; any other GPU keeps skipping these gates.
 set(p4Renderer4080 "NVIDIA GeForce RTX 4080 Laptop GPU/PCIe/SSE2")
-set(p4QualifiedRenderers "${p4Renderer4080}|NVIDIA L4/PCIe/SSE2")
-# The gates the L4 is NOT qualified for: they name the 4080 alone (p4_gate_renderer), the L4 skips them and a reference for them is captured on the PC. All of
-# them still pass their limit on the L4; their L4 frame is a few pixels or 1 to 2 levels off the 4080's: the fog gates (fog_battle 328 pixels, one by 96 levels;
-# near_fog 1 pixel), widescreen_battle_16_9 (421 pixels since the RpMatFX dual-texture pass) and, since the GS fog stage runs in whole steps (p4gl_atomic.c), the
-# frames that carry fog or a vertex colour that the L4 rounds the other way on a few bytes. The 12 gates left (the title covers, the all-out/shuffle/cast-eyes
-# widescreen frames, velvet_windows_blurry, tv_world_enter) are byte-identical on both GPUs.
+set(p4QualifiedRenderers "${p4Renderer4080}|NVIDIA L4/PCIe/SSE2|Tesla T4/PCIe/SSE2")
+# The gates the L4 and the T4 are NOT qualified for: they name the 4080 alone (p4_gate_renderer), the L4 and the T4 skip them and a reference for them is captured on the PC.
+# All of them still pass their limit on both; their L4/T4 frame is a few pixels or 1 to 2 levels off the 4080's: the fog gates (fog_battle 328 pixels, one by 96 levels;
+# near_fog 1 pixel), widescreen_battle_16_9 (421 pixels since the RpMatFX dual-texture pass), the frames that carry fog or a vertex colour that the Colab GPUs round the other way
+# on a few bytes (the GS fog stage runs in whole steps, p4gl_atomic.c) and the two cast-eyes frames (71 and 82 bytes off the 4080's at the T4 qualification, after the lower party
+# portraits moved them). The 10 gates left (the title covers, the all-out intro/masked and shuffle widescreen frames, velvet_windows_blurry, tv_world_enter) are byte-identical on
+# the 4080, the L4 and the T4.
 set(p4FramesOnly4080
   scene_port_fog_battle_nvidia64 scene_port_near_fog_nvidia64 widescreen_battle_16_9_nvidia64
   widescreen_field_16_9_nvidia64 widescreen_dialogue_16_9_nvidia64 scene_port_tv_entrance_nvidia64 scene_port_riverbank_vignette_nvidia64
   scene_port_rain_nvidia64 scene_port_arcana_rankup_sparkles_nvidia64 scene_port_shadow_haze_nvidia64 scene_port_field_nvidia64
-  scene_port_field_ctxloss_nvidia64 scene_port_sky_black_tint_nvidia64 scene_port_save_butterfly_glow_nvidia64)
+  scene_port_field_ctxloss_nvidia64 scene_port_sky_black_tint_nvidia64 scene_port_save_butterfly_glow_nvidia64
+  widescreen_cast_eyes_16_9_nvidia64 widescreen_cast_eyes_21_9_nvidia64)
 function(p4_gate_renderer name out)
   if(name IN_LIST p4FramesOnly4080)
     set(${out} "${p4Renderer4080}" PARENT_SCOPE)
@@ -88,7 +93,7 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
     p4_gate_renderer(widescreen_field_16_9_nvidia64 gateRenderer)
     add_test(NAME widescreen_field_16_9_nvidia64 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/scene_mad.sh"
       $<TARGET_FILE:p4pc_viewer64> "${CMAKE_BINARY_DIR}/64_widescreen_field_16_9_nvidia.png"
-      field:7:2 port-wide-field-16-9-${nvidiaFrame}-sf-dual-ft 0.1 P4PC_ASPECT=16:9 P4PC_DRAW_WINDOW=4
+      field:7:2 port-wide-field-16-9-${nvidiaFrame}-sf-dual-ft-zf 0.1 P4PC_ASPECT=16:9 P4PC_DRAW_WINDOW=4
       "P4PC_GATE_RENDERER=${gateRenderer}")
     set_tests_properties(widescreen_field_16_9_nvidia64 PROPERTIES SKIP_RETURN_CODE 77 LABELS "gl;scenes64;widescreen;port64" TIMEOUT 600)
     foreach(wideRatio IN ITEMS 16-9 21-9)
@@ -103,7 +108,7 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
       p4_gate_renderer(widescreen_title_cover_${wideName}_nvidia64 gateRenderer)
       add_test(NAME widescreen_title_cover_${wideName}_nvidia64 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/scene_mad.sh"
         $<TARGET_FILE:p4pc_viewer64> "${CMAKE_BINARY_DIR}/64_widescreen_title_cover_${wideName}_nvidia64.png"
-        title port-wide-title-cover-${wideRatio}-${nvidiaFrame} 0.1
+        title port-wide-title-cover-${wideRatio}-${nvidiaFrame}-zf 0.1
         P4PC_CONFIG=none P4PC_ASPECT=${wideMode} P4PC_WINDOW_W=${wideWidth} P4PC_WINDOW_H=720
         P4PC_RESOLUTION=scale:1 P4PC_PRESENT=blit P4PC_TITLE_FRAME=400 P4PC_VIRTUAL_CLOCK=1 P4PC_CAPTURE_WINDOW=1
         "P4PC_GATE_RENDERER=${gateRenderer}")
@@ -116,7 +121,7 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
   if(TARGET p4pc64)
     p4_gate_renderer(widescreen_battle_16_9_nvidia64 gateRenderer)
     add_test(NAME widescreen_battle_16_9_nvidia64 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/battle_mad.sh"
-      $<TARGET_FILE:p4pc64> 532 port-wide-battle-16-9-${nvidiaFrame}-uv-sf-tv-tf-gw-pp2 0 0.1
+      $<TARGET_FILE:p4pc64> 532 port-wide-battle-16-9-${nvidiaFrame}-uv-sf-tv-tf-gw-pp2-eb-zf 0 0.1
       "cross@360:2/150,start@500:2/300" P4PC_ASPECT=16:9
       "P4PC_GATE_RENDERER=${gateRenderer}"
       P4PC_VIRTUAL_CLOCK=1 P4PC_CAPTURE_STATE=battle-menu,40,1,4000)
@@ -125,9 +130,10 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
     if(TEST widescreen_dialogue_16_9_nvidia64)
       # Conversation busts hang from the screen edge in the wide picture (-bu) and event cameras are framed as PCSX2's widescreen
       # patch frames them (-fv): the pinned 4080 witness moved twice (issue #12). The later entry overrides the reference the
-      # private file names. -em: the RpMatFX environment-map pass draws the Velvet Room shelf glasses (issue #19).
+      # private file names. -em: the RpMatFX environment-map pass draws the Velvet Room shelf glasses (issue #19). -bx: the conversation
+      # window runs to the edges of the screen under the bust (issue #12).
       set_property(TEST widescreen_dialogue_16_9_nvidia64 APPEND PROPERTY ENVIRONMENT
-        "P4PC_EVENT_REF=port-wide-dialogue-16-9-${nvidiaFrame}-pt-sf-ft-bu-fv-em")
+        "P4PC_EVENT_REF=port-wide-dialogue-16-9-${nvidiaFrame}-pt-sf-ft-bu-fv-em-bx")
     endif()
     foreach(wideRatio IN ITEMS 16-9 21-9)
       string(REPLACE "-" "_" wideName "${wideRatio}")
@@ -145,7 +151,9 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
         p4_gate_renderer(widescreen_${wideScene}_${wideVariant}_${wideName}_nvidia64 gateRenderer)
         if(wideScene STREQUAL "shuffle")
           # The Shuffle Time bars are open past the 4:3 canvas (issue #12): the pinned 4080 witness moved.
-          string(APPEND wideRefTag -ob-ia)
+          # -wl: the battle arena's BSP world sectors are lit by the lights flagged for the world (rpWORLDLIGHT, packed normals)
+          # -pu: an untextured prelit atomic (the spotlight pool) shows its vertex colour as it is, not scaled by 255/128 (that is the texture modulate)
+          string(APPEND wideRefTag -ob-ia-wl-pu-zf)
         endif()
         add_test(NAME widescreen_${wideScene}_${wideVariant}_${wideName}_nvidia64 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/widescreen_saved_gate.sh"
           $<TARGET_FILE:p4pc64> ${wideScene} ${wideAspect} ${wideRef}-${nvidiaFrame}${wideRefTag})
@@ -160,7 +168,7 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
         if(wideCutin STREQUAL "cast-eyes")
           set(wideCutinRef port-wide-cast-eyes-date-${wideRatio})
           # -rl: the frame after the atomic cache rebuilds geometry an effect rewrites every frame (the cast-eyes light streaks)
-          set(wideCutinTag -uv-ft-rl-pp2) # -pp2: the party portraits at Golden's size, low enough for the COMMAND spin circle
+          set(wideCutinTag -uv-ft-rl-pp3-wl-pu) # -pp3: the party portraits at Golden's size, low enough for the COMMAND spin circle, in the menu's size and place also when the game draws the panel larger (Rush, the action cut-ins: the digits no longer run off the picture); -wl: the lit world sectors of the arena; -pu: untextured prelit atomics unscaled
         endif()
         p4_gate_renderer(widescreen_${wideCutinName}_${wideName}_nvidia64 gateRenderer)
         add_test(NAME widescreen_${wideCutinName}_${wideName}_nvidia64 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/widescreen_saved_gate.sh"
@@ -229,12 +237,12 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
     set(frameTest scene_port_${name}_${portFrameBackend}64)
     set(refSuffix "")
     if(reference STREQUAL "sky-black-tint")
-      set(refSuffix -uv-sf-dual-ft)
+      set(refSuffix -uv-sf-dual-ft-zf)
     elseif(reference STREQUAL "save-butterfly-glow")
       # The location-name banner text is clipped by the Z-only mask quads (no longer drawn past the banner box); -zm.
-      set(refSuffix -uv-sf-dual-ft-zm-ia)
+      set(refSuffix -uv-sf-dual-ft-zm-ia-zf)
     elseif(reference STREQUAL "field")
-      set(refSuffix -sf-dual-ft)
+      set(refSuffix -sf-dual-ft-zf)
     endif()
     add_test(NAME ${frameTest} COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/scene_mad.sh"
       $<TARGET_FILE:p4pc_viewer64> "${CMAKE_BINARY_DIR}/${frameTest}.png"
@@ -247,14 +255,16 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
   set(portFrameRenderer "${p4QualifiedRenderers}")
   set(portFrameRef ${nvidiaFrame})
   if(TARGET p4pc64)
+    # Atomic draws across the camera plane are drawn from triangles clipped at the near plane (public issue 19): the frame moved by 0.072 percent (4 levels at most); -cp.
+    # The TV world's frame feedback is blended the way the GS does (exact GS blend, renderer_port.md): the four feedback frames and the 16:9 battle menu moved 0.28 to 2.68 percent, closer to retail; -eb.
     set(frameTest scene_port_fog_battle_${portFrameBackend}64)
     add_test(NAME ${frameTest} COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/battle_mad.sh"
-      $<TARGET_FILE:p4pc64> 532 port-scene-fog-battle-${portFrameRef}-uv-sf 1700 0.05
+      $<TARGET_FILE:p4pc64> 532 port-scene-fog-battle-${portFrameRef}-uv-sf-cp-eb-zf 1700 0.05
       "cross@360:2/150,start@500:2/300")
     p4_port_frame_properties(${frameTest} 300)
     set(frameTest scene_port_tv_entrance_${portFrameBackend}64)
     add_test(NAME ${frameTest} COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/systems_gate.sh"
-      $<TARGET_FILE:p4pc64> entrance 0.05 port-scene-tv-entrance-${portFrameRef}-uv-sf-ft-ia-fr)
+      $<TARGET_FILE:p4pc64> entrance 0.05 port-scene-tv-entrance-${portFrameRef}-uv-sf-ft-ia-fr-eb-zf)
     p4_port_frame_properties(${frameTest} 1200)
     include("${CMAKE_CURRENT_LIST_DIR}/private/scene-event-calls-private.cmake" OPTIONAL)
   endif()

@@ -69,6 +69,8 @@ unsigned p4gl_atomic_test_program_builds(void);
 uint32_t p4gl_atomic_test_program(int key);
 int p4gl_atomic_test_select(int key);
 unsigned p4gl_atomic_test_program_count(void);
+void p4gl_atomic_test_gpu_skin(int on);
+unsigned p4gl_atomic_test_gpu_skin_draws(void);
 int32_t func_00401b80(void);
 void calendarDrawBackdrop(void *node, void *work);
 
@@ -1134,6 +1136,18 @@ static void camera_view_offset_frame(void)
     camera_ndc(camera, &x, &y);
     expect_near(x, 0.45f, "view offset 0.25: x is offset / viewWindow * (1 - 1/z)");
     expect_near(y, -0.18f, "view offset -0.1: y");
+    {
+        /* the billboards' route (PTank: the Persona's fire and sparks) projects camera-space points with the constants: the same point, the same place */
+        float proj[8];
+
+        if (!p4gl_camera_projection(camera, proj)) fail("camera projection with a view offset");
+        else {
+            const float z = 10.0f;
+
+            expect_near((0.0f * proj[0] + z * proj[4] + proj[6]) / z, x, "projection constants carry the view offset: x");
+            expect_near((0.0f * proj[1] + z * proj[5] + proj[7]) / z, y, "projection constants carry the view offset: y");
+        }
+    }
     func_003f6a10(NULL, camera, 0);
     put_f32(camera, 104, 1.0f);   /* RwCameraSetViewWindow / RwCameraSetViewOffset inside the update */
     put_f32(camera, 108, 1.0f);
@@ -1455,6 +1469,8 @@ static void im2d_line_frame(void)
     free(rgba);
     free(reference);
 }
+
+static void im2d_gs_blend_frame(void);
 
 static void frame_raster_frame(void)
 {
@@ -2357,6 +2373,451 @@ static void atomic_geometry_relock(void)
     *plugin = savedPlugin;
 }
 
+/* A triangle that crosses the camera plane (a vertex behind the eye) must shade like the PS2 pipeline's clipped one. The retail pipe cuts such a triangle at the near plane
+ * and gives the new vertices the colour of the 3D points; the GS then interpolates the Gouraud colour affinely in screen space between the vertices in front of the camera
+ * (the shader emulates that by scaling the colour with the clip w and dividing by the interpolated w, exact only while every w is positive: for a vertex behind the camera
+ * that w is negative and the emulation blows up. The rain mist of the 05/07 morning, a slab from in front of the camera to behind it, drew a hard-edged bright band
+ * across the wall: public issue 19, "the line"). A floor and a ceiling quad run from 8 units ahead (colour 64) to 8 units behind the eye (colour 255). The cut is at
+ * the near plane (0.5, with the port's margin): its colour is the 3D-linear one between the ends, and between it and the far edge the colour is affine in screen
+ * rows, a floor row at depth z being (1 + 1/z) / 2 of the frame (the camera sees 90 degrees). */
+static uint8_t *plane_crossing_atomic(float y)
+{
+    uint8_t *atomic = p4t_galloc(64, 16);
+    uint8_t *frame = p4t_galloc(256, 16);
+    uint8_t *geometry = p4t_galloc(128, 16);
+    uint8_t *morph = p4t_galloc(64, 16);
+    uint8_t *materials = p4t_galloc(4, 4);
+    uint8_t *material = p4t_galloc(0x40, 16);
+    uint8_t *tris = p4t_galloc(16, 4);
+    uint8_t *prelit = p4t_galloc(16, 4);
+    float *verts = p4t_galloc(12 * sizeof(float), 4);
+    const float xyz[12] = {-1.0f, y, 8.0f, 1.0f, y, 8.0f, 1.0f, y, -8.0f, -1.0f, y, -8.0f};
+    /* an untextured GS draw shows its prelit bytes as they are (a textured one scales them by 255 / 128: atomic_prelit_scale) */
+    const uint8_t colour[4] = {64, 64, 255, 255};
+
+    memset(atomic, 0, 64);
+    memset(frame, 0, 256);
+    memset(geometry, 0, 128);
+    memset(morph, 0, 64);
+    memset(material, 0, 0x40);
+    memcpy(verts, xyz, sizeof xyz);
+    for (int i = 0; i < 4; i++) {
+        prelit[i * 4] = prelit[i * 4 + 1] = prelit[i * 4 + 2] = colour[i];
+        prelit[i * 4 + 3] = 255;
+    }
+    memset(material + 4, 0xff, 4);
+    put_f32(material, 12, 1.0f);
+    put_f32(material, 20, 1.0f);
+    put_f32(frame, 80, 1.0f); /* LTM right, up, at */
+    put_f32(frame, 100, 1.0f);
+    put_f32(frame, 120, 1.0f);
+    for (int t = 0; t < 2; t++) {
+        for (int k = 0; k < 3; k++) {
+            put_u16(tris, (size_t)t * 8 + (size_t)k * 2, kMatfxTri[t * 3 + k]);
+        }
+        put_u16(tris, (size_t)t * 8 + 6, 0);
+    }
+    put_u32(materials, 0, P4_H2G(material));
+    put_u32(morph, 20, P4_H2G(verts));
+    put_u32(geometry, 8, 0x08);           /* rpGEOMETRYPRELIT */
+    put_u32(geometry, 16, 2);
+    put_u32(geometry, 20, 4);
+    put_u32(geometry, 32, P4_H2G(materials));
+    put_u32(geometry, 36, 1);
+    put_u32(geometry, 44, P4_H2G(tris));
+    put_u32(geometry, 48, P4_H2G(prelit));
+    put_u32(geometry, 92, P4_H2G(morph));
+    atomic[0] = 1;
+    put_u32(atomic, 4, P4_H2G(frame));
+    put_u32(atomic, 24, P4_H2G(geometry));
+    return atomic;
+}
+
+/* The same cut for Im3D (and PTank) draws, whose vertices are transformed to clip space on the CPU: a floor and a ceiling strip from 8 units ahead of the eye (colour 64) to 8 behind
+ * it (colour 255) is cut at the near plane, and between the cut and the far edge the colour is affine in screen rows (see atomic_plane_crossing). */
+static void im3d_plane_crossing(void)
+{
+    uint8_t *camera = p4t_galloc(256, 16);
+    uint8_t *rgba = malloc((size_t)FRAME * FRAME * 4u);
+    Im3DVertex *strip = p4t_galloc(4 * sizeof *strip, 16);
+    const float depths[3] = {1.25f, 2.0f, 4.0f};
+    const float zs[4] = {8.0f, 8.0f, -8.0f, -8.0f};
+    const uint8_t colour[4] = {64, 64, 255, 255};
+
+    if (!rgba) {
+        fail("im3d plane crossing readback buffer");
+        return;
+    }
+    memset(camera, 0, 256);
+    put_f32(camera, 32, 1.0f);
+    put_f32(camera, 52, 1.0f);
+    put_f32(camera, 72, 1.0f);
+    put_f32(camera, 104, 1.0f);
+    put_f32(camera, 108, 1.0f);
+    put_f32(camera, 128, 0.5f);
+    put_f32(camera, 132, 50.0f);
+    func_003f6a10(NULL, camera, 0);
+    func_003f5070(P4GL_RS_TEXTURERASTER, 0);
+    func_003f5070(P4GL_RS_VERTEXALPHAENABLE, 0);
+    func_003f5070(P4GL_RS_ZTESTENABLE, 0);
+    func_003f5070(P4GL_RS_ZWRITEENABLE, 0);
+    func_003f5070(P4GL_RS_CULLMODE, 1);
+    func_003f73d0(NULL, camera, 0);
+    func_003f6a10(NULL, camera, 0);
+    p4gl_glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    for (int pass = 0; pass < 2; pass++) {
+        const float y = pass == 0 ? -1.0f : 1.0f;
+
+        memset(strip, 0, 4 * sizeof *strip);
+        for (int i = 0; i < 4; i++) {
+            strip[i].x = (i & 1) != 0 ? 1.0f : -1.0f;
+            strip[i].y = y;
+            strip[i].z = zs[i];
+            strip[i].rgba[0] = strip[i].rgba[1] = strip[i].rgba[2] = colour[i];
+            strip[i].rgba[3] = 255;
+        }
+        RwIm3DTransform(strip, 4, NULL, 0);
+        expect_int(RwIm3DRenderPrimitive(IM3D_PRIM_TRISTRIP), 1, "im3d plane crossing strip");
+        RwIm3DEnd();
+    }
+    if (p4gl_readback_rgba(FRAME, FRAME, rgba) != 0) {
+        fail("im3d plane crossing readback");
+    } else {
+        for (int i = 0; i < 3; i++) {
+            const float z = depths[i];
+            const float cutDepth = 0.5f * 1.001f + 1e-4f;
+            const float cutColour = 64.0f + 191.0f * (8.0f - cutDepth) / 16.0f;
+            const float farRow = (1.0f + 1.0f / 8.0f) * 0.5f * (float)FRAME;
+            const float cutRow = (1.0f + 1.0f / cutDepth) * 0.5f * (float)FRAME;
+            const float rowF = (1.0f + 1.0f / z) * 0.5f * (float)FRAME;
+            const float want = 64.0f + (cutColour - 64.0f) * (rowF - farRow) / (cutRow - farRow);
+            const unsigned row = (unsigned)rowF;
+            const unsigned rows[2] = {row, FRAME - 1u - row};
+
+            for (int r = 0; r < 2; r++) {
+                const uint8_t *got = rgba + ((size_t)rows[r] * FRAME + FRAME / 2u) * 4u;
+
+                if (fabsf((float)got[0] - want) > 8.0f || fabsf((float)got[1] - want) > 8.0f || fabsf((float)got[2] - want) > 8.0f) {
+                    fprintf(stderr, "render_smoke: im3d plane crossing: depth %.2f row %u is %u %u %u, want about %.0f (the cut triangle's colour, not a w-scaled blow-up)\n", (double)z,
+                            rows[r], got[0], got[1], got[2], (double)want);
+                    fail("an Im3D triangle across the camera plane is cut at the near plane");
+                }
+            }
+        }
+    }
+    func_003f73d0(NULL, camera, 0);
+    free(rgba);
+}
+
+/* The colour of an UNLIT prelit atomic. A textured GS draw computes texel * colour / 128 (the byte 0x80 is 1.0), so the port scales the bytes of a textured draw by
+ * 255 / 128 and clamps; an untextured GS draw shows its colour as it is (0xFF is 1.0). The Shuffle Time spotlight pool, two untextured additive prelit atomics with
+ * vertex colours up to 0xFA in the GS dump of retail, came out white and about 18 levels too bright when its bytes were scaled as well. A quad over the frame is drawn with
+ * a flat prelit colour untextured and with a white texture: untextured shows the byte, textured the byte times 255 / 128 (0x40 reaches 0x80, 0x80 and up reach 0xFF), and
+ * a geometry without prelit colours stays white. */
+static uint8_t *prelit_quad_atomic(P4RwRaster *raster, int prelitColour)
+{
+    uint8_t *atomic = matfx_atomic(NULL, NULL);
+    uint8_t *geometry = P4_G2H(P4_G32(P4_H2G(atomic) + 24));
+    uint8_t *materials = P4_G2H(P4_G32(P4_H2G(geometry) + 32));
+    uint8_t *material = p4t_galloc(0x40, 16);
+    uint8_t *prelit = p4t_galloc(16, 4);
+
+    memset(material, 0, 0x40);
+    memset(material + 4, 0xff, 4);
+    put_f32(material, 12, 1.0f);
+    put_f32(material, 20, 1.0f);
+    if (raster != NULL) {
+        uint8_t *texture = p4t_galloc(0x60, 16);
+
+        memset(texture, 0, 0x60);
+        put_u32(texture, 0, P4_H2G(raster));
+        put_u32(texture, 80, 0x1101u); /* nearest, wrap U, wrap V */
+        put_u32(material, 0, P4_H2G(texture));
+    }
+    put_u32(materials, 0, P4_H2G(material));
+    if (prelitColour >= 0) {
+        for (int i = 0; i < 4; i++) {
+            prelit[i * 4] = prelit[i * 4 + 1] = prelit[i * 4 + 2] = (uint8_t)prelitColour;
+            prelit[i * 4 + 3] = 255;
+        }
+        put_u32(geometry, 8, 0x08u | (raster != NULL ? 0x04u : 0u)); /* rpGEOMETRYPRELIT (| rpGEOMETRYTEXTURED) */
+        put_u32(geometry, 48, P4_H2G(prelit));
+    } else if (raster != NULL) {
+        put_u32(geometry, 8, 0x04u);
+    }
+    return atomic;
+}
+
+static void atomic_prelit_scale(void)
+{
+    uint8_t *camera = p4t_galloc(256, 16);
+    uint8_t *rgba = malloc((size_t)FRAME * FRAME * 4u);
+    P4RwRaster *white = p4t_galloc(sizeof *white, 16);
+    P4TmxImage image = {2, 2, NULL};
+    uint8_t pixels[2 * 2 * 4];
+    /* prelit byte, untextured want, textured want */
+    static const int cases[4][3] = {{0x40, 0x40, 0x80}, {0x80, 0x80, 0xff}, {0xc0, 0xc0, 0xff}, {-1, 0xff, 0xff}};
+
+    memset(pixels, 0xff, sizeof pixels);
+    image.rgba = pixels;
+    if (!rgba || !raster_upload(white, &image)) {
+        free(rgba);
+        fail("prelit scale setup");
+        return;
+    }
+    memset(camera, 0, 256);
+    put_f32(camera, 32, 1.0f);
+    put_f32(camera, 52, 1.0f);
+    put_f32(camera, 72, 1.0f);
+    put_f32(camera, 104, 1.0f);
+    put_f32(camera, 108, 1.0f);
+    put_f32(camera, 128, 0.5f);
+    put_f32(camera, 132, 50.0f);
+    func_003f6a10(NULL, camera, 0);
+    func_003f5070(P4GL_RS_TEXTURERASTER, 0);
+    func_003f5070(P4GL_RS_VERTEXALPHAENABLE, 0);
+    func_003f5070(P4GL_RS_ZTESTENABLE, 0);
+    func_003f5070(P4GL_RS_ZWRITEENABLE, 0);
+    func_003f5070(P4GL_RS_CULLMODE, 1);
+    func_003f73d0(NULL, camera, 0);
+    for (int textured = 0; textured < 2; textured++) {
+        for (int c = 0; c < 4; c++) {
+            char what[96];
+
+            func_003f6a10(NULL, camera, 0);
+            p4gl_glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+            p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+            expect_int(p4gl_atomic_draw(prelit_quad_atomic(textured ? white : NULL, cases[c][0])), 1, "prelit scale draw");
+            if (p4gl_readback_rgba(FRAME, FRAME, rgba) != 0) {
+                fail("prelit scale readback");
+            } else {
+                snprintf(what, sizeof what, "prelit byte %d %s: the colour %s", cases[c][0], textured ? "textured" : "untextured",
+                         textured ? "times 255 / 128" : "as it is");
+                expect_rgb(rgba, FRAME / 2u, FRAME / 2u, cases[c][1 + textured], cases[c][1 + textured], cases[c][1 + textured], what);
+            }
+            func_003f73d0(NULL, camera, 0);
+        }
+    }
+    free(rgba);
+}
+
+/* GPU skinning (P4PC_GPU_SKIN, p4gl_atomic.c skin_gpu_prepare) draws the pose the CPU skinner draws: a quad on two bones (one at rest, one turned and moved), weights from 0 to 1,
+ * drawn both ways; the lit pixels of the two pictures agree but for the rim (the shader rounds to nearest where the skinner truncates). A second pose through the same cache entry,
+ * and a changed weight, must show (the palette is uploaded each draw, the vertex buffer again when its guest bytes change). */
+static void skin_frame_pose(uint8_t *nodes, float angle, float dx)
+{
+    float c = cosf(angle), sn = sinf(angle);
+
+    memset(nodes, 0, 128);
+    put_f32(nodes, 0, 1.0f);   /* node 0: identity */
+    put_f32(nodes, 20, 1.0f);
+    put_f32(nodes, 40, 1.0f);
+    put_f32(nodes, 64, c);     /* node 1: a turn about z and a move along x */
+    put_f32(nodes, 68, sn);
+    put_f32(nodes, 80, -sn);
+    put_f32(nodes, 84, c);
+    put_f32(nodes, 104, 1.0f);
+    put_f32(nodes, 112, dx);
+}
+
+static unsigned skin_frame_draw(uint8_t *atomic, uint8_t *camera, uint8_t *rgba, int gpu)
+{
+    unsigned lit = 0;
+
+    p4gl_atomic_test_gpu_skin(gpu);
+    func_003f6a10(NULL, camera, 0);
+    p4gl_glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    expect_int(p4gl_atomic_draw(atomic), 1, "skinned draw");
+    if (p4gl_readback_rgba(FRAME, FRAME, rgba) != 0) {
+        fail("skinned readback");
+    }
+    func_003f73d0(NULL, camera, 0);
+    for (size_t i = 0; i < (size_t)FRAME * FRAME; i++) {
+        lit += rgba[i * 4] > 128u;
+    }
+    return lit;
+}
+
+static void atomic_gpu_skin(void)
+{
+    uint8_t *camera = p4t_galloc(256, 16);
+    uint8_t *cpuPic = malloc((size_t)FRAME * FRAME * 4u);
+    uint8_t *gpuPic = malloc((size_t)FRAME * FRAME * 4u);
+    uint8_t *atomic = matfx_atomic(NULL, NULL);
+    uint8_t *geometry = P4_G2H(P4_G32(P4_H2G(atomic) + 24));
+    uint8_t *skin = p4t_galloc(0x40, 16);
+    float *skinToBone = p4t_galloc(128, 16);
+    uint32_t *indices = p4t_galloc(16, 4);
+    float *weights = p4t_galloc(64, 4);
+    uint8_t *hier = p4t_galloc(0x20, 16);
+    uint8_t *nodes = p4t_galloc(128, 16);
+    uint32_t *geomPlugin = (uint32_t *)P4_G2H(0x00886498u);
+    uint32_t *atomicPlugin = (uint32_t *)P4_G2H(0x00886494u);
+    static const float kW[16] = {1.0f, 0.0f, 0.0f, 0.0f, 0.5f, 0.5f, 0.0f, 0.0f, 0.25f, 0.75f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f};
+    const unsigned before = p4gl_atomic_test_gpu_skin_draws();
+
+    if (!cpuPic || !gpuPic) {
+        free(cpuPic);
+        free(gpuPic);
+        fail("gpu skin buffers");
+        return;
+    }
+    memset(camera, 0, 256);
+    put_f32(camera, 32, 1.0f);
+    put_f32(camera, 52, 1.0f);
+    put_f32(camera, 72, 1.0f);
+    put_f32(camera, 104, 1.0f);
+    put_f32(camera, 108, 1.0f);
+    put_f32(camera, 128, 0.5f);
+    put_f32(camera, 132, 50.0f);
+    func_003f6a10(NULL, camera, 0);
+    func_003f5070(P4GL_RS_TEXTURERASTER, 0);
+    func_003f5070(P4GL_RS_VERTEXALPHAENABLE, 0);
+    func_003f5070(P4GL_RS_ZTESTENABLE, 0);
+    func_003f5070(P4GL_RS_ZWRITEENABLE, 0);
+    func_003f5070(P4GL_RS_CULLMODE, 1);
+    func_003f73d0(NULL, camera, 0);
+    *geomPlugin = 104u; /* RpGeometry + 104: the skin pointer (the retail registration's offset, here the atomic's own layout) */
+    *atomicPlugin = 40u; /* RpAtomic + 40: the hierarchy */
+    memset(skin, 0, 0x40);
+    memset(skinToBone, 0, 128);
+    for (int b = 0; b < 2; b++) {
+        put_f32((uint8_t *)skinToBone, (size_t)b * 64u, 1.0f);
+        put_f32((uint8_t *)skinToBone, (size_t)b * 64u + 20u, 1.0f);
+        put_f32((uint8_t *)skinToBone, (size_t)b * 64u + 40u, 1.0f);
+    }
+    put_u32(skin, 0, 2);
+    put_u32(skin, 0x0C, P4_H2G(skinToBone));
+    put_u32(skin, 0x14, P4_H2G(indices));
+    put_u32(skin, 0x18, P4_H2G(weights));
+    indices[0] = 0x00000000u;
+    indices[1] = 0x00000100u;
+    indices[2] = 0x00000100u;
+    indices[3] = 0x00000001u;
+    memcpy(weights, kW, sizeof kW);
+    put_u32(geometry, 104, P4_H2G(skin));
+    memset(hier, 0, 0x20);
+    put_u32(hier, 4, 2);
+    put_u32(hier, 8, P4_H2G(nodes));
+    put_u32(atomic, 40, P4_H2G(hier));
+    for (int pose = 0; pose < 3; pose++) {
+        unsigned litCpu, litGpu, diff = 0;
+
+        if (pose == 2) {
+            weights[8] = 0.75f; /* the guest rewrote a weight: the vertex buffer must follow */
+            weights[9] = 0.25f;
+        }
+        skin_frame_pose(nodes, pose == 0 ? 0.35f : 0.7f, pose == 0 ? 0.3f : -0.2f);
+        litCpu = skin_frame_draw(atomic, camera, cpuPic, 0);
+        litGpu = skin_frame_draw(atomic, camera, gpuPic, 1);
+        for (size_t i = 0; i < (size_t)FRAME * FRAME; i++) {
+            diff += abs((int)cpuPic[i * 4] - (int)gpuPic[i * 4]) > 16 || abs((int)cpuPic[i * 4 + 1] - (int)gpuPic[i * 4 + 1]) > 16 ||
+                    abs((int)cpuPic[i * 4 + 2] - (int)gpuPic[i * 4 + 2]) > 16;
+        }
+        skin_frame_draw(atomic, camera, cpuPic, 1); /* the same pose again: the bone palette comes from the buffer the last draw filled, the picture is the same bytes */
+        if (memcmp(cpuPic, gpuPic, (size_t)FRAME * FRAME * 4u) != 0) {
+            fail("a skinned draw that reuses its bone palette buffer draws what the first did");
+        }
+        if (litCpu < 2000u || litGpu < 2000u || diff > 8u) {
+            fprintf(stderr, "render_smoke: gpu skin pose %d: %u lit pixels on the CPU, %u on the GPU, %u pixels differ\n", pose, litCpu, litGpu, diff);
+            fail("GPU skinning draws the pose the CPU skinner does");
+        }
+    }
+    if (p4gl_atomic_test_gpu_skin_draws() - before != 6u) {
+        fprintf(stderr, "render_smoke: gpu skin: %u of 6 draws took the GPU path\n", p4gl_atomic_test_gpu_skin_draws() - before);
+        fail("GPU skinning is taken");
+    }
+    p4gl_atomic_test_gpu_skin(0);
+    *geomPlugin = 0u;
+    *atomicPlugin = 0u;
+    free(cpuPic);
+    free(gpuPic);
+}
+
+static void atomic_plane_crossing(void)
+{
+    uint8_t *camera = p4t_galloc(256, 16);
+    uint8_t *rgba = malloc((size_t)FRAME * FRAME * 4u);
+    const float depths[3] = {1.25f, 2.0f, 4.0f};
+
+    if (!rgba) {
+        fail("plane crossing readback buffer");
+        return;
+    }
+    memset(camera, 0, 256);
+    put_f32(camera, 32, 1.0f);
+    put_f32(camera, 52, 1.0f);
+    put_f32(camera, 72, 1.0f);
+    put_f32(camera, 104, 1.0f);
+    put_f32(camera, 108, 1.0f);
+    put_f32(camera, 128, 0.5f);
+    put_f32(camera, 132, 50.0f);
+    func_003f6a10(NULL, camera, 0);
+    func_003f5070(P4GL_RS_TEXTURERASTER, 0);
+    func_003f5070(P4GL_RS_VERTEXALPHAENABLE, 0);
+    func_003f5070(P4GL_RS_ZTESTENABLE, 0);
+    func_003f5070(P4GL_RS_ZWRITEENABLE, 0);
+    func_003f5070(P4GL_RS_CULLMODE, 1);
+    func_003f73d0(NULL, camera, 0);
+    func_003f6a10(NULL, camera, 0);
+    p4gl_glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    expect_int(p4gl_atomic_draw(plane_crossing_atomic(-1.0f)), 1, "plane crossing floor");
+    expect_int(p4gl_atomic_draw(plane_crossing_atomic(1.0f)), 1, "plane crossing ceiling");
+    if (p4gl_readback_rgba(FRAME, FRAME, rgba) != 0) {
+        fail("plane crossing readback");
+    } else {
+        for (int i = 0; i < 3; i++) {
+            const float z = depths[i];
+            const float cutDepth = 0.5f * 1.001f + 1e-4f;                    /* the near plane and the margin of clip_near_prepare */
+            const float cutColour = 64.0f + 191.0f * (8.0f - cutDepth) / 16.0f;
+            const float farRow = (1.0f + 1.0f / 8.0f) * 0.5f * (float)FRAME;
+            const float cutRow = (1.0f + 1.0f / cutDepth) * 0.5f * (float)FRAME;
+            const float rowF = (1.0f + 1.0f / z) * 0.5f * (float)FRAME;
+            const float want = 64.0f + (cutColour - 64.0f) * (rowF - farRow) / (cutRow - farRow);
+            const unsigned row = (unsigned)rowF;
+            /* the floor is below the middle row, the ceiling above it, or the other way round when the read-back is bottom-up: both rows must show the colour */
+            const unsigned rows[2] = {row, FRAME - 1u - row};
+
+            for (int r = 0; r < 2; r++) {
+                const uint8_t *got = rgba + ((size_t)rows[r] * FRAME + FRAME / 2u) * 4u;
+
+                if (fabsf((float)got[0] - want) > 8.0f || fabsf((float)got[1] - want) > 8.0f || fabsf((float)got[2] - want) > 8.0f) {
+                    fprintf(stderr, "render_smoke: plane crossing: depth %.2f row %u is %u %u %u, want about %.0f (the cut triangle's colour, not a w-scaled blow-up)\n", (double)z, rows[r],
+                            got[0], got[1], got[2], (double)want);
+                    fail("a triangle across the camera plane is cut at the near plane");
+                }
+            }
+        }
+    }
+    {
+        /* the same atomic across the plane again: its second cut copies the vertices the first one kept (cpuVerts) instead of filling them, the picture is the same bytes */
+        uint8_t *twice = malloc((size_t)FRAME * FRAME * 4u);
+        uint8_t *floor_atomic = plane_crossing_atomic(-1.0f);
+
+        if (twice != NULL) {
+            func_003f6a10(NULL, camera, 0);
+            p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+            expect_int(p4gl_atomic_draw(floor_atomic), 1, "plane crossing first cut");
+            if (p4gl_readback_rgba(FRAME, FRAME, rgba) != 0) {
+                fail("plane crossing first cut readback");
+            }
+            p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+            expect_int(p4gl_atomic_draw(floor_atomic), 1, "plane crossing second cut");
+            if (p4gl_readback_rgba(FRAME, FRAME, twice) != 0) {
+                fail("plane crossing second cut readback");
+            } else if (memcmp(rgba, twice, (size_t)FRAME * FRAME * 4u) != 0) {
+                fail("a second draw across the camera plane draws what the first did");
+            }
+            free(twice);
+        }
+    }
+    func_003f73d0(NULL, camera, 0);
+    free(rgba);
+}
+
 /* Binds tex as TEXTURERASTER (nearest filter), draws a full-frame white-vertex Im2D quad with
  * UVs 0..1 into the readback FBO, reads it back, checks two texel-matched pixels and writes the
  * PNG. */
@@ -2437,6 +2898,58 @@ static void draw_frame(P4RwRaster *tex, const P4TmxImage *img, const char *png)
     matfx_uv_frames();
     matfx_dual_texture();
     atomic_geometry_relock();
+    atomic_plane_crossing();
+    atomic_prelit_scale();
+    atomic_gpu_skin();
+    im3d_plane_crossing();
+    im2d_gs_blend_frame();
+    free(rgba);
+}
+
+/* The GS's alpha blend (Cs - Cd) * Ad + Cd is Cd + ((Cs - Cd) * Ad >> 7) in 8 bits, flooring both ways; the GL blend rounds, and the mask-weighted frame feedback of the TV
+ * world (ALPHA_1 0x54) amplifies the difference (src/render/p4gl_im2d.c im2d_gs_blend). The target is cleared to (100, 150, 200) with the alpha 64 of 255 (the GS's 0x20 = 0.25),
+ * and a red quad of alpha 0x20 is drawn with the blend: the red channel rises by 155 * 32 >> 7 = 38 (38.75 rounds to 39), the green falls by 150 * 32 >> 7 = -38 (-37.5), the blue
+ * by -50; a second quad over a part of it blends again (a second layer reads the first one's result, which the copy of its rectangle taken before it shows). */
+static void im2d_gs_blend_frame(void)
+{
+    uint8_t *rgba = malloc((size_t)FRAME * FRAME * 4u);
+    const uint8_t *px;
+
+    if (rgba == NULL) {
+        fail("gs blend buffer");
+        return;
+    }
+    func_003f5070(P4GL_RS_TEXTURERASTER, 0);
+    func_003f5070(P4GL_RS_VERTEXALPHAENABLE, 1);
+    func_003f5070(P4GL_RS_ZTESTENABLE, 0);
+    func_003f5070(P4GL_RS_ZWRITEENABLE, 0);
+    RpSkyRenderStateSet(2, 0x54);
+    RpSkyRenderStateSet(3, 0);
+    p4gl_glClearColor(100.0f / 255.0f, 150.0f / 255.0f, 200.0f / 255.0f, 64.0f / 255.0f);
+    p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    im2d_quad_za(16.0f, 16.0f, 80.0f, 80.0f, 0.0f, 255.0f, 0.0f, 0.0f, 64.0f); /* the source alpha 0x20 is written to the frame buffer's alpha: the next layer weighs 0.25 again */
+    im2d_quad_za(48.0f, 48.0f, 112.0f, 112.0f, 0.0f, 255.0f, 0.0f, 0.0f, 64.0f);
+    RpSkyRenderStateSet(2, 0x44);
+    if (p4gl_readback_rgba(FRAME, FRAME, rgba) != 0) {
+        fail("gs blend readback");
+        free(rgba);
+        return;
+    }
+    px = rgba + (30u * FRAME + 30u) * 4u; /* one layer */
+    if (px[0] != 138 || px[1] != 112 || px[2] != 150) {
+        fprintf(stderr, "render_smoke: Im2D exact blend: one layer is %u %u %u, want 138 112 150\n", px[0], px[1], px[2]);
+        fail("Im2D Ad blend floors as the GS does");
+    }
+    px = rgba + (100u * FRAME + 100u) * 4u; /* the second quad alone */
+    if (px[0] != 138 || px[1] != 112 || px[2] != 150) {
+        fprintf(stderr, "render_smoke: Im2D exact blend: second quad alone is %u %u %u, want 138 112 150\n", px[0], px[1], px[2]);
+        fail("Im2D Ad blend of a second draw");
+    }
+    px = rgba + (60u * FRAME + 60u) * 4u; /* both: 138 + (255 - 138) * 32 >> 7 = 138 + 29 = 167, 112 + (-112 * 32 >> 7 = -28) = 84, 150 + (-150 * 32 >> 7 = -38 (-37.5)) = 112 */
+    if (px[0] != 167 || px[1] != 84 || px[2] != 112) {
+        fprintf(stderr, "render_smoke: Im2D exact blend: two layers are %u %u %u, want 167 84 112\n", px[0], px[1], px[2]);
+        fail("Im2D Ad blend reads the layer under it");
+    }
     free(rgba);
 }
 
@@ -2444,6 +2957,85 @@ static void draw_frame(P4RwRaster *tex, const P4TmxImage *img, const char *png)
  * the TV-entry tunnel fills the wide target, the memory-card screen's decoration runs past the 4:3 edges unclipped, an
  * unrelated producer stays clipped to the 4:3 canvas, and the forecast window's noise grid / corner ring are told apart
  * from its cards by their raster and size. */
+/* Widescreen void fill (p4gl_gl_void_fill): in the margins outside the 4:3 picture the pixels no draw wrote (depth cleared, colour still the clear colour) take the colour of the
+ * nearest written pixel towards the middle of the row when it lies inside the margin; every other pixel, the 4:3 picture's own area and a call with no margin stay as they are. */
+static void void_fill_frame(void)
+{
+    enum { W = 854, H = 448, MARGIN = 107 };
+    uint8_t *rgba = malloc((size_t)W * H * 4);
+    uint8_t *before = malloc((size_t)W * H * 4);
+    const float clear[4] = {0.2f, 0.4f, 0.6f, 1.0f};
+    const uint32_t savedRaster = p4gl_render_state_or(P4GL_RS_TEXTURERASTER, 0), savedZTest = p4gl_render_state_or(P4GL_RS_ZTESTENABLE, 0),
+                   savedZWrite = p4gl_render_state_or(P4GL_RS_ZWRITEENABLE, 0), savedAlpha = p4gl_render_state_or(P4GL_RS_VERTEXALPHAENABLE, 0);
+
+    if (rgba == NULL || before == NULL) {
+        fail("void fill allocation");
+        free(rgba);
+        free(before);
+        return;
+    }
+    p4gl_aspect_set(4.0f / 3.0f);
+    if (p4gl_readback_configure(1, W, H) != 0) {
+        fail("void fill target");
+        free(rgba);
+        free(before);
+        return;
+    }
+    p4gl_glClearColor(clear[0], clear[1], clear[2], clear[3]);
+    p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    func_003f5070(P4GL_RS_TEXTURERASTER, 0);
+    func_003f5070(P4GL_RS_ZTESTENABLE, 1);
+    func_003f5070(P4GL_RS_ZWRITEENABLE, 1);
+    func_003f5070(P4GL_RS_VERTEXALPHAENABLE, 1);
+    RpSkyRenderStateSet(2, 0x44);
+    RpSkyRenderStateSet(3, 0x717FB);
+    p4gl_layout_begin(0, 21); /* FILL: canvas x 0..640 is the whole target width */
+    im2d_quad_za(60.0f, 100.0f, 640.0f, 300.0f, 65535.0f, 255.0f, 0.0f, 0.0f, 255.0f);   /* written: target x 80..853, y 100..299 */
+    p4gl_layout_end();
+    RpSkyRenderStateSet(3, 0);
+    if (p4gl_readback_rgba(W, H, before) != 0) fail("void fill: readback before");
+    if (p4gl_gl_void_fill(p4gl_readback_framebuffer(), W, H, clear, 0, 0) != 0 || p4gl_readback_rgba(W, H, rgba) != 0 || memcmp(rgba, before, (size_t)W * H * 4) != 0)
+        fail("void fill: no margin leaves the target as it is");
+    if (!p4gl_gl_void_fill(p4gl_readback_framebuffer(), W, H, clear, MARGIN, MARGIN) || p4gl_readback_rgba(W, H, rgba) != 0) {
+        fail("void fill: pass");
+    } else {
+        const int rows[3] = {110, 200, 290};
+
+        for (int k = 0; k < 3; k++) {
+            const uint8_t *p = rgba + ((size_t)rows[k] * W + 20) * 4u;
+
+            if (p[0] < 250 || p[1] > 5 || p[2] > 5) fail("void fill: the unwritten margin takes the nearest written pixel's colour");
+        }
+        {
+            const uint8_t *top = rgba + ((size_t)30 * W + 20) * 4u;
+            const uint8_t *middle = rgba + ((size_t)30 * W + 400) * 4u;
+
+            if (memcmp(top, before + ((size_t)30 * W + 20) * 4u, 4) != 0 || memcmp(middle, before + ((size_t)30 * W + 400) * 4u, 4) != 0)
+                fail("void fill: rows without a written pixel in the margin stay the clear colour");
+        }
+        for (size_t i = 0; i < (size_t)W * H; i++) {
+            const size_t x = i % W;
+
+            if (x >= MARGIN && x < W - MARGIN && memcmp(rgba + i * 4u, before + i * 4u, 4) != 0) {
+                fail("void fill: the 4:3 picture's own area is never written");
+                break;
+            }
+            if (before[i * 4u] > 250 && before[i * 4u + 1] < 5 && memcmp(rgba + i * 4u, before + i * 4u, 4) != 0) {
+                fail("void fill: a pixel the world covers is never written");
+                break;
+            }
+        }
+    }
+    p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT); /* the quad's depth must not outlive the test */
+    func_003f5070(P4GL_RS_TEXTURERASTER, savedRaster);
+    func_003f5070(P4GL_RS_ZTESTENABLE, savedZTest);
+    func_003f5070(P4GL_RS_ZWRITEENABLE, savedZWrite);
+    func_003f5070(P4GL_RS_VERTEXALPHAENABLE, savedAlpha);
+    p4gl_aspect_set(1.0f);
+    free(rgba);
+    free(before);
+}
+
 static void widescreen_effects_frame(void)
 {
     uint8_t *rgba = malloc((size_t)854 * 448 * 4);
@@ -2593,6 +3185,19 @@ static void widescreen_effects_frame(void)
         if (p4gl_layout_party_y(3, 122.0f + 255.0f) > 422.0f) fail("the fourth party portrait stays above the help bar");
         if (p4gl_layout_element(0x002142b0u, P4GL_LAYOUT_PARTY, 128, 128, tile, 4) != P4GL_LAYOUT_PARTY)
             fail("an element rule never overrides the party portraits' layout");
+        /* Rush (auto-battle) draws the portraits 1.256 times larger and 105 units apart, the right end of the gauge piece at x 616 (the menu's: 575). Measured from the draws
+         * of both: the gauge piece of the first member is (520.9, 82.1)-(574.9, 123.1) in the menu and (548, 67)-(616, 119) in Rush (the others 85 and 105 units lower).
+         * Both end up where the menu's lie. */
+        for (int slot = 0; slot < 4; slot++) {
+            float menu[4], rush[4];
+            const float my = 82.1f + 85.0f * (float)slot, ry = 67.0f + 105.0f * (float)slot;
+
+            if (p4gl_layout_party_point(my, my + 41.0f, 574.9f, 520.9f, my, menu) || p4gl_layout_party_point(my, my + 41.0f, 574.9f, 574.9f, my + 41.0f, menu + 2) ||
+                !p4gl_layout_party_point(ry, ry + 52.0f, 616.0f, 548.0f, ry, rush) || !p4gl_layout_party_point(ry, ry + 52.0f, 616.0f, 616.0f, ry + 52.0f, rush + 2))
+                fail("a draw reaching past x 595 is the Rush's, one that does not is the menu's");
+            for (int k = 0; k < 4; k++)
+                if (fabsf(menu[k] - rush[k]) > 1.5f) fail("Rush's enlarged portraits take the menu's size and place");
+        }
     }
     /* Calendar: open; conversation busts: hang from the screen edge they are cut by. */
     {
@@ -2605,6 +3210,56 @@ static void widescreen_effects_frame(void)
             p4gl_layout_element(0x00796460u, P4GL_LAYOUT_CENTER, 512, 256, left, 4) != P4GL_LAYOUT_LEFT ||
             p4gl_layout_element(0x00796460u, P4GL_LAYOUT_CENTER, 64, 64, icon, 4) != P4GL_LAYOUT_CENTER)
             fail("a conversation bust hangs from its screen edge, small pieces stay centred");
+        /* The Velvet Room's Fusion Forecast draws Margaret's standing bust (a tall sprite) from the sprite callback; the room's frame (60 wide), gears (248 square)
+         * and banner stay centred. */
+        {
+            const float standing[4] = {413.0f, 99.0f, 667.0f, 609.0f}, standingLeft[4] = {-27.0f, 99.0f, 227.0f, 609.0f};
+            const float vine[4] = {-2.0f, 12.0f, 58.0f, 449.0f}, gear[4] = {507.0f, 312.0f, 755.0f, 560.0f};
+
+            if (p4gl_layout_element(0x0025ec10u, P4GL_LAYOUT_CENTER, 256, 512, standing, 4) != P4GL_LAYOUT_RIGHT ||
+                p4gl_layout_element(0x0025ec10u, P4GL_LAYOUT_CENTER, 256, 512, standingLeft, 4) != P4GL_LAYOUT_LEFT ||
+                p4gl_layout_element(0x0025ec10u, P4GL_LAYOUT_CENTER, 64, 512, vine, 4) != P4GL_LAYOUT_CENTER ||
+                p4gl_layout_element(0x0025ec10u, P4GL_LAYOUT_CENTER, 256, 256, gear, 4) != P4GL_LAYOUT_CENTER)
+                fail("the Velvet Room forecast bust hangs from its screen edge, the room's gears and frame stay centred");
+        }
+    }
+    /* The memory-card screen: its screen-wide alpha-clear draws fill the target (or the margins keep the stencil of the rows before), the circles stay open. */
+    {
+        const float screen[4] = {0.0f, 0.0f, 640.0f, 448.0f}, band[4] = {0.0f, 405.0f, 640.0f, 453.0f}, circle[4] = {-49.0f, -74.0f, 111.0f, 86.0f};
+
+        if (p4gl_layout_element(0x002a6650u, P4GL_LAYOUT_CENTER, 128, 128, screen, 4) != P4GL_LAYOUT_FILL ||
+            p4gl_layout_element(0x002a6650u, P4GL_LAYOUT_CENTER, 128, 128, band, 4) != P4GL_LAYOUT_FILL)
+            fail("the memory-card screen's screen-wide alpha clears fill the wide target");
+        if (p4gl_layout_element(0x002a6650u, P4GL_LAYOUT_CENTER, 128, 128, circle, 4) != P4GL_LAYOUT_OPEN ||
+            p4gl_layout_element(0x002a6650u, P4GL_LAYOUT_CENTER, 0, 0, circle, 41) != P4GL_LAYOUT_OPEN)
+            fail("the memory-card screen's circles and list stay open");
+    }
+    /* The conversation window: its right end runs to the edge of the screen (retail x 640 -> the wide screen's edge), its left end only follows a bust on the left. */
+    {
+        const float window[4] = {37.0f, 338.0f, 737.0f, 426.0f}, bust[4] = {305.0f, 91.0f, 816.0f, 346.0f}, left[4] = {-176.0f, 91.0f, 335.0f, 346.0f};
+        static const float ratios[] = {4.0f / 3.0f, 1.75f, 8.0f / 3.0f}; /* 16:9, 21:9, 32:9 */
+        char message[120];
+
+        if (p4gl_layout_element(0x0045e310u, P4GL_LAYOUT_CENTER, 0, 0, window, 10) != P4GL_LAYOUT_BOX ||
+            p4gl_layout_element(0x0045e310u, P4GL_LAYOUT_RIGHT, 0, 0, window, 10) != P4GL_LAYOUT_RIGHT)
+            fail("the conversation window is BOX, only in the default scope");
+        for (unsigned aspect = 0; aspect < 3; aspect++) {
+            float box[2], rest[2];
+
+            p4gl_aspect_set(ratios[aspect]);
+            snprintf(message, sizeof message, "conversation window at %.3f", (double)ratios[aspect]);
+            (void)p4gl_layout_element(0x00796460u, P4GL_LAYOUT_CENTER, 512, 256, bust, 4); /* a right bust: no left stretch */
+            p4gl_layout_span(P4GL_LAYOUT_BOX, 37.0f, 640.0f, box);
+            p4gl_layout_span(P4GL_LAYOUT_CENTER, 37.0f, 640.0f, rest);
+            if (fabsf(box[1] - 1.0f) > 1.0e-4f) fail(message), fail("the window's right end reaches the screen's right edge");
+            if (fabsf(box[0] - rest[0]) > 1.0e-4f) fail(message), fail("the window's left end stays at its 4:3 place without a bust on the left");
+            (void)p4gl_layout_element(0x00796460u, P4GL_LAYOUT_CENTER, 512, 256, left, 4); /* a left bust */
+            p4gl_layout_span(P4GL_LAYOUT_BOX, 37.0f, 640.0f, box);
+            p4gl_layout_span(P4GL_LAYOUT_CENTER, 37.0f, 640.0f, rest);
+            if (fabsf(box[1] - 1.0f) > 1.0e-4f || box[0] > 37.0f / (640.0f * ratios[aspect]) + 1.0e-4f || box[0] < 0.0f)
+                fail(message), fail("with a bust on the left the window's left end stands 37 canvas units from the screen's left edge");
+        }
+        p4gl_aspect_set(1.0f);
     }
     /* Cut-ins and stat screens whose shapes the 4:3 game cuts at the screen edge. */
     {
@@ -2668,7 +3323,7 @@ static void widescreen_frame(void)
     uint8_t *shadow = p4t_galloc(0x190, 16);
     P4RwRaster *shadowRaster = p4t_galloc(sizeof *shadowRaster, 16);
     uint8_t *rgba = malloc((size_t)1120 * 448 * 4);
-    float projection[6], originalProjection[6], retail[3] = {1.0f, 0.75f, 1.0f};
+    float projection[8], originalProjection[8], retail[3] = {1.0f, 0.75f, 1.0f};
     int originalProjectionValid;
 
     if (rgba == NULL) {
@@ -2704,7 +3359,7 @@ static void widescreen_frame(void)
     if (p4gl_camera_retail_view_x(camera) != retail[0])
         fail("panel pixel aspect excludes Hor+ projection width");
     {
-        float fitted[6], model[4][4], mvp[16];
+        float fitted[8], model[4][4], mvp[16];
         p4gl_layout_queue_begin(0x00795050u);
         if (!p4gl_camera_projection(camera, fitted) ||
             !p4gl_camera_object_matrix(NULL, camera, model, mvp) ||
@@ -3154,6 +3809,108 @@ done:
     free(reference); free(actual); free(copy);
 }
 
+/* video.hud_filter (P4PC_HUD_FILTER): pixel keeps the exact GS cells, smooth draws the interface continuously at the physical size, sharp adds sharp-bilinear
+ * sampling of a linear-filtered texture. The target at the native size is not affected by the setting. */
+static void hud_filter_scene(P4RwRaster *texture, unsigned filter)
+{
+    func_003f5070(P4GL_RS_TEXTURERASTER, 0);
+    func_003f5070(P4GL_RS_ZTESTENABLE, 0);
+    func_003f5070(P4GL_RS_ZWRITEENABLE, 0);
+    func_003f5070(P4GL_RS_VERTEXALPHAENABLE, 0);
+    RpSkyRenderStateSet(2, 0x44);
+    RpSkyRenderStateSet(3, 0);
+    p4gl_frame_mask_set(0);
+    p4gl_glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    p4gl_glClearColor(0, 0, 1, 1);
+    p4gl_glClear(GL_COLOR_BUFFER_BIT);
+    im2d_rect(10.9f, 64, 20.2f, 96.5f, 0, 1, 0, 0); /* its edges are not on the native cells' edges at 1366x768 */
+    func_003f5070(P4GL_RS_TEXTURERASTER, P4_H2G(texture));
+    func_003f5070(P4GL_RS_TEXTUREFILTER, filter);
+    im2d_rect(100, 200, 180, 280, 1, 1, 1, 1); /* 8x8 texels over 80 canvas units: each texel is 10 units, 21 pixels at 1366 wide */
+    func_003f5070(P4GL_RS_TEXTURERASTER, 0);
+}
+
+static void hud_filter_mode(const char *mode)
+{
+    p4_os_setenv("P4PC_HUD_FILTER", mode, 1);
+    p4cfg_clear();
+    p4cfg_parse_text("");
+}
+
+static void hud_filter_frame(void)
+{
+    enum { W = 1366, H = 768 };
+    static const char *const modes[3] = {"pixel", "smooth", "sharp"};
+    uint8_t texels[8 * 8 * 4];
+    uint8_t *native[3] = {malloc((size_t)640 * 448 * 4), malloc((size_t)640 * 448 * 4), malloc((size_t)640 * 448 * 4)};
+    uint8_t *big[3][2] = {{malloc((size_t)W * H * 4), malloc((size_t)W * H * 4)}, {malloc((size_t)W * H * 4), malloc((size_t)W * H * 4)},
+                          {malloc((size_t)W * H * 4), malloc((size_t)W * H * 4)}};
+    P4RwRaster *texture = p4t_galloc(sizeof *texture, 16);
+    P4TmxImage image = {8, 8, texels};
+    int uploaded = 0, ok = native[0] && native[1] && native[2] && texture;
+
+    for (int m = 0; m < 3; m++) ok = ok && big[m][0] && big[m][1];
+    if (!ok) { fail("hud filter fixture allocation"); goto done; }
+    for (unsigned y = 0; y < 8; y++) for (unsigned x = 0; x < 8; x++) {
+        uint8_t *p = texels + (y * 8 + x) * 4;
+        p[0] = x & 1 ? 255 : 0; p[1] = y & 1 ? 255 : 0;
+        p[2] = (x + y) & 1 ? 255 : 0; p[3] = 255;
+    }
+    if (!(uploaded = raster_upload(texture, &image))) { fail("hud filter texture"); goto done; }
+    for (int m = 0; m < 3; m++) {
+        hud_filter_mode(modes[m]);
+        if (p4cfg_video()->hudFilter != m) { fprintf(stderr, "hud filter %s read back as %d\n", modes[m], p4cfg_video()->hudFilter); fail("video.hud_filter takes effect through P4PC_HUD_FILTER"); goto done; }
+        if (p4gl_readback_configure(1, 640, 448)) { fail("hud filter native target"); goto done; }
+        hud_filter_scene(texture, SMOKE_FILTER_LINEAR);
+        if (p4gl_readback_rgba(640, 448, native[m])) { fail("hud filter native readback"); goto done; }
+        if (p4gl_readback_configure(1, W, H)) { fail("hud filter scaled target"); goto done; }
+        for (int f = 0; f < 2; f++) {
+            hud_filter_scene(texture, f ? SMOKE_FILTER_NEAREST : SMOKE_FILTER_LINEAR);
+            if (p4gl_readback_rgba(W, H, big[m][f])) { fail("hud filter scaled readback"); goto done; }
+        }
+    }
+    /* at the native size the setting is a no-op */
+    if (memcmp(native[0], native[1], (size_t)640 * 448 * 4) || memcmp(native[0], native[2], (size_t)640 * 448 * 4))
+        fail("video.hud_filter must not change a target at the native size");
+    /* the solid rectangle 10.9..20.2 (a vertex x is the GS pixel centre x + 0.5 of the canvas, 640 units over 1366 pixels): pixel = the native cells whose centre the GS covers, 11..20 (physical x 23..44);
+     * smooth/sharp = the coverage of the continuous rectangle (pixel centres inside (10.9 + 0.5)..(20.2 + 0.5) canvas units x 2.134: x 24..43) */
+    {
+        const unsigned y = 80 * H / 448;
+        int first[3], last[3];
+        for (int m = 0; m < 3; m++) {
+            first[m] = last[m] = -1;
+            for (unsigned x = 0; x < 100; x++) {
+                const uint8_t *p = big[m][0] + ((size_t)y * W + x) * 4;
+                if (p[1] > 128 && p[2] < 128) { if (first[m] < 0) first[m] = (int)x; last[m] = (int)x; }
+            }
+        }
+        if (first[0] != 23 || last[0] != 44) { fprintf(stderr, "hud filter pixel edges %d..%d\n", first[0], last[0]); fail("pixel keeps the native cells' edges"); }
+        for (int m = 1; m < 3; m++)
+            if (first[m] != 24 || last[m] != 43) { fprintf(stderr, "hud filter %s edges %d..%d\n", modes[m], first[m], last[m]); fail("smooth and sharp draw the rectangle's own coverage"); }
+    }
+    /* a linear-filtered texture, 21 pixels per texel: smooth blends over the whole texel step, sharp keeps the texel interiors and blends over about a pixel */
+    {
+        const unsigned y = 240 * H / 448 + 3;
+        int mid[3] = {0, 0, 0};
+        for (int m = 0; m < 3; m++)
+            for (unsigned x = 100 * W / 640; x < 180 * W / 640; x++) {
+                const uint8_t r = big[m][0][((size_t)y * W + x) * 4];
+                mid[m] += r > 8 && r < 247;
+            }
+        if (mid[2] > 7 * 4) { fprintf(stderr, "hud filter sharp mid pixels %d\n", mid[2]); fail("sharp bilinear keeps the texel interiors"); }
+        if (mid[1] < 7 * 8) { fprintf(stderr, "hud filter smooth mid pixels %d\n", mid[1]); fail("smooth samples the linear filter at the physical size"); }
+        /* a nearest-filtered texture is not blended by sharp */
+        if (memcmp(big[1][1], big[2][1], (size_t)W * H * 4)) fail("sharp does not change a nearest-filtered texture");
+    }
+done:
+    p4_os_setenv("P4PC_HUD_FILTER", "", 1);
+    p4cfg_clear();
+    p4cfg_parse_text("");
+    func_003f5070(P4GL_RS_TEXTURERASTER, 0);
+    if (uploaded) func_003fb830(NULL, texture, 0);
+    for (int m = 0; m < 3; m++) { free(native[m]); free(big[m][0]); free(big[m][1]); }
+}
+
 static void resolution_frame(const char *png)
 {
     P4RwRaster *rasters[2];
@@ -3262,6 +4019,7 @@ static void resolution_frame(const char *png)
             RpSkyRenderStateSet(2, 0x44);
             RpSkyRenderStateSet(3, 0);
             im2d_rect(100, 100, 108, 108, 1, 1, 1, 1);
+            p4gl_im2d_flush(); /* the Im2D batcher holds a quad until the next draw of another kind, a readback or the end of the frame */
             p4gl_glReadPixels(210, 578, 30, 25, GL_RGBA, GL_UNSIGNED_BYTE, probe);
             for (unsigned i = 0; i < 30 * 25; i++)
                 if (probe[i * 4] > 0 && probe[i * 4] < 240)
@@ -3269,6 +4027,7 @@ static void resolution_frame(const char *png)
             func_003f5070(P4GL_RS_TEXTUREFILTER, SMOKE_FILTER_LINEAR);
             p4gl_glClear(GL_COLOR_BUFFER_BIT);
             im2d_rect(100, 100, 108, 108, 1, 1, 1, 1);
+            p4gl_im2d_flush();
             p4gl_glReadPixels(210, 578, 30, 25, GL_RGBA, GL_UNSIGNED_BYTE, probe);
             {
                 int interpolated = 0;
@@ -3283,6 +4042,7 @@ static void resolution_frame(const char *png)
                     p4gl_glClear(GL_COLOR_BUFFER_BIT);
                     RpSkyRenderStateSet(3, tests[test]);
                     im2d_rect(100, 100, 108, 108, 1, 1, 1, 1);
+                    p4gl_im2d_flush();
                     p4gl_glReadPixels(210, 578, 30, 25, GL_RGBA, GL_UNSIGNED_BYTE, probe);
                     for (unsigned y = 5; y < 15; y++) {
                         int lit = 0;
@@ -3484,7 +4244,9 @@ static int test_main(int argc, char **argv)
             draw_frame(tex, &img, png);
             widescreen_frame();
             widescreen_effects_frame();
+            void_fill_frame();
             logical_cell_frame();
+            hud_filter_frame();
             resolution_frame(png);
             movie_fit_frames();
             func_003fb830(NULL, tex, 0);

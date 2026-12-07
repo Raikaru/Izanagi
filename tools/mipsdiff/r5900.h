@@ -48,6 +48,8 @@ struct R5900 {
     uint32_t vq, vp, vcli, vstat, vmac, vi_;
     uint32_t lo_pc, hi_pc;           /* the function under test: jal inside stays interpreted */
     r5900_call_hook hook;
+    const uint32_t *hooked;          /* retail addresses (nhooked of them) whose calls always go to the hook, even inside [lo_pc, hi_pc): code the interpreter must not run (hardware setup) */
+    unsigned nhooked;
     void *user;
     R5900KernelEnv *kernel;
     unsigned long steps, max_steps;
@@ -57,6 +59,7 @@ struct R5900 {
     uint32_t fault_src;              /* for a fault or refused call: where the base/target register came from */
     int special_in;                  /* a NaN/Inf/denormal bit pattern was loaded as a float */
     int trace;                       /* print every instruction (P4_TRACE=1) */
+    int trace_calls;                 /* print every call (jal/jalr) target, its caller and the argument registers: the call tree of a run */
     int indirect;                    /* the call being hooked is jalr/jr through a register */
     const char *fault_why;
     jmp_buf jb;

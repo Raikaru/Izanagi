@@ -1,7 +1,7 @@
 #include "golden_bf.h"
 #include <string.h>
 
-static const uint32_t golden_added_commands[] = {148,8468,8469,8470,8471,8472,8473,8474,8479,8481,8484,8485};
+static const uint32_t golden_added_commands[] = {148,8468,8469,8470,8471,8472,8473,8474,8477,8479,8481,8484,8485};
 int p4_golden_bf_command_added(uint32_t command)
 {
     for (unsigned i = 0; i < sizeof golden_added_commands / sizeof golden_added_commands[0]; ++i)

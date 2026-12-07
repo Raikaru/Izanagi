@@ -67,9 +67,25 @@ add_test(NAME crt_guard COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/crt_
 # the Velvet Room Compendium's L1 page switch). The test compiles that shape; the *64 tests read the shipped executables' object code.
 add_test(NAME fall_off_guard COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/fall_off_guard_test.py"
   --clang "${CMAKE_C_COMPILER}" --objdump "${P4_CRT_OBJDUMP}")
+# The 64-bit rewriter's printf family is config/printf_family.txt on top of the C library's names (the table of this tree is the literal it replaced; the rewrite cache key holds it).
+add_test(NAME printf_family COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/printf_family_test.py")
+# tools/commented_statics.py (statics whose trailing comment names their retail address) and the mirror pass that makes a placed static the retail object (no row is placed in this tree:
+# the pass changes nothing here, which the regenerated config/mirror_contracts.json records as an empty stage).
+add_test(NAME commented_statics COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/commented_statics_test.py")
 # tools/uninit_guard.py (the build-time check of config/uninit_expected.txt, cmake/sources/020-crt.cmake p4_ub_guard) on the shapes of issue 20.
 add_test(NAME uninit_guard COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/uninit_guard_test.py" --clang "${CMAKE_C_COMPILER}")
 add_test(NAME uninit_analyze COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/uninit_analyze_test.py" --clang "${CMAKE_C_COMPILER}")
+# tools/mips2c_ee.py (the general R5900 -> C translator) on a synthetic executable: the files it writes, its audits, and the translated functions built for x86_64 and
+# i386 and run (tests/mips2c_ee_run.c). Targets this clang cannot build for are left out. With P4PC_ELF it also translates tools/mips2c/p4_example.spec.
+add_test(NAME mips2c_ee COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/mips2c_ee_test.py" --clang "${CMAKE_C_COMPILER}")
+# tools/check_literals.py and tools/audit_literals.py (retail-address literals against a reviewed ledger, and the retail function that forms each) on a synthetic executable.
+add_test(NAME retail_literals COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/literals_test.py")
+# tools/port64/seam_calls.py (host pointers where a callee takes a guest word, and the reverse, in the port's own sources) and check_alias_rows.py (a linker alias against the row of
+# its target) on synthetic tables: the rules, the ledgers, the signature words of the function table. Neither is wired into the build: they report.
+add_test(NAME seam_tools COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/seam_tools_test.py")
+# tools/abi/ (the ABI audits, docs/abi_bug_classes.md): the game constants, the i386 stack-word model, the classification of a call against a definition, retail_sigs.py on a
+# synthetic executable, check_abi.py with its ledger. The audits that read clang's AST need libclang's python bindings and run by hand (report-only).
+add_test(NAME abi_tools COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/abi_tools_test.py")
 if(TARGET p4pc64)
   add_test(NAME fall_off_guard64 COMMAND "${P4_PYTHON}" "${CMAKE_SOURCE_DIR}/tools/fall_off_guard.py" --objdump "${P4_CRT_OBJDUMP}"
     $<TARGET_FILE:p4pc64>)

@@ -409,6 +409,9 @@ static int32_t pow2Ceil(int32_t v)
  * top-left corner; the padding is transparent black and is not sampled by those coordinates. */
 static void uploadRgba8(RasterSlot *s, int32_t w, int32_t h, const uint8_t *rgba)
 {
+    if (s->texture != 0) {
+        p4gl_im2d_flush(); /* quads the Im2D batcher still holds sample this texture as it was when they were drawn */
+    }
     s->aKnown = 0; /* whoever knows the pixels sets it after this call */
     if (p4_battle_sim_renderless) {
         if (!s->texture) p4gl_glGenTextures(1, &s->texture);
@@ -557,7 +560,7 @@ static int setAuthoredRgba(P4RwRaster *r, const uint8_t *rgba,
     error=p4gl_glGetError();
     if (!s->texture || error!=GL_NO_ERROR) {
         p4_content_raster_upload_error(source,(unsigned)error);
-        if (s->texture) p4gl_glDeleteTextures(1,&s->texture);
+        if (s->texture) { p4gl_im2d_flush(); p4gl_glDeleteTextures(1,&s->texture); }
         s->texture=0;
         if (!fresh_owned) p4pc_heap_free(pixels);
         goto failed;
@@ -719,6 +722,7 @@ int32_t func_003fb830(void *pOut, void *pInOut, int32_t nI)
         p4_content_raster_free(s->content); s->content=NULL;
         s->content_origin=P4_TEXTURE_UNKNOWN;
         if (s->texture != 0) {
+            p4gl_im2d_flush(); /* the batcher resolves a quad's raster at its flush: draw what was asked for before the raster goes */
             p4gl_glDeleteTextures(1, &s->texture);
         }
         if (!s->borrowed) {
@@ -967,7 +971,9 @@ static RenderTarget *targetPrepare(P4RwRaster *r)
 
 int p4gl_raster_target_begin(P4RwRaster *r, int *w, int *h)
 {
-    RenderTarget *t = targetPrepare(r);
+    RenderTarget *t;
+    p4gl_im2d_flush();
+    t = targetPrepare(r);
 
     if (t == NULL) {
         return 0;
@@ -1002,7 +1008,9 @@ void p4gl_raster_target_clear(P4RwRaster *r, uint32_t bits, const float rgba[4])
 
 void p4gl_raster_target_end(P4RwRaster *r)
 {
-    RenderTarget *t = targetFind(r, 0);
+    RenderTarget *t;
+    p4gl_im2d_flush();
+    t = targetFind(r, 0);
 
     if (t != NULL && t->fbo != 0 && t->outFbo != 0) {
         p4gl_glBindFramebuffer(GL_READ_FRAMEBUFFER, t->fbo);
@@ -1147,6 +1155,7 @@ void p4gl_frame_rasters_present(void)
 {
     RasterSlot *s = sFrameRaster[1] != NULL ? slotFind(sFrameRaster[1]) : NULL;
 
+    p4gl_im2d_flush();
     if (s != NULL) {
         frameCopy(s);
     }
@@ -1292,6 +1301,9 @@ void *RpSkyTextureSetMipmapK(void *texture, float k)
     v = v < -2048 ? -2048 : v > 2047 ? 2047 : v;
     slot = slotFind(raster);
     if (slot != NULL) {
+        if (slot->mipK != (int16_t)v) {
+            p4gl_im2d_flush();
+        }
         slot->mipK = (int16_t)v;
     }
     return texture;
@@ -1314,6 +1326,9 @@ void *func_003f68a0(void *texture, uint32_t l)
     }
     slot = slotFind(raster);
     if (slot != NULL) {
+        if (slot->mipL != (uint8_t)(l < 4u ? l : 3u)) {
+            p4gl_im2d_flush();
+        }
         slot->mipL = (uint8_t)(l < 4u ? l : 3u);
     }
     return texture;

@@ -1,0 +1,2036 @@
+# RenderWare functions of both games (tools/rw_clean_inventory.py; addresses and census metadata only).
+# game	addr	size	name	unit	p4_impl	plan	p3_twin	method	confidence
+p4	0038f990	384	rpCollTreeCreate	src/promoted/code1_0038.c	decomp-C	plugins	0045ec40	norm-exact	high
+p4	0038fb10	16		src/rw/rpworld.c	decomp-C	plugins	0045edc0	norm-exact-ambig-resolved	medium
+p4	0038fb20	48	rpCollTreeStreamGetSize	src/promoted/code1_0038.c	decomp-C	plugins	0045edd0	norm-exact	high
+p4	0038fb50	480		src/promoted/code1_0038_cw119.c	override	plugins	0045ee00	norm-exact	high
+p4	0038fd30	352		src/promoted/code1_0038_cw119.c	decomp-C	plugins	0045efe0	norm-exact	high
+p4	0038fe90	848		src/promoted/code1_0038_cw119.c	decomp-C	plugins		norm-prefix	medium
+p4	003901e0	48		src/promoted/code1_0039.c	decomp-C	plugins		none	none
+p4	00390210	32		src/promoted/code1_0039.c	decomp-C	plugins		norm-exact-ambiguous	low
+p4	00390230	80		src/promoted/code1_0039.c	decomp-C	plugins		norm-prefix	medium
+p4	00390280	16		src/promoted/code1_0039.c	decomp-C	plugins		none	none
+p4	00390290	64		src/promoted/code1_0039.c	override	plugins	0045f540	norm-exact	high
+p4	003902d0	128		src/promoted/code1_0039.c	decomp-C	plugins	0045f580	norm-exact	high
+p4	00390350	432		src/promoted/code1_0039.c	override	plugins		norm-prefix	medium
+p4	00390500	32		src/promoted/code1_0039.c	decomp-C	plugins		none	none
+p4	00390520	352		src/promoted/code1_0039.c	override	plugins	0045f7d0	norm-exact	high
+p4	00390680	3456		src/promoted/code1_0039.c	override	plugins	0045f930	norm-exact	high
+p4	00391400	2064		src/promoted/code1_0039.c	override	plugins	004606b0	norm-exact	high
+p4	00391c10	2624		src/promoted/code1_0039.c	override	plugins	00460ec0	norm-exact	high
+p4	00392650	1024		src/promoted/code1_0039.c	override	plugins	00461900	norm-exact	high
+p4	00392a50	416	SimpleGeomForAllTriIntsecSphere	src/promoted/code1_0039.c	override	plugins	00461d00	norm-exact	high
+p4	00392bf0	3344		src/promoted/code1_0039.c	override	plugins	00461ea0	norm-exact	high
+p4	00393900	2272		src/promoted/code1_0039.c	override	plugins	00462bb0	norm-exact	high
+p4	003941e0	1680	MorphGeomForAllTriIntsecLine	src/promoted/code1_0039.c	override	plugins	00463490	norm-exact	high
+p4	00394870	1024	MorphGeomForAllTriIntsecSphere	src/promoted/code1_0039.c	override	plugins	00463b20	norm-exact	high
+p4	00394c70	256	AtomicForAllTriIntsecSphere	src/promoted/code1_0039.c	override	plugins	00463f20	norm-exact	high
+p4	00394d70	256		src/promoted/code1_0039.c	override	plugins	00464020	norm-exact	high
+p4	00394e70	352		src/promoted/code1_0039.c	override	plugins	00464120	norm-exact	high
+p4	00394fd0	304		src/promoted/code1_0039.c	override	plugins	00464280	norm-exact	high
+p4	00395100	400		src/promoted/code1_0039.c	override	plugins	004643b0	norm-exact	high
+p4	00395290	544		src/promoted/code1_0039.c	override	plugins		edited	low
+p4	003954b0	240		src/promoted/code1_0039.c	override	plugins		none	none
+p4	003955a0	1584		src/promoted/code1_0039.c	override	plugins	00464850	norm-exact	high
+p4	00395bd0	1568		src/promoted/code1_0039.c	override	plugins	00464e80	norm-exact-ambig-resolved	medium
+p4	003961f0	240		src/promoted/code1_0039.c	override	plugins	004654a0	norm-exact	high
+p4	003962e0	208		src/promoted/code1_0039.c	override	plugins		norm-prefix	medium
+p4	003963b0	16		src/promoted/code1_0039.c	decomp-C	plugins		none	none
+p4	003963c0	352		src/promoted/code1_0039.c	override	plugins		edited	low
+p4	00396520	352		src/promoted/code1_0039.c	override	plugins		none	none
+p4	00396680	208		src/promoted/code1_0039.c	override	plugins	00465930	norm-exact	high
+p4	00396750	224		src/promoted/code1_0039.c	override	plugins	00465a00	norm-exact	high
+p4	00396830	64	HAnimClose	src/promoted/code1_0039.c	decomp-C	plugins	00465ae0	norm-exact	high
+p4	00396870	32	HAnimConstructor	src/promoted/code1_0039.c	decomp-C	plugins	00465b20	norm-exact	high
+p4	00396890	176	HAnimDestructor	src/promoted/code1_0039.c	override	plugins	00465b40	norm-exact	high
+p4	00396940	256		src/promoted/code1_0039.c	override	plugins	00465bf0	norm-exact	high
+p4	00396a40	448		src/promoted/code1_0039.c	override	plugins	00465cf0	norm-exact	high
+p4	00396c00	640		src/promoted/code1_0039.c	override	plugins		norm-prefix	medium
+p4	00396e80	128		src/promoted/code1_0039.c	override	plugins		none	none
+p4	00396f00	176		src/promoted/code1_0039.c	decomp-C	plugins	004661b0	norm-exact	high
+p4	00396fb0	368		src/promoted/code1_0039.c	override	plugins	00466260	norm-exact	high
+p4	00397120	176		src/promoted/code1_0039.c	decomp-C	plugins	004663d0	norm-exact	high
+p4	003971d0	448		src/promoted/code1_0039.c	override	plugins	00466480	norm-exact	high
+p4	00397390	208		src/promoted/code1_0039.c	override	plugins	00466640	norm-exact	high
+p4	00397460	16	RpHAnimFrameGetHierarchy	src/rw/rphanim.c	decomp-C	plugins	00466710	norm-exact	high
+p4	00397470	16		src/promoted/code1_0039.c	decomp-C	plugins	00466720	norm-exact-ambig-resolved	medium
+p4	00397480	1984		src/promoted/code1_0039.c	override	plugins	00466730	norm-exact	high
+p4	00397c40	1696		src/promoted/code1_0039.c	override	plugins	00466ef0	norm-exact	high
+p4	003982e0	112		src/promoted/code1_0039.c	decomp-C	plugins	00467590	norm-exact	high
+p4	00398350	160		src/promoted/code1_0039.c	override	plugins		norm-prefix	medium
+p4	003983f0	32		src/promoted/code1_0039.c	decomp-C	plugins		none	none
+p4	00398410	304		src/promoted/code1_0039.c	override	plugins	004676c0	norm-exact	high
+p4	00398540	112		src/promoted/code1_0039.c	decomp-C	plugins	004677f0	norm-exact	high
+p4	003985b0	736		src/promoted/code1_0039.c	override	plugins	00467860	norm-exact	high
+p4	00398890	224		src/promoted/code1_0039.c	override	plugins	00467b40	norm-exact	high
+p4	00398970	944		src/promoted/code1_0039.c	override	plugins	00467c20	norm-exact	high
+p4	00398d20	896		src/promoted/code1_0039.c	override	plugins	00467fd0	norm-exact	high
+p4	003990a0	368		src/promoted/code1_0039.c	override	plugins		norm-prefix	medium
+p4	00399210	32		src/promoted/code1_0039.c	decomp-C	plugins		none	none
+p4	00399230	32		src/promoted/code1_0039.c	decomp-C	plugins		none	none
+p4	00399250	48		src/promoted/code1_0039.c	decomp-C	plugins		edited	low
+p4	00399280	48		src/promoted/code1_0039.c	decomp-C	plugins	00468530	norm-exact-ambig-resolved	medium
+p4	003992b0	112		src/promoted/code1_0039.c	decomp-C	plugins		norm-prefix	medium
+p4	00399320	32		src/promoted/code1_0039_cw119.c	override	plugins		none	none
+p4	00399340	32		src/promoted/code1_0039.c	decomp-C	plugins		none	none
+p4	00399360	32		src/promoted/code1_0039.c	decomp-C	plugins		none	none
+p4	00399380	48		src/promoted/code1_0039.c	decomp-C	plugins		none	none
+p4	003993b0	48		src/promoted/code1_0039.c	decomp-C	plugins	00468660	norm-exact-ambig-resolved	medium
+p4	003993e0	112		src/promoted/code1_0039.c	decomp-C	plugins		none	none
+p4	00399450	32		src/promoted/code1_0039_cw119.c	override	plugins		none	none
+p4	00399470	192	GenBumpedTextureName	src/promoted/code1_0039.c	override	plugins	00468720	norm-exact	high
+p4	00399530	1136		src/promoted/code1_0039.c	override	plugins	004687e0	norm-exact	high
+p4	003999a0	368		src/promoted/code1_0039.c	override	plugins	00468c50	norm-exact	high
+p4	00399b10	112		src/promoted/code1_0039.c	decomp-C	plugins	00468dc0	norm-exact-ambig-resolved	medium
+p4	00399b80	112		src/promoted/code1_0039.c	decomp-C	plugins	00468e30	norm-exact-ambig-resolved	medium
+p4	00399bf0	400		src/promoted/code1_0039.c	override	plugins	00468ea0	norm-exact	high
+p4	00399d80	48	RpMatFXMaterialGetEffects	src/promoted/code1_0039.c	decomp-C	plugins	00469030	norm-exact	high
+p4	00399db0	544		src/promoted/code1_0039.c	override	plugins	00469060	norm-exact	high
+p4	00399fd0	96		src/promoted/code1_0039.c	decomp-C	plugins	00469280	norm-exact	high
+p4	0039a030	96		src/promoted/code1_0039.c	decomp-C	plugins	004692e0	norm-exact	high
+p4	0039a090	96		src/promoted/code1_0039.c	decomp-C	plugins	00469340	norm-exact	high
+p4	0039a0f0	96		src/promoted/code1_0039.c	decomp-C	plugins	004693a0	norm-exact	high
+p4	0039a150	176		src/promoted/code1_0039.c	decomp-C	plugins	00469400	norm-exact	high
+p4	0039a200	96		src/promoted/code1_0039.c	decomp-C	plugins	004694b0	norm-exact	high
+p4	0039a260	128		src/promoted/code1_0039.c	decomp-C	plugins	00469510	norm-exact	high
+p4	0039a2e0	96		src/promoted/code1_0039.c	decomp-C	plugins	00469590	norm-exact	high
+p4	0039a340	96		src/promoted/code1_0039.c	decomp-C	plugins	004695f0	norm-exact	high
+p4	0039a3a0	96		src/promoted/code1_0039.c	decomp-C	plugins	00469650	norm-exact	high
+p4	0039a400	96		src/promoted/code1_0039.c	decomp-C	plugins	004696b0	norm-exact	high
+p4	0039a460	96		src/promoted/code1_0039.c	decomp-C	plugins	00469710	norm-exact	high
+p4	0039a4c0	208		src/promoted/code1_0039.c	decomp-C	plugins	00469770	norm-exact	high
+p4	0039a590	160		src/promoted/code1_0039.c	decomp-C	plugins	00469840	norm-exact	high
+p4	0039a630	96		src/promoted/code1_0039.c	decomp-C	plugins	004698e0	norm-exact	high
+p4	0039a690	112		src/promoted/code1_0039.c	decomp-C	plugins	00469940	norm-exact	high
+p4	0039a700	96		src/promoted/code1_0039.c	decomp-C	plugins	004699b0	norm-exact	high
+p4	0039a760	128		src/promoted/code1_0039.c	decomp-C	plugins	00469a10	norm-exact	high
+p4	0039a7e0	16		src/promoted/code1_0039.c	decomp-C	plugins	00469a90	norm-exact-ambig-resolved	medium
+p4	0039a7f0	176		src/promoted/code1_0039.c	decomp-C	plugins	00469aa0	norm-exact	high
+p4	0039a8a0	112		src/promoted/code1_0039_cw119.c	override	plugins	00469b50	norm-exact	high
+p4	0039a910	288		src/promoted/code1_0039.c	override	plugins	00469bc0	norm-exact	high
+p4	0039aa30	16		src/promoted/code1_0039.c	decomp-C	plugins		norm-exact-ambiguous	low
+p4	0039aa40	16		src/promoted/code1_0039.c	decomp-C	plugins		norm-exact-ambiguous	low
+p4	0039aa50	96	_rpMatFXPipelineWorldSectorSetup	src/promoted/code1_0039.c	decomp-C	plugins	00469d00	norm-exact	high
+p4	0039aab0	96	_rpMatFXPipelineAtomicSetup	src/promoted/code1_0039.c	decomp-C	plugins	00469d60	norm-exact	high
+p4	0039ab10	16		src/promoted/code1_0039.c	decomp-C	plugins		norm-exact-ambiguous	low
+p4	0039ab20	256		src/promoted/code1_0039.c	override	plugins		none	none
+p4	0039ac20	32		src/promoted/code1_0039.c	decomp-C	plugins	0048dd30	norm-exact	high
+p4	0039ac40	32		src/promoted/code1_0039.c	decomp-C	plugins	0048dd50	norm-exact-ambig-resolved	medium
+p4	0039ac60	32		src/promoted/code1_0039.c	decomp-C	plugins		none	none
+p4	0039ac80	432		src/promoted/code1_0039.c	override	plugins	00469e30	norm-exact	high
+p4	0039ae30	96		src/promoted/code1_0039.c	decomp-C	plugins	00469fe0	norm-exact	high
+p4	0039ae90	176		src/promoted/code1_0039.c	override	plugins	0046a040	norm-exact	high
+p4	0039af40	320		src/promoted/code1_0039.c	override	plugins	0046a0f0	norm-exact	high
+p4	0039b080	400		src/promoted/code1_0039.c	override	plugins		norm-prefix	medium
+p4	0039b210	64		src/promoted/code1_0039.c	decomp-C	plugins		none	none
+p4	0039b250	64	DefaultGeomAnimCB	src/promoted/code1_0039.c	decomp-C	plugins		none	none
+p4	0039b290	48	GeomAnimCtor	src/promoted/code1_0039.c	decomp-C	plugins		edited	low
+p4	0039b2c0	192		src/promoted/code1_0039.c	override	plugins	0046a470	norm-exact	high
+p4	0039b380	208		src/promoted/code1_0039.c	decomp-C	plugins	0046a530	norm-exact	high
+p4	0039b450	96		src/promoted/code1_0039.c	decomp-C	plugins	0046a600	norm-exact	high
+p4	0039b4b0	96		src/promoted/code1_0039.c	decomp-C	plugins	0046a660	norm-exact	high
+p4	0039b510	48	PDSMaterialRights	src/promoted/code1_0039.c	decomp-C	plugins	0046a6c0	norm-exact	high
+p4	0039b540	48	_rpTeamDictionaryAtomicRights	src/promoted/code1_0039.c	decomp-C	plugins	0046a6f0	norm-exact	high
+p4	0039b570	48	PDSSectorRights	src/promoted/code1_0039.c	decomp-C	plugins	0046a720	norm-exact	high
+p4	0039b5a0	224		src/promoted/code1_0039.c	decomp-C	plugins	0046a750	norm-exact	high
+p4	0039b680	96		src/promoted/code1_0039.c	decomp-C	plugins	0046a830	norm-exact	high
+p4	0039b6e0	64		src/promoted/code1_0039.c	decomp-C	plugins	0046a890	norm-exact	high
+p4	0039b720	160		src/promoted/code1_0039.c	override	plugins	0046a8d0	norm-exact	high
+p4	0039b7c0	112	PDSRegistrySetup	src/promoted/code1_0039.c	decomp-C	plugins	0046a970	norm-exact	high
+p4	0039b830	160		src/promoted/code1_0039.c	override	plugins	0046a9e0	norm-exact	high
+p4	0039b8d0	432		src/promoted/code1_0039.c	override	plugins	0046aa80	norm-exact	high
+p4	0039ba80	240	PDSRegistryCreatePipes	src/promoted/code1_0039.c	override	plugins	0046ac30	norm-exact	high
+p4	0039bb70	96	PDSRegistryGetPipe	src/promoted/code1_0039.c	override	plugins	0046ad20	norm-exact	high
+p4	0039bbd0	544		src/promoted/code1_0039.c	override	plugins	0046ad80	norm-exact	high
+p4	0039bdf0	192		src/promoted/code1_0039.c	decomp-C	plugins	0046afa0	norm-exact	high
+p4	0039beb0	336		src/promoted/code1_0039.c	override	plugins	0046b060	norm-exact	high
+p4	0039c000	864	_rpSkinWeightsInstancing	src/promoted/code1_0039.c	override	plugins	0046b1b0	norm-exact	high
+p4	0039c360	976		src/promoted/code1_0039.c	override	plugins	0046b510	norm-exact	high
+p4	0039c730	464		src/promoted/code1_0039.c	asm/trap	plugins	0046b8e0	norm-exact	high
+p4	0039c900	640		src/promoted/code1_0039.c	asm/trap	plugins	0046c330	norm-exact	high
+p4	0039cb80	2016		src/promoted/code1_0039.c	asm/trap	plugins		near	medium
+p4	0039d360	2400		src/promoted/code1_0039.c	asm/trap	plugins		near	medium
+p4	0039dcc0	2688		src/promoted/code1_0039.c	asm/trap	plugins		near	medium
+p4	0039e740	2320		src/promoted/code1_0039.c	asm/trap	plugins		near	medium
+p4	0039f050	144		src/promoted/code1_0039_cw119.c	override	plugins	0046ea80	norm-exact	high
+p4	0039f0e0	128		src/promoted/code1_0039.c	override	plugins	0046eb10	norm-exact	high
+p4	0039f160	2160		src/promoted/code1_0039.c	asm/trap	plugins	0046eb90	norm-exact	high
+p4	0039f9d0	2192		src/promoted/code1_0039.c	asm/trap	plugins	004718a0	norm-exact	high
+p4	003a0260	64		src/promoted/code1_003a.c	decomp-C	plugins		norm-exact-ambiguous	low
+p4	003a02a0	64		src/promoted/code1_003a.c	decomp-C	plugins		norm-exact-ambiguous	low
+p4	003a02e0	64		src/promoted/code1_003a.c	decomp-C	plugins		norm-exact-ambiguous	low
+p4	003a0320	64		src/promoted/code1_003a.c	decomp-C	plugins		norm-exact-ambiguous	low
+p4	003a0360	64		src/promoted/code1_003a.c	decomp-C	plugins		norm-exact-ambiguous	low
+p4	003a03a0	1792		src/promoted/code1_003a.c	asm/trap	plugins		near	medium
+p4	003a0aa0	2512		src/promoted/code1_003a.c	asm/trap	plugins		near	medium
+p4	003a1470	64		src/promoted/code1_003a.c	decomp-C	plugins		norm-exact-ambiguous	low
+p4	003a14b0	64		src/promoted/code1_003a.c	decomp-C	plugins		norm-exact-ambiguous	low
+p4	003a14f0	240		src/promoted/code1_003a.c	asm/trap	plugins		norm-prefix	medium
+p4	003a15e0	32		src/promoted/code1_003a.c	decomp-C	plugins		none	none
+p4	003a1600	192	PTankAtomicDestruct	src/promoted/code1_003a.c	decomp-C	plugins	004734d0	norm-exact	high
+p4	003a16c0	112		src/promoted/code1_003a.c	decomp-C	plugins	00473590	norm-exact	high
+p4	003a1730	1296		src/promoted/code1_003a.c	override	plugins	00473600	norm-exact	high
+p4	003a1c40	1184		src/promoted/code1_003a.c	override	plugins	00473b10	norm-exact	high
+p4	003a20e0	432	rpPTankValidateFlag	src/promoted/code1_003a.c	override	plugins	00473fb0	norm-exact	high
+p4	003a2290	176	rpPTankAtomicRenderCB	src/promoted/code1_003a.c	override	plugins	00474160	norm-exact	high
+p4	003a2340	80		src/promoted/code1_003a.c	override	plugins	00474210	norm-exact	high
+p4	003a2390	976		src/promoted/code1_003a.c	override	plugins	00474260	norm-exact	high
+p4	003a2760	16		src/promoted/code1_003a.c	decomp-C	plugins	00474630	norm-exact-ambig-resolved	medium
+p4	003a2770	432		src/promoted/code1_003a.c	override	plugins	00474640	norm-exact	high
+p4	003a2920	48		src/promoted/code1_003a.c	decomp-C	plugins	004747f0	norm-exact	high
+p4	003a2950	160		src/promoted/code1_003a.c	override	plugins	00474820	norm-exact	high
+p4	003a29f0	224		src/promoted/code1_003a.c	override	plugins	004748c0	norm-exact	high
+p4	003a2ad0	224	_rpPTankSkySetupRenderStateAddress	src/promoted/code1_003a.c	decomp-C	plugins	004749a0	norm-exact	high
+p4	003a2bb0	304		src/promoted/code1_003a.c	override	plugins	00474a80	norm-exact	high
+p4	003a2ce0	176		src/promoted/code1_003a.c	decomp-C	plugins	00474bb0	norm-exact	high
+p4	003a2d90	208		src/promoted/code1_003a.c	decomp-C	plugins	00474c60	norm-exact	high
+p4	003a2e60	496	_rpPTankSkyFillTags	src/promoted/code1_003a.c	asm/trap	plugins	00474d30	norm-exact	high
+p4	003a3050	1200		src/promoted/code1_003a.c	asm/trap	plugins	00474f20	norm-exact	high
+p4	003a3500	368	_rpPTankSkyArraySize	src/promoted/code1_003a.c	override	plugins	004753d0	norm-exact	high
+p4	003a3670	1760		src/promoted/code1_003a.c	override	plugins	00475540	norm-exact	high
+p4	003a3d50	144		src/promoted/code1_003a.c	decomp-C	plugins	00475c20	norm-exact	high
+p4	003a3de0	176		src/promoted/code1_003a_cw119.c	decomp-C	plugins	00475cb0	norm-exact	high
+p4	003a3e90	992		src/promoted/code1_003a.c	override	plugins	00475d60	norm-exact	high
+p4	003a4270	848	_rptankscrMemSet32	src/promoted/code1_003a.c	override	plugins	00476140	norm-exact	high
+p4	003a45c0	656	_rptankscrMemSet64	src/promoted/code1_003a.c	asm/trap	plugins	00476490	norm-exact	high
+p4	003a4850	608	_rptankscrMemSet128	src/promoted/code1_003a.c	override	plugins	00476720	norm-exact	high
+p4	003a4ab0	672	_rptankscrMemSet256	src/promoted/code1_003a.c	override	plugins	00476980	norm-exact	high
+p4	003a4d50	1072	_rptankscrMemCopy	src/promoted/code1_003a.c	override	plugins	00476c20	norm-exact	high
+p4	003a5180	256		src/promoted/code1_003a.c	override	plugins	00477050	norm-exact	high
+p4	003a5280	800	rpPTankSkyInsSetup_Spr2dGen	src/promoted/code1_003a.c	asm/trap	plugins	00477150	norm-exact	high
+p4	003a55a0	416	rpPTankSkyInsSetup_Spr2dGenNoSwapping	src/promoted/code1_003a.c	decomp-C	plugins	00477470	norm-exact	high
+p4	003a5740	512	rpPTankSkyInsPos_Spr2dGen	src/promoted/code1_003a.c	asm/trap	plugins	00477610	norm-exact	high
+p4	003a5940	528	rpPTankSkyInsColorPPC_Spr2dGen	src/promoted/code1_003a.c	asm/trap	plugins	00477810	norm-exact	high
+p4	003a5b50	624	rpPTankSkyInsColorPP_Spr2dGen	src/promoted/code1_003a.c	asm/trap	plugins	00477a20	norm-exact	high
+p4	003a5dc0	544	rpPTankSkyInsUV2C_Spr2dGen	src/promoted/code1_003a.c	asm/trap	plugins	00477c90	norm-exact	high
+p4	003a5fe0	592	rpPTankSkyInsUV2_Spr2dGen	src/promoted/code1_003a.c	asm/trap	plugins	00477eb0	norm-exact	high
+p4	003a6230	384	rpPTankSkyInsSizePC_Spr2dGen	src/promoted/code1_003a.c	asm/trap	plugins	00478100	norm-exact	high
+p4	003a63b0	448	rpPTankSkyInsSizePP_Spr2dGen	src/promoted/code1_003a.c	asm/trap	plugins	00478280	norm-exact	high
+p4	003a6570	224		src/promoted/code1_003a.c	decomp-C	plugins	00478440	norm-exact	high
+p4	003a6650	1360		src/promoted/code1_003a.c	asm/trap	plugins		near	medium
+p4	003a6ba0	592		src/promoted/code1_003a.c	override	plugins	00478a70	norm-exact	high
+p4	003a6df0	448		src/promoted/code1_003a.c	override	plugins	00478cc0	norm-exact-ambig-resolved	medium
+p4	003a6fb0	432		src/promoted/code1_003a.c	asm/trap	plugins	00478e80	norm-exact	high
+p4	003a7160	320		src/promoted/code1_003a.c	override	plugins	00479030	norm-exact	high
+p4	003a72a0	1056	rpPTankSkyInsSetup_Spr3dGen	src/promoted/code1_003a.c	asm/trap	plugins	00479170	norm-exact	high
+p4	003a76c0	688		src/promoted/code1_003a.c	asm/trap	plugins	00479590	norm-exact	high
+p4	003a7970	192		src/promoted/code1_003a.c	decomp-C	plugins	00479840	norm-exact	high
+p4	003a7a30	1360		src/promoted/code1_003a.c	asm/trap	plugins		near	medium
+p4	003a7f80	512		src/promoted/code1_003a.c	override	plugins	00479e50	norm-exact	high
+p4	003a8180	448		src/promoted/code1_003a.c	asm/trap	plugins	0047a050	norm-exact-ambig-resolved	medium
+p4	003a8340	448		src/promoted/code1_003a.c	asm/trap	plugins	0047a210	norm-exact	high
+p4	003a8500	320		src/promoted/code1_003a.c	override	plugins	0047a3d0	norm-exact	high
+p4	003a8640	512	_rpPTankSkyFastInstance	src/promoted/code1_003a.c	decomp-C	plugins	0047a510	norm-exact	high
+p4	003a8840	1120		src/promoted/code1_003a.c	override	plugins		near	medium
+p4	003a8ca0	128		src/promoted/code1_003a.c	decomp-C	plugins	0047ab70	norm-exact	high
+p4	003a8d20	1456		src/promoted/code1_003a.c	asm/trap	plugins	0047abf0	norm-exact	high
+p4	003a92d0	224		src/promoted/code1_003a.c	decomp-C	plugins	0047b1a0	norm-exact	high
+p4	003a93b0	1232		src/promoted/code1_003a.c	override	plugins		near	medium
+p4	003a9880	1008		src/promoted/code1_003a.c	asm/trap	plugins		near	medium
+p4	003a9c70	480	_rpPTankSkyClonePipeAllocCallBack	src/promoted/code1_003a.c	override	plugins	0047bb40	norm-exact	high
+p4	003a9e50	240	_rpPTankSkyClonePipeCreateCallBack	src/promoted/code1_003a.c	decomp-C	plugins	0047bd20	norm-exact	high
+p4	003a9f40	368		src/promoted/code1_003a.c	override	plugins	0047be10	norm-exact	high
+p4	003aa0b0	704	_rpPTankSkyInstanceSelectCB	src/promoted/code1_003a.c	decomp-C	plugins	0047bf80	norm-exact	high
+p4	003aa370	1664	rpPTankSkyInsPosNCCSNR	src/promoted/code1_003a.c	asm/trap	plugins	0047c240	norm-exact	high
+p4	003aa9f0	1808	rpPTankSkyInsPosCCCSNR	src/promoted/code1_003a.c	asm/trap	plugins	0047c8c0	norm-exact	high
+p4	003ab100	3680	rpPTankSkyInsPosNCCSPR	src/promoted/code1_003a.c	asm/trap	plugins	0047cfd0	norm-exact	high
+p4	003abf60	2992	rpPTankSkyInsPosNCPSNR	src/promoted/code1_003a.c	asm/trap	plugins	0047de30	norm-exact	high
+p4	003acb10	4400	rpPTankSkyInsPosNCPSPR	src/promoted/code1_003a.c	asm/trap	plugins	0047e9e0	norm-exact	high
+p4	003adc40	4384	rpPTankSkyInsPosCCCSPR	src/promoted/code1_003a.c	asm/trap	plugins	0047fb10	norm-exact	high
+p4	003aed60	3120	rpPTankSkyInsPosCCPSNR	src/promoted/code1_003a.c	asm/trap	plugins	00480c30	norm-exact	high
+p4	003af990	4592	rpPTankSkyInsPosCCPSPR	src/promoted/code1_003a.c	asm/trap	plugins	00481860	norm-exact	high
+p4	003b0b80	1824	rpPTankSkyInsPosNCPM	src/promoted/code1_003b.c	asm/trap	plugins	00482a50	norm-exact	high
+p4	003b12a0	1904	rpPTankSkyInsPosCCPM	src/promoted/code1_003b.c	asm/trap	plugins	00483170	norm-exact	high
+p4	003b1a10	6032	rpPTankSkyInsColorPP	src/promoted/code1_003b.c	asm/trap	plugins	004838e0	norm-exact	high
+p4	003b31a0	160	rpPTankSkyInsColorPV	src/promoted/code1_003b.c	override	plugins	00485070	norm-exact	high
+p4	003b3240	816	rpPTankSkyInsColorPVC	src/promoted/code1_003b.c	override	plugins	00485110	norm-exact	high
+p4	003b3570	784	rpPTankSkyInsColorPPC	src/promoted/code1_003b.c	override	plugins	00485440	norm-exact	high
+p4	003b3880	1744	rpPTankSkyInsUV2	src/promoted/code1_003b.c	asm/trap	plugins	00485750	norm-exact	high
+p4	003b3f50	208	rpPTankSkyInsUV4	src/promoted/code1_003b.c	override	plugins	00485e20	norm-exact	high
+p4	003b4020	256	rpPTankSkyInsUV2C	src/promoted/code1_003b.c	override	plugins	00485ef0	norm-exact	high
+p4	003b4120	272		src/promoted/code1_003b.c	override	plugins		norm-prefix	medium
+p4	003b4230	176		src/promoted/code1_003b.c	override	plugins		none	none
+p4	003b42e0	400	_rpPTankGENInstance	src/promoted/code1_003b.c	override	plugins	004861b0	norm-exact	high
+p4	003b4470	896	_rpPTankGenCreate	src/promoted/code1_003b.c	asm/trap	plugins	00486340	norm-exact	high
+p4	003b47f0	704		src/promoted/code1_003b.c	decomp-C	plugins		none	none
+p4	003b4ab0	352		src/promoted/code1_003b.c	override	plugins		none	none
+p4	003b4c10	416		src/promoted/code1_003b.c	override	plugins		none	none
+p4	003b4db0	576		src/promoted/code1_003b.c	override	plugins		edited	low
+p4	003b4ff0	368		src/promoted/code1_003b.c	override	plugins		none	none
+p4	003b5160	592	rpPTankGENInsPosNCPSPR	src/promoted/code1_003b.c	override	plugins	00487030	norm-exact	high
+p4	003b53b0	672		src/promoted/code1_003b.c	override	plugins		edited	low
+p4	003b5650	464		src/promoted/code1_003b.c	override	plugins		none	none
+p4	003b5820	672		src/promoted/code1_003b.c	override	plugins		edited	low
+p4	003b5ac0	304		src/promoted/code1_003b.c	override	plugins		none	none
+p4	003b5bf0	304		src/promoted/code1_003b.c	override	plugins		none	none
+p4	003b5d20	656		src/promoted/code1_003b.c	override	plugins		none	none
+p4	003b5fb0	112		src/promoted/code1_003b.c	override	plugins		none	none
+p4	003b6020	448		src/promoted/code1_003b.c	override	plugins		none	none
+p4	003b61e0	432		src/promoted/code1_003b.c	override	plugins		none	none
+p4	003b6390	144		src/promoted/code1_003b.c	override	plugins		none	none
+p4	003b6420	160		src/promoted/code1_003b.c	override	plugins		none	none
+p4	003b64c0	128		src/promoted/code1_003b.c	override	plugins		none	none
+p4	003b6540	144		src/promoted/code1_003b.c	override	plugins		none	none
+p4	003b65d0	176		src/promoted/code1_003b.c	override	plugins		none	none
+p4	003b6680	1584		src/promoted/code1_003b.c	asm/trap	plugins		near	medium
+p4	003b6cb0	16		src/promoted/code1_003b.c	decomp-C	plugins		near	medium
+p4	003b6cc0	224		src/promoted/code1_003b.c	decomp-C	plugins		none	none
+p4	003b6da0	96	RpRandomSeedMT	src/promoted/code1_003b_cw119.c	decomp-C	plugins	00488c70	norm-exact	high
+p4	003b6e00	112		src/promoted/code1_003b.c	decomp-C	plugins	00488cd0	norm-exact	high
+p4	003b6e70	144		src/promoted/code1_003b.c	override	plugins	00488d40	norm-exact	high
+p4	003b6f00	352	RpRandomSeed	src/promoted/code1_003b.c	override	plugins	00488dd0	norm-exact	high
+p4	003b7060	176	RpRandom	src/promoted/code1_003b.c	override	plugins	00488f30	norm-exact	high
+p4	003b7110	64		src/promoted/code1_003b.c	decomp-C	plugins	00488fe0	norm-exact	high
+p4	003b7150	96		src/promoted/code1_003b.c	decomp-C	plugins	00489020	norm-exact	high
+p4	003b71b0	224	_rpSkinSplitDataStreamWrite	src/promoted/code1_003b.c	override	plugins	00489080	norm-exact	high
+p4	003b7290	448		src/promoted/code1_003b.c	override	plugins	00489160	norm-exact	high
+p4	003b7450	48	_rpSkinSplitDataStreamGetSize	src/promoted/code1_003b.c	decomp-C	plugins	00489320	norm-exact	high
+p4	003b7480	144		src/promoted/code1_003b.c	decomp-C	plugins	00489350	norm-exact-ambig-resolved	medium
+p4	003b7510	128	SkinFindMaxWeights	src/promoted/code1_003b.c	decomp-C	plugins	004893e0	norm-exact	high
+p4	003b7590	240	SkinFindNumUsedBones	src/promoted/code1_003b.c	asm/trap	plugins	00489460	norm-exact	high
+p4	003b7680	480		src/promoted/code1_003b.c	asm/trap	plugins	00489550	norm-exact	high
+p4	003b7860	272		src/promoted/code1_003b_cw119.c	decomp-C	plugins	00489730	norm-exact	high
+p4	003b7970	128		src/promoted/code1_003b.c	decomp-C	plugins		norm-prefix	medium
+p4	003b79f0	32		src/promoted/code1_003b.c	decomp-C	plugins		weak	very-low
+p4	003b7a10	112		src/promoted/code1_003b.c	decomp-C	plugins		norm-prefix	medium
+p4	003b7a80	16		src/rw/rpskin.c	decomp-C	plugins		norm-exact-ambiguous	low
+p4	003b7a90	64		src/rw/rpskin.c	decomp-C	plugins		edited	low
+p4	003b7ad0	48		src/rw/rpskin.c	decomp-C	plugins		weak	very-low
+p4	003b7b00	32		src/rw/rpskin.c	decomp-C	plugins		none	none
+p4	003b7b20	144	SkinAtomicAlways	src/rw/rpskin.c	decomp-C	plugins	004899f0	norm-exact	high
+p4	003b7bb0	96	SkinAtomicRights	src/rw/rpskin.c	decomp-C	plugins	00489a80	norm-exact	high
+p4	003b7c10	144		src/rw/rpskin.c	decomp-C	plugins	00489ae0	norm-exact	high
+p4	003b7ca0	352		src/rw/rpskin.c	override	plugins	00489b70	norm-exact	high
+p4	003b7e00	592		src/rw/rpskin.c	decomp-C	plugins	00489cd0	norm-exact	high
+p4	003b8050	608		src/rw/rpskin.c	override	plugins		norm-prefix	medium
+p4	003b82b0	16		src/rw/rpskin.c	decomp-C	plugins		norm-exact-ambiguous	low
+p4	003b82c0	16		src/rw/rpskin.c	decomp-C	plugins		none	none
+p4	003b82d0	256		src/rw/rpskin.c	decomp-C	plugins	0048a1a0	norm-exact	high
+p4	003b83d0	32		src/rw/rpskin.c	decomp-C	plugins	0048a2a0	norm-exact	high
+p4	003b83f0	32		src/rw/rpskin.c	decomp-C	plugins	0048a2c0	norm-exact	high
+p4	003b8410	144		src/rw/rpskin.c	decomp-C	plugins	0048a2e0	norm-exact	high
+p4	003b84a0	96		src/rw/rpskin.c	decomp-C	plugins	0048a370	norm-exact	high
+p4	003b8500	16		src/rw/rpskin.c	decomp-C	plugins	0048a3d0	norm-exact-ambig-resolved	medium
+p4	003b8510	16		src/rw/rpskin.c	decomp-C	plugins	0048a3e0	norm-exact	high
+p4	003b8520	144		src/rw/rpskin.c	decomp-C	plugins	0048a3f0	norm-exact-ambig-resolved	medium
+p4	003b85b0	48		src/rw/rpskin.c	decomp-C	plugins	0048a480	norm-exact	high
+p4	003b85e0	736		src/rw/skinskycommon.c	asm/trap	plugins	0048a4b0	norm-exact	high
+p4	003b88c0	16		src/rw/skinskycommon.c	asm/trap	plugins	0048a790	norm-exact-ambig-resolved	medium
+p4	003b88d0	96	_rpSkinGeometryNativeSize	src/promoted/code1_003b.c	decomp-C	plugins	0048a7a0	norm-exact	high
+p4	003b8930	416		src/promoted/code1_003b.c	override	plugins	0048a800	norm-exact	high
+p4	003b8ad0	592		src/promoted/code1_003b.c	override	plugins	0048a9a0	norm-exact	high
+p4	003b8d20	16		src/promoted/code1_003b.c	decomp-C	plugins		norm-exact-ambiguous	low
+p4	003b8d30	16		src/promoted/code1_003b.c	decomp-C	plugins		norm-exact-ambiguous	low
+p4	003b8d40	272	_rpSkinPipelinesAttach	src/promoted/code1_003b.c	override	plugins	0048ac10	norm-exact	high
+p4	003b8e50	608		src/promoted/code1_003b.c	override	plugins	0048ad20	norm-exact	high
+p4	003b90b0	2448		src/promoted/code1_003b.c	override	plugins	0048af80	norm-exact	high
+p4	003b9a40	5616		src/promoted/code1_003b.c	override	plugins	0048b910	norm-exact	high
+p4	003bb030	160		src/promoted/code1_003b.c	decomp-C	plugins	0048cf00	norm-exact	high
+p4	003bb0d0	320		src/promoted/code1_003b.c	override	plugins	0048cfa0	norm-exact	high
+p4	003bb210	288		src/promoted/code1_003b.c	override	plugins	0048d0e0	norm-exact	high
+p4	003bb330	112		src/promoted/code1_003b.c	override	plugins	0048d200	norm-exact	high
+p4	003bb3a0	256		src/promoted/code1_003b.c	override	plugins	0048d270	norm-exact	high
+p4	003bb4a0	272		src/promoted/code1_003b_cw119.c	decomp-C	plugins	0048d370	norm-exact	high
+p4	003bb5b0	1248		src/promoted/code1_003b.c	override	plugins	0048d480	norm-exact	high
+p4	003bba90	208		src/promoted/code1_003b.c	decomp-C	plugins	0048d960	norm-exact	high
+p4	003bbb60	128		src/promoted/code1_003b.c	decomp-C	plugins	0048da30	norm-exact	high
+p4	003bbbe0	576		src/promoted/code1_003b.c	override	plugins	0048dab0	norm-exact	high
+p4	003bbe20	64		src/promoted/code1_003b.c	decomp-C	plugins	0048dcf0	norm-exact	high
+p4	003bbe60	32		src/promoted/code1_003b.c	decomp-C	plugins	0048dd30	norm-exact	high
+p4	003bbe80	32		src/promoted/code1_003b.c	decomp-C	plugins	0048dd50	norm-exact-ambig-resolved	medium
+p4	003bbea0	224		src/promoted/code1_003b.c	override	plugins	0048dd70	norm-exact	high
+p4	003bbf80	464		src/promoted/code1_003b.c	override	plugins	0048de50	norm-exact	high
+p4	003bc150	688		src/promoted/code1_003b.c	override	plugins	0048e020	norm-exact	high
+p4	003bc400	544		src/promoted/code1_003b.c	override	plugins	0048e2d0	norm-exact	high
+p4	003bc620	288		src/promoted/code1_003b.c	override	plugins	0048e4f0	norm-exact	high
+p4	003bc740	320		src/promoted/code1_003b.c	override	plugins	0048e610	norm-exact	high
+p4	003bc880	320		src/promoted/code1_003b.c	override	plugins	0048e750	norm-exact	high
+p4	003bc9c0	512		src/promoted/code1_003b.c	override	plugins		norm-prefix	medium
+p4	003bcbc0	32	UserDataObjectConstruct	src/promoted/code1_003b.c	decomp-C	plugins		none	none
+p4	003bcbe0	160		src/promoted/code1_003b.c	override	plugins	0048eab0	norm-exact	high
+p4	003bcc80	208		src/promoted/code1_003b.c	override	plugins	0048eb50	norm-exact	high
+p4	003bcd50	208		src/promoted/code1_003b.c	decomp-C	plugins	0048ec20	norm-exact	high
+p4	003bce20	48	UserDataObjectStreamWrite	src/promoted/code1_003b.c	decomp-C	plugins	0048ecf0	norm-exact	high
+p4	003bce50	192		src/promoted/code1_003b.c	override	plugins	0048ed20	norm-exact	high
+p4	003bcf10	80		src/promoted/code1_003b.c	decomp-C	plugins	0048ede0	norm-exact-ambig-resolved	medium
+p4	003bcf60	64		src/promoted/code1_003b.c	decomp-C	plugins	0048ee30	norm-exact-ambig-resolved	medium
+p4	003bcfa0	16		src/rw/rpusrdat.c	decomp-C	plugins	0048ee70	norm-exact	high
+p4	003bcfb0	80		src/promoted/code1_003b.c	decomp-C	plugins	0048ee80	norm-exact-ambig-resolved	medium
+p4	003bd000	64		src/promoted/code1_003b.c	decomp-C	plugins	0048eed0	norm-exact-ambig-resolved	medium
+p4	003bd040	16		src/promoted/code1_003b.c	decomp-C	plugins	0048ef10	norm-exact-ambig-resolved	medium
+p4	003bd050	16		src/promoted/code1_003b.c	decomp-C	plugins	0048ef20	norm-exact-ambig-resolved	medium
+p4	003bd060	16		src/rw/rpusrdat.c	decomp-C	plugins	0048ef30	norm-exact	high
+p4	003bd070	32		src/promoted/code1_003b.c	decomp-C	plugins		norm-exact-ambiguous	low
+p4	003bd090	32		src/promoted/code1_003b.c	decomp-C	plugins	0048ef60	norm-exact	high
+p4	003bd0b0	32		src/promoted/code1_003b.c	decomp-C	plugins		norm-exact-ambiguous	low
+p4	003bd0d0	32		src/promoted/code1_003b.c	decomp-C	plugins	0048efa0	norm-exact	high
+p4	003bd0f0	32		src/promoted/code1_003b.c	decomp-C	plugins	0048efc0	norm-exact	high
+p4	003bd110	80		src/promoted/code1_003b.c	decomp-C	plugins	0048efe0	norm-exact	high
+p4	003bd160	784		src/promoted/code1_003b.c	override	plugins	0048f030	norm-exact	high
+p4	003bd470	128		src/promoted/code1_003b.c	decomp-C	plugins	0048f340	norm-exact-ambig-resolved	medium
+p4	003bd4f0	112		src/renderware/world/babinwor.c	decomp-C	world		norm-prefix	medium
+p4	003bd560	48		src/promoted/code1_003b.c	decomp-C	world		none	none
+p4	003bd590	128		src/promoted/code1_003b.c	decomp-C	world	0048f460	norm-exact-ambig-resolved	medium
+p4	003bd610	112		src/renderware/world/babinwor.c	decomp-C	world		norm-prefix	medium
+p4	003bd680	48		src/promoted/code1_003b.c	decomp-C	world		none	none
+p4	003bd6b0	1616		src/promoted/code1_003b.c	override	world	0048f580	norm-exact	high
+p4	003bdd00	1152	PlaneSectorStreamRead	src/renderware/world/babinwor.c	decomp-C	world	0048fbd0	norm-exact	high
+p4	003be180	1600		src/promoted/code1_003b.c	override	world		near	medium
+p4	003be7c0	32		src/promoted/code1_003b.c	decomp-C	world	0048dd50	norm-exact-ambig-resolved	medium
+p4	003be7e0	32		src/promoted/code1_003b.c	decomp-C	world	0048dd30	norm-exact	high
+p4	003be800	16		src/promoted/code1_003b.c	decomp-C	world		norm-exact-ambiguous	low
+p4	003be810	16		src/promoted/code1_003b.c	decomp-C	world	00474630	norm-exact-ambig-resolved	medium
+p4	003be820	128		src/promoted/code1_003b.c	decomp-C	world		norm-exact-ambiguous	low
+p4	003be8a0	112		src/renderware/world/baclump.c	decomp-C	world		norm-prefix	medium
+p4	003be910	48		src/promoted/code1_003b.c	decomp-C	world		none	none
+p4	003be940	32		src/promoted/code1_003b.c	decomp-C	world		none	none
+p4	003be960	32		src/promoted/code1_003b.c	decomp-C	world		none	none
+p4	003be980	32		src/promoted/code1_003b.c	decomp-C	world		none	none
+p4	003be9a0	80	AtomicSync	src/renderware/world/baclump.c	decomp-C	world	00490810	norm-exact	high
+p4	003be9f0	112		src/promoted/code1_003b.c	decomp-C	world	00490860	norm-exact	high
+p4	003bea60	176	ClumpAtomicCloneAndAttach	src/renderware/world/baclump.c	decomp-C	world	004908d0	norm-exact	high
+p4	003beb10	160		src/promoted/code1_003b.c	decomp-C	world		edited	low
+p4	003bebb0	352		src/promoted/code1_003b.c	override	world		none	none
+p4	003bed10	368	GeometryListStreamWrite	src/renderware/world/baclump.c	decomp-C	world		none	none
+p4	003bee80	800		src/promoted/code1_003b.c	override	world		norm-prefix	medium
+p4	003bf1a0	32	ClumpInitCameraExt	src/renderware/world/baclump.c	decomp-C	world		none	none
+p4	003bf1c0	16		src/rw/baclump.c	decomp-C	world	00490d80	norm-exact-ambig-resolved	medium
+p4	003bf1d0	32		src/rw/baclump.c	decomp-C	world		none	none
+p4	003bf1f0	16		src/rw/baclump.c	decomp-C	world	00490d80	norm-exact-ambig-resolved	medium
+p4	003bf200	64		src/rw/baclump.c	decomp-C	world	00490d00	norm-exact-ambig-resolved	medium
+p4	003bf240	64		src/rw/baclump.c	decomp-C	world	00490d40	norm-exact-ambig-resolved	medium
+p4	003bf280	80		src/rw/baclump.c	decomp-C	world		none	none
+p4	003bf2d0	80		src/rw/baclump.c	decomp-C	world		none	none
+p4	003bf320	16		src/rw/baclump.c	decomp-C	world	00490d80	norm-exact-ambig-resolved	medium
+p4	003bf330	48		src/promoted/code1_003b.c	decomp-C	world	00490d90	norm-exact-ambig-resolved	medium
+p4	003bf360	112	ClumpAtomicAddSize	src/renderware/world/baclump.c	decomp-C	world		none	none
+p4	003bf3d0	544	ClumpAtomicStreamWrite	src/renderware/world/baclump.c	decomp-C	world		none	none
+p4	003bf5f0	832	ClumpAtomicStreamRead	src/renderware/world/baclump.c	decomp-C	world	00490dc0	norm-exact	high
+p4	003bf930	432	_rpAtomicResyncInterpolatedSphere	src/renderware/world/baclump.c	decomp-C	world	00491100	norm-exact	high
+p4	003bfae0	352		src/promoted/code1_003b.c	override	world	004912b0	norm-exact	high
+p4	003bfc40	192		src/promoted/code1_003b.c	decomp-C	world	00491410	norm-exact	high
+p4	003bfd00	240		src/promoted/code1_003b.c	override	world	004914d0	norm-exact	high
+p4	003bfdf0	112		src/promoted/code1_003b.c	decomp-C	world	004915c0	norm-exact	high
+p4	003bfe60	48		src/promoted/code1_003b.c	decomp-C	world		none	none
+p4	003bfe90	160		src/promoted/code1_003b_cw119.c	decomp-C	world	00491630	norm-exact	high
+p4	003bff30	144	RpClumpForAllAtomics	src/promoted/code1_003b_cw119.c	decomp-C	world	004916d0	norm-exact	high
+p4	003bffc0	144		src/promoted/code1_003b_cw119.c	decomp-C	world	00491760	norm-exact	high
+p4	003c0050	144		src/renderware/world/baclump.c	decomp-C	world	004917f0	norm-exact	high
+p4	003c00e0	304		src/promoted/code1_003c_cw119.c	asm/trap	world	00491880	norm-exact	high
+p4	003c0210	208		src/renderware/world/baclump.c	decomp-C	world	004919b0	norm-exact	high
+p4	003c02e0	192		src/promoted/code1_003c.c	decomp-C	world	00491a80	norm-exact	high
+p4	003c03a0	384	RpAtomicClone	src/renderware/world/baclump.c	decomp-C	world	00491b40	norm-exact	high
+p4	003c0520	288		src/promoted/code1_003c.c	override	world	00491cc0	norm-exact	high
+p4	003c0640	192		src/promoted/code1_003c.c	decomp-C	world	00491de0	norm-exact	high
+p4	003c0700	336		src/promoted/code1_003c.c	override	world	00491ea0	norm-exact	high
+p4	003c0850	48	RpClumpAddAtomic	src/renderware/world/baclump.c	decomp-C	world	00491ff0	norm-exact	high
+p4	003c0880	64		src/promoted/code1_003c.c	decomp-C	world		norm-exact-ambiguous	low
+p4	003c08c0	64	RpClumpRemoveLight	src/renderware/world/baclump.c	decomp-C	world		norm-exact-ambiguous	low
+p4	003c0900	96	RpAtomicStreamGetSize	src/renderware/world/baclump.c	decomp-C	world		none	none
+p4	003c0960	1472		src/promoted/code1_003c.c	override	world		none	none
+p4	003c0f20	2960		src/promoted/code1_003c.c	override	world	004920a0	norm-exact	high
+p4	003c1ab0	48		src/promoted/code1_003c.c	decomp-C	world		norm-exact-ambiguous	low
+p4	003c1ae0	48		src/promoted/code1_003c.c	decomp-C	world		norm-exact-ambiguous	low
+p4	003c1b10	48		src/promoted/code1_003c.c	decomp-C	world	00492c90	norm-exact-ambig-resolved	medium
+p4	003c1b40	32		src/promoted/code1_003c.c	decomp-C	world	00492cc0	norm-exact-ambig-resolved	medium
+p4	003c1b60	32		src/promoted/code1_003c.c	decomp-C	world	00492ce0	norm-exact-ambig-resolved	medium
+p4	003c1b80	16		src/promoted/code1_003c.c	decomp-C	world	00492d00	norm-exact-ambig-resolved	medium
+p4	003c1b90	64	RpAtomicSetFrame	src/promoted/code1_003c.c	decomp-C	world	00492d10	norm-exact	high
+p4	003c1bd0	160		src/promoted/code1_003c.c	decomp-C	world		none	none
+p4	003c1c70	144		src/promoted/code1_003c.c	decomp-C	world		norm-prefix	medium
+p4	003c1d00	32	_rpGeometryOpen	src/renderware/world/bageomet.c	decomp-C	world		none	none
+p4	003c1d20	32		src/promoted/code1_003c.c	decomp-C	world		norm-exact-ambiguous	low
+p4	003c1d40	352		src/promoted/code1_003c.c	override	world	00492e20	norm-exact	high
+p4	003c1ea0	656		src/promoted/code1_003c.c	override	world	00492f80	norm-exact	high
+p4	003c2130	32	RpGeometryTriangleSetVertexIndices	src/renderware/world/bageomet.c	decomp-C	world	00493210	norm-exact	high
+p4	003c2150	144	RpGeometryTriangleSetMaterial	src/renderware/world/bageomet.c	decomp-C	world	00493230	norm-exact	high
+p4	003c21e0	176	RpGeometryForAllMaterials	src/renderware/world/bageomet.c	decomp-C	world	004932c0	norm-exact	high
+p4	003c2290	96	RpGeometryLock	src/promoted/code1_003c.c	decomp-C	world	00493370	norm-exact	high
+p4	003c22f0	832		src/promoted/code1_003c.c	asm/trap	world	004933d0	norm-exact	high
+p4	003c2630	1072		src/promoted/code1_003c.c	override	world	00493710	norm-exact	high
+p4	003c2a60	32	RpGeometryAddRef	src/renderware/world/bageomet.c	decomp-C	world	00493b40	norm-exact	high
+p4	003c2a80	240		src/promoted/code1_003c.c	override	world	00493b60	norm-exact	high
+p4	003c2b70	48		src/promoted/code1_003c.c	decomp-C	world	00493c50	norm-exact-ambig-resolved	medium
+p4	003c2ba0	48		src/promoted/code1_003c.c	decomp-C	world	00493c80	norm-exact-ambig-resolved	medium
+p4	003c2bd0	192		src/renderware/world/bageomet.c	decomp-C	world		none	none
+p4	003c2c90	96	RpGeometryStreamGetSize	src/renderware/world/bageomet.c	decomp-C	world		none	none
+p4	003c2cf0	960		src/promoted/code1_003c.c	asm/trap	world		none	none
+p4	003c30b0	2016	RpGeometryStreamRead	src/renderware/world/bageomet.c	decomp-C	world		norm-prefix	medium
+p4	003c3890	16		src/promoted/code1_003c.c	decomp-C	world		norm-exact-ambiguous	low
+p4	003c38a0	16		src/rw/balight.c	decomp-C	world		norm-exact-ambiguous	low
+p4	003c38b0	112	RpLightSetColor	src/renderware/world/balight.c	decomp-C	world	004944b0	norm-exact	high
+p4	003c3920	48		src/promoted/code1_003c.c	decomp-C	world	00494520	norm-exact-ambig-resolved	medium
+p4	003c3950	48		src/promoted/code1_003c.c	decomp-C	world	00494550	norm-exact-ambig-resolved	medium
+p4	003c3980	64		src/promoted/code1_003c.c	decomp-C	world		edited	low
+p4	003c39c0	288		src/renderware/world/balight.c	decomp-C	world		none	none
+p4	003c3ae0	480		src/promoted/code1_003c.c	override	world	00494580	norm-exact	high
+p4	003c3cc0	96		src/promoted/code1_003c.c	decomp-C	world	00494760	norm-exact-ambig-resolved	medium
+p4	003c3d20	240		src/promoted/code1_003c.c	decomp-C	world	004947c0	norm-exact	high
+p4	003c3e10	128		src/promoted/code1_003c.c	decomp-C	world	004948b0	norm-exact	high
+p4	003c3e90	144		src/promoted/code1_003c.c	decomp-C	world	00494930	norm-exact-ambig-resolved	medium
+p4	003c3f20	128	_rpReadWorldRights	src/renderware/world/babinwor.c	decomp-C	world	004949c0	norm-exact-ambig-resolved	medium
+p4	003c3fa0	112	_rpWriteMaterialRights	src/renderware/world/bamateri.c	decomp-C	world		norm-prefix	medium
+p4	003c4010	48	_rpSizeMaterialRights	src/renderware/world/bamateri.c	decomp-C	world		none	none
+p4	003c4040	144		src/promoted/code1_003c.c	decomp-C	world	00494ae0	norm-exact	high
+p4	003c40d0	112		src/promoted/code1_003c.c	decomp-C	world	00494b70	norm-exact-ambig-resolved	medium
+p4	003c4140	224		src/promoted/code1_003c_cw119.c	asm/trap	world	00494be0	norm-exact	high
+p4	003c4220	144		src/promoted/code1_003c.c	override	world	00494cc0	norm-exact	high
+p4	003c42b0	96	RpMaterialSetTexture	src/renderware/world/bamateri.c	decomp-C	world	00494d50	norm-exact	high
+p4	003c4310	48		src/promoted/code1_003c.c	decomp-C	world	00494db0	norm-exact-ambig-resolved	medium
+p4	003c4340	48		src/promoted/code1_003c.c	decomp-C	world	00494de0	norm-exact-ambig-resolved	medium
+p4	003c4370	32		src/promoted/code1_003c.c	decomp-C	world	00494e10	norm-exact-ambig-resolved	medium
+p4	003c4390	1072		src/promoted/code1_003c.c	override	world	00494e30	norm-exact	high
+p4	003c47c0	96		src/renderware/world/bamateri.c	decomp-C	world		none	none
+p4	003c4820	384		src/renderware/world/bamateri.c	decomp-C	world		none	none
+p4	003c49a0	160		src/promoted/code1_003c.c	override	world	00495260	norm-exact	high
+p4	003c4a40	32	_rpMaterialListInitialize	src/renderware/world/bamatlst.c	decomp-C	world	00495300	norm-exact	high
+p4	003c4a60	32	_rpMaterialListGetMaterial	src/renderware/world/bamatlst.c	decomp-C	world	00495320	norm-exact	high
+p4	003c4a80	320		src/promoted/code1_003c.c	override	world	00495340	norm-exact	high
+p4	003c4bc0	64	_rpMaterialListFindMaterialIndex	src/renderware/world/bamatlst.c	decomp-C	world	00495480	norm-exact	high
+p4	003c4c00	240	_rpMaterialListStreamGetSize	src/renderware/world/bamatlst.c	decomp-C	world		none	none
+p4	003c4cf0	688	_rpMaterialListStreamWrite	src/renderware/world/bamatlst.c	decomp-C	world		none	none
+p4	003c4fa0	1280		src/promoted/code1_003c.c	asm/trap	world	004954c0	norm-exact	high
+p4	003c54a0	32		src/promoted/code1_003c.c	decomp-C	world	004959c0	norm-exact	high
+p4	003c54c0	80	_rpMeshClose	src/renderware/world/bamesh.c	decomp-C	world	004959e0	norm-exact	high
+p4	003c5510	224		src/promoted/code1_003c.c	override	world	00495a30	norm-exact	high
+p4	003c55f0	272		src/promoted/code1_003c.c	override	world	00495b10	norm-exact	high
+p4	003c5700	96		src/promoted/code1_003c.c	decomp-C	world	00495c20	norm-exact	high
+p4	003c5760	112		src/promoted/code1_003c.c	decomp-C	world	00495c80	norm-exact	high
+p4	003c57d0	544		src/promoted/code1_003c.c	override	world	00495cf0	norm-exact	high
+p4	003c59f0	160	_rpMeshHeaderForAllMeshes	src/renderware/world/bamesh.c	decomp-C	world	00495f10	norm-exact	high
+p4	003c5a90	640	_rpMeshWrite	src/renderware/world/bamesh.c	decomp-C	world	00495fb0	norm-exact	high
+p4	003c5d10	704		src/promoted/code1_003c.c	asm/trap	world	00496230	norm-exact	high
+p4	003c5fd0	144	_rpMeshSize	src/renderware/world/bamesh.c	decomp-C	world	004964f0	norm-exact	high
+p4	003c6060	32		src/promoted/code1_003c.c	decomp-C	world		none	none
+p4	003c6080	512		src/promoted/code1_003c.c	override	world		near	medium
+p4	003c6280	816		src/promoted/code1_003c.c	asm/trap	world	004967a0	norm-exact	high
+p4	003c65b0	272		src/promoted/code1_003c.c	override	world	00496ad0	norm-exact	high
+p4	003c66c0	240		src/promoted/code1_003c.c	override	world	00496be0	norm-exact	high
+p4	003c67b0	432		src/promoted/code1_003c.c	override	world	00496cd0	norm-exact	high
+p4	003c6960	224	TriStripGetTriEdge	src/renderware/world/bameshop.c	decomp-C	world	00496e80	norm-exact	high
+p4	003c6a40	464	TriStripMarkTriUsed	src/renderware/world/bameshop.c	decomp-C	world	00496f60	norm-exact	high
+p4	003c6c10	1232	TriStripFollow	src/renderware/world/bameshop.c	decomp-C	world	00497130	norm-exact	high
+p4	003c70e0	3248		src/promoted/code1_003c.c	override	world	00497600	norm-exact	high
+p4	003c7d90	1136		src/promoted/code1_003c.c	override	world	004982b0	norm-exact	high
+p4	003c8200	1808		src/promoted/code1_003c.c	override	world	00498720	norm-exact	high
+p4	003c8910	16		src/promoted/code1_003c.c	decomp-C	world	00498e30	norm-exact	high
+p4	003c8920	720		src/promoted/code1_003c.c	override	world	00498e70	norm-exact	high
+p4	003c8bf0	176	_rpMeshOptimise	src/renderware/world/bameshop.c	decomp-C	world		norm-prefix	medium
+p4	003c8ca0	32		src/promoted/code1_003c.c	decomp-C	world	0048dd30	norm-exact	high
+p4	003c8cc0	32		src/promoted/code1_003c.c	decomp-C	world	0048dd50	norm-exact-ambig-resolved	medium
+p4	003c8ce0	32		src/promoted/code1_003c.c	decomp-C	world	00499230	norm-exact	high
+p4	003c8d00	48		src/promoted/code1_003c.c	decomp-C	world	00499250	norm-exact-ambig-resolved	medium
+p4	003c8d30	48	RpWorldSectorRegisterPluginStream	src/renderware/world/basector.c	decomp-C	world	00499280	norm-exact-ambig-resolved	medium
+p4	003c8d60	32		src/promoted/code1_003c.c	decomp-C	world	004992b0	norm-exact-ambig-resolved	medium
+p4	003c8d80	32	RpWorldSectorSetStreamRightsCallBack	src/renderware/world/basector.c	decomp-C	world	004992d0	norm-exact-ambig-resolved	medium
+p4	003c8da0	48	WorldFindSector	src/renderware/world/baworld.c	decomp-C	world	004992f0	norm-exact	high
+p4	003c8dd0	224		src/promoted/code1_003c.c	override	world	00499320	norm-exact	high
+p4	003c8eb0	800		src/promoted/code1_003c.c	asm/trap	world	00499400	norm-exact	high
+p4	003c91d0	304	_rpWorldSectorDeinstanceAll	src/renderware/world/baworld.c	decomp-C	world	00499720	norm-exact	high
+p4	003c9300	560		src/promoted/code1_003c.c	override	world	00499850	norm-exact	high
+p4	003c9530	112	_rpWorldPipelineClose	src/promoted/code1_003c.c	decomp-C	world	00499a80	norm-exact	high
+p4	003c95a0	160		src/promoted/code1_003c_cw119.c	asm/trap	world	00499af0	norm-exact	high
+p4	003c9640	144		src/promoted/code1_003c.c	override	world	00499b90	norm-exact	high
+p4	003c96d0	128		src/promoted/code1_003c.c	decomp-C	world	00499c20	norm-exact	high
+p4	003c9750	144	_rpWorldSectorForAllLocalLights	src/renderware/world/baworld.c	decomp-C	world	00499ca0	norm-exact	high
+p4	003c97e0	352	_rpWorldSetupSectorBoundingBoxes	src/renderware/world/baworld.c	decomp-C	world	00499d30	norm-exact	high
+p4	003c9940	176		src/promoted/code1_003c_cw119.c	override	world	00499e90	norm-exact	high
+p4	003c99f0	144		src/promoted/code1_003c.c	decomp-C	world	00499f40	norm-exact	high
+p4	003c9a80	176	RpWorldLock	src/renderware/world/baworld.c	decomp-C	world	00499fd0	norm-exact	high
+p4	003c9b30	240	RpWorldUnlock	src/renderware/world/baworld.c	decomp-C	world	0049a080	norm-exact	high
+p4	003c9c20	224		src/promoted/code1_003c.c	decomp-C	world	0049a170	norm-exact	high
+p4	003c9d00	64		src/promoted/code1_003c.c	decomp-C	world	0049a250	norm-exact	high
+p4	003c9d40	320		src/promoted/code1_003c.c	override	world	0049a290	norm-exact	high
+p4	003c9e80	48	RpWorldSetSectorRenderCallBack	src/renderware/world/baworld.c	decomp-C	world	0049a3d0	norm-exact	high
+p4	003c9eb0	960		src/promoted/code1_003c.c	override	world	0049a400	norm-exact	high
+p4	003ca270	176	RpWorldForAllMaterials	src/renderware/world/baworld.c	decomp-C	world	0049a7c0	norm-exact	high
+p4	003ca320	176		src/renderware/world/baworld.c	decomp-C	world	0049a870	norm-exact	high
+p4	003ca3d0	48		src/promoted/code1_003c.c	decomp-C	world	0049a920	norm-exact-ambig-resolved	medium
+p4	003ca400	48		src/promoted/code1_003c.c	decomp-C	world	0049a950	norm-exact-ambig-resolved	medium
+p4	003ca430	368		src/promoted/code1_003c.c	decomp-C	world	0049a980	norm-exact	high
+p4	003ca5a0	256		src/promoted/code1_003c.c	override	world	0049aaf0	norm-exact	high
+p4	003ca6a0	160		src/promoted/code1_003c.c	decomp-C	world		none	none
+p4	003ca740	240		src/promoted/code1_003c.c	override	world		none	none
+p4	003ca830	96	WorldInitCameraExt	src/renderware/world/baworobj.c	decomp-C	world		none	none
+p4	003ca890	80	WorldCopyCameraExt	src/renderware/world/baworobj.c	decomp-C	world	0049ade0	norm-exact	high
+p4	003ca8e0	128		src/promoted/code1_003c.c	decomp-C	world	0049ae30	norm-exact	high
+p4	003ca960	112		src/promoted/code1_003c.c	decomp-C	world	0049aeb0	norm-exact	high
+p4	003ca9d0	128		src/promoted/code1_003c.c	decomp-C	world	0049af20	norm-exact	high
+p4	003caa50	480		src/promoted/code1_003c.c	override	world	0049afa0	norm-exact	high
+p4	003cac30	272		src/promoted/code1_003c.c	override	world		norm-prefix	medium
+p4	003cad40	64		src/promoted/code1_003c.c	decomp-C	world		none	none
+p4	003cad80	16		src/rw/baworobj.c	decomp-C	world		norm-exact-ambiguous	low
+p4	003cad90	224		src/rw/baworobj.c	override	world		norm-prefix	medium
+p4	003cae70	48		src/rw/baworobj.c	decomp-C	world		none	none
+p4	003caea0	64		src/rw/baworobj.c	decomp-C	world	0049b760	norm-exact	high
+p4	003caee0	16		src/rw/baworobj.c	decomp-C	world		norm-exact-ambiguous	low
+p4	003caef0	752		src/promoted/code1_003c.c	override	world		norm-prefix	medium
+p4	003cb1e0	48	WorldInitLightExt	src/renderware/world/baworobj.c	decomp-C	world		none	none
+p4	003cb210	64	WorldCopyLightExt	src/renderware/world/baworobj.c	decomp-C	world	0049b760	norm-exact	high
+p4	003cb250	176		src/promoted/code1_003c.c	decomp-C	world	0049b7a0	norm-exact	high
+p4	003cb300	880		src/promoted/code1_003c.c	asm/trap	world	0049b850	norm-exact	high
+p4	003cb670	48		src/promoted/code1_003c.c	decomp-C	world	0049bbc0	norm-exact-ambig-resolved	medium
+p4	003cb6a0	48		src/promoted/code1_003c.c	decomp-C	world	0049bbf0	norm-exact-ambig-resolved	medium
+p4	003cb6d0	48	WorldAddClumpAtomic	src/renderware/world/baworobj.c	decomp-C	world	0049bc20	norm-exact-ambig-resolved	medium
+p4	003cb700	32	writeGeometryMesh	src/renderware/world/baworobj.c	decomp-C	world	0049bc50	norm-exact	high
+p4	003cb720	80	readGeometryMesh	src/renderware/world/baworobj.c	decomp-C	world	0049bc70	norm-exact	high
+p4	003cb770	16		src/promoted/code1_003c.c	decomp-C	world	0049bcc0	norm-exact	high
+p4	003cb780	16		src/promoted/code1_003c.c	decomp-C	world	0049bcd0	norm-exact-ambig-resolved	medium
+p4	003cb790	48	readGeometryNative	src/renderware/world/baworobj.c	decomp-C	world	0049bce0	norm-exact-ambig-resolved	medium
+p4	003cb7c0	16		src/promoted/code1_003c.c	decomp-C	world	0049bd10	norm-exact-ambig-resolved	medium
+p4	003cb7d0	16		src/promoted/code1_003c.c	decomp-C	world	0049bd20	norm-exact-ambig-resolved	medium
+p4	003cb7e0	48	readWorldSectorNative	src/renderware/world/baworobj.c	decomp-C	world	0049bd30	norm-exact-ambig-resolved	medium
+p4	003cb810	16		src/promoted/code1_003c.c	decomp-C	world	0049bd60	norm-exact-ambig-resolved	medium
+p4	003cb820	80	writeSectorMesh	src/renderware/world/baworobj.c	decomp-C	world	0049bd70	norm-exact	high
+p4	003cb870	96	readSectorMesh	src/renderware/world/baworobj.c	decomp-C	world	0049bdc0	norm-exact	high
+p4	003cb8d0	48	sizeSectorMesh	src/renderware/world/baworobj.c	decomp-C	world	0049be20	norm-exact	high
+p4	003cb900	784		src/promoted/code1_003c.c	decomp-C	world	0049be50	norm-exact	high
+p4	003cbc10	80	RpWorldAddCamera	src/renderware/world/baworobj.c	decomp-C	world	0049c160	norm-exact	high
+p4	003cbc60	48		src/promoted/code1_003c.c	decomp-C	world	0049c1b0	norm-exact	high
+p4	003cbc90	80		src/renderware/world/baworobj.c	decomp-C	world	0049c1e0	norm-exact	high
+p4	003cbce0	16	RpAtomicGetWorld	src/renderware/world/baworobj.c	decomp-C	world	0049c230	norm-exact-ambig-resolved	medium
+p4	003cbcf0	240		src/promoted/code1_003c.c	decomp-C	world	0049c240	norm-exact	high
+p4	003cbde0	160	RwCameraForAllSectorsInFrustum	src/renderware/world/baworobj.c	decomp-C	world	0049c330	norm-exact	high
+p4	003cbe80	176		src/renderware/world/baworobj.c	decomp-C	world	0049c3d0	norm-exact	high
+p4	003cbf30	224		src/promoted/code1_003c.c	override	world	0049c480	norm-exact	high
+p4	003cc010	96		src/promoted/code1_003c.c	decomp-C	world	0049c560	norm-exact	high
+p4	003cc070	96		src/promoted/code1_003c.c	decomp-C	world	0049c5c0	norm-exact	high
+p4	003cc0d0	96		src/promoted/code1_003c.c	decomp-C	world	0049c620	norm-exact	high
+p4	003cc130	64	_rpWorldPipelineClose	src/promoted/code1_003c.c	decomp-C	world	0049c680	norm-exact	high
+p4	003cc170	208		src/promoted/code1_003c.c	decomp-C	world	0049c6c0	norm-exact	high
+p4	003cc240	16		src/promoted/code1_003c.c	decomp-C	world	0049c790	norm-exact-ambig-resolved	medium
+p4	003cc250	112		src/promoted/code1_003c.c	override	world	0049c7a0	norm-exact	high
+p4	003cc2c0	176		src/promoted/code1_003c.c	decomp-C	world	0049c810	norm-exact	high
+p4	003cc370	240		src/promoted/code1_003c_cw119.c	asm/trap	world	0049c8c0	norm-exact	high
+p4	003cc460	160		src/promoted/code1_003c.c	decomp-C	world	0049c9b0	norm-exact	high
+p4	003cc500	96		src/promoted/code1_003c.c	override	world	0049ca50	norm-exact	high
+p4	003cc560	288	rxPS2AllMatColASMFunc	src/promoted/code1_003c.c	asm/trap	world	0049cab0	norm-exact	high
+p4	003cc680	96		src/promoted/code1_003c.c	asm/trap	world	0049cbd0	norm-exact	high
+p4	003cc6e0	64	reDestroyCallBack	src/promoted/code1_003c.c	decomp-C	world	0049cc30	norm-exact	high
+p4	003cc720	2144		src/promoted/code1_003c.c	asm/trap	world	0049cc70	norm-exact	high
+p4	003ccf80	1952		src/promoted/code1_003c.c	asm/trap	world	0049d4d0	norm-exact	high
+p4	003cd720	2176		src/promoted/code1_003c.c	asm/trap	world	0049dc70	norm-exact	high
+p4	003cdfa0	176		src/promoted/code1_003c.c	override	world	0049e4f0	norm-exact	high
+p4	003ce050	288	_rpObjectGetMeshCacheResize	src/promoted/code1_003c.c	override	world	0049e5a0	norm-exact	high
+p4	003ce170	192		src/promoted/code1_003c.c	override	world	0049e6c0	norm-exact	high
+p4	003ce230	176		src/promoted/code1_003c.c	override	world	0049e780	norm-exact	high
+p4	003ce2e0	192		src/promoted/code1_003c.c	override	world		none	none
+p4	003ce3a0	448		src/promoted/code1_003c.c	override	world	0049e830	norm-exact	high
+p4	003ce560	736		src/promoted/code1_003c.c	override	world	0049e9f0	norm-exact	high
+p4	003ce840	416		src/promoted/code1_003c.c	override	world	0049ecd0	norm-exact	high
+p4	003ce9e0	464		src/promoted/code1_003c.c	override	world	0049ee70	norm-exact	high
+p4	003cebb0	768	_rpWorldSectorNativeRead	src/promoted/code1_003c_cw119.c	override	world	0049f040	norm-exact	high
+p4	003ceeb0	448		src/promoted/code1_003c.c	override	world	0049f340	norm-exact	high
+p4	003cf070	208	PS2AllPipelineNodeInit	src/promoted/code1_003c.c	override	world	0049f500	norm-exact	high
+p4	003cf140	1232		src/promoted/code1_003c.c	override	world	0049f5d0	norm-exact	high
+p4	003cf610	928		src/promoted/code1_003c.c	override	world	0049faa0	norm-exact	high
+p4	003cf9b0	128		src/promoted/code1_003c.c	decomp-C	world	0049fe40	norm-exact	high
+p4	003cfa30	64		src/promoted/code1_003c.c	decomp-C	world	0049fec0	norm-exact	high
+p4	003cfa70	16		src/promoted/code1_003c.c	decomp-C	world	0049ff00	norm-exact-ambig-resolved	medium
+p4	003cfa80	1312		src/promoted/code1_003c.c	override	world	0049ff10	norm-exact	high
+p4	003cffa0	80		src/promoted/code1_003c.c	decomp-C	world	004a0430	norm-exact	high
+p4	003cfff0	336		src/promoted/code1_003c.c	override	world	004a0480	norm-exact	high
+p4	003d0140	240		src/promoted/code1_003d.c	override	world	004a05d0	norm-exact	high
+p4	003d0230	560		src/promoted/code1_003d.c	override	world	004a06c0	norm-exact	high
+p4	003d0460	224		src/promoted/code1_003d_cw119.c	override	world	004a08f0	norm-exact	high
+p4	003d0540	592		src/promoted/code1_003d.c	override	world		norm-prefix	medium
+p4	003d0790	192		src/promoted/code1_003d.c	override	world		none	none
+p4	003d0850	224		src/promoted/code1_003d_cw119.c	override	world	004a0ce0	norm-exact	high
+p4	003d0930	64	RpMeshPS2AllInstanceCallBack	src/promoted/code1_003d.c	decomp-C	world	004a0dc0	norm-exact	high
+p4	003d0970	1584		src/promoted/code1_003d.c	asm/trap	world		near	medium
+p4	003d0fa0	4208		src/promoted/code1_003d.c	asm/trap	world	004a1430	norm-exact	high
+p4	003d2010	192		src/promoted/code1_003d.c	override	world	004a24a0	norm-exact	high
+p4	003d20d0	368		src/promoted/code1_003d.c	override	world	004a2560	norm-exact	high
+p4	003d2240	176	RwIm3DPS2AllResEntryAllocCallBack	src/promoted/code1_003d.c	decomp-C	world		none	none
+p4	003d22f0	16		src/promoted/code1_003d.c	decomp-C	world		norm-exact-ambiguous	low
+p4	003d2300	1040		src/promoted/code1_003d.c	asm/trap	world		near	medium
+p4	003d2710	16		src/promoted/code1_003d.c	decomp-C	world		norm-exact-ambiguous	low
+p4	003d2720	1312		src/promoted/code1_003d.c	asm/trap	world	004a2bb0	norm-exact	high
+p4	003d2c40	1136		src/promoted/code1_003d.c	asm/trap	world	004a30d0	norm-exact	high
+p4	003d30b0	112		src/promoted/code1_003d.c	override	world		norm-prefix	medium
+p4	003d3120	16		src/promoted/code1_003d.c	decomp-C	world		none	none
+p4	003d3130	816		src/promoted/code1_003d.c	override	world	004a35c0	norm-exact	high
+p4	003d3460	400		src/promoted/code1_003d_cw119.c	asm/trap	world	004a38f0	norm-exact	high
+p4	003d35f0	400		src/promoted/code1_003d_cw119.c	asm/trap	world	004a3a80	norm-exact	high
+p4	003d3780	352		src/promoted/code1_003d.c	override	world	004a3c10	norm-exact	high
+p4	003d38e0	64		src/promoted/code1_003d.c	decomp-C	world	004a3d70	norm-exact	high
+p4	003d3920	128		src/promoted/code1_003d.c	decomp-C	world	004a3db0	norm-exact	high
+p4	003d39a0	224		src/promoted/code1_003d.c	override	world	004a3e30	norm-exact	high
+p4	003d3a80	16		src/promoted/code1_003d.c	decomp-C	world	004a3f10	norm-exact-ambig-resolved	medium
+p4	003d3a90	80	rpWorldSectorPS2AllDoApplyLight	src/promoted/code1_003d.c	decomp-C	world	004a3f20	norm-exact	high
+p4	003d3ae0	240		src/promoted/code1_003d.c	override	world	004a3f70	norm-exact	high
+p4	003d3bd0	656		src/promoted/code1_003d.c	override	world	004a4060	norm-exact	high
+p4	003d3e60	2656		src/promoted/code1_003d.c	asm/trap	world		norm-prefix	medium
+p4	003d48c0	16		src/promoted/code1_003d.c	decomp-C	world		none	none
+p4	003d48d0	64	pluginObjectDestroy	src/promoted/code1_003d.c	decomp-C	world	004a4d60	norm-exact	high
+p4	003d4910	160	pluginGeometryCopy	src/promoted/code1_003d.c	decomp-C	world	004a4da0	norm-exact	high
+p4	003d49b0	176	pluginAtomicCopy	src/promoted/code1_003d.c	decomp-C	world	004a4e40	norm-exact	high
+p4	003d4a60	160	pluginSectorCopy	src/promoted/code1_003d.c	decomp-C	world	004a4ef0	norm-exact	high
+p4	003d4b00	240	initAtomicMeshCache	src/promoted/code1_003d.c	decomp-C	world	004a4f90	norm-exact	high
+p4	003d4bf0	128	layout	src/promoted/code1_003d.c	decomp-C	world	004a5080	norm-exact	high
+p4	003d4c70	256		src/promoted/code1_003d.c	decomp-C	world	004a5100	norm-exact	high
+p4	003d4d70	16		src/rw/rpworld.c	decomp-C	world	004a5200	norm-exact-ambig-resolved	medium
+p4	003d4d80	128		src/rw/rpworld.c	decomp-C	world	004a5210	norm-exact	high
+p4	003d4e00	16		src/rw/rpworld.c	decomp-C	world	004a5290	norm-exact-ambig-resolved	medium
+p4	003d4e10	128		src/rw/rpworld.c	decomp-C	world	004a52a0	norm-exact	high
+p4	003d4e90	16		src/rw/rpworld.c	decomp-C	world	004a5320	norm-exact-ambig-resolved	medium
+p4	003d4ea0	128		src/promoted/code1_003d.c	decomp-C	world	004a5330	norm-exact	high
+p4	003d4f20	96		src/promoted/code1_003d.c	decomp-C	world	004b65a0	norm-exact	high
+p4	003d4f80	64	AnimClose	src/promoted/code1_003d.c	decomp-C	world	004b6600	norm-exact	high
+p4	003d4fc0	64		src/promoted/code1_003d.c	decomp-C	world	004b6640	norm-exact	high
+p4	003d5000	304		src/promoted/code1_003d.c	override	world	004b6680	norm-exact	high
+p4	003d5130	144		src/promoted/code1_003d.c	override	world	004b67b0	norm-exact	high
+p4	003d51c0	320		src/promoted/code1_003d.c	override	world	004b6840	norm-exact	high
+p4	003d5300	48		src/renderware/plcore/balist.c	decomp-C	plcore-leaf	004b6980	norm-exact	high
+p4	003d5330	144		src/promoted/code1_003d.c	override	plcore-leaf	004b69b0	norm-exact	high
+p4	003d53c0	576		src/promoted/code1_003d.c	override	plcore-leaf	004b6a40	norm-exact	high
+p4	003d5600	272		src/promoted/code1_003d.c	override	plcore-leaf	004b6c80	norm-exact	high
+p4	003d5710	64		src/promoted/code1_003d.c	override	plcore-leaf	004b6d90	norm-exact	high
+p4	003d5750	64		src/promoted/code1_003d.c	override	plcore-leaf	004b6dd0	norm-exact	high
+p4	003d5790	160		src/promoted/code1_003d_cw119.c	asm/trap	plcore-leaf	004b6e10	norm-exact	high
+p4	003d5830	16		src/rw/rtanim.c	decomp-C	anim	004b6eb0	norm-exact-ambig-resolved	medium
+p4	003d5840	336		src/rw/rtanim.c	override	anim	004b6ec0	norm-exact	high
+p4	003d5990	16	RtAnimInterpolatorSetAnimLoopCallBack	src/rw/rtanim.c	decomp-C	anim	004b7010	norm-exact	high
+p4	003d59a0	48		src/promoted/code1_003d_cw119.c	asm/trap	anim	004b7020	norm-exact	high
+p4	003d59d0	496		src/promoted/code1_003d.c	override	anim	004b7050	norm-exact	high
+p4	003d5bc0	640		src/promoted/code1_003d.c	override	anim	004b7240	norm-exact	high
+p4	003d5e40	80		src/promoted/code1_003d.c	decomp-C	anim	004b74c0	norm-exact	high
+p4	003d5e90	192		src/promoted/code1_003d_cw119.c	asm/trap	anim	004b7510	norm-exact	high
+p4	003d5f50	96		src/promoted/code1_003d.c	decomp-C	anim	004b75d0	norm-exact	high
+p4	003d5fb0	96		src/promoted/code1_003d.c	decomp-C	anim	004b7630	norm-exact	high
+p4	003d6010	32		src/promoted/code1_003d.c	decomp-C	anim	004b7690	norm-exact	high
+p4	003d6030	160		src/promoted/code1_003d.c	decomp-C	anim	004b76b0	norm-exact	high
+p4	003d60d0	16		src/promoted/code1_003d.c	decomp-C	anim	004b7750	norm-exact-ambig-resolved	medium
+p4	003d60e0	16		src/rw/rtanim.c	decomp-C	anim	004b7760	norm-exact	high
+p4	003d60f0	128		src/rw/rtanim.c	override	anim	004b7770	norm-exact	high
+p4	003d6170	192		src/rw/rtanim.c	override	anim	004b77f0	norm-exact	high
+p4	003d6230	288		src/rw/rtanim.c	override	anim	004b78b0	norm-exact	high
+p4	003d6350	656		src/rw/rtanim.c	override	anim	004b79d0	norm-exact	high
+p4	003d65e0	160		src/rw/rtanim.c	override	anim	004b7c60	norm-exact	high
+p4	003d6680	272		src/rw/rtanim.c	override	anim	004b7d00	norm-exact	high
+p4	003d6790	288		src/rw/rtanim.c	override	anim	004b7e10	norm-exact	high
+p4	003d68b0	80		src/rw/rpuvanim.c	override	plugins	004b7f30	norm-exact	high
+p4	003d6900	80	RpUVAnimLinearKeyFrameApply	src/rw/rpuvanim.c	decomp-C	plugins	004b7f80	norm-exact	high
+p4	003d6950	176		src/rw/rpuvanim.c	override	plugins	004b7fd0	norm-exact	high
+p4	003d6a00	160	RpUVAnimLinearKeyFrameBlend	src/rw/rpuvanim.c	decomp-C	plugins	004b8080	norm-exact	high
+p4	003d6aa0	208		src/rw/rpuvanim.c	override	plugins	004b8120	norm-exact	high
+p4	003d6b70	160	RpUVAnimLinearKeyFrameAdd	src/rw/rpuvanim.c	decomp-C	plugins	004b81f0	norm-exact	high
+p4	003d6c10	64	RpUVAnimLinearKeyFrameDataInitFromMatrix	src/rw/rpuvanim.c	decomp-C	plugins	004b8290	norm-exact	high
+p4	003d6c50	256		src/rw/rpuvanim.c	override	plugins	004b82d0	norm-exact	high
+p4	003d6d50	304		src/rw/rpuvanim.c	override	plugins	004b83d0	norm-exact	high
+p4	003d6e80	272		src/rw/rpuvanim.c	override	plugins	004b8500	norm-exact	high
+p4	003d6f90	16		src/rw/rpuvanim.c	decomp-C	plugins		norm-exact-ambiguous	low
+p4	003d6fa0	16		src/rw/rpuvanim.c	decomp-C	plugins		norm-exact-ambiguous	low
+p4	003d6fb0	272		src/rw/rpuvanim.c	override	plugins	004b8630	norm-exact	high
+p4	003d70c0	144	UVAnimOpen	src/rw/rpuvanim.c	decomp-C	plugins	004b8740	norm-exact	high
+p4	003d7150	96	UVAnimClose	src/rw/rpuvanim.c	decomp-C	plugins	004b87d0	norm-exact	high
+p4	003d71b0	176	RpUVAnimPluginAttach	src/rw/rpuvanim.c	decomp-C	plugins	004b8830	norm-exact	high
+p4	003d7260	64	UVAnimConstructor	src/rw/rpuvanim.c	decomp-C	plugins	004b88e0	norm-exact	high
+p4	003d72a0	176		src/rw/rpuvanim.c	override	plugins	004b8920	norm-exact	high
+p4	003d7350	320		src/rw/rpuvanim.c	override	plugins	004b89d0	norm-exact	high
+p4	003d7490	288		src/rw/rpuvanim.c	override	plugins	004b8b10	norm-exact	high
+p4	003d75b0	288		src/rw/rpuvanim.c	override	plugins	004b8c30	norm-exact	high
+p4	003d76d0	288		src/rw/rpuvanim.c	override	plugins	004b8d50	norm-exact	high
+p4	003d77f0	448		src/rw/rpuvanim.c	override	plugins	004b8e70	norm-exact	high
+p4	003d79b0	112	UVAnimSize	src/rw/rpuvanim.c	decomp-C	plugins	004b9030	norm-exact	high
+p4	003d7a20	160		src/rw/rpuvanim.c	override	plugins	004b90a0	norm-exact	high
+p4	003d7ac0	112		src/rw/rpuvanim.c	override	plugins	004b9140	norm-exact	high
+p4	003d7b30	16	_rpUVAnimCustomDataStreamGetSize	src/rw/rpuvanim.c	decomp-C	plugins	004b91b0	norm-exact	high
+p4	003d7b40	272		src/promoted/code1_003d.c	override	unassigned	004b91c0	norm-exact	high
+p4	003d7c50	128		src/promoted/code1_003d.c	override	unassigned	004b92d0	norm-exact	high
+p4	003d7cd0	32		src/promoted/code1_003d.c	decomp-C	unassigned	004b9350	norm-exact	high
+p4	003d7cf0	880		src/promoted/code1_003d.c	override	unassigned	004b9370	norm-exact	high
+p4	003d8060	16		src/promoted/code1_003d.c	decomp-C	unassigned	004b96e0	norm-exact-ambig-resolved	medium
+p4	003d8070	192		src/promoted/code1_003d.c	override	unassigned	004b96f0	norm-exact	high
+p4	003d8130	32		src/promoted/code1_003d.c	decomp-C	unassigned	004b97b0	norm-exact	high
+p4	003d8150	80		src/promoted/code1_003d.c	decomp-C	unassigned	004b97f0	norm-exact	high
+p4	003d81a0	48		src/promoted/code1_003d.c	decomp-C	unassigned	004b9840	norm-exact	high
+p4	003d81d0	304		src/promoted/code1_003d.c	override	unassigned	004b9870	norm-exact	high
+p4	003d8300	512		src/promoted/code1_003d.c	override	unassigned	004b99a0	norm-exact	high
+p4	003d8500	416		src/promoted/code1_003d.c	override	unassigned	004b9ba0	norm-exact	high
+p4	003d86a0	192		src/promoted/code1_003d_cw119.c	override	unassigned	004b9d40	norm-exact	high
+p4	003d8760	1184		src/promoted/code1_003d.c	override	unassigned	004b9e00	norm-exact	high
+p4	003d8c00	2736		src/promoted/code1_003d.c	override	unassigned	004ba2a0	norm-exact	high
+p4	003d96b0	176		src/promoted/code1_003d.c	decomp-C	unassigned	004bad50	norm-exact	high
+p4	003d9760	2000		src/promoted/code1_003d.c	override	unassigned	004bae00	norm-exact	high
+p4	003d9f30	4704		src/promoted/code1_003d.c	override	unassigned	004bb5d0	norm-exact	high
+p4	003db190	464		src/promoted/code1_003d.c	override	unassigned	004bc830	norm-exact	high
+p4	003db360	224		src/promoted/code1_003d.c	override	unassigned	004bca00	norm-exact	high
+p4	003db440	64		src/promoted/code1_003d.c	decomp-C	unassigned	004bcae0	norm-exact	high
+p4	003db480	16		src/promoted/code1_003d.c	decomp-C	unassigned	004bcb20	norm-exact	high
+p4	003db490	192		src/promoted/code1_003d_cw119.c	override	unassigned	004bcb30	norm-exact	high
+p4	003db550	224		src/promoted/code1_003d.c	override	unassigned	004bcbf0	norm-exact	high
+p4	003db630	1424		src/promoted/code1_003d.c	override	unassigned	004bccd0	norm-exact	high
+p4	003dbbc0	640		src/promoted/code1_003d.c	override	unassigned	004bd260	norm-exact	high
+p4	003dbe40	1328		src/promoted/code1_003d.c	override	unassigned	004bd4e0	norm-exact	high
+p4	003dc370	288		src/promoted/code1_003d.c	override	unassigned		norm-prefix	medium
+p4	003dc490	128	sqrtf	src/promoted/code1_003d.c	override	math		none	none
+p4	003dc510	128	QuatFromYDiagDomMatrix	src/promoted/code1_003d.c	override	math	004bdbb0	norm-exact	high
+p4	003dc590	128	QuatFromZDiagDomMatrix	src/promoted/code1_003d.c	override	math	004bdc30	norm-exact	high
+p4	003dc610	304	RtQuatConvertFromMatrix	src/promoted/code1_003d.c	override	math	004bdcb0	norm-exact	high
+p4	003dc740	1024		src/promoted/code1_003d.c	override	math	004bdde0	norm-exact	high
+p4	003dcb40	304	RtQuatTransformVectors	src/promoted/code1_003d.c	override	math	004be1e0	norm-exact	high
+p4	003dcc70	1568		src/promoted/code1_003d.c	override	math	004be310	norm-exact	high
+p4	003dd290	256		src/promoted/code1_003d.c	override	plcore-stream	004bf6e0	norm-exact	high
+p4	003dd390	160		src/promoted/code1_003d.c	override	plcore-stream	004bf7e0	norm-exact	high
+p4	003dd430	256		src/promoted/code1_003d.c	override	plcore-stream	004bf880	norm-exact	high
+p4	003dd530	96	retail	src/promoted/code1_003d.c	decomp-C	plcore-stream		norm-prefix	medium
+p4	003dd590	48		src/promoted/code1_003d.c	decomp-C	plcore-stream		none	none
+p4	003dd5c0	96	exactly	src/promoted/code1_003d.c	decomp-C	plcore-stream	004bfa10	norm-exact	high
+p4	003dd620	176		src/promoted/code1_003d_cw119.c	asm/trap	plcore-stream	004bfa70	norm-exact	high
+p4	003dd6d0	144		src/promoted/code1_003d.c	decomp-C	plcore-stream	004bfb20	norm-exact	high
+p4	003dd760	112		src/promoted/code1_003d.c	override	plcore-stream	004bfbb0	norm-exact	high
+p4	003dd7d0	96		src/promoted/code1_003d.c	decomp-C	plcore-stream	004bfc20	norm-exact	high
+p4	003dd830	208		src/promoted/code1_003d.c	decomp-C	plcore-stream	004bfc80	norm-exact	high
+p4	003dd900	144		src/promoted/code1_003d.c	decomp-C	plcore-stream	004bfd50	norm-exact	high
+p4	003dd990	192		src/promoted/code1_003d.c	override	plcore-stream	004bfde0	norm-exact	high
+p4	003dda50	448		src/promoted/code1_003d.c	override	plcore-stream	004bfea0	norm-exact	high
+p4	003ddc10	16		src/promoted/code1_003d.c	decomp-C	plcore-stream	004c0060	norm-exact-ambig-resolved	medium
+p4	003ddc20	128	s32	src/promoted/code1_003d.c	decomp-C	plcore-stream	004c0070	norm-exact	high
+p4	003ddca0	320		src/promoted/code1_003d.c	override	plcore-stream	004c00f0	norm-exact	high
+p4	003ddde0	16		src/promoted/code1_003d.c	decomp-C	plcore-stream	004c0230	norm-exact-ambig-resolved	medium
+p4	003dddf0	304		src/promoted/code1_003d.c	override	plcore-stream	004c0240	norm-exact	high
+p4	003ddf20	96	RwFclose	src/promoted/code1_003d.c	decomp-C	plcore-stream	004c0370	norm-exact	high
+p4	003ddf80	80		src/promoted/code1_003d.c	override	plcore-stream	004c03d0	norm-exact	high
+p4	003ddfd0	80		src/promoted/code1_003d.c	override	plcore-stream	004c0420	norm-exact	high
+p4	003de020	224		src/promoted/code1_003d.c	override	plcore-stream	004c0470	norm-exact	high
+p4	003de100	16	RwFeof	src/promoted/code1_003d.c	decomp-C	plcore-stream	004c06b0	norm-exact	high
+p4	003de110	352		src/promoted/code1_003d.c	override	plcore-stream	004c06c0	norm-exact	high
+p4	003de270	16		src/rw/rtfsmgr.c	decomp-C	plcore-stream	004c0820	norm-exact	high
+p4	003de280	64		src/promoted/code1_003d_cw119.c	asm/trap	plcore-stream	004c0830	norm-exact	high
+p4	003de2c0	16		src/promoted/code1_003d.c	decomp-C	plcore-stream	004c0870	norm-exact	high
+p4	003de2d0	496		src/promoted/code1_003d.c	override	plcore-stream		near	medium
+p4	003de4c0	16		src/promoted/code1_003d.c	decomp-C	plcore-stream	004c0a70	norm-exact	high
+p4	003de4d0	464		src/promoted/code1_003d.c	override	plcore-stream	004c0a80	norm-exact	high
+p4	003de6a0	160		src/promoted/code1_003d.c	decomp-C	plcore-stream	004c0c50	norm-exact	high
+p4	003de740	384		src/promoted/code1_003d.c	override	plcore-stream	004c0cf0	norm-exact	high
+p4	003de8c0	240		src/promoted/code1_003d.c	decomp-C	plcore-stream		norm-prefix	medium
+p4	003de9b0	16		src/promoted/code1_003d.c	decomp-C	plcore-stream		edited	low
+p4	003de9c0	80		src/promoted/code1_003d.c	decomp-C	plcore-stream		norm-prefix	medium
+p4	003dea10	16		src/promoted/code1_003d.c	decomp-C	plcore-stream		norm-exact-ambiguous	low
+p4	003dea20	768		src/promoted/code1_003d.c	override	plcore-stream	004c0fd0	norm-exact	high
+p4	003ded20	384	ChunkIsComplex	src/renderware/plcore/babinary.c	decomp-C	plcore-stream	004c12d0	norm-exact	high
+p4	003deea0	336		src/promoted/code1_003d.c	override	plcore-stream	004c1450	norm-exact	high
+p4	003deff0	96	_rwStreamWriteVersionedChunkHeader	src/renderware/plcore/babinary.c	decomp-C	plcore-stream	004c15a0	norm-exact	high
+p4	003df050	336	RwStreamFindChunk	src/renderware/plcore/babinary.c	decomp-C	plcore-stream	004c1600	norm-exact	high
+p4	003df1a0	160	RwStreamWriteReal	src/renderware/plcore/babinary.c	decomp-C	plcore-stream	004c1750	norm-exact	high
+p4	003df240	48		src/promoted/code1_003d.c	decomp-C	plcore-stream		norm-exact-ambiguous	low
+p4	003df270	48		src/promoted/code1_003d.c	decomp-C	plcore-stream		norm-exact-ambiguous	low
+p4	003df2a0	96		src/promoted/code1_003d.c	decomp-C	plcore-stream	004c1850	norm-exact-ambig-resolved	medium
+p4	003df300	96		src/promoted/code1_003d.c	decomp-C	plcore-stream	004c18b0	norm-exact-ambig-resolved	medium
+p4	003df360	96	RwStreamReadInt16	src/renderware/plcore/babinary.c	decomp-C	plcore-stream	004c1910	norm-exact-ambig-resolved	medium
+p4	003df3c0	128	RwStreamReadChunkHeaderInfo	src/renderware/plcore/babinary.c	decomp-C	plcore-stream	004c1970	norm-exact	high
+p4	003df440	32	_rwColorOpen	src/renderware/plcore/bacolor.c	decomp-C	math	0048dd30	norm-exact	high
+p4	003df460	32		src/promoted/code1_003d.c	decomp-C	plcore-stream	0048dd50	norm-exact-ambig-resolved	medium
+p4	003df480	48	_rwErrorOpen	src/renderware/plcore/baerr.c	decomp-C	plcore-leaf		none	none
+p4	003df4b0	32	_rwErrorClose	src/renderware/plcore/baerr.c	decomp-C	plcore-leaf	0048dd50	norm-exact-ambig-resolved	medium
+p4	003df4d0	128	RwErrorSet	src/renderware/plcore/baerr.c	decomp-C	plcore-leaf	004c1c50	norm-exact	high
+p4	003df550	64	RwErrorGet	src/renderware/plcore/baerr.c	decomp-C	plcore-leaf	004c1cd0	norm-exact	high
+p4	003df590	64		src/promoted/code1_003d.c	decomp-C	plcore-leaf	004c1d10	norm-exact	high
+p4	003df5d0	272	SList	src/renderware/plcore/balist.c	decomp-C	plcore-leaf	004c1d50	norm-exact	high
+p4	003df6e0	256		src/renderware/plcore/balist.c	decomp-C	plcore-leaf	004c1e70	norm-exact	high
+p4	003df7e0	16		src/renderware/plcore/balist.c	decomp-C	plcore-leaf	004c2080	norm-exact	high
+p4	003df7f0	112		src/renderware/plcore/balist.c	decomp-C	plcore-leaf	004c20b0	norm-exact	high
+p4	003df860	16		src/renderware/plcore/balist.c	decomp-C	plcore-leaf	004c2120	norm-exact-ambig-resolved	medium
+p4	003df870	32		src/renderware/plcore/balist.c	decomp-C	plcore-leaf	004c21b0	norm-exact	high
+p4	003df890	16		src/renderware/plcore/balist.c	decomp-C	plcore-leaf	004c21d0	norm-exact-ambig-resolved	medium
+p4	003df8a0	32	_rwSListGetEnd	src/renderware/plcore/balist.c	decomp-C	plcore-leaf	004c21e0	norm-exact	high
+p4	003df8c0	304	MatrixMultiply	src/renderware/plcore/bamatrix.c	decomp-C	math	004c2200	norm-exact	high
+p4	003df9f0	1328		src/promoted/code1_003d.c	override	math	004c2330	norm-exact	high
+p4	003dff20	464	MatrixInvertGeneric	src/renderware/plcore/bamatrix.c	decomp-C	math	004c2860	norm-exact	high
+p4	003e00f0	64	_rwMatrixSetMultFn	src/renderware/plcore/bamatrix.c	decomp-C	math	004c2a30	norm-exact	high
+p4	003e0130	80	_rwMatrixDeterminant	src/renderware/plcore/bamatrix.c	decomp-C	math	004c2a70	norm-exact	high
+p4	003e0180	96	_rwMatrixOrthogonalError	src/renderware/plcore/bamatrix.c	decomp-C	math	004c2ac0	norm-exact	high
+p4	003e01e0	112	_rwMatrixNormalError	src/renderware/plcore/bamatrix.c	decomp-C	math	004c2b20	norm-exact	high
+p4	003e0250	112		src/promoted/code1_003e.c	decomp-C	math	004c2b90	norm-exact-ambig-resolved	medium
+p4	003e02c0	192	_rwMatrixOpen	src/renderware/plcore/bamatrix.c	decomp-C	math	004c2c00	norm-exact	high
+p4	003e0380	48	RwEngineGetMatrixTolerances	src/renderware/plcore/bamatrix.c	decomp-C	math	004c2cc0	norm-exact	high
+p4	003e03b0	48	RwEngineSetMatrixTolerances	src/renderware/plcore/bamatrix.c	decomp-C	math	004c2cf0	norm-exact	high
+p4	003e03e0	496	RwMatrixOptimize	src/renderware/plcore/bamatrix.c	decomp-C	math	004c2d20	norm-exact	high
+p4	003e05d0	32	RwMatrixUpdate	src/renderware/plcore/bamatrix.c	decomp-C	math	004c2f10	norm-exact	high
+p4	003e05f0	128	RwMatrixMultiply	src/promoted/code1_003e.c	override	math	004c2f30	norm-exact	high
+p4	003e0670	16		src/promoted/code1_003e.c	decomp-C	math	004c2fb0	norm-exact-ambig-resolved	medium
+p4	003e0680	496		src/promoted/code1_003e.c	override	math	004c2fc0	norm-exact	high
+p4	003e0870	240	RwMatrixRotate	src/promoted/code1_003e.c	asm/trap	math	004c31b0	norm-exact	high
+p4	003e0960	304	RwMatrixInvert	src/renderware/plcore/bamatrix.c	decomp-C	math	004c32a0	norm-exact	high
+p4	003e0a90	512	RwMatrixScale	src/renderware/plcore/bamatrix.c	decomp-C	math	004c33d0	norm-exact	high
+p4	003e0c90	400	RwMatrixTranslate	src/renderware/plcore/bamatrix.c	decomp-C	math	004c35d0	norm-exact	high
+p4	003e0e20	288		src/promoted/code1_003e.c	override	math	004c3760	norm-exact	high
+p4	003e0f40	64	RwMatrixDestroy	src/renderware/plcore/bamatrix.c	decomp-C	math	004c3880	norm-exact	high
+p4	003e0f80	160	RwMatrixCreate	src/renderware/plcore/bamatrix.c	decomp-C	math	004c38c0	norm-exact	high
+p4	003e1020	16		src/promoted/code1_003e.c	decomp-C	math	004c3960	norm-exact-ambig-resolved	medium
+p4	003e1030	480	FreeListCreate	src/renderware/plcore/bamemory.c	decomp-C	plcore-mem	004c3970	norm-exact	high
+p4	003e1210	16	RwFreeListCreate	src/rw/rwplcore.c	asm/trap	plcore-mem	004c3b50	norm-exact	high
+p4	003e1220	16		src/promoted/code1_003e.c	decomp-C	plcore-mem	004c3b60	norm-exact-ambig-resolved	medium
+p4	003e1230	192	_RwFreeListFree	src/renderware/plcore/bamemory.c	decomp-C	plcore-mem	004c3b70	norm-exact	high
+p4	003e12f0	224	RwFreeListDestroy	src/renderware/plcore/bamemory.c	decomp-C	plcore-mem	004c3c30	norm-exact	high
+p4	003e13d0	464	_rwFreeListAllocReal	src/renderware/plcore/bamemory.c	decomp-C	plcore-mem	004c3d10	norm-exact	high
+p4	003e15a0	416	_rwFreeListFreeReal	src/renderware/plcore/bamemory.c	decomp-C	plcore-mem	004c3ee0	norm-exact	high
+p4	003e1740	384		src/promoted/code1_003e.c	asm/trap	plcore-mem	004c4080	norm-exact	high
+p4	003e18c0	432		src/promoted/code1_003e.c	asm/trap	plcore-mem	004c4200	norm-exact	high
+p4	003e1a70	112	RwFreeListPurgeAllFreeLists	src/renderware/plcore/bamemory.c	decomp-C	plcore-mem		norm-prefix	medium
+p4	003e1ae0	16		src/promoted/code1_003e.c	decomp-C	plcore-mem		norm-exact-ambiguous	low
+p4	003e1af0	16		src/promoted/code1_003e.c	decomp-C	plcore-mem		norm-exact-ambiguous	low
+p4	003e1b00	16		src/promoted/code1_003e.c	decomp-C	plcore-mem		norm-exact-ambiguous	low
+p4	003e1b10	288	_rwMemoryOpen	src/renderware/plcore/bamemory.c	decomp-C	plcore-mem	004c4450	norm-exact	high
+p4	003e1c30	128	_rwMemoryClose	src/renderware/plcore/bamemory.c	decomp-C	plcore-mem	004c4570	norm-exact	high
+p4	003e1cb0	256	ResourcesInit	src/renderware/plcore/baresour.c	decomp-C	plcore-res	004c45f0	norm-exact	high
+p4	003e1db0	96	_rwResourcesOpen	src/renderware/plcore/baresour.c	decomp-C	plcore-res	004c46f0	norm-exact	high
+p4	003e1e10	144	_rwResourcesClose	src/renderware/plcore/baresour.c	decomp-C	plcore-res	004c4750	norm-exact	high
+p4	003e1ea0	176	RwResourcesFreeResEntry	src/renderware/plcore/baresour.c	decomp-C	plcore-res	004c47e0	norm-exact	high
+p4	003e1f50	160	_rwResourcesPurge	src/renderware/plcore/baresour.c	decomp-C	plcore-res	004c4890	norm-exact	high
+p4	003e1ff0	720		src/promoted/code1_003e.c	asm/trap	plcore-res	004c4930	norm-exact	high
+p4	003e22c0	288		src/promoted/code1_003e.c	override	plcore-res	004c4c00	norm-exact	high
+p4	003e23e0	80	RwResourcesGetArenaUsage	src/renderware/plcore/baresour.c	decomp-C	plcore-res	004c4d20	norm-exact	high
+p4	003e2430	320		src/promoted/code1_003e.c	asm/trap	plcore-res	004c4d70	norm-exact	high
+p4	003e2570	128		src/promoted/code1_003e.c	decomp-C	plcore-res	004c4eb0	norm-exact	high
+p4	003e25f0	96		src/promoted/code1_003e.c	decomp-C	plcore-res	004c4f30	norm-exact-ambig-resolved	medium
+p4	003e2650	256	StreamFileNameInitialize	src/renderware/plcore/bastream.c	decomp-C	plcore-stream	004c4f90	norm-exact	high
+p4	003e2750	176	StreamMemoryInitialize	src/renderware/plcore/bastream.c	decomp-C	plcore-stream	004c5090	norm-exact	high
+p4	003e2800	272	_rwStreamInitialize	src/renderware/plcore/bastream.c	decomp-C	plcore-stream	004c5140	norm-exact	high
+p4	003e2910	416	RwStreamRead	src/renderware/plcore/bastream.c	decomp-C	plcore-stream	004c5250	norm-exact	high
+p4	003e2ab0	560	RwStreamWrite	src/renderware/plcore/bastream.c	decomp-C	plcore-stream	004c53f0	norm-exact	high
+p4	003e2ce0	352	RwStreamSkip	src/renderware/plcore/bastream.c	decomp-C	plcore-stream	004c5620	norm-exact	high
+p4	003e2e40	288	RwStreamClose	src/renderware/plcore/bastream.c	decomp-C	plcore-stream	004c5780	norm-exact	high
+p4	003e2f60	192	RwStreamOpen	src/renderware/plcore/bastream.c	decomp-C	plcore-stream	004c58a0	norm-exact	high
+p4	003e3020	80	_rwPluginRegistryAddPluginStream	src/renderware/plcore/batkbin.c	decomp-C	plcore-registry	004c5960	norm-exact	high
+p4	003e3070	80	_rwPluginRegistryAddPlgnStrmlwysCB	src/renderware/plcore/batkbin.c	decomp-C	plcore-registry	004c59b0	norm-exact	high
+p4	003e30c0	80	_rwPluginRegistryAddPlgnStrmRightsCB	src/renderware/plcore/batkbin.c	decomp-C	plcore-registry	004c5a00	norm-exact	high
+p4	003e3110	480	_rwPluginRegistryReadDataChunks	src/renderware/plcore/batkbin.c	decomp-C	plcore-registry	004c5a50	norm-exact	high
+p4	003e32f0	128	_rwPluginRegistryInvokeRights	src/renderware/plcore/batkbin.c	decomp-C	plcore-registry	004c5c30	norm-exact	high
+p4	003e3370	128	_rwPluginRegistryGetSize	src/renderware/plcore/batkbin.c	decomp-C	plcore-registry	004c5cb0	norm-exact	high
+p4	003e33f0	368	_rwPluginRegistryWriteDataChunks	src/renderware/plcore/batkbin.c	decomp-C	plcore-registry	004c5d30	norm-exact	high
+p4	003e3560	208	_rwPluginRegistrySkipDataChunks	src/renderware/plcore/batkbin.c	decomp-C	plcore-registry	004c5ea0	norm-exact	high
+p4	003e3630	80		src/promoted/code1_003e.c	decomp-C	plcore-registry	004c5f70	norm-exact	high
+p4	003e3680	64	rwDestroyEntry	src/renderware/plcore/batkreg.c	decomp-C	plcore-registry	004c5fc0	norm-exact	high
+p4	003e36c0	320	_rwPluginRegistryClose	src/renderware/plcore/batkreg.c	decomp-C	plcore-registry		norm-prefix	medium
+p4	003e3800	16		src/rw/batkreg.c	decomp-C	plcore-registry		norm-exact-ambiguous	low
+p4	003e3810	16		src/rw/batkreg.c	decomp-C	plcore-registry		norm-exact-ambiguous	low
+p4	003e3820	16		src/rw/batkreg.c	decomp-C	plcore-registry		norm-exact-ambiguous	low
+p4	003e3830	64	_rwPluginRegistryGetPluginOffset	src/renderware/plcore/batkreg.c	decomp-C	plcore-registry	004c6170	norm-exact	high
+p4	003e3870	768	_rwPluginRegistryAddPlugin	src/renderware/plcore/batkreg.c	decomp-C	plcore-registry	004c61b0	norm-exact	high
+p4	003e3b70	176	_rwPluginRegistryInitObject	src/renderware/plcore/batkreg.c	decomp-C	plcore-registry	004c64b0	norm-exact	high
+p4	003e3c20	112	_rwPluginRegistryDeInitObject	src/renderware/plcore/batkreg.c	decomp-C	plcore-registry	004c6560	norm-exact	high
+p4	003e3c90	112	_rwPluginRegistryCopyObject	src/renderware/plcore/batkreg.c	decomp-C	plcore-registry	004c65d0	norm-exact	high
+p4	003e3d00	192	VectorMultPoints	src/renderware/plcore/bavector.c	decomp-C	math	004c6640	norm-exact	high
+p4	003e3dc0	160	VectorMultPoint	src/renderware/plcore/bavector.c	decomp-C	math	004c6700	norm-exact	high
+p4	003e3e60	160	VectorMultVectors	src/renderware/plcore/bavector.c	decomp-C	math	004c67a0	norm-exact	high
+p4	003e3f00	128	VectorMultVector	src/renderware/plcore/bavector.c	decomp-C	math	004c6840	norm-exact	high
+p4	003e3f80	176	_rwVectorSetMultFn	src/renderware/plcore/bavector.c	decomp-C	math	004c68c0	norm-exact	high
+p4	003e4030	128		src/promoted/code1_003e_cw119.c	asm/trap	math	004c6970	norm-exact	high
+p4	003e40b0	208	RwV3dNormalize	src/promoted/code1_003e_cw119.c	asm/trap	math	004c69f0	norm-exact	high
+p4	003e4180	48	RwV3dLength	src/promoted/code1_003e.c	decomp-C	math	004c6ac0	norm-exact	high
+p4	003e41b0	48	RwV2dLength	src/promoted/code1_003e.c	decomp-C	math	004c6af0	norm-exact	high
+p4	003e41e0	192		src/promoted/code1_003e_cw119.c	asm/trap	math	004c6b20	norm-exact	high
+p4	003e42a0	64	RwV3dTransformPoint	src/renderware/plcore/bavector.c	decomp-C	math	004c6be0	norm-exact	high
+p4	003e42e0	64	RwV3dTransformPoints	src/renderware/plcore/bavector.c	decomp-C	math	004c6c20	norm-exact	high
+p4	003e4320	64	RwV3dTransformVector	src/renderware/plcore/bavector.c	decomp-C	math	004c6c60	norm-exact	high
+p4	003e4360	64	RwV3dTransformVectors	src/renderware/plcore/bavector.c	decomp-C	math	004c6ca0	norm-exact	high
+p4	003e43a0	32	_rpBinaryWorldClose	src/renderware/world/babinwor.c	decomp-C	world	004c6ce0	norm-exact-ambig-resolved	medium
+p4	003e43c0	96		src/promoted/code1_003e.c	decomp-C	math	004c6d00	norm-exact	high
+p4	003e4420	144	splitBlock	src/renderware/plcore/resmem.c	decomp-C	plcore-res	004c6d60	norm-exact	high
+p4	003e44b0	96	_rwResHeapInit	src/renderware/plcore/resmem.c	decomp-C	plcore-res	004c6df0	norm-exact	high
+p4	003e4510	16		src/promoted/code1_003e.c	decomp-C	plcore-res	004c6e50	norm-exact-ambig-resolved	medium
+p4	003e4520	208	_rwResHeapFree	src/renderware/plcore/resmem.c	decomp-C	plcore-res	004c6e60	norm-exact	high
+p4	003e45f0	240	_rwResHeapAlloc	src/renderware/plcore/resmem.c	decomp-C	plcore-res	004c6f30	norm-exact	high
+p4	003e46e0	128	_rwChunkGroupOpen	src/renderware/plcore/rwgrp.c	decomp-C	plcore-leaf	004c7020	norm-exact	high
+p4	003e4760	96	_rwChunkGroupClose	src/renderware/plcore/rwgrp.c	decomp-C	plcore-leaf	004c70a0	norm-exact-ambig-resolved	medium
+p4	003e47c0	192	StrICmp	src/renderware/plcore/rwstring.c	decomp-C	plcore-leaf	004c7100	norm-exact	high
+p4	003e4880	80	StrUpr	src/renderware/plcore/rwstring.c	decomp-C	plcore-leaf	004c71c0	norm-exact	high
+p4	003e48d0	80	StrLwr	src/renderware/plcore/rwstring.c	decomp-C	plcore-leaf	004c7210	norm-exact	high
+p4	003e4920	64	StrChr	src/renderware/plcore/rwstring.c	decomp-C	plcore-leaf	004c7260	norm-exact	high
+p4	003e4960	64	StrRChr	src/renderware/plcore/rwstring.c	decomp-C	plcore-leaf	004c72a0	norm-exact	high
+p4	003e49a0	288	_rwStringOpen	src/renderware/plcore/rwstring.c	decomp-C	plcore-leaf	004c72e0	norm-exact	high
+p4	003e4ac0	16		src/promoted/code1_003e.c	decomp-C	plcore-leaf	004c7400	norm-exact-ambig-resolved	medium
+p4	003e4ad0	80	_rwStringStreamGetSize	src/renderware/plcore/rwstring.c	decomp-C	plcore-leaf	004c7410	norm-exact	high
+p4	003e4b20	192	_rwStringStreamWrite	src/renderware/plcore/rwstring.c	decomp-C	plcore-leaf	004c7460	norm-exact	high
+p4	003e4be0	416		src/renderware/plcore/rwstring.c	decomp-C	plcore-leaf	004c7520	norm-exact	high
+p4	003e4d80	480		src/renderware/plcore/rwstring.c	decomp-C	plcore-leaf	004c76c0	norm-exact	high
+p4	003e4f60	320	_rwStringStreamFindAndRead	src/renderware/plcore/rwstring.c	decomp-C	plcore-leaf	004c78a0	norm-exact	high
+p4	003e50a0	112		src/promoted/code1_003e.c	decomp-C	plcore-leaf	004c79e0	norm-exact	high
+p4	003e5110	272	RwBBoxCalculate	src/renderware/core/babbox.c	decomp-C	math	004c7a50	norm-exact	high
+p4	003e5220	48		src/promoted/code1_003e.c	decomp-C	math	004c7b60	norm-exact-ambig-resolved	medium
+p4	003e5250	64	RwCameraStreamGetSize	src/renderware/core/babincam.c	decomp-C	core		none	none
+p4	003e5290	288	RwCameraStreamWrite	src/renderware/core/babincam.c	decomp-C	core		none	none
+p4	003e53b0	352	RwCameraStreamRead	src/renderware/core/babincam.c	decomp-C	core	004c7b90	norm-exact	high
+p4	003e5510	16		src/promoted/code1_003e.c	decomp-C	core	004c7cf0	norm-exact-ambig-resolved	medium
+p4	003e5520	48		src/promoted/code1_003e.c	decomp-C	core	004c7d00	norm-exact-ambig-resolved	medium
+p4	003e5550	736	breadthFirst	src/renderware/core/babinfrm.c	decomp-C	core		none	none
+p4	003e5830	352	_rwFrameListInitialize	src/renderware/core/babinfrm.c	decomp-C	core		none	none
+p4	003e5990	80	_rwFrameListFindFrame	src/renderware/core/babinfrm.c	decomp-C	core		none	none
+p4	003e59e0	80	_rwFrameListDeinitialize	src/renderware/core/babinfrm.c	decomp-C	core	004c7d30	norm-exact	high
+p4	003e5a30	176	_rwFrameListStreamGetSize	src/renderware/core/babinfrm.c	decomp-C	core		none	none
+p4	003e5ae0	784	_rwFrameListStreamWrite	src/renderware/core/babinfrm.c	decomp-C	core		none	none
+p4	003e5df0	1056	_rwFrameListStreamRead	src/renderware/core/babinfrm.c	decomp-C	core	004c7d80	norm-exact	high
+p4	003e6210	48	RwTextureRegisterPluginStream	src/renderware/core/babintex.c	decomp-C	core	004c81a0	norm-exact-ambig-resolved	medium
+p4	003e6240	112	RwTextureStreamGetSize	src/renderware/core/babintex.c	decomp-C	core	004c81d0	norm-exact	high
+p4	003e62b0	384	RwTextureStreamWrite	src/renderware/core/babintex.c	decomp-C	core	004c8240	norm-exact	high
+p4	003e6430	656	RwTextureStreamRead	src/renderware/core/babintex.c	decomp-C	core	004c83c0	norm-exact	high
+p4	003e66c0	144	s32	src/promoted/code1_003e.c	decomp-C	core		none	none
+p4	003e6750	32		src/promoted/code1_003e.c	decomp-C	core		none	none
+p4	003e6770	256	s32	src/promoted/code1_003e.c	decomp-C	core		none	none
+p4	003e6870	496	RwTexDictionaryStreamWrite	src/renderware/core/babintex.c	decomp-C	core		none	none
+p4	003e6a60	48		src/promoted/code1_003e.c	decomp-C	core	004c8650	norm-exact-ambig-resolved	medium
+p4	003e6a90	800	RwTexDictionaryStreamRead	src/renderware/core/babintex.c	decomp-C	core	004c8680	norm-exact	high
+p4	003e6db0	192	CameraUpdateZShiftScale	src/renderware/core/bacamera.c	decomp-C	core	004c89a0	norm-exact	high
+p4	003e6e70	2064		src/promoted/code1_003e.c	asm/trap	core	004c8a60	norm-exact	high
+p4	003e7680	400	CameraBuildPerspViewMatrix	src/renderware/core/bacamera.c	decomp-C	core	004c9270	norm-exact	high
+p4	003e7810	1344		src/promoted/code1_003e.c	asm/trap	core	004c9400	norm-exact	high
+p4	003e7d50	400	CameraBuildParallelViewMatrix	src/renderware/core/bacamera.c	decomp-C	core	004c9940	norm-exact	high
+p4	003e7ee0	112	CameraSync	src/renderware/core/bacamera.c	decomp-C	core	004c9ad0	norm-exact	high
+p4	003e7f50	96	CameraEndUpdate	src/renderware/core/bacamera.c	decomp-C	core	004c9b40	norm-exact	high
+p4	003e7fb0	96	CameraBeginUpdate	src/renderware/core/bacamera.c	decomp-C	core	004c9ba0	norm-exact	high
+p4	003e8010	112		src/promoted/code1_003e.c	decomp-C	core	004c9c00	norm-exact-ambig-resolved	medium
+p4	003e8080	144	_rwCameraOpen	src/renderware/core/bacamera.c	decomp-C	core	004c9c70	norm-exact-ambig-resolved	medium
+p4	003e8110	16		src/rw/bacamera.c	decomp-C	core	004c9d00	norm-exact	high
+p4	003e8120	16		src/rw/bacamera.c	decomp-C	core	004c9d10	norm-exact	high
+p4	003e8130	80	RwCameraSetViewOffset	src/renderware/core/bacamera.c	decomp-C	core	004c9d20	norm-exact	high
+p4	003e8180	64	RwCameraSetNearClipPlane	src/renderware/core/bacamera.c	decomp-C	core	004c9d70	norm-exact	high
+p4	003e81c0	64	RwCameraSetFarClipPlane	src/renderware/core/bacamera.c	decomp-C	core	004c9db0	norm-exact	high
+p4	003e8200	160	RwCameraFrustumTestSphere	src/renderware/core/bacamera.c	decomp-C	core	004c9df0	norm-exact	high
+p4	003e82a0	64	RwCameraClear	src/renderware/core/bacamera.c	decomp-C	core	004c9e90	norm-exact	high
+p4	003e82e0	48	RwCameraShowRaster	src/renderware/core/bacamera.c	decomp-C	core	004c9ed0	norm-exact	high
+p4	003e8310	144	RwCameraSetProjection	src/renderware/core/bacamera.c	decomp-C	core	004c9f00	norm-exact	high
+p4	003e83a0	112	RwCameraSetViewWindow	src/renderware/core/bacamera.c	decomp-C	core	004c9f90	norm-exact	high
+p4	003e8410	48		src/promoted/code1_003e.c	decomp-C	core	004ca000	norm-exact-ambig-resolved	medium
+p4	003e8440	96	RwCameraDestroy	src/renderware/core/bacamera.c	decomp-C	core	004ca030	norm-exact-ambig-resolved	medium
+p4	003e84a0	256	RwCameraCreate	src/renderware/core/bacamera.c	decomp-C	core	004ca090	norm-exact	high
+p4	003e85a0	496	CorePluginAttach	src/renderware/core/badevice.c	decomp-C	core		norm-prefix	medium
+p4	003e8790	32	MallocWrapper	src/renderware/plcore/baplcore.c	asm/trap	core		near	medium
+p4	003e87b0	64	FreeWrapper	src/renderware/plcore/baplcore.c	asm/trap	core		none	none
+p4	003e87f0	288	_rwDeviceSystemRequest	src/renderware/plcore/baplcore.c	asm/trap	core	004ca3e0	norm-exact	high
+p4	003e8910	16		src/promoted/code1_003e.c	decomp-C	core	004ca500	norm-exact-ambig-resolved	medium
+p4	003e8920	16		src/rw/badevice.c	asm/trap	core	004ca510	norm-exact	high
+p4	003e8930	48	RwEngineRegisterPlugin	src/renderware/plcore/baplcore.c	asm/trap	core	004ca520	norm-exact	high
+p4	003e8960	16	RwEngineGetPluginOffset	src/renderware/plcore/baplcore.c	asm/trap	core	004ca550	norm-exact-ambig-resolved	medium
+p4	003e8970	80	RwEngineGetVideoModeInfo	src/renderware/plcore/baplcore.c	asm/trap	core	004ca560	norm-exact	high
+p4	003e89c0	80	RwEngineGetCurrentVideoMode	src/renderware/plcore/baplcore.c	asm/trap	core	004ca5b0	norm-exact	high
+p4	003e8a10	64	RwEngineSetVideoMode	src/renderware/plcore/baplcore.c	asm/trap	core	004ca600	norm-exact	high
+p4	003e8a50	192	RwEngineStart	src/renderware/core/badevice.c	decomp-C	core	004ca640	norm-exact	high
+p4	003e8b10	336	RwEngineOpen	src/renderware/plcore/baplcore.c	asm/trap	core	004ca700	norm-exact	high
+p4	003e8c60	352	RwEngineInit	src/renderware/core/badevice.c	decomp-C	core	004ca850	norm-exact	high
+p4	003e8dc0	160		src/promoted/code1_003e.c	decomp-C	core	004ca9b0	norm-exact	high
+p4	003e8e60	112		src/promoted/code1_003e.c	decomp-C	core	004caa50	norm-exact-ambig-resolved	medium
+p4	003e8ed0	176	rwSetHierarchyRoot	src/renderware/core/baframe.c	decomp-C	core	004caac0	norm-exact	high
+p4	003e8f80	368	rwFrameCloneRecurse	src/renderware/core/baframe.c	decomp-C	core	004cab70	norm-exact	high
+p4	003e90f0	80	_rwFrameCloneAndLinkClones	src/renderware/core/baframe.c	decomp-C	core	004cace0	norm-exact	high
+p4	003e9140	256	_rwFramePurgeClone	src/renderware/core/baframe.c	decomp-C	core	004cad30	norm-exact	high
+p4	003e9240	16	RwFrameDirty	src/renderware/core/baframe.c	decomp-C	core	004cae30	norm-exact	high
+p4	003e9250	208		src/rw/baframe.c	decomp-C	core	004cae40	norm-exact	high
+p4	003e9320	112	RwFrameCreate	src/renderware/core/baframe.c	decomp-C	core	004caf10	norm-exact	high
+p4	003e9390	208	RwFrameDestroy	src/renderware/core/baframe.c	decomp-C	core	004caf80	norm-exact	high
+p4	003e9460	352		src/renderware/core/baframe.c	decomp-C	core	004cb050	norm-exact	high
+p4	003e95c0	192		src/renderware/core/baframe.c	decomp-C	core	004cb1b0	norm-exact	high
+p4	003e9680	128		src/rw/baframe.c	decomp-C	core	004cb270	norm-exact	high
+p4	003e9700	80	RwFrameGetLTM	src/renderware/core/baframe.c	decomp-C	core	004cb2f0	norm-exact	high
+p4	003e9750	16		src/rw/baframe.c	decomp-C	core	004cb340	norm-exact	high
+p4	003e9760	208	RwFrameAddChildNoUpdate	src/renderware/core/baframe.c	decomp-C	core	004cb350	norm-exact	high
+p4	003e9830	368	RwFrameAddChild	src/renderware/core/baframe.c	decomp-C	core	004cb420	norm-exact	high
+p4	003e99a0	336		src/renderware/core/baframe.c	decomp-C	core	004cb590	norm-exact	high
+p4	003e9af0	112	RwFrameForAllChildren	src/renderware/core/baframe.c	decomp-C	core	004cb6e0	norm-exact	high
+p4	003e9b60	176	RwFrameCount	src/renderware/core/baframe.c	decomp-C	core		none	none
+p4	003e9c10	160		src/rw/baframe.c	decomp-C	core	004cb750	norm-exact-ambig-resolved	medium
+p4	003e9cb0	160		src/rw/baframe.c	decomp-C	core	004cb7f0	norm-exact-ambig-resolved	medium
+p4	003e9d50	160	RwFrameTranslate	src/renderware/core/baframe.c	override	core	004cb890	norm-exact-ambig-resolved	medium
+p4	003e9df0	192	RwFrameSetIdentity	src/renderware/core/baframe.c	decomp-C	core	004cb930	norm-exact	high
+p4	003e9eb0	48		src/rw/baraster.c	asm/trap	core		norm-exact-ambiguous	low
+p4	003e9ee0	592	_rwImageOpen	src/renderware/core/baimage.c	decomp-C	core		near	medium
+p4	003ea130	400	_rwImageClose	src/renderware/core/baimage.c	decomp-C	core	004cbc70	norm-exact	high
+p4	003ea2c0	176	RwImageCreate	src/renderware/core/baimage.c	decomp-C	core	004cbe00	norm-exact	high
+p4	003ea370	112	RwImageDestroy	src/renderware/core/baimage.c	decomp-C	core	004cbeb0	norm-exact	high
+p4	003ea3e0	304		src/renderware/core/baimage.c	decomp-C	core	004cbf20	norm-exact	high
+p4	003ea510	80	RwImageFreePixels	src/renderware/core/baimage.c	decomp-C	core	004cc050	norm-exact	high
+p4	003ea560	304	RwImageMakeMask	src/renderware/core/baimage.c	decomp-C	core	004cc0a0	norm-exact	high
+p4	003ea690	1008	RwImageApplyMask	src/renderware/core/baimage.c	decomp-C	core	004cc1d0	norm-exact	high
+p4	003eaa80	240	RwImageSetPath	src/renderware/core/baimage.c	decomp-C	core	004cc5c0	norm-exact	high
+p4	003eab70	912		src/rw/baimage.c	asm/trap	core	004cc6d0	norm-exact	high
+p4	003eaf00	96		src/renderware/core/baimage.c	decomp-C	core	004cca60	norm-exact	high
+p4	003eaf60	368	RwImageRead	src/renderware/core/baimage.c	decomp-C	core	004ccac0	norm-exact	high
+p4	003eb0d0	240		src/renderware/core/baimage.c	decomp-C	core	004ccc30	norm-exact	high
+p4	003eb1c0	48	RwImageFindFileType	src/renderware/core/baimage.c	decomp-C	core	004ccd20	norm-exact	high
+p4	003eb1f0	448	RwImageRegisterImageFormat	src/renderware/core/baimage.c	decomp-C	core	004ccd50	norm-exact	high
+p4	003eb3b0	848	RwImageReadMaskedImage	src/renderware/core/baimage.c	decomp-C	core	004ccf10	norm-exact	high
+p4	003eb700	960		src/rw/baimage.c	asm/trap	core	004cd260	norm-exact	high
+p4	003ebac0	304		src/renderware/core/baimage.c	decomp-C	core	004cd620	norm-exact	high
+p4	003ebbf0	496		src/rw/baimage.c	asm/trap	core	004cd750	norm-exact	high
+p4	003ebde0	528	RwImageGammaCorrect	src/renderware/core/baimage.c	decomp-C	core	004cd940	norm-exact	high
+p4	003ebff0	288		src/rw/baimage.c	asm/trap	core	004cdb50	norm-exact	high
+p4	003ec110	112	RwImageSetFromRaster	src/renderware/core/baimras.c	decomp-C	core	004cdc70	norm-exact	high
+p4	003ec180	112	RwRasterSetFromImage	src/renderware/core/baimras.c	decomp-C	core	004cdce0	norm-exact	high
+p4	003ec1f0	176	RwImageFindRasterFormat	src/renderware/core/baimras.c	decomp-C	core	004cdd50	norm-exact	high
+p4	003ec2a0	64	RwRasterUnlock	src/renderware/core/baraster.c	decomp-C	core	004cde00	norm-exact	high
+p4	003ec2e0	80	RwRasterUnlockPalette	src/renderware/core/baraster.c	decomp-C	core	004cde40	norm-exact	high
+p4	003ec330	112	RwRasterDestroy	src/renderware/core/baraster.c	decomp-C	core	004cde90	norm-exact	high
+p4	003ec3a0	48		src/rw/baraster.c	asm/trap	core	004cdf00	norm-exact-ambig-resolved	medium
+p4	003ec3d0	80	RwRasterLockPalette	src/renderware/core/baraster.c	decomp-C	core	004cdf30	norm-exact	high
+p4	003ec420	96	RwRasterGetNumLevels	src/renderware/core/baraster.c	decomp-C	core	004cdf80	norm-exact	high
+p4	003ec480	112	RwRasterShowRaster	src/renderware/core/baraster.c	decomp-C	core	004cdfe0	norm-exact	high
+p4	003ec4f0	160	RwRasterSubRaster	src/renderware/core/baraster.c	decomp-C	core	004ce050	norm-exact	high
+p4	003ec590	272	RwRasterCreate	src/renderware/core/baraster.c	decomp-C	core	004ce0f0	norm-exact	high
+p4	003ec6a0	80	RwRasterLock	src/renderware/core/baraster.c	decomp-C	core	004ce200	norm-exact	high
+p4	003ec6f0	112	_rwRasterClose	src/renderware/core/baraster.c	decomp-C	core	004ce250	norm-exact	high
+p4	003ec760	224	_rwRasterOpen	src/renderware/core/baraster.c	decomp-C	core	004ce2c0	norm-exact	high
+p4	003ec840	1536		src/rw/baraster.c	asm/trap	core	004ce3a0	norm-exact	high
+p4	003ece40	624		src/rw/baresamp.c	asm/trap	core	004ce9a0	norm-exact	high
+p4	003ed0b0	544		src/rw/baresamp.c	asm/trap	core	004cec10	norm-exact	high
+p4	003ed2d0	384	RwImageCreateResample	src/renderware/core/baresamp.c	decomp-C	core	004cee30	norm-exact	high
+p4	003ed450	240	FrameSyncHierarchyRecurse	src/renderware/core/basync.c	decomp-C	core	004cefb0	norm-exact	high
+p4	003ed540	272	FrameSyncHierarchyRecurseNoLTM	src/renderware/core/basync.c	decomp-C	core	004cf0a0	norm-exact	high
+p4	003ed650	400	FrameSyncHierarchy	src/renderware/core/basync.c	decomp-C	core	004cf1b0	norm-exact	high
+p4	003ed7e0	112	_rwFrameSyncDirty	src/renderware/core/basync.c	decomp-C	core	004cf340	norm-exact	high
+p4	003ed850	272		src/rw/basync.c	override	core	004cf3b0	norm-exact	high
+p4	003ed960	256		src/rw/basync.c	override	core	004cf4c0	norm-exact	high
+p4	003eda60	208	TextureDefaultMipmapName	src/renderware/core/batextur.c	decomp-C	core	004cf5c0	norm-exact	high
+p4	003edb30	256	PalettizeImage	src/renderware/core/batextur.c	decomp-C	core	004cf690	norm-exact	high
+p4	003edc30	544	PalettizeMipmaps	src/renderware/core/batextur.c	decomp-C	core	004cf790	norm-exact	high
+p4	003ede50	896	TextureImageReadAndSize	src/renderware/core/batextur.c	decomp-C	core	004cf9b0	norm-exact	high
+p4	003ee1d0	672	TextureDefaultNormalRead	src/renderware/core/batextur.c	decomp-C	core	004cfd30	norm-exact	high
+p4	003ee470	1568	TextureDefaultMipmapRead	src/renderware/core/batextur.c	decomp-C	core	004cffd0	norm-exact	high
+p4	003eea90	80	TextureDefaultRead	src/renderware/core/batextur.c	decomp-C	core	004d05f0	norm-exact	high
+p4	003eeae0	912	TextureRasterDefaultBuildMipmaps	src/renderware/core/batextur.c	decomp-C	core	004d0640	norm-exact	high
+p4	003eee70	240	StringCompare	src/renderware/core/batextur.c	decomp-C	core	004d09d0	norm-exact	high
+p4	003eef60	160	TextureDefaultFind	src/renderware/core/batextur.c	decomp-C	core	004d0ac0	norm-exact	high
+p4	003ef000	32	RwTextureSetMipmapping	src/renderware/core/batextur.c	decomp-C	core	004d0b60	norm-exact	high
+p4	003ef020	32		src/rw/batextur.c	decomp-C	core	004d0b80	norm-exact	high
+p4	003ef040	32	RwTextureSetAutoMipmapping	src/renderware/core/batextur.c	decomp-C	core	004d0ba0	norm-exact	high
+p4	003ef060	32		src/rw/batextur.c	decomp-C	core	004d0bc0	norm-exact	high
+p4	003ef080	80	RwTextureSetRaster	src/renderware/core/batextur.c	decomp-C	core	004d0be0	norm-exact	high
+p4	003ef0d0	224	RwTexDictionaryCreate	src/renderware/core/batextur.c	decomp-C	core	004d0c30	norm-exact	high
+p4	003ef1b0	176	RwTexDictionaryDestroy	src/renderware/core/batextur.c	decomp-C	core	004d0d10	norm-exact	high
+p4	003ef260	128		src/renderware/core/batextur.c	decomp-C	core	004d0dc0	norm-exact	high
+p4	003ef2e0	192		src/renderware/core/batextur.c	decomp-C	core	004d0e40	norm-exact	high
+p4	003ef3a0	208	RwTextureDestroy	src/renderware/core/batextur.c	decomp-C	core	004d0f00	norm-exact	high
+p4	003ef470	160		src/renderware/core/batextur.c	decomp-C	core	004d0fd0	norm-exact	high
+p4	003ef510	160		src/renderware/core/batextur.c	decomp-C	core	004d1070	norm-exact	high
+p4	003ef5b0	96	RwTexDictionaryAddTexture	src/renderware/core/batextur.c	decomp-C	core	004d1110	norm-exact	high
+p4	003ef610	64	RwTexDictionaryRemoveTexture	src/renderware/core/batextur.c	decomp-C	core		none	none
+p4	003ef650	96		src/renderware/core/batextur.c	decomp-C	core	004d1170	norm-exact	high
+p4	003ef6b0	32	RwTexDictionarySetCurrent	src/renderware/core/batextur.c	decomp-C	core	004d11d0	norm-exact	high
+p4	003ef6d0	32	RwTexDictionaryGetCurrent	src/renderware/core/batextur.c	decomp-C	core	004d11f0	norm-exact	high
+p4	003ef6f0	80		src/rw/batextur.c	decomp-C	core	004d1210	norm-exact	high
+p4	003ef740	336	RwTextureRead	src/renderware/core/batextur.c	decomp-C	core	004d1260	norm-exact	high
+p4	003ef890	48	RwTextureRegisterPlugin	src/renderware/core/batextur.c	decomp-C	core	004d13b0	norm-exact-ambig-resolved	medium
+p4	003ef8c0	64	RwTextureRasterGenerateMipmaps	src/renderware/core/batextur.c	decomp-C	core	004d13e0	norm-exact	high
+p4	003ef900	448	_rwTextureClose	src/renderware/core/batextur.c	decomp-C	core	004d1420	norm-exact	high
+p4	003efac0	608	_rwTextureOpen	src/renderware/core/batextur.c	decomp-C	core	004d15e0	norm-exact	high
+p4	003efd20	128	_rwObjectHasFrameSetFrame	src/renderware/core/batypehf.c	decomp-C	core	004d1840	norm-exact	high
+p4	003efda0	64	_rwObjectHasFrameReleaseFrame	src/renderware/core/batypehf.c	decomp-C	core	004d18c0	norm-exact	high
+p4	003efde0	336		src/rw/imrascnv.c	asm/trap	pipe	004d1900	norm-exact	high
+p4	003eff30	480		src/rw/imrascnv.c	override	pipe	004d1a50	norm-exact	high
+p4	003f0110	448	LeafCalcStats	src/rw/imrascnv.c	override	pipe	004d1c30	norm-exact	high
+p4	003f02d0	288	StatsAdd	src/rw/imrascnv.c	override	pipe	004d1df0	norm-exact	high
+p4	003f03f0	288	StatsSub	src/rw/imrascnv.c	override	pipe	004d1f10	norm-exact	high
+p4	003f0510	256	RepresentativeColor	src/rw/imrascnv.c	override	pipe	004d2030	norm-exact	high
+p4	003f0610	448	AllocateToLeaf	src/rw/imrascnv.c	override	pipe	004d2130	norm-exact	high
+p4	003f07d0	1088		src/rw/palquant.c	override	pipe	004d22f0	norm-exact	high
+p4	003f0c10	464	assignindex	src/rw/palquant.c	override	pipe	004d2730	norm-exact	high
+p4	003f0de0	592	addvolume	src/rw/palquant.c	override	pipe	004d2900	norm-exact	high
+p4	003f1030	528	FindBestCut	src/rw/palquant.c	override	pipe	004d2b50	norm-exact	high
+p4	003f1240	368	nCut	src/rw/palquant.c	override	pipe	004d2d60	norm-exact	high
+p4	003f13b0	368	CalcNodeWeights	src/rw/palquant.c	override	pipe	004d2ed0	norm-exact	high
+p4	003f1520	224	CountLeafs	src/rw/palquant.c	override	pipe	004d3040	norm-exact	high
+p4	003f1600	256	ExtractNodes	src/rw/palquant.c	override	pipe	004d3120	norm-exact	high
+p4	003f1700	224	GetIndex	src/rw/palquant.c	override	pipe	004d3220	norm-exact	high
+p4	003f17e0	1280		src/rw/palquant.c	override	pipe	004d3300	norm-exact	high
+p4	003f1ce0	1984		src/rw/palquant.c	override	pipe	004d3800	norm-exact	high
+p4	003f24a0	288		src/rw/palquant.c	override	pipe	004d3fc0	norm-exact	high
+p4	003f25c0	256		src/rw/palquant.c	override	pipe	004d40e0	norm-exact	high
+p4	003f26c0	160		src/rw/palquant.c	override	pipe	004d41e0	norm-exact	high
+p4	003f2760	208	_rwDMAFlushPURef	src/rw/badma.c	asm/trap	pipe	004d4280	norm-exact	high
+p4	003f2830	1184	_rwDMAHandler	src/rw/badma.c	asm/trap	pipe	004d4350	norm-exact	high
+p4	003f2cd0	624	_rwDMAVSYNCHandler	src/rw/badma.c	asm/trap	pipe	004d47f0	norm-exact	high
+p4	003f2f40	912		src/rw/badma.c	asm/trap	pipe	004d4a60	norm-exact	high
+p4	003f32d0	528		src/rw/badma.c	asm/trap	pipe	004d4df0	norm-exact	high
+p4	003f34e0	448		src/rw/badma.c	asm/trap	pipe	004d5000	norm-exact	high
+p4	003f36a0	176		src/rw/badma.c	asm/trap	pipe	004d51c0	norm-exact	high
+p4	003f3750	384		src/rw/badma.c	asm/trap	pipe	004d5270	norm-exact	high
+p4	003f38d0	240		src/rw/badma.c	asm/trap	pipe	004d53f0	norm-exact	high
+p4	003f39c0	1264		src/rw/badma.c	asm/trap	pipe	004d54e0	norm-exact	high
+p4	003f3eb0	1216		src/rw/badma.c	asm/trap	pipe	004d59d0	norm-exact	high
+p4	003f4370	336	_rwDMAOpenVIFPktInline	src/rw/badma.c	asm/trap	pipe	004d5e90	norm-exact	high
+p4	003f44c0	624		src/rw/badma.c	asm/trap	pipe	004d5fe0	norm-exact	high
+p4	003f4730	544		src/rw/badma.c	asm/trap	pipe		near	medium
+p4	003f4950	304		src/rw/badma.c	asm/trap	pipe	004d6470	norm-exact	high
+p4	003f4a80	352		src/rw/badma.c	asm/trap	pipe	004d65a0	norm-exact	high
+p4	003f4be0	176	_rwDMAUnhookPrimitive	src/rw/badma.c	decomp-C	pipe	004d6700	norm-exact	high
+p4	003f4c90	672		src/rw/badma.c	asm/trap	pipe		near	medium
+p4	003f4f30	96		src/rw/badma.c	decomp-C	pipe	004d6a50	norm-exact	high
+p4	003f4f90	96		src/rw/badma.c	decomp-C	pipe	004d6ab0	norm-exact	high
+p4	003f4ff0	80	_rwSkyInitConfigSystem	src/rw/baevent.c	asm/trap	pipe	004d6b10	norm-exact	high
+p4	003f5040	48	_rwSkyFindMSB	src/rw/basky.c	asm/trap	pipe	004d6b60	norm-exact	high
+p4	003f5070	3360	_rwSkySetRenderState	src/rw/basky.c	asm/trap	pipe	004d6b90	norm-exact	high
+p4	003f5d90	1712		src/rw/basky.c	asm/trap	pipe	004d78b0	norm-exact	high
+p4	003f6440	592	RpSkyRenderStateSet	src/rw/basky.c	asm/trap	pipe	004d7f60	norm-exact	high
+p4	003f6690	240	RpSkyRenderStateGet	src/rw/basky.c	asm/trap	pipe	004d81b0	norm-exact	high
+p4	003f6780	96	RpSkySelectDeepZBuffer	src/rw/basky.c	asm/trap	pipe	004d82a0	norm-exact	high
+p4	003f67e0	16	RpSkySelectTrueTSClipper	src/rw/basky.c	asm/trap	pipe		norm-exact-ambiguous	low
+p4	003f67f0	16	RpSkySelectTrueTLClipper	src/rw/basky.c	asm/trap	pipe		norm-exact-ambiguous	low
+p4	003f6800	160	RpSkyTextureSetMipmapK	src/rw/basky.c	asm/trap	pipe	004d8320	norm-exact	high
+p4	003f68a0	112		src/rw/basky.c	asm/trap	pipe		none	none
+p4	003f6910	128	skyReadTexCB	src/rw/basky.c	asm/trap	pipe	004d83c0	norm-exact	high
+p4	003f6990	96		src/rw/basky.c	asm/trap	pipe		norm-prefix	medium
+p4	003f69f0	32	skyGetSizeTexCB	src/rw/basky.c	asm/trap	pipe		none	none
+p4	003f6a10	2496	SkyCameraBeginUpdate	src/rw/basky.c	asm/trap	pipe	004d84c0	norm-exact	high
+p4	003f73d0	192	SkyCameraEndUpdate	src/rw/basky.c	asm/trap	pipe	004d8e80	norm-exact	high
+p4	003f7490	1312		src/rw/basky.c	asm/trap	pipe	004d8f40	norm-exact	high
+p4	003f79b0	176	SkyRasterShowRaster	src/rw/basky.c	asm/trap	pipe		norm-prefix	medium
+p4	003f7a60	16		src/rw/basky.c	asm/trap	pipe		near	medium
+p4	003f7a70	1696	SkyGetRasterFormat	src/rw/basky.c	asm/trap	pipe	004d9520	norm-exact	high
+p4	003f8110	5696	calcOffsets	src/rw/basky.c	asm/trap	pipe	004d9bc0	norm-exact	high
+p4	003f9750	336	skyTransferMinSize	src/rw/basky.c	asm/trap	pipe	004db200	norm-exact	high
+p4	003f98a0	6992	SkyRasterCreate	src/rw/basky.c	asm/trap	pipe		near	medium
+p4	003fb3f0	1088		src/rw/basky.c	asm/trap	pipe		none	none
+p4	003fb830	416	SkyRasterDestroy	src/rw/basky.c	asm/trap	pipe	004dd2e0	norm-exact	high
+p4	003fb9d0	640	SkyRasterLock_32to8	src/rw/basky.c	asm/trap	pipe	004dd480	norm-exact	high
+p4	003fbc50	928	SkyRasterLock_16to4	src/rw/basky.c	asm/trap	pipe	004dd700	norm-exact	high
+p4	003fbff0	656	SkyRasterUnlock_8to32	src/rw/basky.c	asm/trap	pipe	004ddaa0	norm-exact	high
+p4	003fc280	880	SkyRasterUnlock_4to16	src/rw/basky.c	asm/trap	pipe	004ddd30	norm-exact	high
+p4	003fc5f0	3136		src/rw/basky.c	asm/trap	pipe	004de0a0	norm-exact	high
+p4	003fd230	560	SkyRasterUnlock	src/rw/basky.c	asm/trap	pipe	004dece0	norm-exact	high
+p4	003fd460	192	SkyRasterLockPalette	src/rw/basky.c	asm/trap	pipe	004def10	norm-exact	high
+p4	003fd520	272		src/rw/basky.c	asm/trap	pipe		norm-prefix	medium
+p4	003fd630	96		src/rw/basky.c	asm/trap	pipe		none	none
+p4	003fd690	688	writeTEXToStream	src/rw/basky.c	asm/trap	pipe	004df140	norm-exact	high
+p4	003fd940	976	readTEXFromStream	src/rw/basky.c	asm/trap	pipe	004df3f0	norm-exact	high
+p4	003fdd10	176	SkyNativeTextureGetSize	src/rw/basky.c	asm/trap	pipe	004df7c0	norm-exact	high
+p4	003fddc0	352	SkyNativeTextureWrite	src/rw/basky.c	asm/trap	pipe	004df870	norm-exact	high
+p4	003fdf20	720		src/rw/basky.c	asm/trap	pipe		norm-prefix	medium
+p4	003fe1f0	16		src/rw/basky.c	asm/trap	pipe		norm-exact-ambiguous	low
+p4	003fe200	16		src/rw/basky.c	asm/trap	pipe		none	none
+p4	003fe210	272		src/rw/basky.c	asm/trap	pipe	004dfcc0	norm-exact	high
+p4	003fe320	336		src/rw/basky.c	asm/trap	pipe	004dfdd0	norm-exact	high
+p4	003fe470	448		src/rw/basky.c	asm/trap	pipe		near	medium
+p4	003fe630	208		src/rw/basky.c	asm/trap	pipe	004e00e0	norm-exact	high
+p4	003fe700	912		src/rw/basky.c	asm/trap	pipe		near	medium
+p4	003fea90	1744		src/rw/basky.c	asm/trap	pipe	004e0540	norm-exact	high
+p4	003ff160	1104		src/rw/basky.c	asm/trap	pipe		near	medium
+p4	003ff5b0	6928		src/rw/basky.c	asm/trap	pipe		near	medium
+p4	004010c0	912		src/rw/basky.c	asm/trap	pipe	004e2b70	norm-exact	high
+p4	00401450	16		src/rw/basky.c	asm/trap	pipe	004e2f00	norm-exact-ambig-resolved	medium
+p4	00401460	384		src/rw/basky.c	asm/trap	pipe	004e2f10	norm-exact	high
+p4	004015e0	112	_rpSkyDestroyFrameBufferRasters	src/rw/basky.c	asm/trap	pipe	004e3090	norm-exact	high
+p4	00401650	544		src/rw/basky.c	asm/trap	pipe	004e3100	norm-exact	high
+p4	00401870	560		src/rw/basky.c	asm/trap	pipe	004e3320	norm-exact	high
+p4	00401aa0	224		src/rw/basky.c	asm/trap	pipe	004e3550	norm-exact	high
+p4	00401b80	16	RpSkyGetDisplayBufferRaster	src/rw/basky.c	asm/trap	pipe	004e3630	norm-exact-ambig-resolved	medium
+p4	00401b90	2048		src/rw/basky.c	asm/trap	pipe		edited	low
+p4	00402390	128	matrixASMMult	src/rw/baskytran.c	asm/trap	pipe		none	none
+p4	00402410	96	vectorASMMultPointSingle	src/rw/baskytran.c	asm/trap	pipe		none	none
+p4	00402470	160	vectorASMMultPoints	src/rw/baskytran.c	asm/trap	pipe		none	none
+p4	00402510	96	vectorASMMultVectorSingle	src/rw/baskytran.c	asm/trap	pipe		none	none
+p4	00402570	144		src/rw/baskytran.c	asm/trap	pipe		none	none
+p4	00402600	128	_rwSkyRasterFinaliseStart	src/rw/skyblit.c	asm/trap	pipe	004e40b0	norm-exact	high
+p4	00402680	80	_rwSkyRasterInitiateStop	src/rw/skyblit.c	asm/trap	pipe	004e4130	norm-exact	high
+p4	004026d0	672		src/rw/skyblit.c	asm/trap	pipe	004e4180	norm-exact	high
+p4	00402970	320	spriteRGBAZ	src/rw/skyblit.c	asm/trap	pipe	004e4420	norm-exact	high
+p4	00402ab0	352	spriteUV	src/rw/skyblit.c	asm/trap	pipe	004e4560	norm-exact	high
+p4	00402c10	320		src/rw/skyblit.c	asm/trap	pipe	004e46c0	norm-exact	high
+p4	00402d50	656	_rwSkyRasterClearRect	src/rw/skyblit.c	asm/trap	pipe	004e4800	norm-exact	high
+p4	00402fe0	400		src/rw/skyblit.c	asm/trap	pipe	004e4a90	norm-exact	high
+p4	00403170	544		src/rw/skyblit.c	asm/trap	pipe	004e4c20	norm-exact	high
+p4	00403390	80	_rwSkyRasterClear	src/rw/skyblit.c	asm/trap	pipe	004e4e40	norm-exact	high
+p4	004033e0	1360		src/rw/skyblit.c	asm/trap	pipe	004e4e90	norm-exact	high
+p4	00403930	6528	_rwSkyRasterRender	src/rw/skyblit.c	asm/trap	pipe	004e53e0	norm-exact	high
+p4	004052b0	6320	_rwSkyRasterRenderScaled	src/rw/skyblit.c	asm/trap	pipe	004e6d60	norm-exact	high
+p4	00406b60	4208		src/rw/skyblit.c	asm/trap	pipe		near	medium
+p4	00407bd0	64		src/rw/skyconv.c	asm/trap	pipe		none	none
+p4	00407c10	256		src/rw/skyconv.c	asm/trap	pipe		none	none
+p4	00407d10	224		src/rw/skyconv.c	asm/trap	pipe		none	none
+p4	00407df0	512	_rwSkyImageFindRasterFormat	src/rw/skyconv.c	asm/trap	pipe	004e98a0	norm-exact	high
+p4	00407ff0	4448		src/rw/skyconv.c	asm/trap	pipe	004e9aa0	norm-exact	high
+p4	00409150	3040		src/rw/skyconv.c	asm/trap	pipe	004eac00	norm-exact	high
+p4	00409d30	224	SkyRasterPalQuantImage	src/rw/skyconv.c	asm/trap	pipe	004eb7e0	norm-exact	high
+p4	00409e10	640	SkyRasterSetImageNormalPalettised	src/rw/skyconv.c	asm/trap	pipe	004eb8c0	norm-exact	high
+p4	0040a090	1136	SkyRasterSetImageNormal	src/rw/skyconv.c	asm/trap	pipe	004ebb40	norm-exact	high
+p4	0040a500	336	_rwSkyRasterSetImage	src/rw/skyconv.c	asm/trap	pipe	004ebfb0	norm-exact	high
+p4	0040a650	432		src/rw/skyinst.c	asm/trap	pipe		near	medium
+p4	0040a800	528		src/rw/skyinst.c	asm/trap	pipe		near	medium
+p4	0040aa10	80		src/rw/skyinst.c	asm/trap	pipe		near	medium
+p4	0040aa60	912		src/rw/skyinst.c	asm/trap	pipe		near	medium
+p4	0040adf0	448		src/rw/skyinst.c	asm/trap	pipe		near	medium
+p4	0040afb0	96	SkyIm2DRenderLine	src/rw/skyinst.c	asm/trap	pipe	004eca60	norm-exact	high
+p4	0040b010	544		src/rw/skyinst.c	asm/trap	pipe		near	medium
+p4	0040b230	96	SkyIm2DRenderTriangle	src/rw/skyinst.c	asm/trap	pipe	004ecce0	norm-exact	high
+p4	0040b290	656		src/rw/skyinst.c	asm/trap	pipe		near	medium
+p4	0040b520	656		src/rw/skyinst.c	asm/trap	pipe		near	medium
+p4	0040b7b0	784		src/rw/skyinst.c	asm/trap	pipe		near	medium
+p4	0040bac0	800		src/rw/skyinst.c	asm/trap	pipe		near	medium
+p4	0040bde0	784		src/rw/skyinst.c	asm/trap	pipe		near	medium
+p4	0040c0f0	128	SkyIm2DRenderPrimitive	src/rw/skyinst.c	asm/trap	pipe	004edba0	norm-exact	high
+p4	0040c170	688		src/rw/skyinst.c	asm/trap	pipe		near	medium
+p4	0040c420	688		src/rw/skyinst.c	asm/trap	pipe		near	medium
+p4	0040c6d0	816		src/rw/skyinst.c	asm/trap	pipe		near	medium
+p4	0040ca00	864		src/rw/skyinst.c	asm/trap	pipe		near	medium
+p4	0040cd60	832		src/rw/skyinst.c	asm/trap	pipe		near	medium
+p4	0040d0a0	112	SkyIm2DRenderIndexedPrimitive	src/rw/skyinst.c	asm/trap	pipe	004eeb50	norm-exact	high
+p4	0040d110	80		src/rw/skyinst.c	asm/trap	pipe	004eebc0	norm-exact	high
+p4	0040d160	16		src/rw/skyinst.c	asm/trap	pipe	004eec10	norm-exact-ambig-resolved	medium
+p4	0040d170	1024		src/rw/skyinst.c	asm/trap	pipe	004eec20	norm-exact	high
+p4	0040d570	432		src/rw/skyinst.c	asm/trap	pipe		near	medium
+p4	0040d720	880		src/rw/texcache.c	asm/trap	pipe	004ef1d0	norm-exact	high
+p4	0040da90	560		src/rw/texcache.c	asm/trap	pipe		near	medium
+p4	0040dcc0	640		src/rw/texcache.c	asm/trap	pipe		near	medium
+p4	0040df40	16		src/rw/texcache.c	decomp-C	pipe		norm-exact-ambiguous	low
+p4	0040df50	2272		src/rw/texcache.c	asm/trap	pipe	004efa00	norm-exact	high
+p4	0040e830	1712		src/rw/texcache.c	asm/trap	pipe		near	medium
+p4	0040eee0	320		src/rw/texcache.c	asm/trap	pipe		near	medium
+p4	0040f020	400		src/rw/texcache.c	asm/trap	pipe	004f0ad0	norm-exact	high
+p4	0040f1b0	16		src/rw/texcache.c	decomp-C	pipe	004f0c60	norm-exact-ambig-resolved	medium
+p4	0040f1c0	704		src/rw/texcache.c	asm/trap	pipe	004f0c70	norm-exact	high
+p4	0040f480	240	RpSkyTexCacheAccessSpeculate	src/rw/texcache.c	asm/trap	pipe	004f0f30	norm-exact	high
+p4	0040f570	1312	RpSkyTexCacheAccessRaster	src/rw/texcache.c	asm/trap	pipe	004f1020	norm-exact	high
+p4	0040fa90	576	RpSkyTexCacheReleaseRaster	src/rw/texcache.c	asm/trap	pipe		near	medium
+p4	0040fcd0	944	RpSkyTexCacheRasterLock	src/rw/texcache.c	override	pipe		near	medium
+p4	00410080	736	RpSkyTexCacheRestore	src/rw/texcache.c	asm/trap	pipe	004f1b30	norm-exact	high
+p4	00410360	16		src/rw/texcache.c	decomp-C	pipe	004f1e10	norm-exact-ambig-resolved	medium
+p4	00410370	32	RpSkyTexGetTex0	src/rw/texcache.c	decomp-C	pipe	004f1e20	norm-exact	high
+p4	00410390	144	RpSkyTexCalcTex1	src/rw/texcache.c	asm/trap	pipe	004f1e40	norm-exact	high
+p4	00410420	176	RwIm3DTransform	src/renderware/p2/baim3d.c	override	pipe	004f1ed0	norm-exact	high
+p4	004104d0	80	RwIm3DEnd	src/renderware/p2/baim3d.c	override	pipe	004f1f80	norm-exact	high
+p4	00410520	384	RwIm3DRenderIndexedPrimitive	src/renderware/p2/baim3d.c	override	pipe	004f1fd0	norm-exact	high
+p4	004106a0	352	RwIm3DRenderPrimitive	src/renderware/p2/baim3d.c	override	pipe	004f2150	norm-exact	high
+p4	00410800	304	RwIm3DRenderTriangle	src/renderware/p2/baim3d.c	override	pipe		none	none
+p4	00410930	272	RwIm3DRenderLine	src/renderware/p2/baim3d.c	override	pipe	004f22b0	norm-exact	high
+p4	00410a40	112	RwIm3DSetTransformPipeline	src/renderware/p2/baim3d.c	decomp-C	pipe	004f23c0	norm-exact	high
+p4	00410ab0	736	RwIm3DSetRenderPipeline	src/renderware/p2/baim3d.c	decomp-C	pipe	004f2430	norm-exact	high
+p4	00410d90	96	_rwIm3DClose	src/renderware/p2/baim3d.c	decomp-C	pipe	004f2730	norm-exact	high
+p4	00410df0	224	_rwIm3DOpen	src/renderware/p2/baim3d.c	decomp-C	pipe	004f2790	norm-exact	high
+p4	00410ed0	48	_rwRenderPipelineOpen	src/renderware/p2/bapipe.c	decomp-C	pipe	004f2870	norm-exact	high
+p4	00410f00	48	_rwRenderPipelineClose	src/renderware/p2/bapipe.c	decomp-C	pipe	004f28a0	norm-exact-ambig-resolved	medium
+p4	00410f30	16		src/rw/bapipe.c	decomp-C	pipe	004f28d0	norm-exact-ambig-resolved	medium
+p4	00410f40	16		src/rw/bapipe.c	decomp-C	pipe	004f28e0	norm-exact-ambig-resolved	medium
+p4	00410f50	160	_rxPacketDestroy	src/renderware/p2/p2altmdl.c	decomp-C	pipe	004f28f0	norm-exact	high
+p4	00410ff0	112	_rxPipelineClose	src/renderware/p2/p2core.c	decomp-C	pipe	004f2990	norm-exact	high
+p4	00411060	208	_rxPipelineOpen	src/renderware/p2/p2core.c	decomp-C	pipe	004f2a00	norm-exact	high
+p4	00411130	912	PipelineNodeDestroy	src/renderware/p2/p2core.c	decomp-C	pipe	004f2ad0	norm-exact	high
+p4	004114c0	16		src/rw/p2core.c	asm/trap	pipe	004f2e60	norm-exact-ambig-resolved	medium
+p4	004114d0	256	RxPipelineExecute	src/renderware/p2/p2core.c	decomp-C	pipe	004f2e70	norm-exact	high
+p4	004115d0	160	RxPipelineCreate	src/renderware/p2/p2core.c	decomp-C	pipe	004f2f70	norm-exact	high
+p4	00411670	208	_rxPipelineDestroy	src/renderware/p2/p2core.c	decomp-C	pipe	004f3010	norm-exact	high
+p4	00411740	112		src/rw/badevice.c	asm/trap	pipe	004f30e0	norm-exact	high
+p4	004117b0	112		src/rw/badevice.c	asm/trap	pipe	004f3150	norm-exact	high
+p4	00411820	160		src/renderware/p2/p2define.c	decomp-C	pipe	004f31c0	norm-exact	high
+p4	004118c0	432	ReallocAndFixupSuperBlock	src/renderware/p2/p2define.c	decomp-C	pipe	004f3260	norm-exact	high
+p4	00411a70	624	LockPipelineExpandData	src/renderware/p2/p2define.c	decomp-C	pipe	004f3410	norm-exact	high
+p4	00411ce0	512	_NodeCreate	src/renderware/p2/p2define.c	decomp-C	pipe	004f3680	norm-exact	high
+p4	00411ee0	240	PipelineTallyInputs	src/renderware/p2/p2define.c	decomp-C	pipe	004f3880	norm-exact	high
+p4	00411fd0	1008		src/rw/p2define.c	asm/trap	pipe	004f3970	norm-exact	high
+p4	004123c0	352	PipelineUnlockTopSort	src/renderware/p2/p2define.c	decomp-C	pipe	004f3d60	norm-exact	high
+p4	00412520	176	RxPipelineNodeCreateInitData	src/renderware/p2/p2define.c	decomp-C	pipe	004f3ec0	norm-exact	high
+p4	004125d0	16		src/rw/p2define.c	asm/trap	pipe	004f3f70	norm-exact	high
+p4	004125e0	1728		src/promoted/code1_0041.c	override	pipe	004f3f80	norm-exact	high
+p4	00412ca0	496		src/promoted/code1_0041.c	override	pipe	004f4640	norm-exact	high
+p4	00412e90	288		src/promoted/code1_0041.c	override	pipe	004f4830	norm-exact	high
+p4	00412fb0	736		src/promoted/code1_0041.c	override	pipe	004f4950	norm-exact	high
+p4	00413290	192		src/promoted/code1_0041.c	override	pipe	004f4c30	norm-exact	high
+p4	00413350	192		src/promoted/code1_0041.c	override	pipe	004f4cf0	norm-exact	high
+p4	00413410	560		src/promoted/code1_0041.c	override	pipe	004f4db0	norm-exact	high
+p4	00413640	192		src/promoted/code1_0041.c	decomp-C	pipe	004f4fe0	norm-exact	high
+p4	00413700	1152		src/promoted/code1_0041.c	override	pipe	004f50a0	norm-exact	high
+p4	00413b80	720		src/promoted/code1_0041.c	override	pipe	004f5520	norm-exact	high
+p4	00413e50	672		src/promoted/code1_0041.c	override	pipe	004f57f0	norm-exact	high
+p4	004140f0	240		src/promoted/code1_0041.c	override	pipe	004f5a90	norm-exact	high
+p4	004141e0	208		src/promoted/code1_0041.c	override	pipe	004f5b80	norm-exact	high
+p4	004142b0	224		src/promoted/code1_0041.c	override	pipe	004f5c50	norm-exact	high
+p4	00414390	96		src/promoted/code1_0041.c	decomp-C	pipe	004f5d30	norm-exact	high
+p4	004143f0	944		src/promoted/code1_0041.c	override	pipe	004f5d90	norm-exact	high
+p4	004147a0	128		src/promoted/code1_0041.c	override	pipe	004f6140	norm-exact	high
+p4	00414820	272		src/promoted/code1_0041.c	override	pipe	004f61c0	norm-exact	high
+p4	00414930	256		src/promoted/code1_0041.c	override	pipe	004f62d0	norm-exact	high
+p4	00414a30	288		src/promoted/code1_0041.c	override	pipe	004f63d0	norm-exact	high
+p4	00414b50	192		src/promoted/code1_0041.c	override	pipe	004f64f0	norm-exact	high
+p4	00414c10	512		src/promoted/code1_0041.c	override	pipe	004f65b0	norm-exact	high
+p4	00414e10	224		src/promoted/code1_0041.c	override	pipe	004f67b0	norm-exact	high
+p4	00414ef0	224		src/promoted/code1_0041.c	override	pipe	004f6890	norm-exact	high
+p4	00414fd0	160	void	src/promoted/code1_0041.c	override	pipe	004f6970	norm-exact	high
+p4	00415070	320		src/promoted/code1_0041.c	override	pipe	004f6a10	norm-exact	high
+p4	004151b0	400		src/promoted/code1_0041.c	asm/trap	pipe	004f6b50	norm-exact	high
+p4	00415340	576		src/promoted/code1_0041.c	asm/trap	pipe	004f6ce0	norm-exact	high
+p4	00415580	352		src/promoted/code1_0041.c	asm/trap	pipe	004f6f20	norm-exact	high
+p4	004156e0	576		src/promoted/code1_0041.c	asm/trap	pipe	004f7080	norm-exact	high
+p4	00415920	16		src/promoted/code1_0041.c	decomp-C	pipe		norm-exact-ambiguous	low
+p4	00415930	16		src/promoted/code1_0041.c	decomp-C	pipe		norm-exact-ambiguous	low
+p4	00415940	16		src/promoted/code1_0041.c	decomp-C	pipe		norm-exact-ambiguous	low
+p4	00415950	16		src/promoted/code1_0041.c	decomp-C	pipe		norm-exact-ambiguous	low
+p4	00415960	368		src/promoted/code1_0041.c	asm/trap	pipe		edited	low
+p4	00415ad0	240		src/promoted/code1_0041.c	override	pipe		none	none
+p4	00415bc0	2528	RpHAnimCompressedKeyFrameInterpolate	src/promoted/code1_0041.c	override	pipe	004f7560	norm-exact	high
+p4	004165a0	1568		src/promoted/code1_0041.c	override	pipe	004f7f40	norm-exact-ambig-resolved	medium
+p4	00416bc0	304	RpHAnimCompressedKeyFrameStreamRead	src/promoted/code1_0041.c	override	pipe	004f8560	norm-exact	high
+p4	00416cf0	256		src/promoted/code1_0041.c	override	pipe		norm-prefix	medium
+p4	00416df0	32		src/promoted/code1_0041.c	override	pipe		none	none
+p4	00416e10	1280		src/promoted/code1_0041.c	override	pipe		edited	low
+p4	00417310	352		src/promoted/code1_0041.c	override	pipe		none	none
+p4	00417470	160		src/promoted/code1_0041.c	override	pipe	004f8e10	norm-exact	high
+p4	00417510	400	sceGsResetGraph	src/promoted/code1_0041.c	asm/trap	core	004f8eb0	norm-exact	high
+p4	004176a0	16		src/promoted/code1_0041.c	decomp-C	core	004f9040	norm-exact-ambig-resolved	medium
+p4	004176b0	104		src/promoted/code1_0041.c	asm/trap	core	004f9050	norm-exact	high
+p4	00417718	160		src/promoted/code1_0041.c	asm/trap	core	004f90b8	norm-exact	high
+p4	004177b8	16	_GetGsDxDyOffset	src/promoted/code1_0041.c	asm/trap	core	004f9158	norm-exact	high
+p4	00417b40	192	sceGsPutDispEnv	src/promoted/code1_0041.c	asm/trap	core	004f94e0	norm-exact	high
+p4	00417c00	200	sceGszbufaddr	src/promoted/code1_0041.c	asm/trap	core	004f95a0	norm-exact	high
+p4	00417cc8	488	sceGsSetDefDrawEnv	src/promoted/code1_0041.c	asm/trap	core	004f9668	norm-exact	high
+p4	00417eb0	232		src/promoted/code1_0041.c	asm/trap	core	004f9850	norm-exact	high
+p4	00417f98	152		src/promoted/code1_0041.c	asm/trap	core	004f9938	norm-exact	high
+p4	00418030	792		src/promoted/code1_0041.c	asm/trap	core	004f99d0	norm-exact	high
+p4	00418348	320	sceGsSetDefStoreImage	src/promoted/code1_0041.c	asm/trap	core	004f9ce8	norm-exact	high
+p4	00418488	1680		src/promoted/code1_0041.c	asm/trap	core	004f9e28	norm-exact	high
+p4	00418b18	160		src/promoted/code1_0041.c	override	core	004fa4b8	norm-exact	high
+p4	00418bb8	480	sceGsSetDefDrawEnv2	src/promoted/code1_0041.c	asm/trap	core	004fa558	norm-exact	high
+p4	00418d98	96	sceGsSwapDBuffDc	src/promoted/code1_0041.c	asm/trap	core	004fa738	norm-exact	high
+p4	00418df8	112		src/promoted/code1_0041.c	asm/trap	core	004fa798	norm-exact	high
+p4	00418e68	136		src/promoted/code1_0041.c	asm/trap	core	004fa808	norm-exact	high
+p4	00418ef0	40	CheckAddress	src/promoted/code1_0041.c	asm/trap	core	004fa890	norm-exact	high
+p4	00418f18	56	memclr	src/promoted/code1_0041.c	asm/trap	core	004fa8b8	norm-exact	high
+p4	00418f50	40		src/promoted/code1_0041.c	asm/trap	core	004fa8f0	norm-exact	high
+p4	00418f78	224		src/promoted/code1_0041.c	asm/trap	core	004fa918	norm-exact	high
+p4	00419230	56		src/promoted/code1_0041.c	asm/trap	core	004fabd0	norm-exact	high
+p4	00419268	24	sceDmaPutStallAddr	src/promoted/code1_0041.c	asm/trap	core	004fac08	norm-exact	high
+p4	00419280	104	sceDmaSend	src/promoted/code1_0041.c	asm/trap	core	004fac20	norm-exact	high
+p4	004192e8	120	sceDmaSendN	src/promoted/code1_0041.c	asm/trap	core	004fac88	norm-exact	high
+p4	00419360	120	sceDmaSendI	src/promoted/code1_0041.c	asm/trap	core	004fad00	norm-exact	high
+p4	004193d8	72	sceDmaRecv	src/promoted/code1_0041.c	asm/trap	core	004fad78	norm-exact	high
+p4	00419420	128	sceDmaRecvN	src/promoted/code1_0041.c	asm/trap	core	004fadc0	norm-exact	high
+p4	004194a0	128	sceDmaRecvI	src/promoted/code1_0041.c	asm/trap	core	004fae40	norm-exact	high
+p4	00419520	56	sceDmaSync	src/promoted/code1_0041.c	decomp-C	core	004faec0	norm-exact	high
+p4	00419558	56	sceDmaWatch	src/promoted/code1_0041.c	decomp-C	core	004faef8	norm-exact	high
+p4	00419640	392	_dualPrimeVector	src/promoted/code1_0041.c	asm/trap	core	004fafe0	norm-exact	high
+p4	00419ed0	592		src/promoted/code1_0041.c	asm/trap	core	004fb870	norm-exact	high
+p4	0041a120	1160		src/promoted/code1_0041.c	asm/trap	core	004fbac0	norm-exact	high
+p4	0041a5a8	544		src/promoted/code1_0041.c	asm/trap	core	004fbf48	norm-exact	high
+p4	0041a7c8	576		src/promoted/code1_0041.c	asm/trap	core	004fc168	norm-exact	high
+p4	0041aa08	816		src/promoted/code1_0041.c	asm/trap	core	004fc3a8	norm-exact	high
+p4	0041ad38	1064	_motionVector	src/promoted/code1_0041.c	asm/trap	core	004fc6d8	norm-exact	high
+p4	0041b160	416	_motionVectors	src/promoted/code1_0041.c	asm/trap	core	004fcb00	norm-exact	high
+p4	0041b300	1368		src/promoted/code1_0041.c	asm/trap	core	004fcca0	norm-exact	high
+p4	0041b9d0	360	_sceMpegWaitIpuIdle	src/promoted/code1_0041.c	asm/trap	core	004fd370	norm-exact	high
+p4	0041bb38	384	_sceMpegWaitIpuIdle64	src/promoted/code1_0041.c	asm/trap	core	004fd4d8	norm-exact	high
+p4	0041bcb8	232	_sceMpegNextBit	src/promoted/code1_0041.c	asm/trap	core	004fd658	norm-exact	high
+p4	0041bda0	144	_sceMpegPeepBit	src/promoted/code1_0041.c	asm/trap	core	004fd740	norm-exact	high
+p4	0041be30	152	_sceMpegFlushBuf	src/promoted/code1_0041.c	asm/trap	core	004fd7d0	norm-exact	high
+p4	0041bec8	56		src/promoted/code1_0041.c	asm/trap	core	004fd868	norm-exact-ambig-resolved	medium
+p4	0041bf00	8		src/promoted/code1_0041.c	decomp-C	core	004fd8a0	norm-exact-ambig-resolved	medium
+p4	0041bf08	192		src/promoted/code1_0041.c	asm/trap	core	004fd8a8	norm-exact	high
+p4	0041bfc8	240	_copyAddRefImage	src/promoted/code1_0041.c	asm/trap	core	004fd968	norm-exact	high
+p4	0041c0b8	192	_copyRefImage	src/promoted/code1_0041.c	asm/trap	core	004fda58	norm-exact	high
+p4	0041cfe8	160	receiveDataFromIPU	src/promoted/code1_0041.c	asm/trap	core	004fe988	norm-exact	high
+p4	0041d088	416		src/promoted/code1_0041.c	asm/trap	core	004fea28	norm-exact	high
+p4	0041d228	792	_initSeq	src/promoted/code1_0041.c	asm/trap	core	004febc8	norm-exact	high
+p4	0041d540	688		src/promoted/code1_0041.c	asm/trap	core	004feee0	norm-exact	high
+p4	0041d7f0	160	_groupOfPicturesHeader	src/promoted/code1_0041.c	asm/trap	core	004ff190	norm-exact	high
+p4	0041d890	328	_pictureHeader	src/promoted/code1_0041.c	asm/trap	core	004ff230	norm-exact	high
+p4	0041d9d8	320		src/promoted/code1_0041.c	asm/trap	core	004ff378	norm-exact	high
+p4	0041de28	464		src/promoted/code1_0041.c	asm/trap	core	004ff7c8	norm-exact	high
+p4	0041dff8	56		src/promoted/code1_0041.c	asm/trap	core	004ff998	norm-exact-ambig-resolved	medium
+p4	0041e030	8		src/promoted/code1_0041.c	decomp-C	core	004ff9d0	norm-exact-ambig-resolved	medium
+p4	0041e038	344	_sceMpegNextHeader	src/promoted/code1_0041.c	asm/trap	core	004ff9d8	norm-exact	high
+p4	0041e190	8		src/promoted/code1_0041.c	decomp-C	core	004ffb30	norm-exact	high
+p4	0041e198	80	flushByteBoundary	src/promoted/code1_0041.c	asm/trap	core	004ffb38	norm-exact	high
+p4	0041e1e8	144	_sequenceDisplayExtension	src/promoted/code1_0041.c	asm/trap	core	004ffb88	norm-exact	high
+p4	0041e278	152	_copyrightExtension	src/promoted/code1_0041.c	asm/trap	core	004ffc18	norm-exact	high
+p4	0041e310	248	_pictureDisplayExtension	src/promoted/code1_0041.c	asm/trap	core	004ffcb0	norm-exact	high
+p4	0041e408	208		src/promoted/code1_0041.c	asm/trap	core	004ffda8	norm-exact	high
+p4	0041e4d8	568		src/promoted/code1_0041.c	asm/trap	core	004ffe78	norm-exact	high
+p4	0041e710	256	_sendDataToIPU	src/promoted/code1_0041.c	asm/trap	core	005000b0	norm-exact	high
+p4	0041e810	200	_clearEach	src/promoted/code1_0041.c	asm/trap	core	005001b0	norm-exact	high
+p4	0041e8d8	440		src/promoted/code1_0041.c	asm/trap	core	00500278	norm-exact	high
+p4	0041ea90	696	_updateRefImage	src/promoted/code1_0041.c	asm/trap	core	00500430	norm-exact	high
+p4	0041ed48	368	_decodeOrSkipFrame	src/promoted/code1_0041.c	asm/trap	core	005006e8	norm-exact	high
+p4	0041eeb8	456	_decodeOrSkipField	src/promoted/code1_0041.c	asm/trap	core	00500858	norm-exact	high
+p4	0041f178	72	sceMpegGetPicture	src/promoted/code1_0041.c	asm/trap	core	00500b18	norm-exact	high
+p4	0041f1c0	72	sceMpegGetPictureRAW8	src/promoted/code1_0041.c	asm/trap	core	00500b60	norm-exact	high
+p4	0041f208	16	sceMpegGetPictureAbort	src/rw/rwcore.c	asm/trap	core	00500ba8	norm-exact	high
+p4	0041f2f0	56	sceMpegAddCallback	src/promoted/code1_0041.c	asm/trap	core	00500c90	norm-exact	high
+p4	0041f370	120	_sceMpegDispatchMpegCallback	src/promoted/code1_0041.c	asm/trap	core	00500d10	norm-exact	high
+p4	0041f3e8	120	_sceMpegDispatchMpegCbNodata	src/promoted/code1_0041.c	asm/trap	core	00500d88	norm-exact	high
+p4	0041f460	72	_decodeOrSkip	src/promoted/code1_0041.c	asm/trap	core	00500e00	norm-exact	high
+p4	0041f4a8	88	sceMpegClearRefBuff	src/promoted/code1_0041.c	asm/trap	core	00500e48	norm-exact	high
+p4	0041f500	80	sceMpegGetPictureRAW8xy	src/promoted/code1_0041.c	asm/trap	core	00500ea0	norm-exact	high
+p4	0041f550	24	sceMpegSetDefaultPtsGap	src/promoted/code1_0041.c	asm/trap	core	00500ef0	norm-exact	high
+p4	0041f568	24	sceMpegResetDefaultPtsGap	src/promoted/code1_0041.c	decomp-C	core	00500f08	norm-exact	high
+p4	0041f580	16	sceMpegSetImageBuff	src/promoted/code1_0041.c	decomp-C	core	00500f20	norm-exact	high
+p4	0041f590	16	sceMpegDispWidth	src/promoted/code1_0041.c	asm/trap	core	00500f30	norm-exact	high
+p4	0041f5a0	16	sceMpegDispHeight	src/promoted/code1_0041.c	asm/trap	core	00500f40	norm-exact	high
+p4	0041f5d0	16	_sceMpegSetBrokenLink	src/promoted/code1_0041.c	decomp-C	core	00500f70	norm-exact	high
+p4	0041f5e0	24	_sceMpegSetPtm	src/promoted/code1_0041.c	asm/trap	core	00500f80	norm-exact	high
+p4	0041f5f8	208		src/promoted/code1_0041.c	asm/trap	core	00500f98	norm-exact	high
+p4	0041f6c8	24	_sceMpegAlalcInit	src/promoted/code1_0041.c	decomp-C	core	00501068	norm-exact	high
+p4	0041f6e0	16	_sceMpegAlalcSetDynamic	src/rw/rwcore.c	asm/trap	core	00501080	norm-exact	high
+p4	0041f6f0	16	_sceMpegAlalcFree	src/rw/rwcore.c	asm/trap	core	00501090	norm-exact	high
+p4	0041f788	40		src/promoted/code1_0041.c	asm/trap	core	00501128	norm-exact-ambig-resolved	medium
+p4	0041f7b0	40		src/promoted/code1_0041.c	asm/trap	core	00501150	norm-exact-ambig-resolved	medium
+p4	0041f7d8	656	_cpr8	src/promoted/code1_0041.c	asm/trap	core	00501178	norm-exact	high
+p4	0041fa68	704		src/promoted/code1_0041.c	asm/trap	core	00501408	norm-exact	high
+p4	0041fd28	1056		src/promoted/code1_0041.c	asm/trap	core	005016c8	norm-exact	high
+p4	00420148	192		src/promoted/code1_0042.c	asm/trap	core	00501ae8	norm-exact	high
+p4	00420208	144	_sceMpegOutputFrame	src/promoted/code1_0042.c	asm/trap	core	00501ba8	norm-exact	high
+p4	00420298	448		src/promoted/code1_0042.c	asm/trap	core	00501c38	norm-exact	high
+p4	00420b50	16		src/promoted/code1_0042.c	decomp-C	core	005024f0	norm-exact-ambig-resolved	medium
+p4	00420b60	160	_sceMpegStopIpuDma	src/promoted/code1_0042.c	asm/trap	core	00502500	norm-exact	high
+p4	00420c00	200		src/promoted/code1_0042.c	asm/trap	core	005025a0	norm-exact	high
+p4	00420cc8	88	_sceMpegError	src/promoted/code1_0042.c	asm/trap	core	00502668	norm-exact	high
+p4	00420d20	64	_sceMpegError1	src/promoted/code1_0042.c	asm/trap	core	005026c0	norm-exact	high
+p4	00420d60	120	setD3_CHCR	src/promoted/code1_0042.c	asm/trap	core	00502700	norm-exact-ambig-resolved	medium
+p4	00420dd8	120		src/promoted/code1_0042.c	asm/trap	core	00502778	norm-exact-ambig-resolved	medium
+p4	00420e50	232	sceIpuStopDMA	src/promoted/code1_0042.c	asm/trap	core	005027f0	norm-exact	high
+p4	00420f38	336	sceIpuRestartDMA	src/promoted/code1_0042.c	asm/trap	core	005028d8	norm-exact	high
+p4	00421088	104	sceIpuSync	src/promoted/code1_0042.c	asm/trap	core	00502a28	norm-exact	high
+p4	004210f0	120		src/promoted/code1_0042.c	asm/trap	core	00502a90	norm-exact-ambig-resolved	medium
+p4	004214e0	16	RemoveIntcHandler	src/promoted/code1_0042.c	asm/trap	core	00502e60	norm-exact	high
+p4	00421510	16	RemoveDmacHandler	src/promoted/code1_0042.c	asm/trap	core	00502e90	norm-exact	high
+p4	00421520	16	_EnableIntc	src/promoted/code1_0042.c	asm/trap	core	00502ea0	norm-exact	high
+p4	00421530	16	_DisableIntc	src/promoted/code1_0042.c	asm/trap	core	00502eb0	norm-exact	high
+p4	00421540	16	_EnableDmac	src/promoted/code1_0042.c	asm/trap	core	00502ec0	norm-exact	high
+p4	00421580	16	_iEnableIntc	src/promoted/code1_0042.c	asm/trap	core	00502f00	norm-exact	high
+p4	00421590	16	_iDisableIntc	src/promoted/code1_0042.c	asm/trap	core	00502f10	norm-exact	high
+p4	004215a0	16	_iEnableDmac	src/promoted/code1_0042.c	asm/trap	core	00502f20	norm-exact	high
+p4	004215e0	16		src/promoted/code1_0042.c	asm/trap	core	00502f60	norm-exact	high
+p4	004215f0	16		src/promoted/code1_0042.c	asm/trap	core	00502f70	norm-exact	high
+p4	00421620	16	ExitDeleteThread	src/promoted/code1_0042.c	asm/trap	core	00502fa0	norm-exact	high
+p4	00421670	16		src/promoted/code1_0042.c	asm/trap	core	00502ff0	norm-exact	high
+p4	00421680	16	iChangeThreadPriority	src/promoted/code1_0042.c	asm/trap	core	00503000	norm-exact	high
+p4	004216d0	16		src/promoted/code1_0042.c	asm/trap	core	00503050	norm-exact	high
+p4	004216e0	16		src/promoted/code1_0042.c	asm/trap	core	00503060	norm-exact	high
+p4	004216f0	16	iReferThreadStatus	src/promoted/code1_0042.c	asm/trap	core	00503070	norm-exact	high
+p4	00421700	16		src/promoted/code1_0042.c	asm/trap	core	00503080	norm-exact	high
+p4	00421710	16	WakeupThread	src/promoted/code1_0042.c	asm/trap	core	00503090	norm-exact	high
+p4	00421750	16		src/promoted/code1_0042.c	asm/trap	core	005030d0	norm-exact	high
+p4	00421760	16	_iSuspendThread	src/promoted/code1_0042.c	asm/trap	core	005030e0	norm-exact	high
+p4	004217e0	16		src/promoted/code1_0042.c	asm/trap	core	00503160	norm-exact	high
+p4	004217f0	16		src/promoted/code1_0042.c	asm/trap	core	00503170	norm-exact	high
+p4	00421800	16		src/promoted/code1_0042.c	asm/trap	core	00503180	norm-exact	high
+p4	00421810	16		src/promoted/code1_0042.c	asm/trap	core	00503190	norm-exact	high
+p4	00421820	16		src/promoted/code1_0042.c	asm/trap	core	005031a0	norm-exact	high
+p4	00421880	16	SetOsdConfigParam	src/promoted/code1_0042.c	asm/trap	core	00503200	norm-exact	high
+p4	00421ba0	16		src/promoted/code1_0042.c	asm/trap	core	00503520	norm-exact	high
+p4	00421bb0	16	isceSifSetDma	src/promoted/code1_0042.c	asm/trap	core	00503530	norm-exact	high
+p4	00421bc0	16	sceSifSetDChain	src/promoted/code1_0042.c	asm/trap	core	00503540	norm-exact	high
+p4	00421bd0	16	isceSifSetDChain	src/promoted/code1_0042.c	asm/trap	core	00503550	norm-exact	high
+p4	00421be0	16	sceSifSetReg	src/promoted/code1_0042.c	asm/trap	core	00503560	norm-exact	high
+p4	00421bf0	16	sceSifGetReg	src/promoted/code1_0042.c	asm/trap	core	00503570	norm-exact	high
+p4	00421c00	16	_ExecOSD	src/promoted/code1_0042.c	asm/trap	core	00503580	norm-exact	high
+p4	00421c40	16	GetMemorySize	src/promoted/code1_0042.c	asm/trap	core	005035c0	norm-exact	high
+p4	00421c50	16	_InitTLB	src/promoted/code1_0042.c	asm/trap	core	005035d0	norm-exact	high
+p4	00421c60	16		src/promoted/code1_0042.c	decomp-C	core	005035e0	norm-exact-ambig-resolved	medium
+p4	00421c70	144	VSync	src/promoted/code1_0042.c	decomp-C	core	005035f0	norm-exact	high
+p4	00421d00	168	VSync2	src/promoted/code1_0042.c	decomp-C	core	00503680	norm-exact	high
+p4	00421da8	128		src/promoted/code1_0042.c	decomp-C	core	00503728	norm-exact	high
+p4	00421e28	120		src/promoted/code1_0042.c	decomp-C	core	005037a8	norm-exact	high
+p4	00421ea0	40		src/promoted/code1_0042.c	asm/trap	core	00503820	norm-exact-ambig-resolved	medium
+p4	00421ee0	176		src/promoted/code1_0042.c	asm/trap	core	00503860	norm-exact	high
+p4	00421f98	24	fstat		decomp-C	core	00503918	norm-exact	high
+p4	00421fb8	40	kill	src/promoted/code1_0042.c	decomp-C	core	00503938	norm-exact	high
+p4	00422030	168	_sceSDC	src/promoted/code1_0042.c	asm/trap	core	005039b0	norm-exact	high
+p4	00422170	168	_sceIDC	src/promoted/code1_0042.c	asm/trap	core	00503af0	norm-exact	high
+p4	004222b0	16	QueryIntrContext		override	core	00503c30	norm-exact	high
+p4	004222c0	104		src/promoted/code1_0042.c	asm/trap	core	00503c40	norm-exact-ambig-resolved	medium
+p4	00422328	104		src/promoted/code1_0042.c	asm/trap	core	00503ca8	norm-exact-ambig-resolved	medium
+p4	00422390	104		src/promoted/code1_0042.c	asm/trap	core	00503d10	norm-exact-ambig-resolved	medium
+p4	004223f8	104		src/promoted/code1_0042.c	asm/trap	core	00503d78	norm-exact-ambig-resolved	medium
+p4	00422460	32		src/promoted/code1_0042.c	decomp-C	core	00503de0	norm-exact-ambig-resolved	medium
+p4	00422480	32		src/promoted/code1_0042.c	decomp-C	core	00503e00	norm-exact-ambig-resolved	medium
+p4	004224a0	32		src/promoted/code1_0042.c	decomp-C	core	00503e20	norm-exact-ambig-resolved	medium
+p4	004224e0	216		src/promoted/code1_0042.c	asm/trap	core	00503e60	norm-exact	high
+p4	004225b8	240		src/promoted/code1_0042.c	asm/trap	core	00503f38	norm-exact	high
+p4	004226a8	152		src/promoted/code1_0042.c	asm/trap	core	00504028	norm-exact	high
+p4	00422740	128		src/promoted/code1_0042.c	asm/trap	core	005040c0	norm-exact	high
+p4	004227c0	152		src/promoted/code1_0042.c	asm/trap	core	00504140	norm-exact	high
+p4	00422858	200		src/promoted/code1_0042.c	asm/trap	core	005041d8	norm-exact	high
+p4	00422920	376		src/promoted/code1_0042.c	asm/trap	core	005042a0	norm-exact	high
+p4	00422a98	40	_DelayThreadHandler	src/promoted/code1_0042.c	asm/trap	core	00504418	norm-exact	high
+p4	00422ac0	72		src/promoted/code1_0042.c	asm/trap	core	00504440	norm-exact	high
+p4	00422b08	40	sceDeci2Close	src/promoted/code1_0042.c	asm/trap	core	00504488	norm-exact	high
+p4	00422b30	48	sceDeci2ReqSend	src/promoted/code1_0042.c	asm/trap	core	005044b0	norm-exact	high
+p4	00422b60	40	sceDeci2Poll	src/promoted/code1_0042.c	asm/trap	core	005044e0	norm-exact	high
+p4	00422b88	48	sceDeci2GrpOpen	src/promoted/code1_0042.c	asm/trap	core	00504508	norm-exact	high
+p4	00422bb8	40	sceDeci2GrpClose	src/promoted/code1_0042.c	asm/trap	core	00504538	norm-exact	high
+p4	00422be0	56	sceDeci2ExRecv	src/promoted/code1_0042.c	asm/trap	core	00504560	norm-exact	high
+p4	00422c80	40	sceDeci2ExLock	src/promoted/code1_0042.c	asm/trap	core	00504600	norm-exact	high
+p4	00422ca8	40	sceDeci2ExUnLock	src/promoted/code1_0042.c	asm/trap	core	00504628	norm-exact	high
+p4	00422cd0	40	kputs	src/promoted/code1_0042.c	asm/trap	core	00504650	norm-exact	high
+p4	00422cf8	40		src/promoted/code1_0042.c	asm/trap	core	00504678	norm-exact	high
+p4	00422d20	64	QueuePeekWriteDone	src/promoted/code1_0042.c	decomp-C	core	005046a0	norm-exact	high
+p4	00422d60	64	QueuePeekReadDone	src/promoted/code1_0042.c	asm/trap	core	005046e0	norm-exact	high
+p4	00422da0	408		src/promoted/code1_0042.c	asm/trap	core	00504720	norm-exact	high
+p4	004230b0	208		src/promoted/code1_0042.c	asm/trap	core	00504a30	norm-exact	high
+p4	00423180	192		src/promoted/code1_0042.c	asm/trap	core	00504b00	norm-exact	high
+p4	00423240	56	kputchar	src/promoted/code1_0042.c	asm/trap	core	00504bc0	norm-exact	high
+p4	00423328	56	serialPutchar	src/promoted/code1_0042.c	asm/trap	core	00504ca8	norm-exact	high
+p4	00423360	144	ftoi	src/promoted/code1_0042.c	asm/trap	core	00504ce0	norm-exact	high
+p4	004233f0	472		src/promoted/code1_0042.c	asm/trap	core	00504d70	norm-exact	high
+p4	00424360	40		src/promoted/code1_0042.c	asm/trap	core	00505ce0	norm-exact-ambig-resolved	medium
+p4	00424388	80	_sceSnprintf_pf	src/promoted/code1_0042.c	asm/trap	core	00505d08	norm-exact	high
+p4	004243d8	56		src/promoted/code1_0042.c	asm/trap	core	00505d58	norm-exact	high
+p4	00424410	72		src/promoted/code1_0042.c	asm/trap	core	00505d90	norm-exact	high
+p4	00424458	112		src/promoted/code1_0042.c	asm/trap	core	00505dd8	norm-exact	high
+p4	004244c8	128		src/promoted/code1_0042.c	asm/trap	core	00505e48	norm-exact	high
+p4	00424548	128		src/promoted/code1_0042.c	asm/trap	core	00505e48	norm-exact	high
+p4	004245f8	24		src/promoted/code1_0042.c	asm/trap	core	00505f78	norm-exact	high
+p4	00424610	32		src/promoted/code1_0042.c	asm/trap	core	00505f90	norm-exact	high
+p4	00424630	16		src/promoted/code1_0042.c	decomp-C	core	00505fb0	norm-exact-ambig-resolved	medium
+p4	00424640	200		src/promoted/code1_0042.c	asm/trap	core	00505fc0	norm-exact	high
+p4	00424708	136		src/promoted/code1_0042.c	asm/trap	core	00506088	norm-exact	high
+p4	00424790	56		src/promoted/code1_0042.c	asm/trap	core	00506110	norm-exact	high
+p4	00424a48	56		src/promoted/code1_0042.c	asm/trap	core	005063c8	norm-exact	high
+p4	00424ab0	120		src/promoted/code1_0042.c	asm/trap	core	00506430	norm-exact	high
+p4	00424b28	80		src/promoted/code1_0042.c	asm/trap	core	005064a8	norm-exact	high
+p4	00424b78	312	_sceSifSendCmd	src/promoted/code1_0042.c	asm/trap	core	005064f8	norm-exact	high
+p4	00424cb0	64	sceSifSendCmd	src/promoted/code1_0042.c	asm/trap	core	00506630	norm-exact	high
+p4	00424cf0	64	isceSifSendCmd	src/promoted/code1_0042.c	asm/trap	core	00506670	norm-exact	high
+p4	00424d30	328		src/promoted/code1_0042.c	asm/trap	core	005066b0	norm-exact	high
+p4	00511128	32			decomp-C	core	004b2bd0	norm-exact	high
+p4	00511160	32			decomp-C	core	004b2bd0	norm-exact	high
+p4	00511198	32			decomp-C	core	004b2bd0	norm-exact	high
+p4	005111d0	32			decomp-C	core	004b2bd0	norm-exact	high
+p3only	0045ec00	32		src/rw/rpworld.c		unassigned			
+p3only	0045ec20	32		src/rw/rpworld.c		unassigned			
+p3only	0045f140	928		src/rw/rpworld.c		unassigned			
+p3only	0045f4e0	96		src/rw/rpworld.c		unassigned			
+p3only	0045f600	464		src/rw/rpworld.c		unassigned			
+p3only	00464540	784		src/rw/rpworld.c		unassigned			
+p3only	00465590	224		src/rw/rtanim.c		unassigned			
+p3only	00465670	704		src/rw/rtanim.c		unassigned			
+p3only	00465eb0	768		src/rw/rtanim.c		unassigned			
+p3only	00467600	192		src/rw/rtanim.c		unassigned			
+p3only	00468350	480		src/rw/rtanim.c		unassigned			
+p3only	00468560	256		src/rw/rtanim.c		unassigned			
+p3only	00468690	144		src/rw/rtanim.c		unassigned			
+p3only	00469ce0	16		src/rw/rtanim.c		unassigned			
+p3only	00469cf0	16		src/rw/rtanim.c		unassigned			
+p3only	00469dc0	112		src/rw/rtanim.c		unassigned			
+p3only	0046a230	576		src/rw/rtanim.c		unassigned			
+p3only	0046bab0	592		src/rw/rtanim.c		unassigned			
+p3only	0046bd00	688		src/rw/rtanim.c		unassigned			
+p3only	0046bfb0	896		src/rw/rtanim.c		unassigned			
+p3only	0046c5b0	2016		src/rw/rtanim.c		unassigned			
+p3only	0046cd90	2400		src/rw/rtanim.c		unassigned			
+p3only	0046d6f0	2688		src/rw/rtanim.c		unassigned			
+p3only	0046e170	2320		src/rw/rtanim.c		unassigned			
+p3only	0046f400	2512		src/rw/rtanim.c		unassigned			
+p3only	0046fdd0	1072		src/rw/rtanim.c		unassigned			
+p3only	00470200	2016		src/rw/rtanim.c		unassigned			
+p3only	004709e0	1072		src/rw/rtanim.c		unassigned			
+p3only	00470e10	1632		src/rw/rtanim.c		unassigned			
+p3only	00471470	1072		src/rw/rtanim.c		unassigned			
+p3only	00472130	64		src/rw/rtanim.c		unassigned			
+p3only	00472170	64		src/rw/rtanim.c		unassigned			
+p3only	004721b0	64		src/rw/rtanim.c		unassigned			
+p3only	004721f0	64		src/rw/rtanim.c		unassigned			
+p3only	00472230	64		src/rw/rtanim.c		unassigned			
+p3only	00472270	1792		src/rw/rtanim.c		unassigned			
+p3only	00472970	2512		src/rw/rtanim.c		unassigned			
+p3only	00473340	64		src/rw/rtanim.c		unassigned			
+p3only	00473380	64		src/rw/rtanim.c		unassigned			
+p3only	004733c0	272		src/rw/rtanim.c		unassigned			
+p3only	00478520	1360		src/rw/rtanim.c		unassigned			
+p3only	00479900	1360		src/rw/rtanim.c		unassigned			
+p3only	0047a710	1120		src/rw/rtanim.c		unassigned			
+p3only	0047b280	1232		src/rw/rtanim.c		unassigned			
+p3only	0047b750	1008		src/rw/rtanim.c		unassigned			
+p3only	00485ff0	448		src/rw/rtanim.c		unassigned			
+p3only	004866c0	1472		src/rw/rtanim.c		unassigned			
+p3only	00486c80	944		src/rw/rtanim.c		unassigned			
+p3only	00487280	1136		src/rw/rtanim.c		unassigned			
+p3only	004876f0	1280		src/rw/rtanim.c		unassigned			
+p3only	00487bf0	2400		src/rw/rtanim.c		unassigned			
+p3only	00488550	1824		src/rw/rtanim.c		unassigned			
+p3only	00489840	160		src/rw/rprandom.c		unassigned			
+p3only	004898e0	128		src/rw/rprandom.c		unassigned			
+p3only	00489960	144		src/rw/rprandom.c		unassigned			
+p3only	00489f20	640		src/rw/rprandom.c		unassigned			
+p3only	0048abf0	16		src/rw/rprandom.c		unassigned			
+p3only	0048ac00	16		src/rw/rprandom.c		unassigned			
+p3only	0048e890	544		src/rw/rpusrdat.c		unassigned			
+p3only	0048ef40	32		src/rw/rpusrdat.c		unassigned			
+p3only	0048ef80	32		src/rw/rpusrdat.c		unassigned			
+p3only	0048f3c0	160		src/rw/rpworld.c		unassigned			
+p3only	0048f4e0	160		src/rw/rpworld.c		unassigned			
+p3only	00490050	1824		src/rw/rpworld.c		unassigned			
+p3only	00490770	160		src/rw/rpworld.c		unassigned			
+p3only	00490980	896		src/rw/rpworld.c		unassigned			
+p3only	00492020	64		src/rw/rpworld.c		unassigned			
+p3only	00492060	64		src/rw/rpworld.c		unassigned			
+p3only	00492c30	48		src/rw/rpworld.c		unassigned			
+p3only	00492c60	48		src/rw/rpworld.c		unassigned			
+p3only	00492d50	208		src/rw/rpworld.c		unassigned			
+p3only	00493cb0	2048		src/rw/rpworld.c		unassigned			
+p3only	00494a40	160		src/rw/rpworld.c		unassigned			
+p3only	00496580	544		src/rw/rpworld.c		unassigned			
+p3only	00498e40	48		src/rw/rpworld.c		unassigned			
+p3only	00499140	240		src/rw/rpworld.c		unassigned			
+p3only	0049abf0	496		src/rw/rpworld.c		unassigned			
+p3only	0049b180	352		src/rw/rpworld.c		unassigned			
+p3only	0049b2e0	272		src/rw/rpworld.c		unassigned			
+p3only	0049b3f0	80		src/rw/rpworld.c		unassigned			
+p3only	0049b440	800		src/rw/rpworld.c		unassigned			
+p3only	004a09d0	784		src/rw/rpworld.c		unassigned			
+p3only	004a0e00	1584		src/rw/rpworld.c		unassigned			
+p3only	004a26d0	1248		src/rw/rpworld.c		unassigned			
+p3only	004a3540	128		src/rw/rpworld.c		unassigned			
+p3only	004a42f0	2672		src/rw/rpworld.c		unassigned			
+p3only	004a53b0	80		src/rw/rpworld.c		unassigned			
+p3only	004a5400	112		src/rw/rpworld.c		unassigned			
+p3only	004a5470	208		src/rw/rpworld.c		unassigned			
+p3only	004a5540	112		src/rw/rpworld.c		unassigned			
+p3only	004a55b0	2080		src/rw/rpworld.c		unassigned			
+p3only	004a5dd0	1072		src/rw/rpworld.c		unassigned			
+p3only	004a6200	224		src/rw/rpworld.c		unassigned			
+p3only	004a62e0	128		src/rw/rpworld.c		unassigned			
+p3only	004a6360	464		src/rw/rpworld.c		unassigned			
+p3only	004a6530	208		src/rw/rpworld.c		unassigned			
+p3only	004a6600	48		src/rw/rpworld.c		unassigned			
+p3only	004a6630	1712		src/rw/rpworld.c		unassigned			
+p3only	004a6ce0	464		src/rw/rpworld.c		unassigned			
+p3only	004a6eb0	1904		src/rw/rpworld.c		unassigned			
+p3only	004a7620	512		src/rw/rpworld.c		unassigned			
+p3only	004a7820	1568		src/rw/rpworld.c		unassigned			
+p3only	004a7e40	2880		src/rw/rpworld.c		unassigned			
+p3only	004a8980	1904		src/rw/rpworld.c		unassigned			
+p3only	004a90f0	256		src/rw/rpworld.c		unassigned			
+p3only	004a91f0	320		src/rw/rpworld.c		unassigned			
+p3only	004a9330	352		src/rw/rpworld.c		unassigned			
+p3only	004a9490	192		src/rw/rpworld.c		unassigned			
+p3only	004a9550	16		src/rw/rpworld.c		unassigned			
+p3only	004a9560	336		src/rw/rpworld.c		unassigned			
+p3only	004a96b0	272		src/rw/rpworld.c		unassigned			
+p3only	004a97c0	224		src/rw/rpworld.c		unassigned			
+p3only	004a98a0	464		src/rw/rpworld.c		unassigned			
+p3only	004a9a70	16		src/rw/rpworld.c		unassigned			
+p3only	004a9a80	336		src/rw/rpworld.c		unassigned			
+p3only	004a9bd0	16		src/rw/rpworld.c		unassigned			
+p3only	004a9be0	16		src/rw/rpworld.c		unassigned			
+p3only	004a9bf0	400		src/rw/rpworld.c		unassigned			
+p3only	004a9d80	416		src/rw/rpworld.c		unassigned			
+p3only	004a9f20	928		src/rw/rpworld.c		unassigned			
+p3only	004aa2c0	208		src/rw/rpworld.c		unassigned			
+p3only	004aa390	64		src/rw/rpworld.c		unassigned			
+p3only	004aa3d0	64		src/rw/rpworld.c		unassigned			
+p3only	004aa410	304		src/rw/rpworld.c		unassigned			
+p3only	004aa540	16		src/rw/rpworld.c		unassigned			
+p3only	004aa550	112		src/rw/rpworld.c		unassigned			
+p3only	004aa5c0	96		src/rw/rpworld.c		unassigned			
+p3only	004aa620	160		src/rw/rpworld.c		unassigned			
+p3only	004aa6c0	928		src/rw/rpworld.c		unassigned			
+p3only	004aaa60	224		src/rw/rpworld.c		unassigned			
+p3only	004aab40	304		src/rw/rpworld.c		unassigned			
+p3only	004aac70	224		src/rw/rpworld.c		unassigned			
+p3only	004aad50	80		src/rw/rpworld.c		unassigned			
+p3only	004aada0	96		src/rw/rpworld.c		unassigned			
+p3only	004aae00	96		src/rw/rpworld.c		unassigned			
+p3only	004aae60	608		src/rw/rpworld.c		unassigned			
+p3only	004ab0c0	32		src/rw/rpworld.c		unassigned			
+p3only	004ab0e0	144		src/rw/rpworld.c		unassigned			
+p3only	004ab170	64		src/rw/rpworld.c		unassigned			
+p3only	004ab1b0	80		src/rw/rpworld.c		unassigned			
+p3only	004ab200	192		src/rw/rpworld.c		unassigned			
+p3only	004ab2c0	336		src/rw/rpworld.c		unassigned			
+p3only	004ab410	656		src/rw/rpworld.c		unassigned			
+p3only	004ab6a0	544		src/rw/rpworld.c		unassigned			
+p3only	004ab8c0	80		src/rw/rpworld.c		unassigned			
+p3only	004ab910	272		src/rw/rpworld.c		unassigned			
+p3only	004aba20	816		src/rw/rpworld.c		unassigned			
+p3only	004abd50	720		src/rw/rpworld.c		unassigned			
+p3only	004ac020	256		src/rw/rpworld.c		unassigned			
+p3only	004ac120	288		src/rw/rpworld.c		unassigned			
+p3only	004ac240	336		src/rw/rpworld.c		unassigned			
+p3only	004ac390	128		src/rw/rpworld.c		unassigned			
+p3only	004ac410	352		src/rw/rpworld.c		unassigned			
+p3only	004ac570	128		src/rw/rpworld.c		unassigned			
+p3only	004ac5f0	288		src/rw/rpworld.c		unassigned			
+p3only	004ac710	224		src/rw/rpworld.c		unassigned			
+p3only	004ac7f0	112		src/rw/rpworld.c		unassigned			
+p3only	004ac860	16		src/rw/rpworld.c		unassigned			
+p3only	004ac870	176		src/rw/rpworld.c		unassigned			
+p3only	004ac920	496		src/rw/rpworld.c		unassigned			
+p3only	004acb10	128		src/rw/rpworld.c		unassigned			
+p3only	004acb90	304		src/rw/rpworld.c		unassigned			
+p3only	004accc0	416		src/rw/rpworld.c		unassigned			
+p3only	004ace60	16		src/rw/p4/code1_0039.c		unassigned			
+p3only	004ace70	16		src/rw/p4/code1_0039.c		unassigned			
+p3only	004ace80	1536		src/rw/rpworld.c		unassigned			
+p3only	004ad480	304		src/rw/rpworld.c		unassigned			
+p3only	004ad5b0	240		src/rw/rpworld.c		unassigned			
+p3only	004ad6a0	96		src/rw/rpworld.c		unassigned			
+p3only	004ad700	80		src/rw/rpworld.c		unassigned			
+p3only	004ad750	496		src/rw/rpworld.c		unassigned			
+p3only	004ad940	528		src/rw/rpworld.c		unassigned			
+p3only	004adb50	48		src/rw/rpworld.c		unassigned			
+p3only	004adb80	80		src/rw/rpworld.c		unassigned			
+p3only	004adbd0	160		src/rw/rpworld.c		unassigned			
+p3only	004adc70	32		src/rw/rpworld.c		unassigned			
+p3only	004adc90	16		src/rw/rpworld.c		unassigned			
+p3only	004adca0	32		src/rw/rpworld.c		unassigned			
+p3only	004adcc0	240		src/rw/rpworld.c		unassigned			
+p3only	004addb0	224		src/rw/rpworld.c		unassigned			
+p3only	004ade90	160		src/rw/rpworld.c		unassigned			
+p3only	004adf30	160		src/rw/rpworld.c		unassigned			
+p3only	004adfd0	64		src/rw/rpworld.c		unassigned			
+p3only	004ae010	16		src/rw/rpworld.c		unassigned			
+p3only	004ae020	64		src/rw/rpworld.c		unassigned			
+p3only	004ae060	16		src/rw/rpworld.c		unassigned			
+p3only	004ae070	80		src/rw/rpworld.c		unassigned			
+p3only	004ae0c0	80		src/rw/rpworld.c		unassigned			
+p3only	004ae110	64		src/rw/rpworld.c		unassigned			
+p3only	004ae150	128		src/rw/rpworld.c		unassigned			
+p3only	004ae1d0	16		src/rw/rpworld.c		unassigned			
+p3only	004ae1e0	16		src/rw/rpworld.c		unassigned			
+p3only	004ae1f0	128		src/rw/rpworld.c		unassigned			
+p3only	004ae270	128		src/rw/rpworld.c		unassigned			
+p3only	004ae2f0	192		src/rw/rpworld.c		unassigned			
+p3only	004ae3b0	304		src/rw/rpworld.c		unassigned			
+p3only	004ae4e0	192		src/rw/rpworld.c		unassigned			
+p3only	004ae5a0	240		src/rw/rpworld.c		unassigned			
+p3only	004ae690	256		src/rw/rpworld.c		unassigned			
+p3only	004ae790	352		src/rw/rpworld.c		unassigned			
+p3only	004ae8f0	16		src/rw/rpworld.c		unassigned			
+p3only	004ae900	64		src/rw/rpworld.c		unassigned			
+p3only	004ae940	32		src/rw/rpworld.c		unassigned			
+p3only	004ae960	512		src/rw/rpworld.c		unassigned			
+p3only	004aeb60	144		src/rw/rpworld.c		unassigned			
+p3only	004aebf0	688		src/rw/rpworld.c		unassigned			
+p3only	004aeea0	176		src/rw/rpworld.c		unassigned			
+p3only	004aef50	16		src/rw/rpworld.c		unassigned			
+p3only	004aef60	464		src/rw/rpworld.c		unassigned			
+p3only	004af130	224		src/rw/rpworld.c		unassigned			
+p3only	004af210	304		src/rw/rpworld.c		unassigned			
+p3only	004af340	1056		src/rw/rpworld.c		unassigned			
+p3only	004af760	480		src/rw/rpworld.c		unassigned			
+p3only	004af940	144		src/rw/rpworld.c		unassigned			
+p3only	004af9d0	1552		src/rw/rpworld.c		unassigned			
+p3only	004affe0	896		src/rw/rpworld.c		unassigned			
+p3only	004b0360	208		src/rw/rt2d.c		rt2d			
+p3only	004b0430	304		src/rw/rt2d.c		rt2d			
+p3only	004b0560	864		src/rw/rt2d.c		rt2d			
+p3only	004b08c0	592		src/rw/rt2d.c		rt2d			
+p3only	004b0b10	736		src/rw/rt2d.c		rt2d			
+p3only	004b0df0	432		src/rw/rt2d.c		rt2d			
+p3only	004b0fa0	176		src/rw/rt2d.c		rt2d			
+p3only	004b1050	64		src/rw/rt2d.c		rt2d			
+p3only	004b1090	112		src/rw/rt2d.c		rt2d			
+p3only	004b1100	160		src/rw/rt2d.c		rt2d			
+p3only	004b11a0	80		src/rw/rt2d.c		rt2d			
+p3only	004b11f0	80		src/rw/rt2d.c		rt2d			
+p3only	004b1240	80		src/rw/rt2d.c		rt2d			
+p3only	004b1290	400		src/rw/rt2d.c		rt2d			
+p3only	004b1420	160		src/rw/rt2d.c		rt2d			
+p3only	004b14c0	64		src/rw/rt2d.c		rt2d			
+p3only	004b1500	288		src/rw/rt2d.c		rt2d			
+p3only	004b1620	224		src/rw/rt2d.c		rt2d			
+p3only	004b1700	368		src/rw/rt2d.c		rt2d			
+p3only	004b1870	288		src/rw/rt2d.c		rt2d			
+p3only	004b1990	160		src/rw/rt2d.c		rt2d			
+p3only	004b1a30	16		src/rw/rt2d.c		rt2d			
+p3only	004b1a40	32		src/rw/rt2d.c		rt2d			
+p3only	004b1a60	16		src/rw/rt2d.c		rt2d			
+p3only	004b1a70	16		src/rw/rt2d.c		rt2d			
+p3only	004b1a80	96		src/rw/rt2d.c		rt2d			
+p3only	004b1ae0	32		src/rw/rt2d.c		rt2d			
+p3only	004b1b00	96		src/rw/rt2d.c		rt2d			
+p3only	004b1b60	48		src/rw/rt2d.c		rt2d			
+p3only	004b1b90	16		src/rw/rt2d.c		rt2d			
+p3only	004b1ba0	224		src/rw/rt2d.c		rt2d			
+p3only	004b1c80	128		src/rw/rt2d.c		rt2d			
+p3only	004b1d00	1456		src/rw/rt2d.c		rt2d			
+p3only	004b22b0	80		src/rw/rt2d.c		rt2d			
+p3only	004b2300	448		src/rw/rt2d.c		rt2d			
+p3only	004b24c0	480		src/rw/rt2d.c		rt2d			
+p3only	004b26a0	368		src/rw/rt2d.c		rt2d			
+p3only	004b2810	640		src/rw/rt2d.c		rt2d			
+p3only	004b2a90	64		src/rw/rt2d.c		rt2d			
+p3only	004b2ad0	112		src/rw/rt2d.c		rt2d			
+p3only	004b2b40	96		src/rw/rt2d.c		rt2d			
+p3only	004b2ba0	32		src/rw/rt2d.c		rt2d			
+p3only	004b2bc0	16		src/rw/rt2d.c		rt2d			
+p3only	004b2bf0	128		src/rw/rt2d.c		rt2d			
+p3only	004b2c70	16		src/rw/rt2d.c		rt2d			
+p3only	004b2c80	416		src/rw/rt2d.c		rt2d			
+p3only	004b2e20	80		src/rw/rt2d.c		rt2d			
+p3only	004b2e70	160		src/rw/rt2d.c		rt2d			
+p3only	004b2f10	288		src/rw/rt2d.c		rt2d			
+p3only	004b3030	112		src/rw/rt2d.c		rt2d			
+p3only	004b30a0	96		src/rw/rt2d.c		rt2d			
+p3only	004b3100	96		src/rw/rt2d.c		rt2d			
+p3only	004b3160	736		src/rw/rt2d.c		rt2d			
+p3only	004b3440	80		src/rw/rt2d.c		rt2d			
+p3only	004b3490	64		src/rw/rt2d.c		rt2d			
+p3only	004b34d0	16		src/rw/rt2d.c		rt2d			
+p3only	004b34e0	304		src/rw/rt2d.c		rt2d			
+p3only	004b3610	288		src/rw/rt2d.c		rt2d			
+p3only	004b3730	96		src/rw/rt2d.c		rt2d			
+p3only	004b3790	368		src/rw/rt2d.c		rt2d			
+p3only	004b3900	240		src/rw/rt2d.c		rt2d			
+p3only	004b39f0	208		src/rw/rt2d.c		rt2d			
+p3only	004b3ac0	512		src/rw/rt2d.c		rt2d			
+p3only	004b3cc0	288		src/rw/rt2d.c		rt2d			
+p3only	004b3de0	368		src/rw/rt2d.c		rt2d			
+p3only	004b3f50	320		src/rw/rt2d.c		rt2d			
+p3only	004b4090	96		src/rw/rt2d.c		rt2d			
+p3only	004b40f0	192		src/rw/rt2d.c		rt2d			
+p3only	004b41b0	128		src/rw/rt2d.c		rt2d			
+p3only	004b4230	176		src/rw/rt2d.c		rt2d			
+p3only	004b42e0	224		src/rw/rt2d.c		rt2d			
+p3only	004b43c0	80		src/rw/rt2d.c		rt2d			
+p3only	004b4410	64		src/rw/rt2d.c		rt2d			
+p3only	004b4450	352		src/rw/rt2d.c		rt2d			
+p3only	004b45b0	368		src/rw/rt2d.c		rt2d			
+p3only	004b4720	112		src/rw/rt2d.c		rt2d			
+p3only	004b4790	64		src/rw/rt2d.c		rt2d			
+p3only	004b47d0	64		src/rw/rt2d.c		rt2d			
+p3only	004b4810	80		src/rw/rt2d.c		rt2d			
+p3only	004b4860	512		src/rw/rt2d.c		rt2d			
+p3only	004b4a60	16		src/rw/rt2d.c		rt2d			
+p3only	004b4a70	304		src/rw/rt2d.c		rt2d			
+p3only	004b4ba0	208		src/rw/rt2d.c		rt2d			
+p3only	004b4c70	80		src/rw/rt2d.c		rt2d			
+p3only	004b4cc0	160		src/rw/rt2d.c		rt2d			
+p3only	004b4d60	16		src/rw/rt2d.c		rt2d			
+p3only	004b4d70	320		src/rw/rt2d.c		rt2d			
+p3only	004b4eb0	336		src/rw/rt2d.c		rt2d			
+p3only	004b5000	624		src/rw/rt2d.c		rt2d			
+p3only	004b5270	192		src/rw/rt2d.c		rt2d			
+p3only	004b5330	80		src/rw/rt2d.c		rt2d			
+p3only	004b5380	848		src/rw/rt2d.c		rt2d			
+p3only	004b56d0	736		src/rw/rt2d.c		rt2d			
+p3only	004b59b0	416		src/rw/rt2d.c		rt2d			
+p3only	004b5b50	560		src/rw/rt2d.c		rt2d			
+p3only	004b5d80	320		src/rw/rt2d.c		rt2d			
+p3only	004b5ec0	320		src/rw/rt2d.c		rt2d			
+p3only	004b6000	64		src/rw/rt2d.c		rt2d			
+p3only	004b6040	336		src/rw/rt2d.c		rt2d			
+p3only	004b6190	224		src/rw/rt2d.c		rt2d			
+p3only	004b6270	48		src/rw/rt2d.c		rt2d			
+p3only	004b62a0	176		src/rw/rt2d.c		rt2d			
+p3only	004b6350	432		src/rw/rt2d.c		rt2d			
+p3only	004b6500	160		src/rw/rt2d.c		rt2d			
+p3only	004b8610	16		src/rw/rt2d.c		rt2d			
+p3only	004b8620	16		src/rw/rt2d.c		rt2d			
+p3only	004b97d0	32		src/rw/rt2d.c		rt2d			
+p3only	004bda10	416		src/rw/rt2d.c		rt2d			
+p3only	004be930	752		src/rw/rwplcore.c		unassigned			
+p3only	004bec20	2336		src/rw/rwplcore.c		unassigned			
+p3only	004bf540	32		src/rw/rwplcore.c		unassigned			
+p3only	004bf560	384		src/rw/rwplcore.c		unassigned			
+p3only	004bf980	144		src/rw/rwplcore.c		unassigned			
+p3only	004c0550	352		src/rw/rwplcore.c		unassigned			
+p3only	004c0880	32		src/rw/rwplcore.c		unassigned			
+p3only	004c08a0	464		src/rw/rwplcore.c		unassigned			
+p3only	004c0e70	256		src/rw/rwplcore.c		unassigned			
+p3only	004c0f70	96		src/rw/rwplcore.c		unassigned			
+p3only	004c17f0	48		src/rw/rwplcore.c		unassigned			
+p3only	004c1820	48		src/rw/rwplcore.c		unassigned			
+p3only	004c19f0	608		src/rw/rwplcore.c		unassigned			
+p3only	004c1e60	16		src/rw/rwplcore.c		unassigned			
+p3only	004c1f70	272		src/rw/rwplcore.c		unassigned			
+p3only	004c2090	32		src/rw/rwplcore.c		unassigned			
+p3only	004c2130	128		src/rw/rwplcore.c		unassigned			
+p3only	004c43b0	160		src/rw/rwplcore.c		unassigned			
+p3only	004c6000	368		src/rw/rwplcore.c		unassigned			
+p3only	004ca190	592		src/rw/rwplcore.c		unassigned			
+p3only	004cb9f0	640		src/rw/rwcore.c		unassigned			
+p3only	004cc6b0	32		src/rw/rwcore.c		unassigned			
+p3only	004d6250	544		src/rw/rwcore.c		unassigned			
+p3only	004d67b0	672		src/rw/rwcore.c		unassigned			
+p3only	004d8300	16		src/rw/rwcore.c		unassigned			
+p3only	004d8310	16		src/rw/rwcore.c		unassigned			
+p3only	004d8440	128		src/rw/rwcore.c		unassigned			
+p3only	004d9460	192		src/rw/rwcore.c		unassigned			
+p3only	004db350	8080		src/rw/rwcore.c		unassigned			
+p3only	004defd0	368		src/rw/rwcore.c		unassigned			
+p3only	004df9d0	752		src/rw/rwcore.c		unassigned			
+p3only	004dff20	448		src/rw/rwcore.c		unassigned			
+p3only	004e01b0	912		src/rw/rwcore.c		unassigned			
+p3only	004e0c10	1104		src/rw/rwcore.c		unassigned			
+p3only	004e1060	6928		src/rw/rwcore.c		unassigned			
+p3only	004e3640	2672		src/rw/rwcore.c		unassigned			
+p3only	004e8610	4752		src/rw/rwcore.c		unassigned			
+p3only	004ec100	432		src/rw/rwcore.c		unassigned			
+p3only	004ec2b0	528		src/rw/rwcore.c		unassigned			
+p3only	004ec4c0	80		src/rw/rwcore.c		unassigned			
+p3only	004ec510	912		src/rw/rwcore.c		unassigned			
+p3only	004ec8a0	448		src/rw/rwcore.c		unassigned			
+p3only	004ecac0	544		src/rw/rwcore.c		unassigned			
+p3only	004ecd40	656		src/rw/rwcore.c		unassigned			
+p3only	004ecfd0	656		src/rw/rwcore.c		unassigned			
+p3only	004ed260	784		src/rw/rwcore.c		unassigned			
+p3only	004ed570	800		src/rw/rwcore.c		unassigned			
+p3only	004ed890	784		src/rw/rwcore.c		unassigned			
+p3only	004edc20	688		src/rw/rwcore.c		unassigned			
+p3only	004eded0	688		src/rw/rwcore.c		unassigned			
+p3only	004ee180	816		src/rw/rwcore.c		unassigned			
+p3only	004ee4b0	864		src/rw/rwcore.c		unassigned			
+p3only	004ee810	832		src/rw/rwcore.c		unassigned			
+p3only	004ef020	432		src/rw/rwcore.c		unassigned			
+p3only	004ef540	560		src/rw/rwcore.c		unassigned			
+p3only	004ef770	656		src/rw/rwcore.c		unassigned			
+p3only	004f02e0	1712		src/rw/rwcore.c		unassigned			
+p3only	004f0990	320		src/rw/rwcore.c		unassigned			
+p3only	004f1540	576		src/rw/rwcore.c		unassigned			
+p3only	004f1780	944		src/rw/rwcore.c		unassigned			
+p3only	004f2710	32		src/rw/rwcore.c		unassigned			
+p3only	004f72c0	16		src/rw/rwcore.c		unassigned			
+p3only	004f72d0	16		src/rw/rwcore.c		unassigned			
+p3only	004f72e0	16		src/rw/rwcore.c		unassigned			
+p3only	004f72f0	16		src/rw/rwcore.c		unassigned			
+p3only	004f7300	608		src/rw/rwcore.c		unassigned			
+p3only	004f8690	288		src/rw/rwcore.c		unassigned			
+p3only	004f87b0	1632		src/rw/rwcore.c		unassigned			
+p3only	004f9168	888		src/rw/rwcore.c		unassigned			
+p3only	004fa9f8	472		src/rw/rwcore.c		unassigned			
+p3only	004faf30	176		src/rw/rwcore.c		unassigned			
+p3only	004fb168	1800		src/rw/rwcore.c		unassigned			
+p3only	004fd1f8	376		src/rw/rwcore.c		unassigned			
+p3only	004fdb18	3696		src/rw/rwcore.c		unassigned			
+p3only	004ff4b8	784		src/rw/rwcore.c		unassigned			
+p3only	00500a20	248		src/rw/rwcore.c		unassigned			
+p3only	00500bb8	216		src/rw/rwcore.c		unassigned			
+p3only	00500cc8	72		src/rw/rwcore.c		unassigned			
+p3only	00500f50	16		src/rw/rwcore.c		unassigned			
+p3only	00500f60	16		src/rw/rwcore.c		unassigned			
+p3only	005010a0	136		src/rw/rwcore.c		unassigned			
+p3only	00501df8	1784		src/rw/rwcore.c		unassigned			
+p3only	00502b08	600		src/rw/rwcore.c		unassigned			
+p3only	00502d60	32		src/rw/rwcore.c		unassigned			
+p3only	00502d80	32		src/rw/rwcore.c		unassigned			
+p3only	00502da0	112		src/rw/rwcore.c		unassigned			
+p3only	00502e10	48		src/rw/rwcore.c		unassigned			
+p3only	00502e40	16		src/rw/rwcore.c		unassigned			
+p3only	00502e50	16		src/rw/rwcore.c		unassigned			
+p3only	00502e70	16		src/rw/rwcore.c		unassigned			
+p3only	00502e80	16		src/rw/rwcore.c		unassigned			
+p3only	00502ed0	48		src/rw/rwcore.c		unassigned			
+p3only	00502f30	48		src/rw/rwcore.c		unassigned			
+p3only	00502f80	32		src/rw/rwcore.c		unassigned			
+p3only	00502fb0	64		src/rw/rwcore.c		unassigned			
+p3only	00503010	64		src/rw/rwcore.c		unassigned			
+p3only	005030a0	48		src/rw/rwcore.c		unassigned			
+p3only	005030f0	80		src/rw/rwcore.c		unassigned			
+p3only	00503140	32		src/rw/rwcore.c		unassigned			
+p3only	005031b0	80		src/rw/rwcore.c		unassigned			
+p3only	00503210	464		src/rw/rwcore.c		unassigned			
+p3only	005033e0	80		src/rw/rwcore.c		unassigned			
+p3only	00503430	80		src/rw/rwcore.c		unassigned			
+p3only	00503480	32		src/rw/rwcore.c		unassigned			
+p3only	005034a0	48		src/rw/rwcore.c		unassigned			
+p3only	005034d0	48		src/rw/rwcore.c		unassigned			
+p3only	00503500	32		src/rw/rwcore.c		unassigned			
+p3only	00503590	48		src/rw/rwcore.c		unassigned			
+p3only	00503848	8		src/rw/rwcore.c		unassigned			
+p3only	00503850	8		src/rw/rwcore.c		unassigned			
+p3only	00503858	8		src/rw/rwcore.c		unassigned			
+p3only	00503910	8		src/rw/rwcore.c		unassigned			
+p3only	00503930	8		src/rw/rwcore.c		unassigned			
+p3only	00503960	40		src/rw/rwcore.c		unassigned			
+p3only	00503988	40		src/rw/rwcore.c		unassigned			
+p3only	00503a58	152		src/rw/rwcore.c		unassigned			
+p3only	00503b98	152		src/rw/rwcore.c		unassigned			
+p3only	00503e40	32		src/rw/rwcore.c		unassigned			
+p3only	00504598	104		src/rw/rwcore.c		unassigned			
+p3only	005048b8	376		src/rw/rwcore.c		unassigned			
+p3only	00504bf8	176		src/rw/rwcore.c		unassigned			
+p3only	00504f48	3440		src/rw/rwcore.c		unassigned			
+p3only	00505cb8	40		src/rw/rwcore.c		unassigned			
+p3only	00505ec8	176		src/rw/rwcore.c		unassigned			
+p3only	00506148	640		src/rw/rwcore.c		unassigned			
+p3only	00506400	24		src/rw/rwcore.c		unassigned			
+p3only	00506418	24		src/rw/rwcore.c		unassigned			
+p3only	005067f8	176		src/rw/rwcore.c		unassigned			

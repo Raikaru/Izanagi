@@ -19,7 +19,7 @@ extern int32_t func_004bdd48(void *f);                             /* fade start
 extern int32_t func_004bdd78(void *f);                             /* fade end hook */
 extern int32_t func_004bdaf0(void *f, int32_t level);              /* dB*10 of a linear level */
 extern int32_t func_004bea98(uint32_t snd);   /* decomp leaf: the object's guest address */
-extern int32_t func_004beec0(uint32_t snd);
+extern int8_t func_004beec0(uint32_t snd);   /* decomp leaf: an s8 getter */
 extern int32_t func_004bee38(void *snd);                           /* ACSSND play phase */
 extern int32_t func_004bedf0(void *snd);
 extern void func_004c0450(void *snd);

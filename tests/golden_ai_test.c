@@ -59,9 +59,9 @@ static int call(unsigned command)
 }
 int main(void)
 {
-    static const unsigned commands[]={8468,8469,8470,8471,8472,8473,8474,8479,8481,8484,8485,148};
-    static const int arities[]={2,1,1,2,0,1,0,1,1,1,1,1};
-    for (unsigned i=0;i<12;++i) {
+    static const unsigned commands[]={8468,8469,8470,8471,8472,8473,8474,8479,8481,8484,8485,148,8477};
+    static const int arities[]={2,1,1,2,0,1,0,1,1,1,1,1,0};
+    for (unsigned i=0;i<13;++i) {
         CHECK(p4_golden_ai_arity(P4_GAME_MODE_GOLDEN,commands[i])==arities[i]);
         CHECK(p4_golden_ai_arity(P4_GAME_MODE_PS2,commands[i])==-1);
         CHECK(!p4_golden_ai_execute(P4_GAME_MODE_PS2,NULL,commands[i],NULL,NULL));
@@ -196,6 +196,13 @@ int main(void)
     CHECK(p4_golden_ai_message_wait_latch(entities)==1 && entities[0].message_flags==0xa5);
     entities[0].message_parameter=0; entities[0].message_flags=0xa7;
     CHECK(p4_golden_ai_message_wait_latch(entities)==0 && entities[0].message_flags==0xa7);
+    /* BF 8477 (boss scripts): continues while the camera clip slot is empty, yields while a clip plays, and writes no BF result either way. */
+    reset(); battle.camera_clip=0;
+    CHECK(call(8477) && result.value==99 && result.type==4);
+    battle.camera_clip=7;
+    CHECK(!call(8477) && result.value==99 && result.type==4);
+    battle.camera_clip=0;
+    CHECK(call(8477) && result.value==99 && result.type==4);
     puts("golden_ai: command, dependency, write-set, draw-count and PS2 no-op vectors pass");
     return 0;
 }

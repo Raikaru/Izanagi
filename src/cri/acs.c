@@ -34,7 +34,7 @@ extern void func_004be480(void *snd);
 extern void func_004be9c0(void *snd);
 extern int32_t func_004bea98(uint32_t snd);   /* decomp leaf: the object's guest address */
 extern void func_004bf950(uint32_t snd);
-extern int32_t func_004beec0(uint32_t snd);
+extern int8_t func_004beec0(uint32_t snd);        /* decomp leaf: an s8 getter (the compiler sign-extends the byte at each use) */
 extern void func_004bf938(uint32_t snd, int32_t v);
 extern void func_004bf960(void *snd);                              /* ACSSND per-frame step */
 extern void func_004c1038(void *fdr);                              /* highlight state machine */

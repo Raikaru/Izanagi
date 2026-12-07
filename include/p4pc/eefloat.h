@@ -315,6 +315,88 @@ static inline uint32_t p4pc_ee_rsqrt_bits_int(uint32_t a, uint32_t b)
 }
 #endif
 
+#if defined(__aarch64__)
+/* AArch64's own division and square root in the EE float mode (FPCR round toward zero, flush to zero: p4pc_fpu_ee_mode, include/p4pc/hostmath.h), giving the very
+ * bits of p4pc_ee_div_bits_int / p4pc_ee_sqrt_bits_int in a fraction of the instructions (a 64-bit divide, or a 31-step square root loop, becomes one double-precision
+ * fdiv / fsqrt and the same pack): the operation is done in double precision under round toward zero, so it returns the exact result truncated to 53 bits, and
+ * p4pc_ee_pack_nearest rounds that to the float nearest. Truncating first and rounding after is the correct rounding here because the exact result is never within
+ * 2^-49 (a quotient) or 2^-50 (a root) of a point halfway between two floats unless it is exactly that point:
+ *   quotient: ma / mb against (2k + 1) / 2^25 differ by |ma * 2^25 - (2k + 1) * mb| / (mb * 2^25), a nonzero integer over less than 2^49, so by at least 2^-49;
+ *   root:     for a root r in [1, 2) the midpoints are (2j + 1) / 2^24 and their squares (2j + 1)^2 / 2^48 are odd over 2^48 while the radicand is an even multiple of
+ *             2^-48 (M / 2^22 or M / 2^23 with M an integer), so they differ by at least 2^-48, and the roots by that over r + midpoint < 4, which is 2^-50;
+ * and the truncation to 53 bits moves a value by under 2^-52 (relative), so the truncated value is on the same side of every halfway point as the exact one. (Neither
+ * can be exactly halfway: a quotient of two 24-bit significands would need the divisor to have 25 factors of two, a root an even square; so there are no ties.)
+ * The result is never in the double denormal range. tests/ee_float_test.c runs both on millions of operand pairs (with the thread in the EE mode). Only valid in the
+ * EE mode: the callers check the mode (p4pc_ee_in_mode). */
+static inline int p4pc_ee_in_mode(void)
+{
+    unsigned long v;
+
+    __asm__ volatile("mrs %0, fpcr" : "=r"(v));
+    return (v & ((3ul << 22) | (1ul << 24))) == ((3ul << 22) | (1ul << 24));
+}
+
+/* The double d (magnitude, finite, normal) as the EE's float of it: sign `sign`, rounded to nearest-even from the 53 bits. (Unions, not memcpy of a local: the
+ * mirror's rewriter census counts every address taken of a local in every file that includes this header.) */
+static inline uint32_t p4pc_ee_pack_double(uint32_t sign, double d)
+{
+    union {
+        double d;
+        uint64_t u;
+    } c;
+
+    c.d = d;
+    return p4pc_ee_pack_nearest(sign, (int)((c.u >> 52) & 0x7FFu) - 1023, (c.u & 0xFFFFFFFFFFFFFull) | (1ull << 52), 52, 0);
+}
+
+static inline uint32_t p4pc_ee_div_hw_bits(uint32_t a, uint32_t b)
+{
+    uint32_t sign;
+    union {
+        uint32_t u;
+        float f;
+    } x, y;
+    double da;
+    double db;
+    double q;
+
+    a = p4pc_ee_in_bits(a);
+    b = p4pc_ee_in_bits(b);
+    sign = (a ^ b) & 0x80000000u;
+    if ((b & 0x7FFFFFFFu) == 0u) {
+        return sign | 0x7F7FFFFFu;
+    }
+    if ((a & 0x7FFFFFFFu) == 0u) {
+        return sign;
+    }
+    x.u = a & 0x7FFFFFFFu;
+    y.u = b & 0x7FFFFFFFu;
+    da = (double)x.f;
+    db = (double)y.f;
+    __asm__ volatile("fdiv %d0, %d1, %d2" : "=w"(q) : "w"(da), "w"(db));
+    return p4pc_ee_pack_double(sign, q);
+}
+
+static inline uint32_t p4pc_ee_sqrt_hw_bits(uint32_t b)
+{
+    union {
+        uint32_t u;
+        float f;
+    } x;
+    double db;
+    double r;
+
+    b = p4pc_ee_in_bits(b) & 0x7FFFFFFFu;
+    if (b == 0u) {
+        return 0u;
+    }
+    x.u = b;
+    db = (double)x.f;
+    __asm__ volatile("fsqrt %d0, %d1" : "=w"(r) : "w"(db));
+    return p4pc_ee_pack_double(0u, r);
+}
+#endif
+
 #if defined(__i386__) || defined(__x86_64__)
 /* x87 versions (the host has the unit): */
 /* A nearest-rounded result as the EE stores it: clamped to +-FLT_MAX, denormal and zero results keep only the sign. */

@@ -22,11 +22,25 @@
       "status": "accepted"
     },
     {
+      "id": "DIV-VIDEO-HUD-FILTER",
+      "area": "video",
+      "title": "Smoothed interface above 640x448",
+      "ps2": "The interface is drawn into a 640x448 frame; a larger screen shows each of its pixels as a block (the video output's own scaling).",
+      "port": "Above the native sample grid the interface (menus, text, icons, portraits, gauges) is drawn in one of three ways. pixel: every GS sample fills its whole physical cell, an exact area upscale (unequal 2 and 3 pixel blocks at a fractional ratio, stair-steps on diagonals); the baseline the gates measure. smooth: continuous coverage at the output resolution with the game's own NEAREST/LINEAR sampler, so edges are not stair-stepped. sharp: smooth plus sharp-bilinear sampling of linear-filtered textures (texel interiors stay crisp, the blend between two texels is one output pixel wide). Frame and camera copies (afterimage, haze, blur), movies, 3D and every offscreen target are unchanged; at the native size (native:1, scale:1) the setting does nothing. Guest coordinates, draw order, alpha/depth/DATE rules and game state are untouched. Golden mode draws its interface through the same path.",
+      "switches": ["video.hud_filter", "P4PC_HUD_FILTER"],
+      "default": "player run: sharp; gates and test runs: pixel",
+      "game_state": false,
+      "shows": "Less jagged, evenly spaced text and icon edges at 1080p, 1440p, 4K and on a phone; sprite and glyph art is still the 1x PS2 picture, only sharper-looking, not redrawn.",
+      "code": ["src/platform/config/p4cfg.c", "src/render/p4gl_im2d.c", "src/render/p4gl_context.c"],
+      "docs": ["docs/platform/video_presentation.md"],
+      "status": "accepted"
+    },
+    {
       "id": "DIV-VIDEO-ASPECT",
       "area": "video",
       "title": "Widescreen camera (16:9 / auto / N:M)",
       "ps2": "Every 3D camera has the fixed 4:3 view window.",
-      "port": "With video.aspect 16:9, auto or any fixed N:M (21:9, 16:10), every perspective RenderWare camera (field, battle and event/cutscene cameras alike; camera-texture targets excepted) gets a horizontally wider view window while the vertical view is kept (Hor+). The view matrix, clip planes and bounding box are rebuilt from the wider window, so RenderWare's own culling widens with it. The interface stays 4:3 in the centre. video.cutscene_fov=wide additionally zooms event cameras the way PCSX2's widescreen patch does (docs/platform/video_presentation.md); the default (matched) keeps the Hor+ view described above.",
+      "port": "With video.aspect 16:9, auto or any fixed N:M (21:9, 16:10), every perspective RenderWare camera (field, battle and event/cutscene cameras alike; camera-texture targets excepted) gets a horizontally wider view window while the vertical view is kept (Hor+). The view matrix, clip planes and bounding box are rebuilt from the wider window, so RenderWare's own culling widens with it. The interface stays 4:3 in the centre; the battle party portraits hang from the right edge at Persona 4 Golden's size and keep the command menu's size and place when the game draws the panel larger (Rush, the target select, the action cut-ins). video.cutscene_fov=wide additionally zooms event cameras the way PCSX2's widescreen patch does (docs/platform/video_presentation.md); the default (matched) keeps the Hor+ view described above.",
       "switches": ["video.aspect", "P4PC_ASPECT", "video.cutscene_fov", "P4PC_CUTSCENE_FOV"],
       "default": "4:3 (no change)",
       "game_state": false,
@@ -97,9 +111,9 @@
       "area": "video",
       "title": "Delta-time update above 30 Hz (field free roam)",
       "ps2": "One update every 33.3 ms (two VBLANKs); all game state advances in whole ticks.",
-      "port": "With video.framerate above 30 (opt-in: every run, player or test, defaults to 30) the update runs at that rate while every task alive is one the delta-time roster knows (the field's free roam so far): continuous state (the player's step, heading turns, the camera's orbit and recovery, the animation clock, the filter blend) advances by the update's share of a tick, and everything discrete (counters, waits, animation switches, random draws, triggers, pad edges, the disc, sound and CRI services) stays on the 30 Hz tick. Held buttons and sticks are sampled every update. Any other game state (events, menus, battles, shops, loading, effects) runs the plain 30 Hz update, and at 30 the game's memory, draw calls, random draws and pad reads are those of a build without the mode.",
+      "port": "With video.framerate above 30 (a player run's default is 60; tests, gates and the lockstep run at 30) the update runs at that rate while every task alive is one the delta-time roster knows (the field's free roam so far): continuous state (the player's step, heading turns, the camera's orbit and recovery, the animation clock, the filter blend) advances by the update's share of a tick, and everything discrete (counters, waits, animation switches, random draws, triggers, pad edges, the disc, sound and CRI services) stays on the 30 Hz tick. Held buttons and sticks are sampled every update. Any other game state (events, menus, battles, shops, loading, effects) runs the plain 30 Hz update, and at 30 the game's memory, draw calls, random draws and pad reads are those of a build without the mode.",
       "switches": ["video.framerate", "P4PC_FRAMERATE", "P4PC_DT_LOG", "P4PC_DT_PROBE"],
-      "default": "30 everywhere (opt-in)",
+      "default": "player run: 60; test/harness: 30",
       "game_state": false,
       "shows": "Smoother motion in the field at the chosen rate; NPCs and effects still step at 30 Hz in this slice; one whole-tick step of motion when the mode switches off; a mod's pad override and the lockstep tape act at the tick. Event, battle and random timing are designed to equal the PS2's at every rate and are only proven for the field walk so far.",
       "code": ["src/platform/dt.c", "src/platform/dt_core.c", "include/p4pc/dt.h", "src/platform/kernel_thread.c", "config/mirror_fixes.txt"],
@@ -126,7 +140,7 @@
       "area": "render",
       "title": "Rain haze: the GS's per-layer blend floor",
       "ps2": "The GS computes a fragment's alpha as an integer ((texel alpha * vertex alpha) >> 7) and blends each layer into the 8-bit frame as Cd = Cd + ((Cs - Cd) * As >> 7), flooring every layer. The field rain's haze is about twenty screen-sized PTank sprites of fragment alpha 2 to 4 of 128, about seven of them over any pixel.",
-      "port": "Im3D and PTank draws take the GS's fog stage and the integer fragment alpha (p4gl_im3d.c), which removed most of the rain's brightening (the port was 10 to 12 percent brighter than retail in rain, mean absolute difference 8 to 12 of 255 over the picture; now 5 to 8, the clear-weather floor is 2.5). The blend itself is the GL fixed-function blend on the 8-bit target, which rounds once per layer instead of flooring it, so a stack of faint layers still ends about 4 percent brighter than retail.",
+      "port": "Im3D and PTank draws take the GS's fog stage and the integer fragment alpha (p4gl_im3d.c), which removed most of the rain's brightening (the port was 10 to 12 percent brighter than retail in rain, mean absolute difference 8 to 12 of 255 over the picture; now 5 to 8, the clear-weather floor is 2.5). The Im2D ADD/SUB draws are exact (zero-fetch, the exact GS equation; scene_rain 2.35 to 1.93 percent against retail on the 4080), but the rain's Im3D/PTank draws (ALPHA_1 0x44) blend with the GL fixed-function blend on the 8-bit target, which rounds once per layer instead of flooring it, so a stack of faint layers still ends about 4 percent brighter than retail.",
       "switches": [],
       "default": "always (rain weather only)",
       "game_state": false,
@@ -139,7 +153,27 @@
         "docs/renderer_port.md"
       ],
       "status": "to-check",
-      "open": "Exact only with framebuffer fetch (EXT_shader_framebuffer_fetch, present on Adreno and Mesa, absent on the RTX 4080's ES/core contexts): the shader would blend each layer itself with the GS's flooring. PerfSteps already adds that extension for the DATE path (the #extension placement after the header's precision lines solved there); a follow-up can reuse it for an exact Im3D/PTank blend where the extension exists and keep the fixed-function blend elsewhere."
+      "open": "The exact blend of the rain's Im3D/PTank draws exists (P4PC_GS_BLEND_IM3D=1: framebuffer fetch where there is one, a destination copy per overlap-free level otherwise) and is CLOSER to retail on real hardware: scene_rain on the RTX 4080 (copy path) 1.93 to 1.61 percent (2.35 before the Im2D zero-fetch ADD/SUB), the Adreno 650 weather frames against their retail frame 3.313 to 2.649 (shopping) and 3.078 to 2.459 (flood), 2.127 / 1.933 with the Im2D ADD/SUB too. The earlier llvmpipe result that made it look worse (1.900 to 1.942) was llvmpipe flooring the colour output instead of rounding. It is off by default for its cost on the phone: the S20+ field-68 corridor 13.3 ms to 20.2 (fetch) / 27.9 (copy), the rain scene +30 percent. To decide: a cheaper exact form for the faint PTank layers (the fragment alpha is 2 to 4 of 128: a layer changes a pixel only when Cs - Cd is large enough, so a screen-sized prepass could skip the layers that cannot change it), or enabling it where the GPU has headroom (desktop)."
+    },
+    {
+      "id": "DIV-RENDER-TITLE-COVER-WIDE",
+      "area": "render",
+      "title": "Title cover at 16:9 / 21:9: the backdrop is stretched to the wide frame, the rest is the retail 4:3 draw list",
+      "ps2": "The title screen's cover is a 4:3 composition of the logo, the backdrop layers and the screen's noise, blended with ADD/SUB (ALPHA_1 0x48 / 0x42) draws whose GS result is Cd + ((Cs * As) >> 7), floored.",
+      "port": "At 16:9 and 21:9 the title draws the retail game's own 4:3 draw list, draw for draw (a retail GS dump of the settled title and the port's P4PC_DRAW_LOG of the 4:3, 16:9 and 21:9 layouts list the same draws with the same ALPHA, TEST, texture and frame mask; the ADD/SUB(As) draw 0x48 is the exact Im2D zero-fetch blend). The widescreen layout fills the backdrop quad to the whole frame (FILL: the 640 pixel picture is stretched about 1.33x at 16:9) and keeps the noise tiles, the logo, PRESS ANY BUTTON, ATLUS and the silhouettes centred at their 4:3 size, so the centre 640 columns of the wide cover are not the retail 4:3 picture: against the retail title they read about 6.4 percent (21:9 about 7.1) apart, nearly all of it the stretched backdrop (11.9 percent over the half of the picture that is not the same composition, 0.78 percent over the half that is). The exact blend moved that number by +0.07 percent (6.339 to 6.411) only because it removed a half-level brightness bias of the old rounding from a region whose error has random sign; where the wide and the 4:3 composition agree, the exact blend is closer to retail at both layouts.",
+      "switches": [
+        "P4PC_GS_BLEND_IM2D_ZF"
+      ],
+      "default": "always (widescreen title only)",
+      "game_state": false,
+      "shows": "The wide title cover is not a pixel-for-pixel crop of the 4:3 title: the backdrop is stretched to the frame, the logo, silhouettes and text sit as the retail game draws them.",
+      "code": [
+        "src/render/p4gl_im2d.c"
+      ],
+      "docs": [
+        "docs/renderer_port.md"
+      ],
+      "status": "accepted"
     },
     {
       "id": "DIV-RENDER-THREAD",
@@ -153,6 +187,20 @@
       "shows": "One extra frame of display latency at most.",
       "code": ["src/render/p4gl_rt.c"],
       "docs": ["docs/platform/render_thread.md"],
+      "status": "accepted"
+    },
+    {
+      "id": "DIV-RENDER-GPU-SKIN",
+      "area": "render",
+      "title": "Skinned models blended in the vertex shader",
+      "ps2": "The VU1 skinning microcode blends a vertex's bone-weighted positions in the EE/VU float format: products and sums truncated toward zero, no fused multiply-add.",
+      "port": "By default the bone matrices are made on the CPU in that arithmetic (skin-to-bone times node) but the weighted sum of a vertex is computed by the GPU's vertex shader from a static bind-pose buffer and a bone palette (round to nearest, possibly fused), so a posed position can differ from the PS2's in its last bit or two. The destination-alpha rectangle of such a draw comes from per-bone bind-pose boxes carried by the bone matrices, which contain every posed vertex (P4PC_GPU_SKIN_DIAG=1 checks that against the CPU positions). P4PC_GPU_SKIN=0 keeps the CPU blend in the PS2's truncating arithmetic (it uploads the posed vertices every draw); a context without uniform buffer binding (OpenGL ES 2.0) or a skinning program that does not build takes that route by itself. The bone block is at most 256 bones x 64 bytes = 16 KiB, the smallest MAX_UNIFORM_BLOCK_SIZE any OpenGL ES 3.0 or OpenGL 3.1 context may have, so a conforming GPU always holds it.",
+      "switches": ["P4PC_GPU_SKIN", "P4PC_GPU_SKIN_DIAG"],
+      "default": "on (GPU blend); gates and player runs alike; P4PC_GPU_SKIN=0 = CPU blend, the PS2's arithmetic",
+      "game_state": false,
+      "shows": "Nothing at the scale of a pixel except an edge pixel of a skinned model now and then, in either direction; the game thread spends about 0.4 ms less per frame in the bathhouse battle on a Galaxy S20+ (0.3 to 0.4 ms of 3.4).",
+      "code": ["src/render/p4gl_atomic.c", "src/render/p4gl_skin.h"],
+      "docs": ["docs/platform/performance.md"],
       "status": "accepted"
     },
     {
@@ -498,6 +546,20 @@
       "code": ["include/p4pc/hostmath.h", "src/platform/config/p4cfg.c"],
       "docs": ["docs/platform/numeric_determinism.md", "docs/platform/threads_kernel.md"],
       "status": "diagnostic"
+    },
+    {
+      "id": "DIV-RENDER-WIDE-VOID-FILL",
+      "area": "video",
+      "title": "Widescreen margins: the void past a level's geometry is filled",
+      "ps2": "The 4:3 camera never sees past the end of a level's geometry; a pixel no draw wrote keeps the camera's clear colour (black in most places).",
+      "port": "At a wider aspect, after the world pass of a widened camera, the margins outside the centred 4:3 picture get their unwritten pixels (depth cleared, colour still the clear colour) from the nearest written pixel towards the middle of the same row (averaged over 17 rows), when that pixel lies inside the margin. Pixels the world covers, the 4:3 picture's own area and a 4:3 target are untouched; screen-model cut-ins keep their black margins.",
+      "switches": ["P4PC_VOID_FILL"],
+      "default": "on at a wider aspect than 4:3; no effect at 4:3",
+      "game_state": false,
+      "shows": "No black blocks at the edges of 16:9 and wider pictures where a level's geometry ends (the fill is a streak of the edge pixels, not new scenery).",
+      "code": ["src/render/p4gl_camera.c", "src/render/p4gl_gl.c"],
+      "docs": ["docs/platform/video_presentation.md"],
+      "status": "accepted"
     }
   ],
   "settings": {
@@ -515,6 +577,7 @@
     "video.movie_fit": {"divergence": "DIV-VIDEO-MOVIE-FIT"},
     "video.dynamic": {"divergence": "DIV-VIDEO-DYNRES"},
     "video.feedback": {"divergence": "DIV-VIDEO-RESOLUTION"},
+    "video.hud_filter": {"divergence": "DIV-VIDEO-HUD-FILTER"},
     "audio.volume": {"divergence": "DIV-AUDIO-VOLUME"},
     "audio.latency": {"divergence": "DIV-AUDIO-LATENCY"},
     "input.deadzone": {"divergence": "DIV-INPUT-MAPPING"},

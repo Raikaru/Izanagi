@@ -1593,6 +1593,12 @@ Some source files are shared by multiple overrides:
 00105dc0  port  expanded equipment reference side table; preserve retail signed-halfword stores
 00106600  port  expanded inventory quantities outside the fixed retail save array
 00106620  port  expanded quantity setter; preserve retail truncation/clamp and quest-flag side effects
+00106330  port  datGetFlag: retail body in PS2 mode; Golden mode reads ids past the 0x1600-flag array from the Golden flag extension (src/platform/golden/golden_flags.c)
+00106390  port  datSetFlag: retail body in PS2 mode; Golden mode writes ids past the 0x1600-flag array to the Golden flag extension
+00106480  port  datClearFlags: retail body; Golden mode also clears the flag extension
+001064f0  port  datGetScriptValue: retail body in PS2 mode; Golden mode reads indices past the 0x80-word table from the Golden value extension
+00106550  port  datSetScriptValue: retail body in PS2 mode; Golden mode writes indices past the 0x80-word table to the Golden value extension
+001065c0  port  datClearScriptValues: retail body (127 words); Golden mode also clears the value extension
 001067f0  port  expanded-ID owned native names; retail string pointer banks untouched
 00106c80  port  metadata-based equipment band for expanded IDs; preserve signed retail comparisons
 00106cd0  port  expanded equipment side-reference read before original retail halfword load; one canonical signed original body also serves pure exact-Items actor previews without native source getters
@@ -1779,3 +1785,5 @@ Some source files are shared by multiple overrides:
 00451cf0  port  kwlnTaskRunFrame: the task start and close delays count ticks (delta-time mode); retail when the mode is off
 00101270  port  kwlnRunFrame: the per-tick services (disc, sprites, sound, pad edges, frame counters) run on a tick update only (delta-time mode); retail when the mode is off
 004633f0  port  hMaestroUpdateServicesTask: memory card wake, request poll and the CRI server chain run on a tick update only (delta-time mode); retail when the mode is off
+001228a0  port  H_Fade_SetCustomColor: also writes the fade colour at its retail words (iGpffffb1d8/b1d4/b1d0 = 0x007642c8/c4/c0), which the fade draw reads; the decomp's file-local statics were a second copy on the host, so custom fade colours (the Velvet Room door's white, battle flashes, event fades) drew black (public issue 23)
+00453570  port  H_Pad_StopRumble: also zeroes the rumble state at its retail words (iGpffffba1c..ba34 = 0x00764b0c..24, the pad records at 0x008c02e0) that the rumble tick reads; the decomp's file-local statics are a second copy on the host

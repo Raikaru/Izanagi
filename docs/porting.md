@@ -356,6 +356,11 @@ A unit is un-excluded only after a fresh build passes (compile with `-c`, not `-
 `mode(TI)` types as 16-byte structs. Arithmetic on them does not compile, which
 marks the units that need overrides (`src/Event/Fcl/fclCombineMisc.c` today).
 
+A file-local variable of the decomp that retail code reaches by its address is two objects on the host (the fade colour and the rumble state were: public issue 23). The decomp writes the
+address in a trailing comment (`static u8 sFadeRed; // 007642c8`); `python tools/commented_statics.py` lists those statics as placement rows, and a row in `config/port_symbols_manual.txt`
+for a name the mirror defines `static` makes the definition an `extern` (the `externalize_placed_statics` pass, after `externalize_retail_data`), so the tables step defines the name at
+the address and the 64-bit rewrite reaches it as `P4_GDATA`. A name that is `static` in several units is several variables and the pass refuses it.
+
 Undefined names that the decomp's symbol lists do not place need an address in `config/port_symbols.txt`. RenderWare extern storage that the port defines goes in `config/port_owned.txt` (one name per line; its comment gives the decomp's declaration). Configure checks that list against the decomp and fails on a name the decomp now defines or no longer declares. `gen_port.py tables` fails on any undefined name that is in neither list (listed in `build/unplaced_names.txt`); nothing is trapped as data.
 
 Port decisions in the generated tables (`tools/gen_port.py`):
@@ -364,7 +369,8 @@ Port decisions in the generated tables (`tools/gen_port.py`):
   undefined when the target lives in another object.
 - A name that an object calls is code. The decomp's symbol lists type some code as
   data (`btlPacketFindFirstByActionUID`, 0x00193bf0 in `symbols_recovered.txt`), so
-  a call relocation overrides a `data` tag and the name becomes a trap.
+  a call relocation overrides a `data` tag and the name becomes a trap. So does a use by value: a data-typed name whose address is a function start (`p->update = name;`
+  has no call relocation) is the function, or its trap, in every build (`code_address_as_function`; the 64-bit builds always did, the i386 reference did not).
 - RenderWare freelist and module globals are port-owned storage listed in `config/port_owned.txt` and defined in their unit. No retail address is known for them and only RenderWare code uses them; the file records the evidence.
 - The RenderWare globals block (`ourGlobals`, which `RwEngineInstance` names) is retail data at its retail address `0x008872E0`. The decomp's symbol lists already place it, and `config/port_symbols.txt` must not repeat it (configure's clash check). `include/p4pc/compat.h` defines `RWGLOBALSIZE` for every unit: `baresour.h` includes `balibtyp.h` before `batypes.h` defines it, so some units otherwise saw the pointer form of `RwEngineInstance` and referenced an undefined symbol. `port_source` (`tools/gen_port.py`) turns the `RWGLOBALSIZE` definition in `plcore/baplcore.c` and `badevice.c` into an extern, so RenderWare and the game share one copy; the allocator slots at `0x008873E8` are fields of this block.
 - `_rwBuildDateTime` is port-owned with the text `"Persona4-PC"`, not the retail
@@ -798,6 +804,27 @@ Measured when the mode went in (MAD against the retail captures; the same binary
 ovdiff random sweep (`-n 20`, 1003 functions with valid cases): exact cases 16912 -> 17120 of 19035, functions exact in every case 828 -> 843, 51 functions gain
 exact cases and 4 lose one (NaN/Inf/clamp cases). Golden replay (`-R`, retail data from PCSX2): exact 2668 -> 2704 of about 3610, mismatches 775 -> 745,
 float-tolerance 176 -> 158.
+
+## Literal translation of ordinary functions (`tools/mips2c_ee.py`)
+
+`tools/mips2c.py` lifts the libm cores; `tools/mips2c_ee.py` is its general form for the other asm-only functions: one C file per retail function (`<addr8>.c`),
+instruction for instruction, to be claimed and spliced like any override (`overrides/CLAIMS.md`, the `// FUN_<addr>` marker). The files are generated: change the spec or the
+tool and run it again, never edit one. `tools/mips2c/p4_example.spec` has one function of each shape (a pass-through parameter, a float function, a tail-call thunk, a `jr` jump
+table, a call through a function pointer); `tests/mips2c_ee_test.py` translates a synthetic executable and runs the result for x86_64 and i386 (`tests/mips2c_ee_run.c`).
+
+```
+python tools/mips2c_ee.py --elf SLUS_217.82 --spec tools/mips2c/p4_example.spec --out-dir /tmp/ee --decomp decomp --symbols decomp/config/symbol_addrs.txt
+```
+
+What the translation is (details in the tool's docstring and `include/p4pc/ee_game.h`): every general register is a 64-bit local, a register that holds an address holds a guest
+address and every load and store goes through `P4_G2H`, the stack frame is a local array whose guest address is `P4_H2G(frame)`, branches are gotos with their delay slots
+(branch-likely nullification included), a call goes to `func_<addr8>` (declared with an asm label, so the tables step binds it to the native or the trap that owns the address)
+with the arguments the caller defines (a0..a3 and t0..t3, f12.., the ninth and later integers at 0(sp)), and a float operation is a plain C operation that the mirror's compiler
+launcher (`tools/ee_float_cc.py`) rounds as the EE does. Signatures are inferred from the registers a function reads before it writes them and from what its callers define
+and read; the spec corrects what the registers cannot tell (`func ... ret= args=`, `sig`, `icall`, `jt`). Three audits print at the end and fail the run: an unsupported
+opcode (the 128-bit multimedia instructions, the unaligned word loads), a window that ends on a branch (give the function an `end=`), and `RESULT CLASS MISMATCH`, a function
+whose body returns one result register (`$v0` or `$f0`) while the translated callers read the other: an `extern float f()` against an integer body is an ABI defect on i386
+(eax against st(0)) that nothing else reports.
 
 ## Oracle lane correctness
 

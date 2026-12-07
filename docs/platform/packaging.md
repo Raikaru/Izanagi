@@ -55,7 +55,7 @@ recipe are in `usr/share/p4pc/source`; notices and licences are in the AppDir.
 The launcher does not override XDG paths: settings, saves and logs remain under
 `$XDG_DATA_HOME/p4pc/Persona4/` (default `~/.local/share/p4pc/Persona4/`).
 
-An arm64 Linux package needs the AArch64 run environment (`ci/Dockerfile.a64`); the
+There is no arm64 Linux package (Linux AArch64 is not a target); the
 packager builds x86_64 only.
 
 ## Android

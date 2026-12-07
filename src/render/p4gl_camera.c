@@ -14,6 +14,7 @@
 #include "p4pc/capture_state.h"
 #include "p4pc/battle_live.h"
 #include "p4gl_gl.h"
+#include "p4gl_readback.h"
 #include "../platform/config/p4cfg.h"
 #if defined(P4_MOD_GAME_BINDINGS) && defined(P4_MOD_LUAU)
 #include "p4pc/mod_services.h"
@@ -185,6 +186,31 @@ void p4gl_aspect_camera_begin(void *camera)
     sAspectDepth++;
 }
 
+/* The clear colour of the main target's last colour clear (CAMERACLEAR): the colour the void fill (p4gl_gl_void_fill) recognises a pixel no draw wrote by. */
+static float sClearRgba[4];
+static int sClearValid;
+
+/* Widescreen void fill after the world pass of a widened camera: in the two margins outside the 4:3 picture, the pixels no draw wrote take the colour of the nearest
+ * written pixel towards the middle of the row (src/render/p4gl_gl.c). A picture at 4:3 is never touched. A cut-in drawn as a screen model keeps its black margins
+ * (p4gl_layout_model_scope_take). P4PC_VOID_FILL=0 turns it off. */
+static void camera_void_fill(void)
+{
+    static int enabled = -1;
+    uint32_t w, h;
+    unsigned fb;
+    int margin;
+
+    if (enabled < 0) enabled = p4gl_gl_feature("P4PC_VOID_FILL");
+    if (p4gl_layout_model_scope_take() || !enabled || !sClearValid || sAspectWidth <= 1.0f) return;
+    fb = p4gl_readback_framebuffer();
+    p4gl_readback_pixel_size(&w, &h);
+    if (fb == 0 || w == 0 || h == 0) return;
+    margin = (int)(((float)w - (float)w / sAspectWidth) * 0.5f + 0.5f);
+    if (margin <= 0) return;
+    p4gl_im2d_flush();
+    p4gl_gl_void_fill(fb, (int)w, (int)h, sClearRgba, margin, margin);
+}
+
 void p4gl_aspect_camera_end(void *camera)
 {
     if (sAspectWidth != 1.0f) {
@@ -197,6 +223,7 @@ void p4gl_aspect_camera_end(void *camera)
             memcpy((uint8_t *)camera + 104, &sAspectStack[sAspectDepth].viewX, sizeof(float));
             memcpy((uint8_t *)camera + 112, &sAspectStack[sAspectDepth].recipX, sizeof(float));
             camera_dirty(camera);
+            camera_void_fill();
         }
     }
 #if defined(P4_MOD_GAME_BINDINGS) && defined(P4_MOD_LUAU)
@@ -445,12 +472,15 @@ int p4gl_camera_object_matrix(const void *ltm, const void *camera, float m[4][4]
 }
 
 /* The projection constants that turn a camera-space point (x, y, z) into clip space: clip =
- * (x * out[0] + z * out[4], y * out[1] + z * out[5], z * out[2] + out[3], z). The same perspective
- * as the matrix above: out[0] = -1 / viewWindow.x (camera +x is the screen's left), out[1] =
+ * (x * out[0] + z * out[4] + out[6], y * out[1] + z * out[5] + out[7], z * out[2] + out[3], z). The same
+ * perspective as the matrix above: out[0] = -1 / viewWindow.x (camera +x is the screen's left), out[1] =
  * 1 / viewWindow.y, out[2], out[3] map the near and far planes to GL depth, and out[4], out[5] are
- * the half-pixel GS-centre shift (right and down, as in p4gl_camera_object_matrix). Returns 0 for a
- * degenerate camera. */
-int p4gl_camera_projection(const void *camera, float out[6])
+ * the half-pixel GS-centre shift (right and down, as in p4gl_camera_object_matrix). A camera with a view
+ * offset (the Compendium and fusion pages stand their 3D Persona right of the text box with it) also has
+ * (offset / viewWindow) * (z - 1) in x and y, as the matrix has: out[4], out[5] gain the slope and out[6],
+ * out[7] hold the constant, so that billboards (PTank: the Persona's fire, sparks) land where the model does.
+ * Returns 0 for a degenerate camera. */
+int p4gl_camera_projection(const void *camera, float out[8])
 {
     float view[2];
     float offset[2];
@@ -481,6 +511,7 @@ int p4gl_camera_projection(const void *camera, float out[6])
     out[3] = -2.0f * farPlane * nearPlane / (farPlane - nearPlane);
     out[4] = 0.0f;
     out[5] = 0.0f;
+    out[4] = out[5] = out[6] = out[7] = 0.0f;
     {
         int width = 0;
         int height = 0;
@@ -489,6 +520,16 @@ int p4gl_camera_projection(const void *camera, float out[6])
             out[4] = 1.0f / (float)width;
             out[5] = -1.0f / (float)height;
         }
+    }
+    if (camera_projection(camera) != P4_PROJECTION_PARALLEL && (offset[0] != 0.0f || offset[1] != 0.0f)) {
+        const float fit = p4gl_layout_model_scale();
+        const float kx = fit * offset[0] / vwX;
+        const float ky = fit * offset[1] / vwY;
+
+        out[4] += kx;
+        out[5] += ky;
+        out[6] = -kx;
+        out[7] = -ky;
     }
     return 1;
 }
@@ -592,8 +633,11 @@ int32_t func_003f7490(void *pOut, void *pInOut, int32_t nI)
         p4gl_raster_target_clear(fb, bits, rgba);   /* a camera-texture camera clears its own target */
         return 1;
     }
+    p4gl_im2d_flush();
     if (bits & GL_COLOR_BUFFER_BIT) {
         p4gl_glClearColor(rgba[0], rgba[1], rgba[2], rgba[3]);
+        memcpy(sClearRgba, rgba, sizeof sClearRgba);
+        sClearValid = 1;
     }
     p4gl_glClear(bits);
     return 1;

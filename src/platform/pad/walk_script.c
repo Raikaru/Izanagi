@@ -23,7 +23,7 @@ static const uint32_t kTaskLists[TASK_LISTS] = {0x00764adcu, 0x00764af4u, 0x0076
 #define STUCK_FRAMES 150
 #define STUCK_PROGRESS 3.0f
 
-typedef enum { C_WALK, C_FACE, C_PRESS, C_WAIT, C_WAITFIELD, C_WAITSTEP, C_WAITSTATE, C_WAITCONTROL, C_WAITMSG, C_SKIPMSG, C_SKIPFOR, C_SKIPFIELD, C_SKIPEVTMSG, C_WAITCHOICE, C_CHOOSE, C_AUTOSKIP, C_BATTLESKIP, C_PLAN, C_BATTLE, C_BATTLERULE, C_BATTLETURN, C_WAITBTL, C_WAITTASK, C_SKIPTASK, C_NAVPROBE, C_NAVDUMP, C_CHECKS, C_LOG, C_PUSH, C_EXIT } Kind;
+typedef enum { C_WALK, C_FACE, C_PRESS, C_WAIT, C_WAITFIELD, C_WAITSTEP, C_WAITSTATE, C_WAITCONTROL, C_WAITMSG, C_SKIPMSG, C_SKIPEVENT, C_SKIPFOR, C_SKIPFIELD, C_SKIPEVTMSG, C_WAITCHOICE, C_CHOOSE, C_AUTOSKIP, C_BATTLESKIP, C_PLAN, C_BATTLE, C_BATTLERULE, C_BATTLETURN, C_WAITBTL, C_WAITTASK, C_SKIPTASK, C_NAVPROBE, C_NAVDUMP, C_CHECKS, C_LOG, C_PUSH, C_EXIT } Kind;
 
 typedef struct {
     Kind kind;
@@ -547,6 +547,8 @@ P4Walk *p4walk_parse(const char *text, char *err, size_t errsz) {
             if (!strcmp(s + 8, "closed")) c->on = 1;
             else if (!strcmp(s + 8, "open")) c->on = 0;
             else goto bad;
+        } else if (!strcmp(s, "skipevent")) {
+            c->kind = C_SKIPEVENT;
         } else if (!strncmp(s, "skip:", 5)) {
             c->kind = C_SKIPFOR;
             c->a = parse_float(s + 5, &e);
@@ -880,6 +882,16 @@ static void dump_checks(const P4WalkHost *h, uint32_t field, uint32_t room) {
                  pm ? f32_of(h->read32(h->user, pm + 0x20)) : 0.0f, pm ? f32_of(h->read32(h->user, pm + 0x24)) : 0.0f, pm ? f32_of(h->read32(h->user, pm + 0x28)) : 0.0f);
         h->note(h->user, m);
     }
+    {   /* the field's trigger task (D_007D2518, FldEvent_TriggerUpdate): state 0 = the player walks, state 1 = trigger `active` runs its handler and holds the player */
+        uint32_t tt = h->read32(h->user, 0x007D2518u), th = tt ? h->read32(h->user, tt + 0x38) : 0;
+        uint32_t mv = th ? h->read32(h->user, th + 0x13C) : 0, mh = mv ? h->read32(h->user, mv + 0x38) : 0;
+        snprintf(m, sizeof m, "CHECK trigger task %08x handle %08x state %d active %d h8 %x h14 %x timer %d h154 %x h134 %x h144 %x h148 %x h150 %x; mover %08x state %d",
+                 tt, th, th ? (int32_t)h->read32(h->user, th) : -9, th ? (int32_t)h->read32(h->user, th + 0xC) : -9, th ? h->read32(h->user, th + 8) : 0,
+                 th ? h->read32(h->user, th + 0x14) : 0, th ? (int32_t)h->read32(h->user, th + 0x24) : 0, th ? h->read32(h->user, th + 0x154) : 0,
+                 th ? h->read32(h->user, th + 0x134) : 0, th ? h->read32(h->user, th + 0x144) : 0, th ? h->read32(h->user, th + 0x148) : 0,
+                 th ? h->read32(h->user, th + 0x150) : 0, mv, mh ? (int32_t)h->read32(h->user, mh + 0x40) : -9);
+        h->note(h->user, m);
+    }
     if (!mgr) return;
     uint32_t p = h->read32(h->user, mgr + 4u * 0xDu);
     for (int i = 0; p && i < 400; i++, p = h->read32(h->user, p + 0x138)) {
@@ -899,8 +911,20 @@ static void dump_checks(const P4WalkHost *h, uint32_t field, uint32_t room) {
             snprintf(m + n, sizeof m - (size_t)n, " field-script procedure %d", idx == 0x3FF ? 0 : 1);
         } else if (idx < count && tab) {
             uint32_t e = tab + idx * 0x2C, k = h->read32(h->user, e + 0xC), s = h->read32(h->user, e + 0x10);
-            snprintf(m + n, sizeof m - (size_t)n, " event %u kind %02x type %02x script %u flags %x %x %x", idx, k & 0xFF, (k >> 8) & 0xFF, s,
-                     h->read32(h->user, e), h->read32(h->user, e + 4), h->read32(h->user, e + 8));
+            int edge = (int32_t)h->read32(h->user, e + 0x20);
+            n += snprintf(m + n, sizeof m - (size_t)n, " event %u kind %02x type %02x script %u flags %x %x %x", idx, k & 0xFF, (k >> 8) & 0xFF, s,
+                          h->read32(h->user, e), h->read32(h->user, e + 4), h->read32(h->user, e + 8));
+            /* FldEvent_SelectEntryAtPosition: with kind (requireFacing) 1 the player must face, within 120 degrees, the quad's centre (edge 0) or the midpoint of the edge pair 0-1, 0-2, 2-3, 1-3 (edges 1..4) */
+            {
+                static const int pair[5][2] = { {-1, -1}, {0, 1}, {0, 2}, {2, 3}, {1, 3} };
+                float cx = 0.f, cz = 0.f;
+                if (edge >= 1 && edge <= 4) {
+                    cx = (xs[pair[edge][0]] + xs[pair[edge][1]]) * 0.5f; cz = (zs[pair[edge][0]] + zs[pair[edge][1]]) * 0.5f;
+                } else {
+                    for (int q = 0; q < 4; q++) { cx += xs[q] * 0.25f; cz += zs[q] * 0.25f; }
+                }
+                snprintf(m + n, sizeof m - (size_t)n, " edge %d face-target %ld %ld", edge, round_half_up(cx), round_half_up(cz));
+            }
         }
         h->note(h->user, m);
     }
@@ -921,6 +945,15 @@ static void dump_checks(const P4WalkHost *h, uint32_t field, uint32_t room) {
         snprintf(m, sizeof m, "CHECK unit %08x id %04x flags %x pos %ld %ld", p, h->read32(h->user, p) & 0xFFFFu, h->read32(h->user, p + 0x28),
                  mh ? round_half_up(f32_of(h->read32(h->user, mh + 0x30))) : 0L, mh ? round_half_up(f32_of(h->read32(h->user, mh + 0x38))) : 0L);
         h->note(h->user, m);
+    }
+    for (uint32_t type = 2; type <= 9; type++) {                         /* the other resource lists (3 = NPC models): the shared header's position at +4/+8/+12 */
+        p = h->read32(h->user, mgr + 4u * type);
+        for (int i = 0; p && i < 128; i++, p = h->read32(h->user, p + 0x138)) {
+            snprintf(m, sizeof m, "CHECK resource list 0x%X %08x id %04x flags %x pos %ld %ld %ld", (unsigned)type, p, h->read32(h->user, p) & 0xFFFFu,
+                     h->read32(h->user, p + 0x28), round_half_up(f32_of(h->read32(h->user, p + 4))), round_half_up(f32_of(h->read32(h->user, p + 8))),
+                     round_half_up(f32_of(h->read32(h->user, p + 12))));
+            h->note(h->user, m);
+        }
     }
     static const struct { uint32_t type; const char *name; } kLists[] = {
         { 0xC, "list 0xC (scene objects: chests, props)" }, { 0xF, "list 0xF (encounter spawn points)" },
@@ -1177,10 +1210,10 @@ static uint32_t steer(const P4WalkHost *h, float dx, float dz) {
  * player's sphere (radius NAV_R) at that spot touches no collision. A* over the nodes (8 neighbours, no corner cutting, a surcharge next to walls),
  * the path pulled straight (line of sight over the nodes) and the walker steers at the farthest visible point of it. */
 #define NAV_STEP 100.0f
-#define NAV_NX 192
-#define NAV_NZ 288
-#define NAV_X0 (-600.0f)
-#define NAV_Z0 (-600.0f)
+#define NAV_NX 240   /* x -3000..21000: the town streets (fields 6..10 run to x -2500 and z -6900) as well as the dungeon floors (to x 19000, z 28000) */
+#define NAV_NZ 360
+#define NAV_X0 (-3000.0f)
+#define NAV_Z0 (-7500.0f)
 #define NAV_N (NAV_NX * NAV_NZ)
 #define NAV_R 62.0f
 #define NAV_R_WIDE 150.0f
@@ -1878,6 +1911,29 @@ static int battle_drive(P4Walk *w, const P4WalkHost *h, uint32_t frame, uint32_t
             d->cur_rule = -1;
             d->cur_ally = 0;
             d->cur_enemy = 0;
+            if (h->note) {      /* the fight's numbers at each fresh command (P4PC_WALK_LOG) */
+                P4WalkBattleUnit pu[BTL_PARTY_MAX], eu[BTL_ENEMY_MAX];
+                int np = 0, ne = 0;
+                char m[256];
+                int at = 0;
+                battle_view(h, c, pu, &np, eu, &ne);
+                at = snprintf(m, sizeof m, "battle command at frame %u: party", (unsigned)frame);
+                for (int i = 0; i < np && at < (int)sizeof m - 40; i++) at += snprintf(m + at, sizeof m - (size_t)at, " #%u hp %u sp %u bad %x st %x", (unsigned)pu[i].id, (unsigned)pu[i].hp, (unsigned)pu[i].sp, (unsigned)pu[i].bad, (unsigned)pu[i].status);
+                at += snprintf(m + at, sizeof m - (size_t)at, "; enemies");
+                for (int i = 0; i < ne && at < (int)sizeof m - 40; i++) at += snprintf(m + at, sizeof m - (size_t)at, " #%u hp %u st %x", (unsigned)eu[i].id, (unsigned)eu[i].hp, (unsigned)eu[i].status);
+                h->note(h->user, m);
+                {   /* the lists the Skill and Item commands would show */
+                    uint16_t lst[256];
+                    unsigned lpc = 0;
+                    int cnt = battle_list(h, actor, 0, lst, &lpc);
+                    at = snprintf(m, sizeof m, "battle lists at frame %u: skills", (unsigned)frame);
+                    for (int i = 0; i < cnt && at < (int)sizeof m - 24; i++) at += snprintf(m + at, sizeof m - (size_t)at, " %u", (unsigned)lst[i]);
+                    cnt = battle_list(h, actor, 1, lst, &lpc);
+                    at += snprintf(m + at, sizeof m - (size_t)at, "; items");
+                    for (int i = 0; i < cnt && at < (int)sizeof m - 24; i++) at += snprintf(m + at, sizeof m - (size_t)at, " 0x%x", (unsigned)lst[i]);
+                    h->note(h->user, m);
+                }
+            }
             /* battleturn: the Nth fresh command takes the Nth line (a retry keeps its line), then the host's, ahead of everything else. */
             d->cur_turn = -1;
             if (d->turn_retry != -1) { d->cur_turn = d->turn_retry; d->turn_retry = -1; }
@@ -1997,6 +2053,11 @@ static int battle_drive(P4Walk *w, const P4WalkHost *h, uint32_t frame, uint32_t
                     d->start_at = frame + 14u - (uint32_t)d->step * 14u;
                 } else {
                     d->hold_mask = bits[d->step++];
+                    if (h->note) {
+                        char m[128];
+                        snprintf(m, sizeof m, "battle drive: plan key %08x (step %d/%d) at frame %u, action %u", (unsigned)d->hold_mask, d->step, len, (unsigned)frame, (unsigned)action_state);
+                        h->note(h->user, m);
+                    }
                     d->target_moves = 0;
                 }
                 d->hold_until = frame + 5;
@@ -2007,6 +2068,21 @@ static int battle_drive(P4Walk *w, const P4WalkHost *h, uint32_t frame, uint32_t
                 if (d->cur_turn != -1) d->turn_retry = d->cur_turn;
             }
         }
+    }
+    {   /* every change of the acting unit's action state in a fight (P4PC_WALK_LOG) */
+        static uint32_t last_action = 0xFFFFFFFFu;
+        if (action_state != last_action && h->note) {
+            char m[160];
+            snprintf(m, sizeof m, "battle drive: frame %u action %u -> %u (actor %08x, state %d, waiting %d, step %d, keys held %08x)", (unsigned)frame, (unsigned)last_action, (unsigned)action_state, (unsigned)actor, (int)state, waiting, d->step, d->hold_mask);
+            h->note(h->user, m);
+        }
+        last_action = action_state;
+    }
+    if (h->note && frame - d->state_start >= 600 && (frame - d->state_start) % 600 == 0) {      /* a battle that sits in one state: what the driver sees (P4PC_WALK_LOG) */
+        char m[200];
+        snprintf(m, sizeof m, "battle drive: state %d for %u frames, actor %08x action %u party %d flags %08x waiting %d acted %d step %d/%d", (int)state,
+                 (unsigned)(frame - d->state_start), (unsigned)actor, (unsigned)action_state, party, (unsigned)flags, waiting, d->acted, d->step, d->cur_first ? d->first_len : d->plan_len);
+        h->note(h->user, m);
     }
     *mask = frame < d->hold_until ? d->hold_mask : 0;
     return 1;
@@ -2076,11 +2152,12 @@ static uint32_t walk_step(P4Walk *w, const P4WalkHost *h, uint32_t frame) {
             for (uint32_t k = 0; base && k < 31; k++) hash = (hash << 5 | hash >> 27) ^ h->read32(h->user, base + 4 * k);
             uint32_t cam = h->read32(h->user, CAMERA_POINTER), cf = cam ? h->read32(h->user, cam + 4) : 0;
             uint32_t step_task = h->read32(h->user, 0x00764334u), step_work = step_task ? h->read32(h->user, step_task + TASK_WORK) : 0;
-            snprintf(m, sizeof m, "LOG frame %u pos %s %.1f %.1f event %u field %u room %u rng front %u state %08x cam %.1f %.1f %.1f at %.2f %.2f %.2f step %d seed %08x", frame, ok ? "ok" : "none", x, z,
+            snprintf(m, sizeof m, "LOG frame %u pos %s %.1f %.1f event %u field %u room %u rng front %u state %08x cam %.1f %.1f %.1f at %.2f %.2f %.2f step %d seed %08x date %d slot %u flags374 %08x", frame, ok ? "ok" : "none", x, z,
                      h->read32(h->user, EVENT_FLAG), ids & 0xFFFF, ids >> 16, base ? (front - base) / 4 : 0u, hash,
                      cf ? f32_of(h->read32(h->user, cf + 0x40)) : 0.f, cf ? f32_of(h->read32(h->user, cf + 0x44)) : 0.f, cf ? f32_of(h->read32(h->user, cf + 0x48)) : 0.f,
                      cf ? f32_of(h->read32(h->user, cf + 0x30)) : 0.f, cf ? f32_of(h->read32(h->user, cf + 0x34)) : 0.f, cf ? f32_of(h->read32(h->user, cf + 0x38)) : 0.f,
-                     step_work ? (int32_t)h->read32(h->user, step_work + 4) : -1, h->read32(h->user, 0x00764330u));
+                     step_work ? (int32_t)h->read32(h->user, step_work + 4) : -1, h->read32(h->user, 0x00764330u),
+                     (int)(int16_t)(h->read32(h->user, 0x00797B78u) >> 16), (h->read32(h->user, 0x00797B7Cu)) & 0xFFu, h->read32(h->user, 0x0079B374u));
             if (h->note) h->note(h->user, m);
             done = 1;
             break;
@@ -2279,6 +2356,15 @@ static uint32_t walk_step(P4Walk *w, const P4WalkHost *h, uint32_t frame) {
             if (el == 0) w->control_frames = 0;
             done = w->control_frames >= 12;
             if (!done && el % 24 < 3) held = 1u << P4W_CROSS;
+            break;
+        }
+        case C_SKIPEVENT: {
+            /* like skipmsg, but Cross only while an event, a message or a load holds the player: the player under control is never pressed (a trigger under its feet, an exit or the map, would fire) */
+            int control = task_work(h, "rotate pc") && h->read32(h->user, EVENT_FLAG) == 0;
+            if (control) w->control_frames++; else w->control_frames = 0;
+            if (el == 0) w->control_frames = 0;
+            done = w->control_frames >= 12;
+            if (!done && !control && el % 24 < 3) held = 1u << P4W_CROSS;
             break;
         }
         case C_WALK: {

@@ -3,6 +3,10 @@
 
   python tools/android_prog.py setup --apk p4pc-x86-debug.apk [--iso game.iso] [--refs dir]
       install the APK, copy the disc image and the reference frames to the app's media directory (/sdcard/Android/media/<package>)
+      An APK signed with another key than the installed one is REFUSED (INSTALL_FAILED_UPDATE_INCOMPATIBLE): never `pm uninstall` the debug app, that
+      also deletes its media directory (the staged disc image, refs and other agents' outputs). Every build host signs with the one shared debug key
+      (tools/debug_key.py), so this only happens for an APK built elsewhere. When a replacement is unavoidable, --replace-signing-key moves the media directory
+      aside, replaces the app and moves the directory back, checking every file.
   python tools/android_prog.py run <p4pc|p4pc_viewer> [<elf>] [args...]
       run one program in the app and behave like it: the app's log goes to stdout, the exit status is the program's, and the files it was
       told to write (frames, saves) are copied back to where the environment variables name them on this machine
@@ -37,6 +41,8 @@ import mod_witness
 PKG = "org.p4pc.game.debug"
 # Android 11 and later keep adb (the shell user) out of Android/data; Android/media/<package> is writable by both it and the app.
 BASE = "/sdcard/Android/media/%s/files" % PKG
+MEDIA = "/sdcard/Android/media/%s" % PKG
+ASIDE = "/sdcard/p4pc-media-aside"   # same volume as MEDIA, so moving the directory is a rename, not a copy
 ADB = os.environ.get("ANDROID_ADB", "adb")
 # Variables that name host paths (translated below) or the host's own business (never forwarded).
 NOT_FORWARDED = {"P4PC_ISO", "P4PC_ELF", "P4PC_REF_DIR", "P4PC_HIDDEN_WINDOW", "P4PC_LOCAL_ISO", "P4PC_LOCAL_ELF", "P4PC_ANDROID_TIMEOUT",
@@ -44,7 +50,28 @@ NOT_FORWARDED = {"P4PC_ISO", "P4PC_ELF", "P4PC_REF_DIR", "P4PC_HIDDEN_WINDOW", "
                  "P4PC_LOG_FILE", "P4PC_PROGRAM", "P4PC_ARGS", "P4PC_MOD_WITNESS_OUT", "P4PC_CONFIG", "P4PC_MOD_DIR"}
 
 
+REMOVES_PACKAGE = re.compile(r"(?:^|[\s;&|(])(?:pm|cmd\s+package)\s+(?:-\S+\s+)*uninstall(?:\s|$)")
+_uninstall_unlocked = [False]
+
+
+def refuses_uninstall(args):
+    """True for an adb command that removes an org.p4pc.game package: `adb uninstall` or `shell pm|cmd package uninstall` (it deletes the app's
+    /sdcard/Android/media directory with the staged disc image, refs and other agents' outputs; three times so far)."""
+    args = [str(a) for a in args]
+    if not args:
+        return False
+    if args[0] == "uninstall":
+        return any(a.startswith("org.p4pc.game") for a in args[1:])
+    if args[0] == "shell":
+        return bool(REMOVES_PACKAGE.search(" ".join(args[1:]))) and "org.p4pc.game" in " ".join(args[1:])
+    return False
+
+
 def adb(*args, check=True, timeout=None, binary=False):
+    if refuses_uninstall(args) and not _uninstall_unlocked[0]:
+        raise SystemExit("android_prog: refusing `adb %s`: uninstalling the debug app deletes /sdcard/Android/media/%s (the staged p4.iso, refs and other "
+                         "agents' outputs). Install an APK signed with the shared debug key (tools/debug_key.py), or use `setup --replace-signing-key`, "
+                         "which moves that directory aside and back." % (" ".join(str(a) for a in args[:3]), PKG))
     p = subprocess.run([ADB] + list(args), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout)
     out = p.stdout if binary else p.stdout.decode("utf-8", "replace")
     if check and p.returncode != 0:
@@ -108,6 +135,54 @@ def validate_debug_apk(path, aapt2):
         raise SystemExit("android_prog: refusing APK; expected debuggable " + PKG + ", never the player's release app")
 
 
+def media_inventory(path=None):
+    """{relative path: size} of every file under the media directory (empty when there is none)."""
+    path = path or MEDIA
+    out = shell("[ -d %s ] && find %s -type f -exec stat -c '%%s %%n' {} +" % (shlex.quote(path), shlex.quote(path)), check=False)
+    files = {}
+    for line in out.splitlines():
+        size, _, name = line.strip().partition(" ")
+        if size.isdigit() and name.startswith(path + "/"):
+            files[name[len(path) + 1:]] = int(size)
+    return files
+
+
+def replace_signing_key(apk, stamp=None):
+    """Install `apk` over a debug app that another key signed WITHOUT losing its media directory.
+
+    The directory is renamed to ASIDE/<package>-<stamp> first (an instant rename on the same volume), the app is uninstalled and installed, and the
+    directory is moved back, whatever happens in between; every file and size is compared before the aside copy is let go. A mismatch keeps the aside copy and fails.
+    """
+    stamp = stamp or time.strftime("%Y%m%d-%H%M%S")
+    aside = "%s/%s-%s" % (ASIDE, PKG, stamp)
+    before = media_inventory()
+    print("android_prog: replacing the signing key; keeping %d media files aside in %s" % (len(before), aside))
+    if before:
+        shell("mkdir -p %s && mv %s %s" % (shlex.quote(ASIDE), shlex.quote(MEDIA), shlex.quote(aside)))
+        if len(media_inventory(aside)) != len(before):
+            raise SystemExit("android_prog: media directory did not move aside intact; kept in " + aside)
+    out = ""
+    try:
+        _uninstall_unlocked[0] = True
+        try:
+            adb("uninstall", PKG, check=False)
+        finally:
+            _uninstall_unlocked[0] = False
+        out = adb("install", "-t", apk, check=False, timeout=600)
+    finally:
+        if before:
+            # a fresh, empty directory the install made is removed so the aside directory moves back by rename; anything in it is merged
+            shell("mkdir -p %s && { [ ! -d %s ] || rmdir %s 2>/dev/null || :; } && if [ -e %s ]; then cp -a %s/. %s/ && rm -rf %s; else mv %s %s; fi"
+                  % (shlex.quote(os.path.dirname(MEDIA)), shlex.quote(MEDIA), shlex.quote(MEDIA), shlex.quote(MEDIA), shlex.quote(aside), shlex.quote(MEDIA),
+                     shlex.quote(aside), shlex.quote(aside), shlex.quote(MEDIA)), check=False)
+            after = media_inventory()
+            if any(after.get(name) != size for name, size in before.items()):
+                raise SystemExit("android_prog: media directory was not restored intact (%d of %d files back); the aside copy is kept in %s"
+                                 % (len(after), len(before), aside))
+            print("android_prog: media directory restored (%d files verified)" % len(after))
+    return out
+
+
 def setup(args):
     adb("wait-for-device")
     lock = BASE + "/.gate-lock"
@@ -129,10 +204,14 @@ def setup_locked(args):
     if args.apk:
         out = adb("install", "-r", "-t", args.apk, check=False, timeout=600)
         if "INSTALL_FAILED_UPDATE_INCOMPATIBLE" in out:
-            # Only the disposable .debug app can reach this path; never remove the player's release app.
-            print("android_prog: the isolated debug app has another signing key; reinstalling it")
-            adb("uninstall", PKG, check=False)
-            out = adb("install", "-t", args.apk, check=False, timeout=600)
+            # Never remove the player's release app, and never the debug app's media directory with it: refuse unless asked.
+            if not getattr(args, "replace_signing_key", False):
+                raise SystemExit("android_prog: %s is signed with another key than the installed debug app (INSTALL_FAILED_UPDATE_INCOMPATIBLE). "
+                                 "Nothing was uninstalled: that would delete %s (staged p4.iso, refs, other agents' outputs). Build the APK with the "
+                                 "shared debug key (tools/debug_key.py check; sh tools/android_build.sh signs with it on every lane host), or, if a "
+                                 "replacement is unavoidable, rerun `setup --replace-signing-key`." % (os.path.basename(args.apk), MEDIA))
+            print("android_prog: the isolated debug app has another signing key; replacing it with its media directory kept")
+            out = replace_signing_key(args.apk)
         if "Success" not in out:
             raise SystemExit("android_prog: install failed: " + out.strip()[-300:])
         paths = shell("pm path %s" % PKG).strip().splitlines()
@@ -331,6 +410,8 @@ def main():
     s.add_argument("--aapt2", default=os.environ.get("ANDROID_AAPT2", "aapt2"), help="SDK build-tools aapt2; validates the debug-only APK before adb")
     s.add_argument("--iso")
     s.add_argument("--refs")
+    s.add_argument("--replace-signing-key", action="store_true",
+                   help="when the APK's signing key differs from the installed app's: uninstall and install with the media directory moved aside and back (default: refuse)")
     r = sub.add_parser("run")
     r.add_argument("prog", choices=["p4pc", "p4pc_viewer"])
     r.add_argument("rest", nargs=argparse.REMAINDER, help="<elf> then the program's arguments (the elf is the device's, the argument is ignored)")

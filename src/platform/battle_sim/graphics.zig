@@ -116,6 +116,7 @@ export fn p4_battle_sim_graphics_open() c_int {
     c.p4gl_glBlendFunc = sinkUU;
     c.p4gl_glBindVertexArray = sinkU;
     c.p4gl_glBindBuffer = sinkUU;
+    c.p4gl_glBindBufferBase = sinkUUU;
     c.p4gl_glBufferData = sinkBuffer;
     c.p4gl_glEnableVertexAttribArray = sinkU;
     c.p4gl_glVertexAttribPointer = sinkAttrib;

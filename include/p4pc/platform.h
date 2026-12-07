@@ -44,6 +44,10 @@ uint64_t p4pc_dt_sched_ns(void);
 void p4pc_dt_carry_slack_ns(uint64_t ns);
 void p4pc_dt_wait_until(uint64_t due_ns);
 void p4pc_dt_flip(uint64_t due_ns, int tick);
+/* Drops the wakeups queued for the game thread (the main thread) while it was not asleep: the CRI server's handshake queues one at every server pass that
+ * lands in the thread's timed flip wait, which in the delta-time mode is every pass, and the first SleepThread of the plain 30 Hz update after the mode
+ * would consume them instead of sleeping (src/cri/cri_glue.c). 1 when the caller is the main thread (and the queue was cleared), else 0. */
+int p4pc_dt_drop_main_wakeups(void);
 /* Nonblocking hardware status polls service device timers and runnable kernel work. Each
  * busy poll consumes a fixed logical microsecond, so bootstrap I/O progresses before any flip. */
 void p4pc_poll_devices(void);

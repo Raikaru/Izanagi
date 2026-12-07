@@ -164,6 +164,56 @@ static void test_add_hw(void)
     }
 }
 
+#if defined(__aarch64__)
+/* The AArch64 double-precision divide and square root (p4pc_ee_div_hw_bits, p4pc_ee_sqrt_hw_bits) against the integer versions, in the EE float mode: every exponent
+ * pair with edge mantissas, and random operands of every kind (dense and sparse). */
+static void check_div_sqrt_hw(uint32_t a, uint32_t b)
+{
+    check("div(hw)", a, b, p4pc_ee_div_hw_bits(a, b), p4pc_ee_div_bits_int(a, b));
+    check("sqrt(hw)", a, 0, p4pc_ee_sqrt_hw_bits(a), p4pc_ee_sqrt_bits_int(a));
+    check("sqrt(hw b)", b, 0, p4pc_ee_sqrt_hw_bits(b), p4pc_ee_sqrt_bits_int(b));
+}
+
+static void test_div_sqrt_hw(void)
+{
+    static const uint32_t mant[] = {0u, 1u, 2u, 3u, 0x7FFFFFu, 0x7FFFFEu, 0x400000u, 0x3FFFFFu, 0x155555u, 0x2AAAAAu, 0x000100u, 0x7FF000u, 0x400001u, 0x7FFFFDu};
+    unsigned ea;
+    unsigned eb;
+    unsigned ma;
+    unsigned mb;
+    unsigned i;
+    int kind;
+    int kb;
+
+    for (ea = 0; ea < 256; ea++) {
+        for (eb = 0; eb < 256; eb++) {
+            for (ma = 0; ma < sizeof mant / sizeof mant[0]; ma++) {
+                for (mb = 0; mb < sizeof mant / sizeof mant[0]; mb++) {
+                    const uint32_t a = (ea << 23) | mant[ma];
+                    const uint32_t b = (eb << 23) | mant[mb];
+
+                    check_div_sqrt_hw(a, b);
+                    check_div_sqrt_hw(a | 0x80000000u, b);
+                    check_div_sqrt_hw(a, b | 0x80000000u);
+                }
+            }
+        }
+    }
+    /* (A quotient of two 24-bit significands is never exactly halfway between two floats, the root of one neither: see eefloat.h. Operands whose result is within
+     * a few units of the 53rd bit of a halfway point do not exist either; the random operands below include dense and sparse mantissas.) */
+    for (kind = 0; kind < 6; kind++) {
+        for (kb = 0; kb < 6; kb++) {
+            for (i = 0; i < 1000000u; i++) {
+                const uint32_t a = kind == 5 ? sparse_operand() : operand(kind);
+                const uint32_t b = kb == 5 ? sparse_operand() : operand(kb);
+
+                check_div_sqrt_hw(a, b);
+            }
+        }
+    }
+}
+#endif
+
 int main(void)
 {
     const unsigned n = 400000;
@@ -193,6 +243,9 @@ int main(void)
     /* the host adder needs the EE mode (the divisions above do not depend on it, but run first anyway) */
     if (p4pc_fpu_ee_mode()) {
         test_add_hw();
+#if defined(__aarch64__)
+        test_div_sqrt_hw();
+#endif
     }
     if (fails != 0) {
         fprintf(stderr, "ee_float_test: FAIL, %lu of %lu differ\n", fails, checked);

@@ -59,5 +59,5 @@ Same record size, same sentinel/tail structure; the first rows differ only in a 
 ## 7. Not verified here
 
 * No witness of the converted archive; the by-name texture lookup of the port was not exercised.
-* The semantics of the changed COMUTBL fields and of the flag ids beyond the PS2 range; whether the guest flag array covers them.
+* The semantics of the changed COMUTBL fields and of the flag ids beyond the PS2 range; whether the guest flag array covers them (it did not: the Golden-mode extension of [golden-flag-bank-extension.md](golden-flag-bank-extension.md) does).
 * The role of the enemy rows (only layout and class pattern are compared).

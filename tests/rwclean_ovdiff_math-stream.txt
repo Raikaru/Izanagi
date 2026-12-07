@@ -1,0 +1,2 @@
+# RenderWare clean math-stream (src/rwclean/rwc_matrix_stream.c): RwMatrixStreamRead exists only in the Persona 3 program (FUN_P3_004C19F0), so there is no
+# Persona 4 retail address to compare; tests/rwc_matrix_stream_test.c records its behaviour. A list with no entries keeps the per-subsystem test uniform.

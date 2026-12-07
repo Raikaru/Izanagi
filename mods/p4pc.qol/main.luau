@@ -101,6 +101,32 @@ local function ailment_list(mask: number): string?
     return table.concat(names, ", ")
 end
 
+-- Greedy word wrap of one sentence to the help line width; nil when it needs more than `room` lines.
+local function wrapped(text: string, room: number): {string}?
+    local lines: {string} = {}
+    local line: string = ""
+    for word in string.gmatch(text, "%S+") do
+        if #line == 0 then
+            line = word
+        elseif #line + 1 + #word <= LINE_LIMIT then
+            line ..= " " .. word
+        else
+            table.insert(lines, line)
+            line = word
+        end
+    end
+    if #line > 0 then table.insert(lines, line) end
+    if #lines > room then return nil end
+    return lines
+end
+
+local function fits(lines: {string}): boolean
+    for _, line in lines do
+        if #line > LINE_LIMIT then return false end
+    end
+    return true
+end
+
 -- "1 foe", "all allies", ... from the target class, side mask and filters.
 local function target_text(class: number, side: number, filter: number): string?
     if side == 2 then
@@ -175,11 +201,47 @@ local function hits_text(s: Skill): string
     return string.format("%d-%d hits", s.hitsMin, s.hitsMax)
 end
 
+local KO_MASK = 0x80000 -- the status mask bit of an instant KO
+
+-- A physical skill with an ailment has five facts (power, target and hits, accuracy, crit, the
+-- ailment and its chance) for three 24-character lines. Crit rides on the power line, else on the
+-- target line, else is left out (the "Exact" style's longer power text, or all foes with several hits).
+local function physical_ailment_lines(s: Skill, first: string, second: string, ailment: string): {string}?
+    local crit = string.format("%d%% Crit", s.crit)
+    local third = string.format("%d%% Acc, %d%% %s.", s.hit, s.statusChance, ailment)
+    local layouts = {
+        {string.sub(first, 1, -2) .. ", " .. crit .. ".", second, third},
+        {first, string.sub(second, 1, -2) .. ", " .. crit .. ".", third},
+        {first, second, third},
+    }
+    for _, lines in layouts do
+        if fits(lines) then return lines end
+    end
+    return nil
+end
+
+-- Skill special 3: datCalcSkillAmount (0x00235520) doubles the damage against a target whose status
+-- flags hold Down (0x100000), the "knocked down" bonus of Cruel Attack and Vile Assault.
+local DOWN_BONUS = 3
+
+local function down_bonus_lines(s: Skill, first: string, second: string): {string}?
+    local acc, crit = string.format("%d%% Acc", s.hit), string.format("%d%% Crit", s.crit)
+    local layouts = {
+        {string.sub(first, 1, -2) .. ", " .. acc .. ".", string.sub(second, 1, -2) .. ", " .. crit .. ".",
+         "Dmg x2 vs Down foes."},
+        {first, second, acc .. ". Dmg x2 vs Down."},
+    }
+    for _, lines in layouts do
+        if fits(lines) then return lines end
+    end
+    return nil
+end
+
 local function damage_lines(s: Skill, style: string, reference: number): {string}?
     local element = s.label
     if not element or not s.target or s.hpPower <= 0 then return nil end
     if s.hpKind ~= 1 and s.hpKind ~= 12 and s.hpKind ~= 14 then return nil end
-    if s.special ~= 0 or s.spKind ~= 0 or s.buffMask ~= 0 then return nil end
+    if s.special ~= 0 and s.special ~= DOWN_BONUS or s.spKind ~= 0 or s.buffMask ~= 0 then return nil end
     local first
     if style == "Exact" or reference <= 0 then
         first = string.format("%d power %s dmg.", s.hpPower, element)
@@ -188,6 +250,10 @@ local function damage_lines(s: Skill, style: string, reference: number): {string
         first = string.format("%d%% %s dmg.", percent, element)
     end
     local second = capitalized(s.target) .. ", " .. hits_text(s) .. "."
+    if s.special == DOWN_BONUS then
+        if s.damageClass ~= 1 or s.statusMode ~= 0 then return nil end
+        return down_bonus_lines(s, first, second)
+    end
     local third
     if s.damageClass == 1 then
         third = string.format("%d%% Acc, %d%% Crit.", s.hit, s.crit)
@@ -195,10 +261,14 @@ local function damage_lines(s: Skill, style: string, reference: number): {string
         third = string.format("%d%% base Acc.", s.hit)
     end
     if s.statusMode == 1 and s.statusMask ~= 0 then
-        if s.damageClass == 1 then return nil end -- no room for Acc, Crit and an ailment
-        local ailment = ailment_list(s.statusMask)
+        local ailment = s.statusMask == KO_MASK and "KO" or ailment_list(s.statusMask)
         if not ailment or string.find(ailment, ",") then return nil end
+        if s.damageClass == 1 then return physical_ailment_lines(s, first, second, ailment) end
         third = string.format("%d%% Acc, %d%% %s.", s.hit, s.statusChance, ailment)
+        if #third > LINE_LIMIT then -- "80% Acc, 100% Exhaustion." is one character over
+            return {first, string.sub(second, 1, -2) .. string.format(", %d%% Acc.", s.hit),
+                    string.format("%d%% %s.", s.statusChance, ailment)}
+        end
     elseif s.statusMode ~= 0 then
         return nil
     end
@@ -208,22 +278,32 @@ end
 local function heal_lines(s: Skill): {string}?
     if not s.target or s.special ~= 0 or s.buffMask ~= 0 or s.spKind ~= 0 then return nil end
     local first
-    if s.statusMode == 2 and s.statusMask == 0x80000 then
+    local cure: string? = nil -- a heal that also cures names the ailments on a second line
+    if s.statusMode == 2 and s.statusMask == KO_MASK then
         if s.hpKind ~= 11 then return nil end
         first = string.format("Revives with %d%% HP.", s.hpPower)
-    elseif s.statusMode ~= 0 then
-        return nil
-    elseif s.hpKind == 2 then
-        first = string.format("Heals %d + Magic bonus.", s.hpPower)
-    elseif s.hpKind == 5 then
-        first = string.format("Restores %d HP.", s.hpPower)
-    elseif s.hpKind == 11 then
-        first = string.format("Restores %d%% max HP.", s.hpPower)
     else
-        return nil
+        if s.statusMode == 2 and (s.hpKind == 5 or s.hpKind == 11) then
+            local list = ailment_list(s.statusMask)
+            local sentence = list and wrapped("Cures " .. list .. ".", 1)
+            if not sentence then return nil end
+            cure = sentence[1]
+        elseif s.statusMode ~= 0 then
+            return nil
+        end
+        if s.hpKind == 2 then
+            first = string.format("Heals %d + Magic bonus.", s.hpPower)
+        elseif s.hpKind == 5 then
+            first = string.format("Restores %d HP.", s.hpPower)
+        elseif s.hpKind == 11 then
+            first = string.format("Restores %d%% max HP.", s.hpPower)
+        else
+            return nil
+        end
     end
     local second = capitalized(s.target) .. "."
     if s.hpKind == 2 then return {first, second, "95-105% variation."} end
+    if cure then return {first, cure, second} end
     return {first, second}
 end
 
@@ -238,7 +318,10 @@ local function cure_lines(s: Skill): {string}?
     if not s.target or s.statusMode ~= 2 or s.hpKind ~= 0 or s.spKind ~= 0 or s.buffMask ~= 0 then return nil end
     local list = ailment_list(s.statusMask)
     if not list then return nil end
-    return {"Cures " .. list .. ".", capitalized(s.target) .. "."}
+    local lines = wrapped("Cures " .. list .. ".", 2)
+    if not lines then return nil end
+    table.insert(lines, capitalized(s.target) .. ".")
+    return lines
 end
 
 local function ailment_lines(s: Skill): {string}?
@@ -323,6 +406,10 @@ local function skill_lines(id: number, style: string, reference: number): {strin
     if s.hpKind ~= 0 and s.hpKind ~= 2 and s.hpKind ~= 5 and s.hpKind ~= 11 then
         return damage_lines(s, style, reference)
     end
+    -- Every other kind of text below describes plain records; a special code changes the effect
+    -- in the game's own code (Ghastly Wail only kills the Fearful, Forbidden Murmur and Roar of
+    -- Wrath only hit one sex), so those keep the game's text.
+    if s.special ~= 0 then return nil end
     return heal_lines(s) or sp_lines(s) or cure_lines(s) or ailment_lines(s) or buff_lines(s)
 end
 
@@ -345,7 +432,9 @@ local function armor_lines(id: number): {string}?
     return {string.format("Defense %d.", u16(r, 0x10)), string.format("Evasion %d.", u16(r, 0x12))}
 end
 
-local VOW_ELEMENTS = {[0xBD] = "Fire", [0xBE] = "Ice", [0xBF] = "Elec", [0xC0] = "Wind"}
+-- The accessory property byte (+0x28) datCalcSkillAmount (0x00235520) tests per element:
+-- element 1 Fire -> 0xBD, 2 Ice -> 0xBE, 4 Wind -> 0xBF, 3 Elec -> 0xC0 (Wind before Elec).
+local VOW_ELEMENTS = {[0xBD] = "Fire", [0xBE] = "Ice", [0xBF] = "Wind", [0xC0] = "Elec"}
 
 local function accessory_lines(id: number, style: string, reference: number): {string}?
     local r = item_record(id)

@@ -16,3 +16,9 @@ push:103,-217,150
 wait:900
 press:cross               # the calendar: the memory card screen
 wait:900
+press:down                # the cursor moves down: the rows above it slide up behind the left edge of the 4:3 canvas
+wait:120
+press:down
+wait:120
+press:down
+wait:300

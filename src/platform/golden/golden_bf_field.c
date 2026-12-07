@@ -4,6 +4,7 @@
  * out of the table: the load-time scan then refuses the scripts that call it, by name. */
 #include "p4pc/golden_bf_field.h"
 #include "p4pc/game_mode.h"
+#include "p4pc/golden_checkpoint.h"
 #include "p4pc/package_boot.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -81,7 +82,17 @@ static void absent_note(const char *name, const char *what)
 }
 static uint32_t cmd_absent_nothing(void) { return 1; }                                   /* 4168, 156: the object is absent, continue */
 static uint32_t cmd_result_zero(void) { scrSetReturnInt(0); return 1; }                  /* 4150, 4151, 4155: floor task / flag state absent */
-static uint32_t cmd_snapshot_restore(void) { absent_note("4149 play data snapshot restore", "no snapshot exists, nothing is restored"); return 1; }
+/* 4149 (0x68C1D0): the live play data is overwritten with the checkpoint the field root took when the dungeon field was ready (golden_checkpoint.h). The command
+ * takes no argument, returns 1 and sets no result. Without a checkpoint (no dungeon field was loaded) the build would copy its zeroed snapshot block over the
+ * save; that is not reproduced: nothing is touched. */
+static uint32_t cmd_snapshot_restore(void)
+{
+    const unsigned long long before = (unsigned long long)p4_golden_checkpoint_live_digest();
+    const int result = p4_golden_checkpoint_restore();
+    if (result == 1) fprintf(stderr, "Golden BF 4149: play data restored from the checkpoint, live digest %016llx -> %016llx%c", before, (unsigned long long)p4_golden_checkpoint_live_digest(), 10);
+    else absent_note("4149 play data snapshot restore", result ? "the native state is no longer the checkpoint's, nothing is restored" : "no checkpoint exists, nothing is restored");
+    return 1;
+}
 static uint32_t cmd_costume_talk(void) { absent_note("4167 party costume talk", "arguments consumed, no task is created"); return 1; }
 static uint32_t cmd_scene_swap(void) { absent_note("154/155 scene state swap", "no scene state is swapped"); return 1; }
 static uint32_t cmd_day_advance(void) { absent_note("141 schedule day advance", "no field map or scheduler task, the day does not advance through this path"); return 1; }
@@ -112,6 +123,10 @@ static uint32_t cmd_view_absent(void) { first_note("125/128/130/4158 view or sel
 static uint32_t cmd_wait_absent(void) { return 1; }                                        /* 126, 127, 4159: no task of that name exists */
 static uint32_t cmd_entity_turn(void) { first_note("4160/4161 entity turn", "no turn is started, nothing to wait for"); return 1; }
 static uint32_t cmd_entity_flag(void) { return 1; }                                        /* 4156, 4164, 4165, 189, 190, 191: consumed */
+/* 8477 (0x211D, i386 0x43bdb0): the boss act-start camera wait of BTL_BOSS_202_ACTSTART (docs/golden_mode/specs/re/boss-bf-commands-golden.md). Golden continues when the camera
+ * player's clip slot is empty and yields while a clip plays; the port plays no Golden camera clip, so the slot is always empty: it continues and writes no BF result. A boss
+ * script runs in the PS2 interpreter (this table), not in the AI VM. */
+static uint32_t cmd_boss_camera_wait(void) { first_note("8477 boss act-start camera wait", "no Golden camera clip plays, nothing to wait for"); return 1; }
 static uint32_t cmd_costume_state(void) { scrSetReturnInt(2); return 1; }                  /* 138: the actor is not in its costume list */
 /* 12356 / 12357 (event spawn-or-wait handlers 0x56AA30 / 0x56AB90 of the 2020 build: 12356 starts an event child (evtEvent/evtEdit), 12357 the community show sequence
  * (cmmShowSequence); bf-handler-catalogue-i386.md). The task they spawn or wait for is not part of the PS2 guest, so each entry is the "no task" branch: its arguments
@@ -152,6 +167,7 @@ static const BfFieldCommand commands[] = {
     {189u, 0, cmd_entity_flag, "album (189, no 2020 handler)"},
     {190u, 0, cmd_entity_flag, "album (190, no 2020 handler)"},
     {191u, 2, cmd_entity_flag, "album bgm play (191, no 2020 handler)"},
+    {8477u, 0, cmd_boss_camera_wait, "boss act-start camera clip wait (8477)"},
     {132u, 2, cmd_skill_add_popup, "cmp_skill_add_proc popup (132)"},
     {141u, 0, cmd_day_advance, "141 schedule gate (no field map)"},
     {144u, 0, cmd_stamp_start, "GameStamp start"},

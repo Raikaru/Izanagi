@@ -1,7 +1,16 @@
 # RenderWare clean math (src/rwclean, docs/rw_clean.md): its retail-addressed functions (ctest rwclean_ovdiff_math).
-# Not listed (their retail code needs the started engine, which ovdiff does not build): _rwMatrixOpen, RwMatrixCreate,
-# RwMatrixDestroy and RwV3dTransformPoint(s)/Vector(s); the study's i386 engine harness (docs/rw_clean.md) and the game
-# gates cover them.
+# RwMatrixCreate and RwMatrixDestroy run against the harness's stand-in free list (tools/mipsdiff/ovdiff.c ov_fl_alloc/ov_fl_free):
+# its blocks hold garbage or the entry a Destroy gave back, never zeros, so a function that leaves part of a new entry to the free list differs.
+# `%engine`: every function below also runs a second time with the retail engine started (tools/mipsdiff/engine.c, ovdiff -X): the
+# module records, the engine's real free lists, the provider slots and the error module hold what a running game has, and the retail side runs
+# everything (its callees too) on the interpreter. `X:<addr>` runs a function only that way: _rwMatrixOpen and RwV3dTransformPoint(s)/Vector(s)
+# read engine state a bare harness does not have.
+%engine
+X:003e02c0  # _rwMatrixOpen
+X:003e42a0  # RwV3dTransformPoint
+X:003e42e0  # RwV3dTransformPoints
+X:003e4320  # RwV3dTransformVector
+X:003e4360  # RwV3dTransformVectors
 003dc490  # RtQuatConvertFromMatrix x-dominant helper
 003dc510  # RtQuatConvertFromMatrix y-dominant helper
 003dc590  # RtQuatConvertFromMatrix z-dominant helper
@@ -30,6 +39,8 @@
 003e0a90  # RwMatrixScale
 003e0c90  # RwMatrixTranslate
 003e0e20  # RwMatrixTransform
+003e0f40  # RwMatrixDestroy
+003e0f80  # RwMatrixCreate
 003e3d00  # VectorMultPoints
 003e3dc0  # VectorMultPoint
 003e3e60  # VectorMultVectors

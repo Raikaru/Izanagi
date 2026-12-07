@@ -48,6 +48,10 @@ int p4cfg_player_run(void);
  * is a player's; a player gets "native:N", native up to N times the original (N differs for a computer and a phone). */
 const char *p4cfg_default_resolution(int player, int device);
 
+/* The video.hud_filter of a run that names none (no file entry, no P4PC_HUD_FILTER): "pixel" (the GS-cell transport the gates measure) unless the run is a
+ * player's; a player gets "sharp". It only acts where the HUD is drawn above the native sample grid (see P4CfgVideo.hudFilter). */
+const char *p4cfg_default_hud_filter(int player);
+
 /* native:N (cap > 0) limits the storage of the fitted drawable (*w x *h) to cap times the original, 448 high and baseWidth (640, or 853 at 16:9) wide, per axis; the
  * blit stretches it back over the fitted rectangle. cap 0 leaves it alone. */
 void p4cfg_cap_native(int cap, unsigned baseWidth, unsigned *w, unsigned *h);
@@ -74,6 +78,7 @@ typedef struct {
     int cutsceneFov;   /* video.cutscene_fov: 1 matched (default), 0 wide: event cameras zoom as PCSX2's widescreen patch does (p4gl_scene_fov) */
     int blit;
     int feedbackNative; /* video.feedback: 1 (native, the default) keeps the frame-feedback copy (the afterimage) at the native sample grid at an enhanced resolution; 0 (full): the target's size */
+    int hudFilter;     /* video.hud_filter: P4CFG_HUD_*, how the 640x448 interface is drawn when the target is larger than the native sample grid; a no-op at native:1 / scale:1 */
     int dynamic;       /* video.dynamic: 1 lets the render scale move between 1 and `scale` with the GPU's load (only with scale:2..8; p4gl_dynres.h) */
 } P4CfgVideo;
 
@@ -84,6 +89,10 @@ enum { P4CFG_RESOLUTION_SCALE = 0, P4CFG_RESOLUTION_NATIVE = 1, P4CFG_RESOLUTION
  * headroom; a phone's sustained budget is smaller, 2 is 1280x896. */
 #define P4CFG_DESKTOP_RESOLUTION_CAP_STR "3"
 #define P4CFG_PHONE_RESOLUTION_CAP_STR "2"
+/* pixel: every GS sample fills its whole physical cell (an exact area upscale; what the gates measure). smooth: the interface is drawn continuously at the output
+ * resolution with the game's own sampler (no stair-steps, no uneven 2/3 pixel blocks). sharp: smooth with sharp-bilinear sampling (texel edges stay crisp, the
+ * transition is one output pixel wide). */
+enum { P4CFG_HUD_PIXEL = 0, P4CFG_HUD_SMOOTH = 1, P4CFG_HUD_SHARP = 2 };
 enum { P4CFG_MOVIE_BARS = 0, P4CFG_MOVIE_ZOOM = 1, P4CFG_MOVIE_STRETCH = 2 };
 
 const P4CfgVideo *p4cfg_video(void);

@@ -22,6 +22,7 @@
 #include "../platform/config/p4cfg.h"
 #include "p4gl.h"
 #include "p4gl_gl.h"
+#include "p4gl_gsblend.h"
 #include "p4gl_passcull.h"
 #include "p4gl_profile.h"
 #include "p4gl_readback.h"
@@ -226,6 +227,7 @@ static const char kImFragmentSource[] =
     "uniform sampler2D uTexture;\n"
     "uniform int uTextured;\n"
     "uniform int uBorder;\n"
+    "uniform int uSharp;\n"
     "uniform int uAlphaFunc;\n"
     "uniform float uAlphaRef;\n"
     "uniform int uAlphaInvert;\n"
@@ -312,6 +314,16 @@ static const char kImFragmentSource[] =
     "        if (uBorder != 0) {\n"
     "            tx = p4SampleBorder(uTexture, uvq.xy / uvq.z, uBorder);\n"
     "        } else {\n"
+    "#ifndef P4_RECT_CELLS\n"
+    "            if (uSharp != 0) {\n"
+    "                /* video.hud_filter = sharp (HUD draws above the native sample grid, linear sampler): sharp bilinear. A texel is one colour except within half an output pixel of a seam\n"
+    "                 * between two texels, where the sample position runs from one texel centre to the other (the linear sampler then blends them): the blend is one output pixel wide,\n"
+    "                 * however large the texels are on the screen. fwidth is the texel step per pixel; a texel smaller than a pixel (tw capped at 1) is plain bilinear. */\n"
+    "                vec2 tt = (uvq.xy / uvq.z) * texels, tw = clamp(fwidth(tt), vec2(1e-4), vec2(1.0)), seam = floor(tt + 0.5);\n"
+    "                tt = clamp((tt - seam) / tw + seam, seam - 0.5, seam + 0.5);\n"
+    "                tx = texture(uTexture, tt / texels);\n"
+    "            } else\n"
+    "#endif\n"
     "            tx = textureProj(uTexture, uvq);\n"
     "        }\n"
     "        /* A frame-buffer feedback draw (TEX0.TCC = 0 in the GS) reads colour only: the frame's alpha channel holds blend\n"
@@ -557,6 +569,9 @@ typedef struct ImProgram {
     GLint pixelDensity;
     GLint virtualTextureSize;
     GLint uvScale;
+    GLint gsBlend;
+    GLint gsZf;
+    GLint gsFix;
     GLint cellPhysical;
     GLint cellNative;
     GLint cellContinuousUV;
@@ -568,10 +583,14 @@ typedef struct ImProgram {
     GLint sampler;
     GLint date;
     GLint border;
+    GLint sharp;
     GLint linePixelScale;
     GLint lineABE;
 } ImProgram;
 
+static ImProgram sFetchProgs[96];     /* fast 0x54 OVER(Ad) framebuffer-fetch programs (sGsFetch == 1) */
+static ImProgram sFetchFullProgs[96]; /* generalized framebuffer-fetch programs: 0x44/0x64/0x58/0x52 (sGsFetch == 2) */
+static ImProgram sZfProgs[96];        /* zero-fetch exact ADD/SUB programs: 0x48/0x42/0x68/0x62 (sGsZf != 0) */
 static ImProgram sProgs[96]; /* date | line << 1 | clip << 2 | rect cells << 3 | (cells with a varying depth) << 4; 32 + the exact-cell programs (select_program) */
 static int sXTex, sXCont, sXNoAlpha, sXInt; /* what the draw in hand needs of an exact-cell program: textured, sampled at the pixel, no alpha test */
 static int sXK[2];                   /* the whole multiple of native cells that the target is, for exact cells */
@@ -582,6 +601,13 @@ static GLint sCanvasClipLocation;
 static GLint sPixelDensityLocation;
 static GLint sVirtualTextureSizeLocation;
 static GLint sUvScaleLocation;
+static GLint sGsBlendLocation;
+static GLint sGsZfLocation;
+static GLint sGsFixLocation;
+static int sGsBlend; /* 0: off, 1: OVER(As), 2: OVER(Ad), 3: OVER(FIX), 4: ADD(Ad), 5: SUB(Ad) */
+static int sGsZf;    /* 0: off, 1: ADD(As), 2: SUB(As), 3: ADD(FIX), 4: SUB(FIX) (zero-fetch GL_ONE, GL_ONE) */
+static int sGsFix;   /* GS FIX value 0..255 */
+static int sGsFetch; /* 0: copy/plain, 1: fast 0x54 fetch, 2: generalized fetch */
 static GLint sCellPhysicalLocation;
 static GLint sCellNativeLocation;
 static GLint sCellContinuousUVLocation;
@@ -593,6 +619,8 @@ static GLint sAlphaInvertLocation;
 static GLint sSamplerLocation;
 static GLint sDateLocation;
 static GLint sBorderLocation;
+static GLint sSharpLocation;
+static int sHudSharpDraw; /* the draw in hand is a smoothed HUD draw with video.hud_filter = sharp (im2d_draw sets it, im2d_material uploads it) */
 static GLint sLinePixelScaleLocation;
 static GLint sLineABELocation;
 static GLuint sDestTexture;
@@ -978,7 +1006,8 @@ static int link_program(const char *vertexText, const char *fragmentText, const 
         /* all of the program's uniforms in one round trip to the render thread (each lookup waited for it: 18 waits per variant) */
         static const char *const kNames[] = {"uViewport", "uCanvas", "uPixelDensity", "uVirtualTextureSize", "uCellPhysical", "uCellNative",
                                              "uCellContinuousUV", "uTextured", "uAlphaFunc", "uAlphaRef", "uAlphaInvert", "uTexture", "uDate",
-                                             "uBorder", "uLinePixelScale", "uLineABE", "uDest", "uCanvasClip", "uCellInvK", "uUvScale"};
+                                             "uBorder", "uLinePixelScale", "uLineABE", "uDest", "uCanvasClip", "uCellInvK", "uUvScale", "uGsBlend", "uSharp",
+                                             "uGsZf", "uGsFix"};
         GLint loc[sizeof kNames / sizeof kNames[0]];
 
         p4gl_gl_uniform_locations(out->program, (int)(sizeof kNames / sizeof kNames[0]), kNames, loc);
@@ -1001,6 +1030,10 @@ static int link_program(const char *vertexText, const char *fragmentText, const 
         out->canvasClip = loc[17];
         out->cellInvK = loc[18];
         out->uvScale = loc[19];
+        out->gsBlend = loc[20];
+        out->sharp = loc[21];
+        out->gsZf = loc[22];
+        out->gsFix = loc[23];
         destLocation = loc[16];
     }
     p4gl_glUseProgram(out->program);
@@ -1011,14 +1044,16 @@ static int link_program(const char *vertexText, const char *fragmentText, const 
     return 1;
 }
 
-static int build_variant_program(ImProgram *out, int date, int line, int clip, int cells);
+static int build_variant_program(ImProgram *out, int date, int line, int clip, int cells, int modeKind);
 
 static int select_program(int date, int line, int clip, int cells)
 {
-    ImProgram *p = cells >= 3 ? &sProgs[32 + (date != 0) + ((cells - 3) << 1) + (sXTex << 2) + (sXCont << 3) + (sXNoAlpha << 4) + (sXInt << 5)]
-                              : &sProgs[(date != 0) | ((line != 0) << 1) | ((clip != 0) << 2) | ((cells != 0) << 3) | ((cells == 2) << 4)];
-    if ((clip || cells) && p->program == 0) {
-        if (sFailed || !build_variant_program(p, date, line, clip, cells)) {
+    const int modeKind = sGsFetch == 1 ? 1 : sGsFetch == 2 ? 3 : (sGsZf != 0 && !date) ? 2 : 0;
+    ImProgram *table = modeKind == 1 ? sFetchProgs : modeKind == 3 ? sFetchFullProgs : modeKind == 2 ? sZfProgs : sProgs;
+    ImProgram *p = cells >= 3 ? &table[32 + (date != 0) + ((cells - 3) << 1) + (sXTex << 2) + (sXCont << 3) + (sXNoAlpha << 4) + (sXInt << 5)]
+                              : &table[(date != 0) | ((line != 0) << 1) | ((clip != 0) << 2) | ((cells != 0) << 3) | ((cells == 2) << 4)];
+    if ((clip || cells || modeKind != 0) && p->program == 0) {
+        if (sFailed || !build_variant_program(p, date, line, clip, cells, modeKind)) {
             sFailed = 1;
             return 0;
         }
@@ -1031,6 +1066,9 @@ static int select_program(int date, int line, int clip, int cells)
     sPixelDensityLocation = p->pixelDensity;
     sVirtualTextureSizeLocation = p->virtualTextureSize;
     sUvScaleLocation = p->uvScale;
+    sGsBlendLocation = p->gsBlend;
+    sGsZfLocation = p->gsZf;
+    sGsFixLocation = p->gsFix;
     sCellPhysicalLocation = p->cellPhysical;
     sCellNativeLocation = p->cellNative;
     sCellContinuousUVLocation = p->cellContinuousUV;
@@ -1042,16 +1080,16 @@ static int select_program(int date, int line, int clip, int cells)
     sSamplerLocation = p->sampler;
     sDateLocation = p->date;
     sBorderLocation = p->border;
+    sSharpLocation = p->sharp;
     sLinePixelScaleLocation = p->linePixelScale;
     sLineABELocation = p->lineABE;
     return 1;
 }
 
-/* The fragment source with the destination alpha test added: the frame buffer's alpha MSB (GS alpha 0x80 is 1.0 here) must
- * equal DATM, read from a copy of the target on texture unit 1. */
-static char *date_fragment_source(const char *base)
+/* modeKind: 0 = DATE + copy exact blend (supports all uGsBlend/uGsFix/uGsZf), 1 = fast 0x54 fetch, 2 = zero-fetch ADD/SUB, 3 = generalized fetch (uGsBlend/uGsFix). */
+static inline __attribute__((always_inline)) char *date_fragment_source(const char *base, int modeKind)
 {
-    static const char kUniforms[] = "uniform int uTextured;\nuniform sampler2D uDest;\nuniform int uDate;\n";
+    static const char kUniforms[] = "uniform int uTextured;\nuniform sampler2D uDest;\nuniform int uDate;\nuniform int uGsBlend;\nuniform int uGsZf;\nuniform int uGsFix;\n";
     static const char kTest[] =
         "    if (uDate != 0) {\n"
         "        bool set = texelFetch(uDest, ivec2(gl_FragCoord.xy), 0).a >= (254.5 / 255.0);\n"
@@ -1059,46 +1097,97 @@ static char *date_fragment_source(const char *base)
         "            discard;\n"
         "        }\n"
         "    }\n"
-        "    fragColor = c;\n";
+        "    if (uGsBlend != 0) {\n"
+        "        vec4 d = texelFetch(uDest, ivec2(gl_FragCoord.xy), 0);\n";
+    static const char kTail[] =
+        "        return;\n"
+        "    }\n"
+        P4GL_GSBLEND_ZF_STMT;
+    static const char kOut[] = "out vec4 fragColor;\n";
     const char *u = strstr(base, "uniform int uTextured;\n");
-    const char *f = strstr(base, "    fragColor = c;\n");
+    const char *t = strstr(base, P4GL_GSBLEND_FETCH_TRUNC);
     char *out;
     size_t n;
 
-    if (u == NULL || f == NULL) {
+    if (modeKind == 1 || modeKind == 3) {
+        static const char kFullOut[] = "uniform int uGsBlend;\nuniform int uGsFix;\n" P4GL_GSBLEND_FETCH_OUT;
+        const char *o = strstr(base, kOut);
+        const char *outDecl = modeKind == 3 ? kFullOut : P4GL_GSBLEND_FETCH_OUT;
+        const char *stmt = modeKind == 3 ? P4GL_GSBLEND_FULL_FETCH_STMT : P4GL_GSBLEND_FETCH_STMT;
+
+        if (o == NULL || t == NULL || o > t) {
+            return NULL;
+        }
+        n = strlen(base) + strlen(outDecl) + strlen(stmt) + 16u;
+        out = malloc(n);
+        if (out == NULL) {
+            return NULL;
+        }
+        snprintf(out, n, "%.*s%s%.*s%s", (int)(o - base), base, outDecl, (int)(t - (o + sizeof kOut - 1)), o + sizeof kOut - 1, stmt);
+        {
+            size_t have = strlen(out);
+
+            snprintf(out + have, n - have, "%s", t + sizeof P4GL_GSBLEND_FETCH_TRUNC - 1);
+        }
+        return out;
+    }
+    if (modeKind == 2) {
+        static const char kZfUniforms[] = "uniform int uGsZf;\nuniform int uGsFix;\nout vec4 fragColor;\n";
+        const char *o = strstr(base, kOut);
+
+        if (o == NULL || t == NULL || o > t) {
+            return NULL;
+        }
+        n = strlen(base) + sizeof kZfUniforms + sizeof P4GL_GSBLEND_ZF_STMT + 16u;
+        out = malloc(n);
+        if (out == NULL) {
+            return NULL;
+        }
+        snprintf(out, n, "%.*s%s%.*s%s", (int)(o - base), base, kZfUniforms, (int)(t - (o + sizeof kOut - 1)), o + sizeof kOut - 1, P4GL_GSBLEND_ZF_STMT);
+        {
+            size_t have = strlen(out);
+
+            snprintf(out + have, n - have, "%s", t + sizeof P4GL_GSBLEND_FETCH_TRUNC - 1);
+        }
+        return out;
+    }
+    if (u == NULL || t == NULL || u > t) {
         return NULL;
     }
-    n = strlen(base) + sizeof kUniforms + sizeof kTest;
+    n = strlen(base) + sizeof kUniforms + sizeof kTest + sizeof P4GL_GSBLEND_MODES_BODY + sizeof kTail + 16u;
     out = malloc(n);
     if (out == NULL) {
         return NULL;
     }
-    snprintf(out, n, "%.*s%s%.*s%s", (int)(u - base), base, kUniforms,
-             (int)(f - (u + strlen("uniform int uTextured;\n"))), u + strlen("uniform int uTextured;\n"), kTest);
+    snprintf(out, n, "%.*s%s%.*s%s%s%s", (int)(u - base), base, kUniforms,
+             (int)(t - (u + strlen("uniform int uTextured;\n"))), u + strlen("uniform int uTextured;\n"), kTest, P4GL_GSBLEND_MODES_BODY, kTail);
     {
-        /* the tail after the replaced statement */
         size_t have = strlen(out);
 
-        snprintf(out + have, n - have, "%s", f + strlen("    fragColor = c;\n"));
+        snprintf(out + have, n - have, "%s", t + sizeof P4GL_GSBLEND_FETCH_TRUNC - 1);
     }
     return out;
 }
 
-/* Native programs stay unchanged; clipped/cell variants are compiled on demand. */
-static int build_variant_program(ImProgram *out, int date, int line, int clip, int cells)
+/* Native programs stay unchanged; clipped/cell/exact variants are compiled on demand. */
+static int build_variant_program(ImProgram *out, int date, int line, int clip, int cells, int modeKind)
 {
-    char *dateSource = date ? date_fragment_source(cells >= 3 ? kExactFragmentSource : kImFragmentSource) : NULL;
+    const int needRewrite = date || modeKind != 0;
+    const int fetch = (modeKind == 1 || modeKind == 3);
+    char *dateSource = needRewrite ? date_fragment_source(cells >= 3 ? kExactFragmentSource : kImFragmentSource, date ? 0 : modeKind) : NULL;
     const int features = cells >= 3 ? 0 : (line ? 1 : 0) | (clip ? 2 : 0) | (cells ? 4 : 0);
     const int exact = cells >= 3 ? 16 | (cells == 3) | (sXTex << 1) | (sXCont << 2) | (sXNoAlpha << 3) | (sXInt << 5) : 0;
     char *vertex, *fragment;
     int ok;
 
-    if (date && dateSource == NULL) return 0;
+    if (needRewrite && dateSource == NULL) return 0;
     vertex = stage_text(cells >= 3 ? kExactVertexSource : cells ? kCellVertexSource : kImVertexSource, features, 0, exact);
-    fragment = stage_text(date ? dateSource : cells >= 3 ? kExactFragmentSource : kImFragmentSource, features, cells == 2, exact);
+    fragment = stage_text(needRewrite ? dateSource : cells >= 3 ? kExactFragmentSource : kImFragmentSource, features, cells == 2, exact);
     free(dateSource);
+    if (fetch) p4gl_gl_fetch_build(1); /* the extension line and P4_FETCH come with this source */
     ok = vertex != NULL && fragment != NULL &&
          link_program(vertex, fragment, cells >= 3 ? "Im2D exact cells" : features == 0 ? "Im2D" : (features & 2) ? "Im2D clipped canvas" : "Im2D AA1 line", out);
+    if (fetch) p4gl_gl_fetch_build(0);
     free(vertex);
     free(fragment);
     if (!ok && out->program != 0) {
@@ -1135,7 +1224,7 @@ static void im2d_prewarm(int pw, int ph, int nw, int nh)
                 ImProgram *p = &sProgs[date | (clip << 2) | ((cells != 0) << 3) | ((cells == 2) << 4)];
 
                 if ((clip || cells) && p->program == 0) {
-                    build_variant_program(p, date, 0, clip, cells);
+                    build_variant_program(p, date, 0, clip, cells, 0);
                 }
             }
         }
@@ -1143,7 +1232,7 @@ static void im2d_prewarm(int pw, int ph, int nw, int nh)
             ImProgram *p = &sProgs[date | 2 | 4];
 
             if (p->program == 0) {
-                build_variant_program(p, date, 1, 1, 0);
+                build_variant_program(p, date, 1, 1, 0, 0);
             }
         }
     }
@@ -1160,8 +1249,8 @@ static int im2d_init(void)
     }
 
     /* the four native programs: plain, destination-alpha test, AA1 line, both (sProgs is indexed by date | line << 1) */
-    if (!build_variant_program(&sProgs[0], 0, 0, 0, 0) || !build_variant_program(&sProgs[1], 1, 0, 0, 0) || !build_variant_program(&sProgs[2], 0, 1, 0, 0) ||
-        !build_variant_program(&sProgs[3], 1, 1, 0, 0)) {
+    if (!build_variant_program(&sProgs[0], 0, 0, 0, 0, 0) || !build_variant_program(&sProgs[1], 1, 0, 0, 0, 0) || !build_variant_program(&sProgs[2], 0, 1, 0, 0, 0) ||
+        !build_variant_program(&sProgs[3], 1, 1, 0, 0, 0)) {
         sFailed = 1;
         return 0;
     }
@@ -1393,6 +1482,7 @@ static int sTargetPixelH;
 
 void p4gl_target_override(int width, int height, int pixelWidth, int pixelHeight)
 {
+    p4gl_im2d_flush();
     sTargetOverrideW = width;
     sTargetOverrideH = height;
     sTargetPixelW = pixelWidth;
@@ -1639,6 +1729,17 @@ void p4gl_layout_push(int layout)
  * compact map is edge-anchored; expanded map remains a centred layout. */
 static int sCompactMap;
 
+/* A screen-model scope (cut-in) was drawn since the last call: returns it and clears it. The widescreen void fill leaves such a frame's margins alone. */
+static int sModelScopeSeen;
+
+int p4gl_layout_model_scope_take(void)
+{
+    const int seen = sModelScopeSeen;
+
+    sModelScopeSeen = 0;
+    return seen;
+}
+
 void p4gl_layout_queue_begin(uint32_t queue)
 {
     if (p4gl_aspect_width() == 1.0f && !hud_active()) return;
@@ -1659,6 +1760,7 @@ void p4gl_layout_queue_begin(uint32_t queue)
          * not world geometry. Foreground art keeps its original proportions;
          * material-level background geometry fills the wider canvas. */
         sModelFit = queue == 0x00795050u ? MODEL_FIT_BATTLE : MODEL_FIT_GENERIC;
+        sModelScopeSeen = 1;
         p4gl_atomic_model_scope_begin();
     }
 }
@@ -1710,14 +1812,18 @@ void p4gl_title_photo_draw(float depth, uint32_t color, uint8_t alpha, int32_t e
  * apart by their scope, so the widescreen mode looks at each draw. Every row was found with P4PC_LAYOUT_LOG on the screen
  * a player reported (docs/platform/video_presentation.md "Widescreen layouts"). A row only applies where the scope's own
  * layout is the unclipped default, never over an explicit queue/callback policy. */
-enum { RULE_ANY, RULE_NOISE_TILE, RULE_TOP_LEFT_SPRITE, RULE_BIG, RULE_BUST, RULE_SIDE, RULE_OVERHANG, RULE_TV_SET };
+enum { RULE_ANY, RULE_NOISE_TILE, RULE_TOP_LEFT_SPRITE, RULE_BIG, RULE_BUST, RULE_SIDE, RULE_OVERHANG, RULE_TV_SET, RULE_SCREEN, RULE_BUST_SPRITE };
 #define OVER_CENTER 1u
 #define OVER_LEFT 2u
 static const struct { uint32_t first, last; int kind; int layout; unsigned over; } kElementRules[] = {
     /* The tunnel of the TV entry (rotating nested frames over solid backdrops): its quads run past the 4:3 canvas, so the
      * sides showed only the backdrop colour changing from frame to frame. */
     {0x00268230u, 0x00268230u, RULE_ANY, P4GL_LAYOUT_FILL, OVER_CENTER},
-    /* The memory-card screen: yellow backdrop, big translucent circles and the sliding DATA list. */
+    /* The memory-card screen: yellow backdrop, big translucent circles and the sliding DATA list. Each list row's circle is a texture drawn
+     * through the destination alpha test, after screen-wide alpha-only draws (a 640x448 quad, and the 640-wide bands above and below the list)
+     * cleared the stencil: those span the whole screen, so they fill the target; centred they left the margins with the stencil of the rows drawn
+     * before, and the circle's colour showed through there as blocks. The rest (circles, DATA list) is OPEN. */
+    {0x002a6650u, 0x002a6650u, RULE_SCREEN, P4GL_LAYOUT_FILL, OVER_CENTER},
     {0x002a6650u, 0x002a6650u, RULE_ANY, P4GL_LAYOUT_OPEN, OVER_CENTER},
     /* The weather-forecast window: its 6x5 grid of 126-pixel noise tiles (a 128x128 texture) covers the picture... */
     {0x00283490u, 0x00283490u, RULE_NOISE_TILE, P4GL_LAYOUT_FILL, OVER_CENTER},
@@ -1730,6 +1836,14 @@ static const struct { uint32_t first, last; int kind; int layout; unsigned over;
     /* Conversation busts (queue 0x00796460) are cut by the screen's own edge in the 4:3 game: they hang from the right (or left)
      * edge of the screen, so the cut stays at the edge instead of in the middle of the picture. */
     {0x00796460u, 0x00796460u, RULE_BUST, P4GL_LAYOUT_RIGHT, OVER_CENTER},
+    /* The Velvet Room's Fusion Forecast draws Margaret's standing bust (a tall sprite, x 413 to 667 of 0..640) from the sprite callback 0025ec10 that also
+     * draws the room's frame, banner and gears (all narrower or shorter): it is cut by the right edge of the screen in the same way. */
+    {0x0025ec10u, 0x0025ec10u, RULE_BUST_SPRITE, P4GL_LAYOUT_RIGHT, OVER_CENTER},
+    /* The conversation window (its coloured name tab and its dark box, drawn from callback 0045e310 in two ordering-table layers around the bust): the
+     * 4:3 game draws it from the left of the screen to past the right edge (x 37 to 737), under the bust's lower half. At a wider aspect the 4:3 clip cut it
+     * in the middle of the picture and left the bust hanging beyond it, with nothing below its chest: BOX stretches the window's ends to the edges of the
+     * screen (the right end always, the left end too when the bust stands on the left). */
+    {0x0045e310u, 0x0045e310u, RULE_ANY, P4GL_LAYOUT_BOX, OVER_CENTER},
     /* The battle command interface (callbacks 0020b1a0..0020b5b0, drawn at the left edge: command wheel, its list). The TV set is
      * one frame, as in the retail frame and in Persona 4 Golden's 16:9 layout: its frame polygons, side bar and the 126-pixel static
      * tiles at its corners are as wide as Golden's frame (TV: tv_warp, corner pieces unscaled) in the middle of the picture (moved left only as far as the party portraits, queue
@@ -1752,6 +1866,19 @@ static const struct { uint32_t first, last; int kind; int layout; unsigned over;
     {0x00212270u, 0x00212270u, RULE_ANY, P4GL_LAYOUT_OPEN, OVER_CENTER},
     {0x0038cd70u, 0x0038cd70u, RULE_ANY, P4GL_LAYOUT_OPEN, OVER_CENTER},
 };
+
+/* The bust a conversation shows hangs from the edge it is cut by; the window's left end follows a bust that stands on the left. */
+static uint32_t sBustLeftFlip;
+static int sBustLeftSeen;
+
+static int bust_side(const float box[4], int right)
+{
+    extern uint32_t p4pc_flip_count(void);
+
+    sBustLeftFlip = p4pc_flip_count();
+    sBustLeftSeen = (box[0] + box[2]) * 0.5f < 320.0f; /* the bust drawn last decides, in the draw order of every frame */
+    return sBustLeftSeen ? P4GL_LAYOUT_LEFT : right;
+}
 
 int p4gl_layout_element(uint32_t key, int layout, int rasterWidth, int rasterHeight, const float box[4], int vertexCount)
 {
@@ -1782,7 +1909,14 @@ int p4gl_layout_element(uint32_t key, int layout, int rasterWidth, int rasterHei
             if (width >= 400.0f || height >= 300.0f) return kElementRules[i].layout;
             break;
         case RULE_BUST:
-            if (width >= 400.0f) return (box[0] + box[2]) * 0.5f < 320.0f ? P4GL_LAYOUT_LEFT : kElementRules[i].layout;
+            if (width >= 400.0f) return bust_side(box, kElementRules[i].layout);
+            break;
+        case RULE_BUST_SPRITE:
+            if (vertexCount == 4 && rasterWidth >= 128 && rasterHeight >= 256 && width >= 200.0f && width < 400.0f && height >= 400.0f)
+                return bust_side(box, kElementRules[i].layout);
+            break;
+        case RULE_SCREEN:
+            if (width >= 639.0f && box[0] <= 1.0f && box[2] >= 639.0f) return kElementRules[i].layout;
             break;
         case RULE_OVERHANG:
             if (width >= 500.0f && box[2] > 640.5f && box[0] > 0.0f) return kElementRules[i].layout;
@@ -1829,7 +1963,8 @@ static __attribute__((noinline)) void layout_log(int layout, int clip, const P4S
         if (vertices[i].y > y1) y1 = vertices[i].y;
     }
     h = ((uint64_t)sLayoutKey << 24) ^ ((uint64_t)sLayoutCommand << 16) ^ ((uint64_t)layout << 8) ^ ((uint64_t)clip << 4) ^
-        (raster != 0 ? 2u : 0u) ^ (x0 < 0.0f ? 1u : 0u) ^ (x1 > 640.0f ? 8u : 0u) ^ ((uint64_t)((x1 - x0) >= 639.0f) << 3);
+        (raster != 0 ? 2u : 0u) ^ (x0 < 0.0f ? 1u : 0u) ^ (x1 > 640.0f ? 8u : 0u) ^ ((uint64_t)((x1 - x0) >= 639.0f) << 3) ^
+        ((uint64_t)(unsigned)((x1 - x0) * (1.0f / 64.0f)) << 40) ^ ((uint64_t)(unsigned)((y1 - y0) * (1.0f / 64.0f)) << 52); /* same producer, different size: a different line */
     h = h * 0x9E3779B97F4A7C15ull + 1u;
     slot = (unsigned)(h >> 54) & 1023u;
     if (!every) {
@@ -1847,10 +1982,10 @@ static __attribute__((noinline)) void layout_log(int layout, int clip, const P4S
     }
     {
         extern uint32_t p4pc_flip_count(void);
-        static const char *const names[] = {"CENTER", "LEFT", "RIGHT", "FILL", "ZOOM", "OPEN", "TV", "PARTY"};
+        static const char *const names[] = {"CENTER", "LEFT", "RIGHT", "FILL", "ZOOM", "OPEN", "TV", "PARTY", "BOX"};
         fprintf(stderr, "p4gl: layoutlog flip %u key %08x cmd %u%s layout %s clip %d %s bbox (%.0f,%.0f)-(%.0f,%.0f) x%d\n",
                 (unsigned)p4pc_flip_count(), (unsigned)sLayoutKey, sLayoutCommand, chain,
-                layout >= 0 && layout <= 7 ? names[layout] : "?", clip, raster != 0 ? "textured" : "solid",
+                layout >= 0 && layout <= 8 ? names[layout] : "?", clip, raster != 0 ? "textured" : "solid",
                 (double)x0, (double)y0, (double)x1, (double)y1, (int)count);
     }
 }
@@ -1859,9 +1994,9 @@ static __attribute__((noinline)) void layout_log(int layout, int clip, const P4S
  * layout instead of the scope's, to try a layout on a screen without rebuilding. Example: 0020b3a0=FILL,00263cb0=OPEN. */
 static int layout_name(const char *text)
 {
-    static const char *const names[] = {"CENTER", "LEFT", "RIGHT", "FILL", "ZOOM", "OPEN", "TV", "PARTY"};
+    static const char *const names[] = {"CENTER", "LEFT", "RIGHT", "FILL", "ZOOM", "OPEN", "TV", "PARTY", "BOX"};
 
-    for (int i = 0; i < 8; i++) {
+    for (int i = 0; i < 9; i++) {
         int n = 0;
 
         while (names[i][n] != 0 && text[n] == names[i][n]) n++;
@@ -1934,6 +2069,33 @@ static __attribute__((noinline)) int layout_force(uint32_t key, int layout)
 
 static float party_x(float x) { return PARTY_RIGHT + PARTY_SCALE * (x - PARTY_RETAIL_RIGHT); }
 
+/* Rush (the auto-battle: Triangle in the command menu) draws the same pieces larger: the game itself enlarges each portrait (1.256 times: the gauge piece of a member
+ * is 54 x 41 canvas units in the menu and 68 x 52 in Rush, the rings 99 and 124 wide), puts the members 105 units apart instead of 85 and takes the party to the right
+ * edge of the 4:3 canvas (the gauge piece's right end at x 616, the menu's at 575). PARTY maps the menu's geometry, so the enlarged one grew another 1.3 times and ran
+ * off the wide picture's edge (public issue 12). A draw that reaches past PARTY_RUSH_EDGE (nothing of the menu's does: its spin circle ends at 589) is first taken
+ * back to the menu's geometry, slot by slot, then laid out like it: both modes end up the same size and place. The constants are a fit to the pieces of the first
+ * member (the ring pieces, the gauge, the icons) of the 4:3 frames of both, within 1.5 units. */
+#define PARTY_RUSH_EDGE 595.0f
+#define PARTY_RUSH_SCALE 1.256f
+#define PARTY_RUSH_RIGHT 633.6f   /* where the menu's x 589 (spin circle's right end) lies in the rush geometry */
+#define PARTY_RUSH_CENTRE0 67.0f  /* y centre of the first member's ring pieces in Rush ... */
+#define PARTY_RUSH_PITCH 105.0f
+#define PARTY_MENU_CENTRE0 82.0f  /* ... and in the menu (slot pitch PARTY_RETAIL_PITCH) */
+
+static int party_rush_slot(float y0, float y1)
+{
+    const float position = ((y0 + y1) * 0.5f - PARTY_RUSH_CENTRE0) / PARTY_RUSH_PITCH + 0.5f;
+
+    return position < 1.0f ? 0 : position >= 4.0f ? 3 : (int)position;
+}
+
+static float party_rush_x(float x) { return PARTY_RETAIL_RIGHT + (x - PARTY_RUSH_RIGHT) / PARTY_RUSH_SCALE; }
+
+static float party_rush_y(int slot, float y)
+{
+    return PARTY_MENU_CENTRE0 + PARTY_RETAIL_PITCH * (float)slot + (y - PARTY_RUSH_CENTRE0 - PARTY_RUSH_PITCH * (float)slot) / PARTY_RUSH_SCALE;
+}
+
 int p4gl_layout_party_slot(float y0, float y1)
 {
     const float position = ((y0 + y1) * 0.5f - PARTY_RETAIL_FIRST_CENTRE) / PARTY_RETAIL_PITCH + 0.5f;
@@ -1959,6 +2121,39 @@ static float tv_warp(float v, float lo, float hi, float corner, float growLo, fl
 
 static float tv_warp_x(float x) { return tv_warp(x, TV_LEFT, TV_RIGHT, TV_CORNER, TV_GROW_X, TV_GROW_X); }
 static float tv_warp_y(float y) { return tv_warp(y, TV_TOP, TV_BOTTOM, TV_CORNER, TV_GROW_TOP, TV_GROW_BOTTOM); }
+
+/* The conversation window (BOX): the part of it past BOX_RIGHT_FROM moves right by the width the wide screen has beyond the 4:3 canvas's right edge, ramping
+ * in over BOX_RIGHT_FROM..BOX_RIGHT_TO, so the retail edge of the screen (x 640) lands on the edge of the wide one and the window's straight edges stay straight;
+ * with a bust standing on the left, its left end (x BOX_LEFT_TO and less) moves left by the same width, ramping out at BOX_LEFT_FROM. The text, the name
+ * and the button prompt are separate draws and keep their 4:3 places. */
+#define BOX_RIGHT_FROM 500.0f
+#define BOX_RIGHT_TO 640.0f
+#define BOX_LEFT_FROM 140.0f
+#define BOX_LEFT_TO 40.0f
+
+static float box_ramp(float v, float from, float to)
+{
+    const float t = (v - from) / (to - from);
+    return t <= 0.0f ? 0.0f : t >= 1.0f ? 1.0f : t;
+}
+
+static int box_left_bust(void)
+{
+    extern uint32_t p4pc_flip_count(void);
+    const uint32_t flip = p4pc_flip_count();
+
+    return sBustLeftSeen && flip - sBustLeftFlip <= 1u;
+}
+
+static float box_x(float x)
+{
+    const float ratio = p4gl_aspect_width();
+    const float extra = ratio > 1.0f ? 320.0f * (ratio - 1.0f) : 0.0f;
+
+    x += extra * box_ramp(x, BOX_RIGHT_FROM, BOX_RIGHT_TO);
+    if (box_left_bust()) x -= extra * box_ramp(x, BOX_LEFT_FROM, BOX_LEFT_TO);
+    return x;
+}
 
 /* The horizontal scale and offset (in the canvas's -1..1 units) of a layout in a picture `ratio` times as wide as 4:3 (the CENTER,
  * LEFT and RIGHT layouts keep the 4:3 scale; FILL is the whole target). */
@@ -1991,6 +2186,7 @@ void p4gl_layout_span(int layout, float x0, float x1, float span[2])
     layout_transform(layout, p4gl_aspect_width(), &sx, &dx);
     if (layout == P4GL_LAYOUT_TV) x0 = tv_warp_x(x0), x1 = tv_warp_x(x1);
     if (layout == P4GL_LAYOUT_PARTY) x0 = party_x(x0), x1 = party_x(x1);
+    if (layout == P4GL_LAYOUT_BOX) x0 = box_x(x0), x1 = box_x(x1);
     span[0] = ((x0 / 320.0f - 1.0f) * sx + dx + 1.0f) * 0.5f;
     span[1] = ((x1 / 320.0f - 1.0f) * sx + dx + 1.0f) * 0.5f;
 }
@@ -2078,7 +2274,7 @@ static int im2d_canvas(const P4Sky2Vertex *vertices, int32_t count, int width, i
             }
         }
         if (layout != P4GL_LAYOUT_FILL) {
-            clip = layout != P4GL_LAYOUT_OPEN; /* OPEN keeps the 4:3 scale and centre but not its edges */
+            clip = layout != P4GL_LAYOUT_OPEN && layout != P4GL_LAYOUT_BOX; /* OPEN keeps the 4:3 scale and centre but not its edges (BOX too: the window runs to the screen's) */
             layout_transform(layout, ratio, &sx, &dx);
             sy = ratio < 1.0f ? ratio : 1.0f;
         }
@@ -2166,14 +2362,49 @@ static const P4Sky2Vertex *tv_warp_vertices(const P4Sky2Vertex *vertices, int32_
     return copy;
 }
 
+/* The conversation window's vertices, moved by box_x (valid until the next call). */
+static const P4Sky2Vertex *box_warp_vertices(const P4Sky2Vertex *vertices, int32_t count)
+{
+    static P4Sky2Vertex *copy;
+    static int32_t capacity;
+
+    if (count > capacity) {
+        P4Sky2Vertex *grown = (P4Sky2Vertex *)realloc(copy, (size_t)count * sizeof *copy);
+
+        if (grown == NULL) return vertices;
+        copy = grown;
+        capacity = count;
+    }
+    for (int32_t i = 0; i < count; i++) {
+        copy[i] = vertices[i];
+        copy[i].x = box_x(vertices[i].x);
+    }
+    return copy;
+}
+
 /* The party portraits' vertices of one draw, moved by party_x / p4gl_layout_party_y for the party slot the draw belongs to (a portrait's pieces -
  * head, gauge bars, digits, the COMMAND arc - are separate draws that each lie within one slot's band). Returns the moved copy. */
+/* Where a draw of the party panel (its bounding box: top, bottom, right) puts its point (x, y): the slot the draw belongs to and, for the rush geometry, the point in the
+ * menu's geometry first (see PARTY_RUSH_EDGE). Returns whether the draw is the rush's. */
+int p4gl_layout_party_point(float top, float bottom, float right, float x, float y, float out[2])
+{
+    const int rush = right > PARTY_RUSH_EDGE;
+    const int slot = rush ? party_rush_slot(top, bottom) : p4gl_layout_party_slot(top, bottom);
+
+    if (rush) {
+        x = party_rush_x(x);
+        y = party_rush_y(slot, y);
+    }
+    out[0] = party_x(x);
+    out[1] = p4gl_layout_party_y(slot, y);
+    return rush;
+}
+
 static const P4Sky2Vertex *party_warp_vertices(const P4Sky2Vertex *vertices, int32_t count)
 {
     static P4Sky2Vertex *copy;
     static int32_t capacity;
-    float top = vertices[0].y, bottom = top;
-    int slot;
+    float top = vertices[0].y, bottom = top, right = vertices[0].x;
 
     if (count > capacity) {
         P4Sky2Vertex *grown = (P4Sky2Vertex *)realloc(copy, (size_t)count * sizeof *copy);
@@ -2185,12 +2416,15 @@ static const P4Sky2Vertex *party_warp_vertices(const P4Sky2Vertex *vertices, int
     for (int32_t i = 1; i < count; i++) {
         if (vertices[i].y < top) top = vertices[i].y;
         if (vertices[i].y > bottom) bottom = vertices[i].y;
+        if (vertices[i].x > right) right = vertices[i].x;
     }
-    slot = p4gl_layout_party_slot(top, bottom);
     for (int32_t i = 0; i < count; i++) {
+        float out[2];
+
         copy[i] = vertices[i];
-        copy[i].x = party_x(vertices[i].x);
-        copy[i].y = p4gl_layout_party_y(slot, vertices[i].y);
+        p4gl_layout_party_point(top, bottom, right, vertices[i].x, vertices[i].y, out);
+        copy[i].x = out[0];
+        copy[i].y = out[1];
     }
     return copy;
 }
@@ -2198,6 +2432,14 @@ static const P4Sky2Vertex *party_warp_vertices(const P4Sky2Vertex *vertices, int
 /* Prepares a draw with the destination alpha test: the frame buffer as it is, a copy of the current target on texture unit 1. */
 void p4gl_dest_alpha_snapshot(int width, int height)
 {
+    p4gl_dest_alpha_snapshot_rect(width, height, 0, 0, width, height);
+}
+
+/* The same copy of the rectangle [x, x + w) x [y, y + h) of the target only (a draw reads the snapshot at the window position of its own fragments, so the
+ * pixels outside the rectangle its triangles can reach are never read: p4gl_date_rect.h); the texture is the target's size. Nothing is copied for an empty rectangle. */
+void p4gl_dest_alpha_snapshot_rect(int width, int height, int x, int y, int w, int h)
+{
+    p4gl_im2d_flush();
     p4gl_glActiveTexture(GL_TEXTURE1);
     if (sDestTexture == 0) {
         p4gl_glGenTextures(1, &sDestTexture);
@@ -2210,8 +2452,645 @@ void p4gl_dest_alpha_snapshot(int width, int height)
         sDestW = width;
         sDestH = height;
     }
-    p4gl_glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
+    if (w > 0 && h > 0) p4gl_glCopyTexSubImage2D(GL_TEXTURE_2D, 0, x, y, x, y, w, h);
     p4gl_glActiveTexture(GL_TEXTURE0);
+}
+
+/* ---- The mask-weighted frame feedback of the TV world, as the game draws it and as the port draws it (the exact GS blend, im2d_gs_blend) ----
+ *
+ * Each of the ~88 halos of a corridor frame is two draws on the same 180x180 pixels: an alpha-only draw of a mask texture (ALPHA_1 0x44, frame mask 0x00ffffff), then the frame raster
+ * blended in weighted by the alpha the mask wrote (0x54). Drawn one by one with the exact blend each reads the frame buffer straight after the mask wrote it, and on an Adreno 650 that
+ * costs a pipeline interlock per halo (381 draws and 19.7 ms a frame at 2x, against 15.0 ms for the GL blend). Here the pair is one draw: the mask and the halo are recognised in
+ * im2d_submit, the halos of a run are sorted into levels so that the halos of a level never overlap (a halo comes after every earlier halo it overlaps, so the draw order of the
+ * pixels both cover is the game's), and each level is one instanced draw of a shader that samples both textures and blends exactly (kHaloFragFetchSource; kHaloFragCopySource
+ * where the context has no framebuffer fetch, with one copy of the level's rectangle). The disjoint noise strips and tiles that follow are merged into one draw per state.
+ * 24 levels and 207 draws a frame, 13.2 ms at 2x on the S20+: faster than the GL blend, and the same pixels as drawing every pair by itself (scene_near_fog 3.3155 / 2.6649). */
+#define NB_MAX_QUADS 256
+#define NB_MAX_HALOS 256
+
+static int exact_blend_on(void);
+
+static int nb_box_overlaps(const float a[4], const float b[4])
+{
+    return !(a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1]);
+}
+
+/* The fused halo shaders: the halo's alpha-mask draw and its frame draw in one dual-texture instanced draw (uTexture = the frame raster on unit 0, uMask = the mask on unit 1).
+ * kHaloFragFetchSource reads the frame buffer, kHaloFragCopySource the copy of the level's rectangle on unit 2. */
+static const char kHaloVertexSource[] =
+    "layout(location=0) in vec4 aRect;\n"
+    "layout(location=1) in vec4 aFrameUV;\n"
+    "layout(location=2) in vec4 aMaskUV;\n"
+    "layout(location=3) in vec4 aColor;\n"
+    "uniform vec2 uViewport;\n"
+    "uniform vec2 uCellPhysical;\n"
+    "uniform vec2 uCellNative;\n"
+    "uniform vec2 uUvScale;\n"
+    "uniform vec2 uFrameTexels;\n"
+    "uniform vec2 uMaskTexels;\n"
+    "out vec2 vFrameUV;\n"
+    "flat out vec2 vMaskScale;\n"
+    "flat out vec2 vMaskOffset;\n"
+    "flat out vec4 vColor;\n"
+    "vec2 pixelEdge(vec2 c) {\n"
+    "    vec2 numerator = 2.0 * c * uCellPhysical - uCellNative;\n"
+    "    vec2 denominator = 2.0 * uCellNative;\n"
+    "    vec2 q = floor(numerator / denominator);\n"
+    "    vec2 r = numerator - q * denominator;\n"
+    "    q -= vec2(lessThan(r, vec2(0.0)));\n"
+    "    q += vec2(greaterThanEqual(r, denominator));\n"
+    "    r = numerator - q * denominator;\n"
+    "    return q + vec2(greaterThan(r, vec2(0.0)));\n"
+    "}\n"
+    "void main() {\n"
+    "    vec4 cells = ceil(aRect);\n"
+    "    cells = clamp(cells, vec4(-4.0), vec4(uCellNative + vec2(4.0), uCellNative + vec2(4.0)));\n"
+    "    vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));\n"
+    "    vec2 px = pixelEdge(mix(cells.xy, cells.zw, corner));\n"
+    "    gl_Position = vec4(px.x / uCellPhysical.x * 2.0 - 1.0, 1.0 - px.y / uCellPhysical.y * 2.0, 0.0, 1.0);\n"
+    "    vec2 sz = aRect.zw - aRect.xy;\n"
+    "    vec2 p = px * uViewport / uCellPhysical - vec2(0.5);\n"
+    "    vec2 t = (p - aRect.xy) / sz;\n"
+    "    vFrameUV = mix(aFrameUV.xy, aFrameUV.zw, t) * uUvScale + vec2(1.0) / (uFrameTexels * 64.0);\n"
+    "    vMaskScale = (aMaskUV.zw - aMaskUV.xy) / sz;\n"
+    "    vMaskOffset = aMaskUV.xy - aRect.xy * vMaskScale + vec2(1.0) / (uMaskTexels * 64.0);\n"
+    "    vColor = aColor;\n"
+    "}\n";
+
+static const char kHaloFragFetchSource[] =
+    "in vec2 vFrameUV;\n"
+    "flat in vec2 vMaskScale;\n"
+    "flat in vec2 vMaskOffset;\n"
+    "flat in vec4 vColor;\n"
+    "uniform vec2 uCellPhysical;\n"
+    "uniform vec2 uCellInvK;\n"
+    "uniform int uKeepMaskAlpha;\n"
+    "uniform sampler2D uTexture;\n"
+    "uniform sampler2D uMask;\n"
+    P4GL_GSBLEND_FETCH_OUT
+    "void main() {\n"
+    "    vec2 cell = floor(vec2(gl_FragCoord.x, uCellPhysical.y - gl_FragCoord.y) * uCellInvK);\n"
+    "    vec2 maskUV = cell * vMaskScale + vMaskOffset;\n"
+    "    vec4 tx = textureLod(uTexture, vFrameUV, 0.0);\n"
+    "    float ma = clamp(vColor.a * textureLod(uMask, maskUV, 0.0).a, 0.0, 1.0);\n"
+    "#ifdef P4_ROUND_BIAS\n"
+    "    mediump int a8 = int(floor(ma * 255.0 + 0.5));\n"
+    "#else\n"
+    "    mediump int a8 = int(floor(ma * 255.0));\n"
+    "#endif\n"
+    "    mediump int ad = (a8 * 128 + 127) / 255;\n"
+    P4GL_GSBLEND_FETCH_READ
+    "    mediump ivec3 cd = ivec3(floor(d.rgb * 255.0 + 0.5));\n"
+    "    mediump ivec3 cs = clamp(ivec3(floor(vColor.rgb * tx.rgb * 255.0 + 1.0 / 512.0)), ivec3(0), ivec3(255));\n"
+    "    mediump ivec3 r = clamp(cd + (((cs - cd) * ad) >> 7), ivec3(0), ivec3(255));\n"
+    "    fragColor = vec4((vec3(r) + 0.25) / 255.0, uKeepMaskAlpha != 0 ? ma : vColor.a * tx.a);\n"
+    "}\n";
+
+static const char kHaloFragCopySource[] =
+    "in vec2 vFrameUV;\n"
+    "flat in vec2 vMaskScale;\n"
+    "flat in vec2 vMaskOffset;\n"
+    "flat in vec4 vColor;\n"
+    "uniform vec2 uCellPhysical;\n"
+    "uniform vec2 uCellInvK;\n"
+    "uniform int uKeepMaskAlpha;\n"
+    "uniform sampler2D uTexture;\n"
+    "uniform sampler2D uMask;\n"
+    "uniform sampler2D uDest;\n"
+    "out vec4 fragColor;\n"
+    "void main() {\n"
+    "    vec2 cell = floor(vec2(gl_FragCoord.x, uCellPhysical.y - gl_FragCoord.y) * uCellInvK);\n"
+    "    vec2 maskUV = cell * vMaskScale + vMaskOffset;\n"
+    "    vec4 tx = textureLod(uTexture, vFrameUV, 0.0);\n"
+    "    float ma = clamp(vColor.a * textureLod(uMask, maskUV, 0.0).a, 0.0, 1.0);\n"
+    "#ifdef P4_ROUND_BIAS\n"
+    "    int a8 = int(floor(ma * 255.0 + 0.5));\n"
+    "#else\n"
+    "    int a8 = int(floor(ma * 255.0));\n"
+    "#endif\n"
+    "    int ad = (a8 * 128 + 127) / 255;\n"
+    "    vec4 d = texelFetch(uDest, ivec2(gl_FragCoord.xy), 0);\n"
+    "    ivec3 cd = ivec3(floor(d.rgb * 255.0 + 0.5));\n"
+    "    ivec3 cs = clamp(ivec3(floor(vColor.rgb * tx.rgb * 255.0 + 1.0 / 512.0)), ivec3(0), ivec3(255));\n"
+    "    ivec3 r = clamp(cd + (((cs - cd) * ad) >> 7), ivec3(0), ivec3(255));\n"
+    "    fragColor = vec4((vec3(r) + 0.25) / 255.0, uKeepMaskAlpha != 0 ? ma : vColor.a * tx.a);\n"
+    "}\n";
+
+typedef struct HaloProgram {
+    GLuint program;
+    GLint viewport, cellPhysical, cellNative, uvScale, frameTexels, maskTexels, cellInvK, keepMaskAlpha;
+    GLint texLoc, maskLoc, destLoc;
+} HaloProgram;
+
+typedef struct FusedHalo {
+    float rect[4];
+    float frameUV[4];
+    float maskUV[4];
+    float color[4];
+} FusedHalo;
+
+static HaloProgram sHaloProgs[2]; /* 0: reads the frame buffer, 1: reads the copy of the level's rectangle */
+static GLuint sHaloVao, sHaloVbo;
+static size_t sHaloBase = SIZE_MAX;
+
+/* The halo pairs and the noise quads of the TV world are fused and merged when the exact blend is on (P4PC_HALO_FUSE=0 and P4PC_QUAD_MERGE=0 draw them one by one, for A/B captures). */
+static int nb_halo_fuse_on(void)
+{
+    static int v = -1;
+
+    if (v < 0) v = exact_blend_on() && p4gl_gl_feature("P4PC_HALO_FUSE");
+    return v;
+}
+
+static int nb_merge_on(void)
+{
+    static int v = -1;
+
+    if (v < 0) v = exact_blend_on() && p4gl_gl_feature("P4PC_QUAD_MERGE");
+    return v;
+}
+
+/* General pixel-identical HUD/UI Im2D quad batcher (consecutive same-state merging + bounded disjoint lookbehind across texture/state switches + offscreen culling).
+ * On unless P4PC_IM2D_BATCH=0 (A/B captures). */
+static int nb_im2d_batch_on(void)
+{
+    static int v = -1;
+
+    if (v < 0) v = p4gl_gl_feature("P4PC_IM2D_BATCH");
+    return v;
+}
+
+static int nb_halo_prog_ready(int kind)
+{
+    HaloProgram *hp = &sHaloProgs[kind];
+    static const char *const kNames[] = {"uViewport", "uCellPhysical", "uCellNative", "uUvScale", "uFrameTexels", "uMaskTexels", "uCellInvK", "uKeepMaskAlpha", "uTexture", "uMask", "uDest"};
+    static const char *const kProgNames[2] = {"Im2D fused halo fetch", "Im2D fused halo copy"};
+    GLint loc[11];
+
+    if (hp->program != 0) return 1;
+    if (kind == 0) p4gl_gl_fetch_build(1);
+    hp->program = p4gl_gl_build_program(kHaloVertexSource, kind == 0 ? kHaloFragFetchSource : kHaloFragCopySource, kProgNames[kind]);
+    if (kind == 0) p4gl_gl_fetch_build(0);
+    if (hp->program == 0) return 0;
+    p4gl_gl_uniform_locations(hp->program, 11, kNames, loc);
+    hp->viewport = loc[0];
+    hp->cellPhysical = loc[1];
+    hp->cellNative = loc[2];
+    hp->uvScale = loc[3];
+    hp->frameTexels = loc[4];
+    hp->maskTexels = loc[5];
+    hp->cellInvK = loc[6];
+    hp->keepMaskAlpha = loc[7];
+    hp->texLoc = loc[8];
+    hp->maskLoc = loc[9];
+    hp->destLoc = loc[10];
+    p4gl_glUseProgram(hp->program);
+    if (hp->texLoc >= 0) p4gl_glUniform1i(hp->texLoc, 0);
+    if (hp->maskLoc >= 0) p4gl_glUniform1i(hp->maskLoc, 1);
+    if (hp->destLoc >= 0) p4gl_glUniform1i(hp->destLoc, 2);
+    return 1;
+}
+
+static void nb_halo_bind(uint32_t first)
+{
+    if (!sHaloVao) {
+        p4gl_glGenVertexArrays(1, &sHaloVao);
+        p4gl_glGenBuffers(1, &sHaloVbo);
+        p4gl_glBindVertexArray(sHaloVao);
+        for (GLuint i = 0; i < 4; i++) {
+            p4gl_glEnableVertexAttribArray(i);
+            p4gl_glVertexAttribDivisor(i, 1);
+        }
+    } else {
+        p4gl_glBindVertexArray(sHaloVao);
+    }
+    p4gl_glBindBuffer(GL_ARRAY_BUFFER, sHaloVbo);
+    if (sHaloBase != first) {
+        const size_t base = (size_t)first * sizeof(FusedHalo);
+        p4gl_glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, (GLsizei)sizeof(FusedHalo), (const void *)(base + offsetof(FusedHalo, rect)));
+        p4gl_glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, (GLsizei)sizeof(FusedHalo), (const void *)(base + offsetof(FusedHalo, frameUV)));
+        p4gl_glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, (GLsizei)sizeof(FusedHalo), (const void *)(base + offsetof(FusedHalo, maskUV)));
+        p4gl_glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, (GLsizei)sizeof(FusedHalo), (const void *)(base + offsetof(FusedHalo, color)));
+        sHaloBase = first;
+    }
+}
+
+static void dest_snapshot_rect_unit(GLenum unit, int width, int height, const int rect[4])
+{
+    p4gl_glActiveTexture(unit);
+    if (sDestTexture == 0) {
+        p4gl_glGenTextures(1, &sDestTexture);
+    }
+    p4gl_glBindTexture(GL_TEXTURE_2D, sDestTexture);
+    if (sDestW != width || sDestH != height) {
+        p4gl_glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        p4gl_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        p4gl_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        sDestW = width;
+        sDestH = height;
+    }
+    p4gl_glCopyTexSubImage2D(GL_TEXTURE_2D, 0, rect[0], rect[1], rect[0], rect[1], rect[2], rect[3]);
+    p4gl_glActiveTexture(GL_TEXTURE0);
+}
+
+/* Pending mask quad (waiting to see if the next draw is its matching FRAME 0x54 halo). */
+static struct {
+    int valid;
+    P4GlStateSnap state;
+    int layout, layoutKey, layoutCmd, modelFit, movieFit;
+    P4Sky2Vertex verts[6];
+    int32_t numVerts;
+    GLenum mode;
+    float bounds[4];
+    float maskUV[4];
+    float alpha;
+    uint32_t maskRaster;
+    int width, height, pw, ph;
+} sPendMask;
+
+/* Fused halo batch. */
+static struct {
+    int count;
+    FusedHalo items[NB_MAX_HALOS];
+    FusedHalo sorted[NB_MAX_HALOS];
+    int levels[NB_MAX_HALOS];
+    P4GlStateSnap frameState;
+    P4GlStateSnap maskState;
+    uint32_t frameRaster, maskRaster;
+    int width, height, pw, ph, nw, nh;
+    float uvScaleX, uvScaleY;
+    float maskW, maskH;
+} sHaloBatch;
+
+/* Deferred single-quad open-batch table: slot 0 also handles 0x54 noise quads (mergeMode); when P4PC_IM2D_BATCH=1, up to NB_MAX_OPEN
+ * batches stay open simultaneously so strictly disjoint HUD/UI quads can merge across texture/state switches without changing pixel order. */
+#define NB_MAX_OPEN 8
+
+typedef struct QuadBatch {
+    int count;
+    int isGsBlend;
+    P4GlStateSnap state;
+    int layout, layoutKey, layoutCmd, modelFit, movieFit;
+    int width, height, pw, ph;
+    float unionBox[4];
+    P4Sky2Vertex verts[NB_MAX_QUADS * 6];
+    float boxes[NB_MAX_QUADS][4];
+} QuadBatch;
+
+static QuadBatch sOpenBatches[NB_MAX_OPEN];
+static int sOpenCount;
+
+static int sInFlush;
+static int32_t im2d_draw(GLenum mode, const P4Sky2Vertex *vertices, int32_t numVertices, const uint16_t *indices, int32_t numIndices);
+
+static int nb_extract_planar_rect(GLenum mode, const P4Sky2Vertex *v, const uint16_t *indices, int32_t count, float bounds[4], float uv[4], float color[4])
+{
+    CellCandidate cand;
+    float u0, v0, u1, v1;
+    const P4Sky2Vertex *c0, *c1, *c2, *c3;
+
+    if (!((mode == GL_TRIANGLES && count == 6) || ((mode == GL_TRIANGLE_STRIP || mode == GL_TRIANGLE_FAN) && count == 4))) return 0;
+    if (!cell_rectangle(mode, v, indices, 0, &cand)) return 0;
+    c0 = &v[cand.corner[0]]; /* TL */
+    c1 = &v[cand.corner[1]]; /* TR */
+    c2 = &v[cand.corner[2]]; /* BL */
+    c3 = &v[cand.corner[3]]; /* BR */
+    if (c0->z != c1->z || c0->z != c2->z || c0->z != c3->z) return 0;
+    if (c0->r != c1->r || c0->r != c2->r || c0->r != c3->r ||
+        c0->g != c1->g || c0->g != c2->g || c0->g != c3->g ||
+        c0->b != c1->b || c0->b != c2->b || c0->b != c3->b ||
+        c0->a != c1->a || c0->a != c2->a || c0->a != c3->a) return 0;
+    if (c0->u != c2->u || c1->u != c3->u || c0->v != c1->v || c2->v != c3->v) return 0;
+    {
+        const float q0 = c0->recipZ > 0.0f ? c0->recipZ : 1.0f;
+        const float q1 = c1->recipZ > 0.0f ? c1->recipZ : 1.0f;
+        const float q2 = c2->recipZ > 0.0f ? c2->recipZ : 1.0f;
+        const float q3 = c3->recipZ > 0.0f ? c3->recipZ : 1.0f;
+        if (q0 != q1 || q0 != q2 || q0 != q3) return 0;
+    }
+    memcpy(bounds, cand.bounds, 4 * sizeof(float));
+    u0 = c0->u; v0 = c0->v; u1 = c3->u; v1 = c3->v;
+    uv[0] = u0; uv[1] = v0; uv[2] = u1; uv[3] = v1;
+    color[0] = c0->r; color[1] = c0->g; color[2] = c0->b; color[3] = c0->a;
+    return 1;
+}
+
+static int nb_box_overlaps_pad(const float a[4], const float b[4], float pad)
+{
+    return !(a[2] + pad <= b[0] || b[2] + pad <= a[0] || a[3] + pad <= b[1] || b[3] + pad <= a[1]);
+}
+
+static void nb_flush_quad_batch(void)
+{
+    P4GlStateSnap cur;
+    int oL, oK, oC, oM, oMv, nOpen;
+
+    if (sOpenCount == 0) return;
+    nOpen = sOpenCount;
+    sOpenCount = 0;
+    p4gl_state_save(&cur);
+    oL = sLayout; oK = sLayoutKey; oC = sLayoutCommand; oM = sModelFit; oMv = sMovieFit;
+    for (int b = 0; b < nOpen; b++) {
+        QuadBatch *qb = &sOpenBatches[b];
+        const int count = qb->count;
+
+        if (count <= 0) continue;
+        qb->count = 0;
+        p4gl_state_restore(&qb->state);
+        sLayout = qb->layout; sLayoutKey = qb->layoutKey; sLayoutCommand = qb->layoutCmd;
+        sModelFit = qb->modelFit; sMovieFit = qb->movieFit;
+        im2d_draw(GL_TRIANGLES, qb->verts, count * 6, NULL, 0);
+    }
+    p4gl_state_restore(&cur);
+    sLayout = oL; sLayoutKey = oK; sLayoutCommand = oC; sModelFit = oM; sMovieFit = oMv;
+}
+
+static void nb_flush_pend_mask(void)
+{
+    P4GlStateSnap cur;
+    int oL, oK, oC, oM, oMv;
+
+    if (!sPendMask.valid) return;
+    sPendMask.valid = 0;
+    /* Completely offscreen mask affects zero target pixels. */
+    if (sPendMask.bounds[2] <= 0.0f || sPendMask.bounds[0] >= (float)sPendMask.width ||
+        sPendMask.bounds[3] <= 0.0f || sPendMask.bounds[1] >= (float)sPendMask.height) {
+        return;
+    }
+    p4gl_state_save(&cur);
+    oL = sLayout; oK = sLayoutKey; oC = sLayoutCommand; oM = sModelFit; oMv = sMovieFit;
+    p4gl_state_restore(&sPendMask.state);
+    sLayout = sPendMask.layout; sLayoutKey = sPendMask.layoutKey; sLayoutCommand = sPendMask.layoutCmd;
+    sModelFit = sPendMask.modelFit; sMovieFit = sPendMask.movieFit;
+    im2d_draw(sPendMask.mode, sPendMask.verts, sPendMask.numVerts, NULL, 0);
+    p4gl_state_restore(&cur);
+    sLayout = oL; sLayoutKey = oK; sLayoutCommand = oC; sModelFit = oM; sMovieFit = oMv;
+}
+
+static void nb_flush_halo_batch(void)
+{
+    const int n = sHaloBatch.count;
+    const int keepMaskAlpha = (sHaloBatch.frameState.frameMask & 0xff000000u) != 0u;
+    int kind, maxLv = 0;
+    HaloProgram *hp;
+    /* file scope: a local array or snapshot would be zero- or pattern-filled by the auto-init builds (a memset the CRT guard lists by caller) */
+    static P4GlStateSnap cur;
+    static int lvFirst[NB_MAX_HALOS], lvCount[NB_MAX_HALOS];
+
+    if (n == 0) return;
+    sHaloBatch.count = 0;
+    kind = p4gl_gl_blend_fetch() ? 0 : 1;
+    if (!nb_halo_prog_ready(kind)) {
+        if (kind == 1) return;
+        p4gl_gl_blend_fetch_disable(); /* the driver offers the extension and refuses the shader: the copies serve from here on */
+        kind = 1;
+        if (!nb_halo_prog_ready(1)) return;
+    }
+    hp = &sHaloProgs[kind];
+    p4gl_state_save(&cur);
+
+    /* The frame raster on unit 0 (with the state its draws had) and the mask texture on unit 1. */
+    p4gl_state_restore(&sHaloBatch.maskState);
+    p4gl_glActiveTexture(GL_TEXTURE1);
+    p4gl_texture_bind(sHaloBatch.maskRaster);
+    p4gl_state_restore(&sHaloBatch.frameState);
+    p4gl_glActiveTexture(GL_TEXTURE0);
+    p4gl_texture_bind(sHaloBatch.frameRaster);
+    p4gl_state_restore(&cur);
+
+    p4gl_glDisable(GL_CULL_FACE);
+    p4gl_depth_apply_values(0, 0);
+    p4gl_glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    p4gl_glDisable(GL_BLEND);
+    p4gl_glUseProgram(hp->program);
+    if (hp->viewport >= 0) p4gl_glUniform2f(hp->viewport, (GLfloat)sHaloBatch.width, (GLfloat)sHaloBatch.height);
+    if (hp->cellPhysical >= 0) p4gl_glUniform2f(hp->cellPhysical, (GLfloat)sHaloBatch.pw, (GLfloat)sHaloBatch.ph);
+    if (hp->cellNative >= 0) p4gl_glUniform2f(hp->cellNative, (GLfloat)sHaloBatch.nw, (GLfloat)sHaloBatch.nh);
+    if (hp->uvScale >= 0) p4gl_glUniform2f(hp->uvScale, sHaloBatch.uvScaleX, sHaloBatch.uvScaleY);
+    if (hp->frameTexels >= 0) p4gl_glUniform2f(hp->frameTexels, (GLfloat)P4GL_FRAME_WIDTH, (GLfloat)P4GL_FRAME_HEIGHT);
+    if (hp->maskTexels >= 0) p4gl_glUniform2f(hp->maskTexels, sHaloBatch.maskW, sHaloBatch.maskH);
+    if (hp->cellInvK >= 0) p4gl_glUniform2f(hp->cellInvK, (GLfloat)sHaloBatch.nw / (GLfloat)sHaloBatch.pw, (GLfloat)sHaloBatch.nh / (GLfloat)sHaloBatch.ph);
+    if (hp->keepMaskAlpha >= 0) p4gl_glUniform1i(hp->keepMaskAlpha, keepMaskAlpha);
+
+    /* The levels: all halos of one level are pairwise disjoint, and every overlapping pair (j < i) has level[j] < level[i], so the pixels both cover are drawn in the game's order. */
+    for (int i = 0; i < n; i++) {
+        int lv = 0;
+        for (int j = 0; j < i; j++) {
+            if (nb_box_overlaps(sHaloBatch.items[j].rect, sHaloBatch.items[i].rect) && sHaloBatch.levels[j] + 1 > lv) {
+                lv = sHaloBatch.levels[j] + 1;
+            }
+        }
+        sHaloBatch.levels[i] = lv;
+        if (lv > maxLv) maxLv = lv;
+    }
+    {
+        int outIdx = 0;
+
+        for (int lv = 0; lv <= maxLv; lv++) {
+            lvFirst[lv] = outIdx;
+            for (int i = 0; i < n; i++) {
+                if (sHaloBatch.levels[i] == lv) sHaloBatch.sorted[outIdx++] = sHaloBatch.items[i];
+            }
+            lvCount[lv] = outIdx - lvFirst[lv];
+        }
+    }
+    nb_halo_bind(0);
+    p4gl_glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)((size_t)n * sizeof(FusedHalo)), sHaloBatch.sorted, GL_STREAM_DRAW);
+
+    for (int lv = 0; lv <= maxLv; lv++) {
+        if (lvCount[lv] <= 0) continue;
+        if (kind == 1) {
+            /* The union of the level's rectangles in target pixels (GL rows, bottom up), one copy of it. */
+            float loX = 1e9f, loY = 1e9f, hiX = -1e9f, hiY = -1e9f;
+            const float sx = (float)sHaloBatch.pw / (float)sHaloBatch.width;
+            const float sy = (float)sHaloBatch.ph / (float)sHaloBatch.height;
+            const float m = (float)(2 + (sHaloBatch.pw > sHaloBatch.nw ? sHaloBatch.pw / sHaloBatch.nw : 1));
+            float x0, x1, y0, y1;
+            int rect[4];
+
+            for (int k = 0; k < lvCount[lv]; k++) {
+                const float *r = sHaloBatch.sorted[lvFirst[lv] + k].rect;
+                if (r[0] < loX) loX = r[0];
+                if (r[1] < loY) loY = r[1];
+                if (r[2] > hiX) hiX = r[2];
+                if (r[3] > hiY) hiY = r[3];
+            }
+            x0 = loX * sx - m;
+            x1 = hiX * sx + m;
+            y0 = (float)sHaloBatch.ph - hiY * sy - m;
+            y1 = (float)sHaloBatch.ph - loY * sy + m;
+            if (x0 < 0.0f) x0 = 0.0f;
+            if (x1 > (float)sHaloBatch.pw) x1 = (float)sHaloBatch.pw;
+            if (y0 < 0.0f) y0 = 0.0f;
+            if (y1 > (float)sHaloBatch.ph) y1 = (float)sHaloBatch.ph;
+            rect[0] = (int)x0;
+            rect[1] = (int)y0;
+            rect[2] = (int)(x1 + 0.9999f) - rect[0];
+            rect[3] = (int)(y1 + 0.9999f) - rect[1];
+            if (rect[2] > 0 && rect[3] > 0) {
+                dest_snapshot_rect_unit(GL_TEXTURE2, sHaloBatch.pw, sHaloBatch.ph, rect);
+            }
+        }
+        nb_halo_bind((uint32_t)lvFirst[lv]);
+        p4gl_glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, lvCount[lv]);
+    }
+    p4gl_frame_mask_restore();
+    p4gl_depth_restore();
+}
+
+void p4gl_im2d_flush(void)
+{
+    if (sInFlush) return;
+    if (sOpenCount == 0 && !sPendMask.valid && sHaloBatch.count == 0) return;
+    sInFlush = 1;
+    nb_flush_quad_batch();
+    nb_flush_halo_batch();
+    nb_flush_pend_mask();
+    sInFlush = 0;
+}
+
+static int nb_state_same(const P4GlStateSnap *a, const P4GlStateSnap *b)
+{
+    if (a->skyAlpha1 != b->skyAlpha1 || a->skyTest1 != b->skyTest1 || a->frameMask != b->frameMask ||
+        a->clampOverride != b->clampOverride || (a->clampOverride && a->clampValue != b->clampValue) ||
+        a->rsHit != b->rsHit) return 0;
+    for (int i = 0; i < 29; i++) {
+        if (a->rs[i] != b->rs[i]) return 0;
+    }
+    return 1;
+}
+
+/* Whether the blends the GS floors (Cd + ((Cs - Cd) * A >> 7) in whole 8-bit steps) are computed in the fragment shader as the GS does them instead of by the GL blend, which
+ * rounds. On unless P4PC_GS_BLEND=0 (A/B captures). */
+static int exact_blend_on(void)
+{
+    static int v = -1;
+
+    if (v < 0) {
+        v = p4gl_gl_feature("P4PC_GS_BLEND");
+    }
+    return v;
+}
+
+/* The exact ADD/SUB without a read of the frame buffer (0x48 / 0x42 / 0x68 / 0x62): on with the exact blend, P4PC_GS_BLEND_IM2D_ZF=0 off (A/B captures). */
+static int im2d_exact_zf_on(void)
+{
+    static int v = -1;
+    if (v < 0) v = exact_blend_on() && p4gl_gl_feature("P4PC_GS_BLEND_IM2D_ZF");
+    return v;
+}
+
+static int im2d_exact_ex_on(void)
+{
+    static int v = -1;
+    if (v < 0) v = exact_blend_on() && p4gl_gl_opt_in("P4PC_GS_BLEND_IM2D_EX");
+    return v;
+}
+
+static int im2d_exact_over_on(void)
+{
+    static int v = -1;
+    if (v < 0) v = exact_blend_on() && p4gl_gl_opt_in("P4PC_GS_BLEND_IM2D_OVER");
+    return v;
+}
+
+/* Returns 1 when every fragment of an Im2D draw has GS alpha 128 (opaque), so 0x44 OVER(As) == Cs and needs no fetch. */
+static int im2d_all_opaque(const P4Sky2Vertex *vertices, int32_t numVertices, const ImTextureState *texture)
+{
+    if (texture->textured == 1) {
+        const uint32_t raster = p4gl_render_state(P4GL_RS_TEXTURERASTER);
+        unsigned tlo = 0, thi = 0;
+        if (texture->border != 0 || p4gl_texture_samples_border() || raster == 0 ||
+            !p4gl_raster_alpha_range((const P4RwRaster *)P4_G2H(raster), &tlo, &thi) || tlo < 255u) {
+            return 0;
+        }
+    }
+    for (int32_t i = 0; i < numVertices; i++) {
+        if (vertices[i].a < 254.5f) return 0;
+    }
+    return 1;
+}
+
+/* Sets sGsBlend / sGsZf / sGsFix / sGsFetch and, for copy-path blends, the target pixel rectangle rect[4]. */
+static void im2d_gs_blend(const P4Sky2Vertex *vertices, int32_t numVertices, int line, int width, int height, int pw, int ph,
+                          const float canvas[4], int cellMargin, const ImTextureState *texture, int rect[4])
+{
+    float lo[2] = {1e9f, 1e9f}, hi[2] = {-1e9f, -1e9f};
+    const uint32_t alphaRaw = p4gl_sky_alpha_raw();
+    const uint32_t reg = alphaRaw & 0xffu;
+    const int fix = (int)((alphaRaw >> 24) & 0xffu);
+
+    sGsBlend = 0;
+    sGsZf = 0;
+    sGsFix = fix;
+    sGsFetch = 0;
+    if (!exact_blend_on() || line || numVertices < 3) return;
+    if ((p4gl_frame_mask_get() & 0xffffffu) == 0xffffffu) return;
+
+    /* 1. Zero-fetch exact ADD / SUB (0x48, 0x42, 0x68, 0x62): 100% exact on every GPU via GL_ONE, GL_ONE. */
+    if (im2d_exact_zf_on()) {
+        if (reg == 0x48u) { sGsZf = 1; return; }
+        if (reg == 0x42u) { sGsZf = 2; return; }
+        if (reg == 0x68u && fix != 0 && fix != 128) { sGsZf = 3; return; }
+        if (reg == 0x62u && fix != 0 && fix != 128) { sGsZf = 4; return; }
+    }
+
+    /* 2. Destination-dependent modes (0x54 always when exact_blend_on; 0x58/0x52/0x64 under IM2D_EX; 0x44 under IM2D_OVER). */
+    if (reg == 0x54u) {
+        sGsBlend = 2;
+    } else if (im2d_exact_ex_on() && reg == 0x58u) {
+        sGsBlend = 4;
+    } else if (im2d_exact_ex_on() && reg == 0x52u) {
+        sGsBlend = 5;
+    } else if (im2d_exact_ex_on() && reg == 0x64u && fix != 0 && fix != 128) {
+        sGsBlend = 3;
+    } else if (im2d_exact_over_on() && reg == 0x44u && p4gl_gl_blend_fetch() && !p4gl_sky_date() && !im2d_all_opaque(vertices, numVertices, texture)) {
+        sGsBlend = 1;
+    } else {
+        return;
+    }
+
+    if (p4gl_gl_blend_fetch() && !p4gl_sky_date()) {
+        const int wantKind = (sGsBlend == 2) ? 1 : 3;
+        ImProgram *probe = (wantKind == 1) ? &sFetchProgs[0] : &sFetchFullProgs[0];
+        if (probe->program == 0 && !build_variant_program(probe, 0, 0, 0, 0, wantKind)) {
+            p4gl_gl_blend_fetch_disable(); /* the driver offers the extension and refuses the shader: the copies serve from here on */
+        }
+        if (p4gl_gl_blend_fetch()) {
+            sGsFetch = (sGsBlend == 2) ? 1 : 2;
+            return;
+        }
+    }
+    if (sGsBlend == 1) {
+        sGsBlend = 0; /* 0x44 OVER(As) uses fetch only (avoid copying for overlapping multi-quad UI batches) */
+        return;
+    }
+    for (int32_t i = 0; i < numVertices; i++) {
+        const float gx = (float)(int)(vertices[i].x * 16.0f - (vertices[i].x < 0.0f ? 0.9999f : 0.0f)) / 16.0f;
+        const float gy = (float)(int)(vertices[i].y * 16.0f - (vertices[i].y < 0.0f ? 0.9999f : 0.0f)) / 16.0f;
+        float nx = (gx + 0.5f) / (float)width * 2.0f - 1.0f, ny = 1.0f - (gy + 0.5f) / (float)height * 2.0f;
+
+        nx = (nx * canvas[0] + canvas[2]) * 0.5f + 0.5f;
+        ny = (ny * canvas[1] + canvas[3]) * 0.5f + 0.5f;
+        lo[0] = nx < lo[0] ? nx : lo[0];
+        hi[0] = nx > hi[0] ? nx : hi[0];
+        lo[1] = ny < lo[1] ? ny : lo[1];
+        hi[1] = ny > hi[1] ? ny : hi[1];
+    }
+    {
+        const float m = (float)(2 + cellMargin);
+        float x0 = lo[0] * (float)pw - m, x1 = hi[0] * (float)pw + m, y0 = lo[1] * (float)ph - m, y1 = hi[1] * (float)ph + m;
+
+        x0 = x0 < 0.0f ? 0.0f : x0 > (float)pw ? (float)pw : x0;
+        x1 = x1 < 0.0f ? 0.0f : x1 > (float)pw ? (float)pw : x1;
+        y0 = y0 < 0.0f ? 0.0f : y0 > (float)ph ? (float)ph : y0;
+        y1 = y1 < 0.0f ? 0.0f : y1 > (float)ph ? (float)ph : y1;
+        rect[0] = (int)x0;
+        rect[1] = (int)y0;
+        rect[2] = (int)(x1 + 0.9999f) - rect[0];
+        rect[3] = (int)(y1 + 0.9999f) - rect[1];
+        if (rect[2] <= 0 || rect[3] <= 0) sGsBlend = 0; /* the draw reaches no pixel of the target */
+    }
 }
 
 /* P4PC_GS_LOG=<first flip>,<last flip>: one line per Im2D draw of those presented frames, in the terms of the PCSX2 GS-dump draw list (the retail
@@ -2285,7 +3164,7 @@ static int im2d_material(int width, int height, int pw, int ph, int nw, int nh, 
                         const float bounds[4], int clip, int line, int cells,
                         int alphaFunc, float alphaRef, const ImTextureState *texture)
 {
-    if (!select_program(p4gl_sky_date() != 0, line, clip, cells)) return 0;
+    if (!select_program(p4gl_sky_date() != 0 || (sGsBlend && !sGsFetch), line, clip, cells)) return 0;
     p4gl_glUseProgram(sProgram);
     p4gl_glUniform2f(sViewportLocation, (GLfloat)width, (GLfloat)height);
     p4gl_glUniform4f(sCanvasLocation, canvas[0], canvas[1], canvas[2], canvas[3]);
@@ -2306,12 +3185,17 @@ static int im2d_material(int width, int height, int pw, int ph, int nw, int nh, 
     }
     p4gl_glUniform1i(sTexturedLocation, texture->textured);
     p4gl_glUniform1i(sBorderLocation, texture->border);
+    if (sSharpLocation >= 0) p4gl_glUniform1i(sSharpLocation, sHudSharpDraw && texture->textured && !texture->border && !texture->nearest);
     if (texture->textured) {
         p4gl_glUniform2f(sVirtualTextureSizeLocation, texture->virtualWidth, texture->virtualHeight);
         p4gl_glUniform2f(sUvScaleLocation, texture->uvScaleX, texture->uvScaleY);
     }
     if (cells) p4gl_glUniform1i(sCellContinuousUVLocation, texture->continuous);
     if (p4gl_sky_date()) p4gl_glUniform1i(sDateLocation, p4gl_sky_date());
+    else if (sGsBlend && !sGsFetch) p4gl_glUniform1i(sDateLocation, 0);
+    if (sGsBlendLocation >= 0) p4gl_glUniform1i(sGsBlendLocation, sGsBlend);
+    if (sGsZfLocation >= 0) p4gl_glUniform1i(sGsZfLocation, sGsZf);
+    if (sGsFixLocation >= 0) p4gl_glUniform1i(sGsFixLocation, sGsFix);
     p4gl_glUniform1i(sAlphaFuncLocation, alphaFunc);
     p4gl_glUniform1f(sAlphaRefLocation, alphaRef);
     p4gl_glUniform1i(sAlphaInvertLocation, 0);
@@ -2399,6 +3283,7 @@ static int32_t im2d_draw(GLenum mode, const P4Sky2Vertex *vertices, int32_t numV
     unsigned configured = 0, inverted = 0, cull;
     int prepared = 0;
     int current = -1, single, materialDone = 0;
+    int gsRect[4] = {0, 0, 0, 0};
 
     /* The VBO and destination-alpha copy are refreshed by each actual draw. Nothing here
      * advances guest state; texture uploads and camera/target lifetimes are handled outside. */
@@ -2438,6 +3323,10 @@ static int32_t im2d_draw(GLenum mode, const P4Sky2Vertex *vertices, int32_t numV
         vertices = party_warp_vertices(vertices, numVertices);
         uploadVertices = vertices;
     }
+    if (sLastLayout == P4GL_LAYOUT_BOX && width == 640 && height == 448) {
+        vertices = box_warp_vertices(vertices, numVertices);
+        uploadVertices = vertices;
+    }
     pw = width; ph = height;
     p4gl_target_pixel_size(&pw, &ph);
     nw = width; nh = height;
@@ -2446,12 +3335,23 @@ static int32_t im2d_draw(GLenum mode, const P4Sky2Vertex *vertices, int32_t numV
     if (width == 640 && height == 448 && !(sTargetOverrideW > 0 && sTargetOverrideH > 0)) {
         im2d_prewarm(pw, ph, nw, nh);
     }
+    sHudSharpDraw = 0;
     if (!line && (pw != nw || ph != nh)) {
+        int smooth = 0;
         if (!im2d_prepare_texture(&texture)) return 0;
         prepared = 1;
-        im2d_exact_context(width, height, pw, ph, nw, nh, canvas, bounds, clip, &texture);
-        cells = cell_build(mode, vertices, indices, (uint32_t)count);
-        if (cells < 0) return 0;
+        /* video.hud_filter = smooth | sharp: the interface of the 640x448 canvas is drawn continuously at the physical size (the game's own sampler and coverage) instead of
+         * through the exact GS cells. A copy of the frame or the camera (afterimage, haze, blur) keeps the cells: it is an effect, not interface. A movie keeps its path.
+         * No effect where the target is the native grid (this branch is not taken). */
+        if (width == 640 && height == 448 && sMovieFit < 0 && !(sTargetOverrideW > 0 && sTargetOverrideH > 0) && !texture.continuous && p4cfg_video()->hudFilter != P4CFG_HUD_PIXEL) {
+            smooth = 1;
+            sHudSharpDraw = p4cfg_video()->hudFilter == P4CFG_HUD_SHARP;
+        }
+        if (!smooth) {
+            im2d_exact_context(width, height, pw, ph, nw, nh, canvas, bounds, clip, &texture);
+            cells = cell_build(mode, vertices, indices, (uint32_t)count);
+            if (cells < 0) return 0;
+        }
         if (sStatOn < 0) sStatOn = p4gl_gl_opt_in("P4PC_IM2D_CELLSTATS");
         if (cells && sStatOn && ++sStatDraws % 4000u == 0) {
             fprintf(stderr, "p4gl: im2d cells (rects, Mpx): tri-runs %llu | kind1 %llu %.2f kind2 %llu %.2f kind3 %llu %.2f kind4 %llu %.2f | a %llu %.2f b? %llu %.2f c %llu %.2f d-flat %llu %.2f dv %llu %.2f d-nearest %llu %.2f d-linear %llu %.2f d-cont %llu %.2f\n",
@@ -2462,7 +3362,9 @@ static int32_t im2d_draw(GLenum mode, const P4Sky2Vertex *vertices, int32_t numV
     }
     if (line) {
         if (!im2d_line_layout(mode, &uploadVertices, &uploadCount, indices, numIndices)) return 0;
-    } else p4gl_glBindVertexArray(sVao);
+    } else if (!cells || sCellIndexCount) {
+        p4gl_glBindVertexArray(sVao);
+    }
     if (!cells || sCellIndexCount) {
         p4gl_glBindBuffer(GL_ARRAY_BUFFER, sVbo);
         p4gl_glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)uploadCount * sizeof(P4Sky2Vertex),
@@ -2482,8 +3384,17 @@ static int32_t im2d_draw(GLenum mode, const P4Sky2Vertex *vertices, int32_t numV
         p4gl_glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)numIndices * sizeof(uint16_t), indices, GL_STREAM_DRAW);
     }
     if (!prepared && !im2d_prepare_texture(&texture)) return 0;
+    im2d_gs_blend(vertices, numVertices, line, width, height, pw, ph, canvas, cells ? (pw > nw ? pw / nw : 1) + 1 : 0, &texture, gsRect);
     if (p4gl_sky_date()) p4gl_dest_alpha_snapshot(pw, ph);
+    else if (sGsBlend && !sGsFetch) p4gl_dest_alpha_snapshot_rect(pw, ph, gsRect[0], gsRect[1], gsRect[2], gsRect[3]);
     p4gl_sky_apply_blend();
+    if (sGsBlend) {
+        p4gl_glDisable(GL_BLEND);
+    } else if (sGsZf) {
+        p4gl_glEnable(GL_BLEND);
+        p4gl_glBlendEquation((sGsZf == 2 || sGsZf == 4) ? GL_FUNC_REVERSE_SUBTRACT : GL_FUNC_ADD);
+        p4gl_glBlendFuncSeparate(GL_ONE, GL_ONE, GL_ONE, GL_ZERO);
+    }
     /* The dungeon map and the floor name are clipped by four untextured quads of alpha 0 around the box that write only Z: the tiles and letters drawn
      * after them fail the depth test outside the box. The PCSX2 GS dumps show those quads (TEST_1 517fb / 1801 of the game) reaching the GS as 517fa /
      * 51800, the alpha test off; with the game's own test (GEQUAL 0x80, AFAIL FB_ONLY, or NEVER) their alpha 0 would fail and write no Z, so nothing
@@ -2520,7 +3431,7 @@ static int32_t im2d_draw(GLenum mode, const P4Sky2Vertex *vertices, int32_t numV
                     configured |= bit;
                     current = run->cells;
                 } else if (current != run->cells) {
-                    if (!select_program(p4gl_sky_date() != 0, 0, clip, run->cells)) { ok = 0; break; }
+                    if (!select_program(p4gl_sky_date() != 0 || (sGsBlend && !sGsFetch), 0, clip, run->cells)) { ok = 0; break; }
                     p4gl_glUseProgram(sProgram);
                     current = run->cells;
                 }
@@ -2555,6 +3466,330 @@ static int32_t im2d_draw(GLenum mode, const P4Sky2Vertex *vertices, int32_t numV
     return ok;
 }
 
+static void nb_copy_f4(float dst[4], const float src[4])
+{
+    dst[0] = src[0]; dst[1] = src[1]; dst[2] = src[2]; dst[3] = src[3];
+}
+
+static void nb_copy_state(P4GlStateSnap *dst, const P4GlStateSnap *src)
+{
+    dst->skyAlpha1 = src->skyAlpha1;
+    dst->skyTest1 = src->skyTest1;
+    dst->frameMask = src->frameMask;
+    dst->clampOverride = src->clampOverride;
+    dst->clampValue = src->clampValue;
+    dst->rsHit = src->rsHit;
+    for (int i = 0; i < 29; i++) {
+        volatile uint32_t v = src->rs[i];
+        dst->rs[i] = v;
+    }
+}
+
+static void nb_copy_verts(P4Sky2Vertex *dst, const P4Sky2Vertex *src, int32_t n)
+{
+    for (int32_t i = 0; i < n; i++) {
+        volatile float x = src[i].x;
+        dst[i] = src[i];
+        dst[i].x = x;
+    }
+}
+
+static void nb_quad_to_tris(GLenum mode, const P4Sky2Vertex *v, const uint16_t *indices, P4Sky2Vertex out[6])
+{
+    if (indices != NULL) {
+        if (mode == GL_TRIANGLES) {
+            for (int i = 0; i < 6; i++) out[i] = v[indices[i]];
+        } else if (mode == GL_TRIANGLE_FAN) {
+            out[0] = v[indices[0]]; out[1] = v[indices[1]]; out[2] = v[indices[2]];
+            out[3] = v[indices[0]]; out[4] = v[indices[2]]; out[5] = v[indices[3]];
+        } else {
+            out[0] = v[indices[0]]; out[1] = v[indices[1]]; out[2] = v[indices[2]];
+            out[3] = v[indices[2]]; out[4] = v[indices[1]]; out[5] = v[indices[3]];
+        }
+    } else if (mode == GL_TRIANGLES) {
+        nb_copy_verts(out, v, 6);
+    } else if (mode == GL_TRIANGLE_FAN) {
+        out[0] = v[0]; out[1] = v[1]; out[2] = v[2];
+        out[3] = v[0]; out[4] = v[2]; out[5] = v[3];
+    } else {
+        /* GL_TRIANGLE_STRIP: exact GL winding (0,1,2), (2,1,3) */
+        out[0] = v[0]; out[1] = v[1]; out[2] = v[2];
+        out[3] = v[2]; out[4] = v[1]; out[5] = v[3];
+    }
+}
+
+static void nb_tris_box(const P4Sky2Vertex v[6], float out[4])
+{
+    float x0 = v[0].x, y0 = v[0].y, x1 = v[0].x, y1 = v[0].y;
+
+    for (int i = 1; i < 6; i++) {
+        if (v[i].x < x0) x0 = v[i].x;
+        if (v[i].y < y0) y0 = v[i].y;
+        if (v[i].x > x1) x1 = v[i].x;
+        if (v[i].y > y1) y1 = v[i].y;
+    }
+    out[0] = x0; out[1] = y0; out[2] = x1; out[3] = y1;
+}
+
+static int nb_open_batch_push(const P4GlStateSnap *curSt, int isGsFetch, int allowDisjointReord,
+                              int width, int height, int pw, int ph,
+                              const P4Sky2Vertex tris[6], const float box[4])
+{
+    int targetIdx = -1;
+
+    if (sPendMask.valid || sHaloBatch.count > 0) {
+        sInFlush = 1; nb_flush_halo_batch(); nb_flush_pend_mask(); sInFlush = 0;
+    }
+    /* Walk backward from newest open batch: merge into matching batch if it has room and (for earlier batches) no intervening batch overlaps this quad. */
+    for (int j = sOpenCount - 1; j >= 0; j--) {
+        QuadBatch *qb = &sOpenBatches[j];
+        const int same = (qb->isGsBlend == isGsFetch) &&
+                         (qb->width == width && qb->height == height && qb->pw == pw && qb->ph == ph) &&
+                         (qb->layout == sLayout && qb->layoutKey == sLayoutKey && qb->layoutCmd == sLayoutCommand &&
+                          qb->modelFit == sModelFit && qb->movieFit == sMovieFit) &&
+                         nb_state_same(&qb->state, curSt);
+
+        if (same && qb->count < NB_MAX_QUADS) {
+            int ok = 1;
+            if (isGsFetch) {
+                /* Exact GS blend reads framebuffer: never merge overlapping quads into one draw. */
+                if (nb_box_overlaps(qb->unionBox, box)) {
+                    for (int i = 0; i < qb->count; i++) {
+                        if (nb_box_overlaps(qb->boxes[i], box)) { ok = 0; break; }
+                    }
+                }
+            }
+            if (ok) {
+                targetIdx = j;
+                break;
+            }
+            /* Same state but cannot merge (full or fetch-overlap): stop searching to keep order. */
+            break;
+        }
+        if (!allowDisjointReord) {
+            break;
+        }
+        /* Check whether this quad overlaps batch j (1 px safety pad for tie-bias/cell edges). */
+        if (nb_box_overlaps_pad(qb->unionBox, box, 1.0f)) {
+            int ov = 0;
+            for (int i = 0; i < qb->count; i++) {
+                if (nb_box_overlaps_pad(qb->boxes[i], box, 1.0f)) { ov = 1; break; }
+            }
+            if (ov) break;
+        }
+    }
+
+    if (targetIdx < 0) {
+        if (!allowDisjointReord || sOpenCount >= NB_MAX_OPEN) {
+            sInFlush = 1; nb_flush_quad_batch(); sInFlush = 0;
+        }
+        targetIdx = sOpenCount++;
+        {
+            QuadBatch *qb = &sOpenBatches[targetIdx];
+            qb->count = 0;
+            nb_copy_state(&qb->state, curSt);
+            qb->isGsBlend = isGsFetch;
+            qb->layout = sLayout; qb->layoutKey = sLayoutKey; qb->layoutCmd = sLayoutCommand;
+            qb->modelFit = sModelFit; qb->movieFit = sMovieFit;
+            qb->width = width; qb->height = height; qb->pw = pw; qb->ph = ph;
+            nb_copy_f4(qb->unionBox, box);
+        }
+    }
+    {
+        QuadBatch *qb = &sOpenBatches[targetIdx];
+        nb_copy_verts(&qb->verts[qb->count * 6], tris, 6);
+        nb_copy_f4(qb->boxes[qb->count], box);
+        if (box[0] < qb->unionBox[0]) qb->unionBox[0] = box[0];
+        if (box[1] < qb->unionBox[1]) qb->unionBox[1] = box[1];
+        if (box[2] > qb->unionBox[2]) qb->unionBox[2] = box[2];
+        if (box[3] > qb->unionBox[3]) qb->unionBox[3] = box[3];
+        qb->count++;
+    }
+    return 1;
+}
+
+static int32_t im2d_submit(GLenum mode, const P4Sky2Vertex *vertices, int32_t numVertices,
+                           const uint16_t *indices, int32_t numIndices)
+{
+    const int fuseMode = nb_halo_fuse_on();
+    const int mergeMode = nb_merge_on();
+    const int batchMode = nb_im2d_batch_on();
+    const int32_t primCount = indices != NULL ? numIndices : numVertices;
+    const int isQuad = (mode == GL_TRIANGLES && primCount == 6) ||
+                       ((mode == GL_TRIANGLE_STRIP || mode == GL_TRIANGLE_FAN) && primCount == 4);
+
+    if ((!fuseMode && !mergeMode && !batchMode) || sInFlush || !isQuad || p4gl_drawlog_wanted() || p4gl_gs_log_on()) {
+        if (sOpenCount != 0 || sPendMask.valid || sHaloBatch.count != 0) p4gl_im2d_flush();
+        return im2d_draw(mode, vertices, numVertices, indices, numIndices);
+    }
+
+    {
+        const uint32_t alphaRaw = p4gl_sky_alpha_raw() & 0xffu;
+        const uint32_t fbmsk = p4gl_frame_mask_get();
+        const int isFeedbackCandidate = alphaRaw == 0x54u || (alphaRaw == 0x44u && fbmsk == 0x00ffffffu);
+
+        if (!batchMode && !isFeedbackCandidate) {
+            if (sOpenCount != 0 || sPendMask.valid || sHaloBatch.count != 0) p4gl_im2d_flush();
+            return im2d_draw(mode, vertices, numVertices, indices, numIndices);
+        }
+        if (!p4gl_gl_prepare_draw()) {
+            return 1;
+        }
+        if (im2d_init()) {
+            int width = 0, height = 0, pw, ph, nw, nh;
+            const uint32_t raster = p4gl_render_state(P4GL_RS_TEXTURERASTER);
+            const P4RwRaster *r = raster != 0 ? (const P4RwRaster *)P4_G2H(raster) : NULL;
+            const int isFrame = r != NULL && p4gl_raster_is_frame(r);
+            const int isCamera = r != NULL && (r->cType & 15u) == 5u;
+
+            if (p4gl_target_size(&width, &height)) {
+                float canvas[4], bounds[4];
+                const int clip = im2d_canvas(vertices, numVertices, width, height, canvas, bounds);
+                const int identity = !clip && canvas[0] == 1.0f && canvas[1] == 1.0f && canvas[2] == 0.0f && canvas[3] == 0.0f;
+                float rectB[4], rectUV[4], rectC[4];
+
+                pw = width; ph = height;
+                p4gl_target_pixel_size(&pw, &ph);
+                nw = width; nh = height;
+                if (!(sTargetOverrideW > 0 && sTargetOverrideH > 0) && width == 640 && height == 448) nw = (int)p4gl_aspect_native_width();
+
+                /* --- 1. Halo pair fuser (Idea 4): alpha-only mask quad + matching FRAME 0x54 quad --- */
+                if (fuseMode && isFeedbackCandidate && identity && nw == width && nh == height && (pw % nw == 0) && (ph % nh == 0) &&
+                    p4gl_sky_date() == 0 && p4gl_sky_alpha_func() == 0 &&
+                    p4gl_render_state_or(P4GL_RS_ZTESTENABLE, 1u) == 0u &&
+                    p4gl_render_state_or(P4GL_RS_ZWRITEENABLE, 1u) == 0u &&
+                    p4gl_render_state_or(P4GL_RS_VERTEXALPHAENABLE, 0u) != 0u &&
+                    sLastLayout != P4GL_LAYOUT_TV && sLastLayout != P4GL_LAYOUT_PARTY && sMovieFit < 0 &&
+                    nb_extract_planar_rect(mode, vertices, indices, primCount, rectB, rectUV, rectC)) {
+
+                    /* Case 1a: Candidate halo alpha-mask draw (writes alpha only from non-frame texture). */
+                    if (fbmsk == 0x00ffffffu && alphaRaw == 0x44u && r != NULL && !isFrame && !isCamera) {
+                        if (sOpenCount > 0) {
+                            sInFlush = 1; nb_flush_quad_batch(); sInFlush = 0;
+                        }
+                        if (sPendMask.valid) {
+                            if (sPendMask.bounds[2] <= 0.0f || sPendMask.bounds[0] >= (float)sPendMask.width ||
+                                sPendMask.bounds[3] <= 0.0f || sPendMask.bounds[1] >= (float)sPendMask.height) {
+                                sPendMask.valid = 0;
+                            } else {
+                                sInFlush = 1; nb_flush_halo_batch(); nb_flush_pend_mask(); sInFlush = 0;
+                            }
+                        }
+                        sPendMask.valid = 1;
+                        p4gl_state_save(&sPendMask.state);
+                        sPendMask.layout = sLayout; sPendMask.layoutKey = sLayoutKey; sPendMask.layoutCmd = sLayoutCommand;
+                        sPendMask.modelFit = sModelFit; sPendMask.movieFit = sMovieFit;
+                        nb_quad_to_tris(mode, vertices, indices, sPendMask.verts);
+                        sPendMask.numVerts = 6;
+                        sPendMask.mode = GL_TRIANGLES;
+                        nb_copy_f4(sPendMask.bounds, rectB);
+                        nb_copy_f4(sPendMask.maskUV, rectUV);
+                        sPendMask.alpha = rectC[3];
+                        sPendMask.maskRaster = raster;
+                        sPendMask.width = width; sPendMask.height = height; sPendMask.pw = pw; sPendMask.ph = ph;
+                        return 1;
+                    }
+
+                    /* Case 1b: Matching FRAME 0x54 halo draw right after sPendMask! */
+                    if (sPendMask.valid && alphaRaw == 0x54u && isFrame && (fbmsk == 0u || fbmsk == 0xff000000u) &&
+                        (rectB[2] - rectB[0]) < 600.0f &&
+                        rectB[0] == sPendMask.bounds[0] && rectB[1] == sPendMask.bounds[1] &&
+                        rectB[2] == sPendMask.bounds[2] && rectB[3] == sPendMask.bounds[3] &&
+                        rectC[3] == sPendMask.alpha &&
+                        width == sPendMask.width && height == sPendMask.height && pw == sPendMask.pw && ph == sPendMask.ph) {
+                        P4GlStateSnap curFrameState;
+                        p4gl_state_save(&curFrameState);
+                        if (sHaloBatch.count > 0 &&
+                            (sHaloBatch.count >= NB_MAX_HALOS ||
+                             sHaloBatch.frameRaster != raster || sHaloBatch.maskRaster != sPendMask.maskRaster ||
+                             sHaloBatch.width != width || sHaloBatch.height != height || sHaloBatch.pw != pw || sHaloBatch.ph != ph ||
+                             !nb_state_same(&sHaloBatch.frameState, &curFrameState) ||
+                             !nb_state_same(&sHaloBatch.maskState, &sPendMask.state))) {
+                            sInFlush = 1; nb_flush_halo_batch(); sInFlush = 0;
+                        }
+                        if (sHaloBatch.count == 0) {
+                            const P4RwRaster *mr = (const P4RwRaster *)P4_G2H(sPendMask.maskRaster);
+                            nb_copy_state(&sHaloBatch.frameState, &curFrameState);
+                            nb_copy_state(&sHaloBatch.maskState, &sPendMask.state);
+                            sHaloBatch.frameRaster = raster;
+                            sHaloBatch.maskRaster = sPendMask.maskRaster;
+                            sHaloBatch.width = width; sHaloBatch.height = height;
+                            sHaloBatch.pw = pw; sHaloBatch.ph = ph; sHaloBatch.nw = nw; sHaloBatch.nh = nh;
+                            sHaloBatch.uvScaleX = (float)r->width / (float)P4GL_FRAME_WIDTH;
+                            sHaloBatch.uvScaleY = (float)r->height / (float)P4GL_FRAME_HEIGHT;
+                            sHaloBatch.maskW = mr->width > 0 ? (float)mr->width : 64.0f;
+                            sHaloBatch.maskH = mr->height > 0 ? (float)mr->height : 64.0f;
+                        }
+                        {
+                            FusedHalo *fh = &sHaloBatch.items[sHaloBatch.count++];
+                            nb_copy_f4(fh->rect, rectB);
+                            nb_copy_f4(fh->frameUV, rectUV);
+                            nb_copy_f4(fh->maskUV, sPendMask.maskUV);
+                            fh->color[0] = rectC[0] / 255.0f;
+                            fh->color[1] = rectC[1] / 255.0f;
+                            fh->color[2] = rectC[2] / 255.0f;
+                            fh->color[3] = rectC[3] / 255.0f;
+                        }
+                        sPendMask.valid = 0;
+                        return 1;
+                    }
+                }
+
+                /* --- 2. Quad batcher: 0x54 noise quads (mergeMode) + general HUD/UI quads with bounded disjoint reordering (batchMode) --- */
+                if ((mergeMode || batchMode) && p4gl_sky_date() == 0 &&
+                    sLastLayout != P4GL_LAYOUT_TV && sLastLayout != P4GL_LAYOUT_PARTY && sMovieFit < 0) {
+                    const int isGs54 = (alphaRaw == 0x54u && (fbmsk & 0xffffffu) != 0xffffffu && !isFrame);
+                    const int isGsFetchMode = isGs54 ||
+                                              ((fbmsk & 0xffffffu) != 0xffffffu &&
+                                               ((im2d_exact_ex_on() && (alphaRaw == 0x58u || alphaRaw == 0x52u || alphaRaw == 0x64u)) ||
+                                                (im2d_exact_over_on() && alphaRaw == 0x44u && p4gl_gl_blend_fetch())));
+                    const int zWrite = p4gl_render_state_or(P4GL_RS_ZWRITEENABLE, 1u) != 0u;
+                    /* The wide layouts and the HUD scale look at each quad as it is drawn (p4gl_layout_element: the rules of the element table need the quad's own vertex count
+                     * and raster; im2d_canvas looks at the draw's box): a batch of quads is one draw, so only the 4:3 picture without a HUD scale batches. */
+                    const int aspectSafe = p4gl_aspect_width() == 1.0f && !hud_active();
+                    int32_t fbFunc = 0;
+                    float fbRef = 0.0f;
+                    const int fbOnly = p4gl_gs_alpha_color_fail(p4gl_sky_test_raw(), &fbFunc, &fbRef);
+                    const int generalOk = batchMode && aspectSafe && !isFrame &&
+                                          !(zWrite && raster == 0u && fbmsk == 0u) &&
+                                          (fbOnly == 0 || fbFunc == 8);
+
+                    if (isGs54 || generalOk) {
+                        P4Sky2Vertex tris[6];
+                        float qbox[4];
+
+                        nb_quad_to_tris(mode, vertices, indices, tris);
+                        nb_tris_box(tris, qbox);
+                        /* Strictly offscreen quad under identity 4:3 mapping covers zero pixels. */
+                        if (batchMode && identity && nw == width && nh == height &&
+                            (qbox[2] <= -1.0f || qbox[0] >= (float)width + 1.0f ||
+                             qbox[3] <= -1.0f || qbox[1] >= (float)height + 1.0f)) {
+                            return 1;
+                        }
+                        if (isGs54 && !batchMode) {
+                            /* Keep exact mergeMode behaviour for 0x54 noise quads even when batchMode is off. */
+                            if (!nb_extract_planar_rect(mode, vertices, indices, primCount, rectB, rectUV, rectC)) {
+                                goto flush_and_draw;
+                            }
+                            nb_copy_f4(qbox, rectB);
+                        }
+                        {
+                            P4GlStateSnap curSt;
+                            p4gl_state_save(&curSt);
+                            return nb_open_batch_push(&curSt, isGsFetchMode, batchMode && !isGsFetchMode,
+                                                      width, height, pw, ph, tris, qbox);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+flush_and_draw:
+    if (sOpenCount != 0 || sPendMask.valid || sHaloBatch.count != 0) p4gl_im2d_flush();
+    return im2d_draw(mode, vertices, numVertices, indices, numIndices);
+}
+
 
 /* RwIm2DRenderLine (SkyIm2DRenderLine, FUN_0040AFB0): one line between two vertices. */
 int32_t func_0040afb0(uint8_t *vertices, int32_t numVertices, int32_t vert1, int32_t vert2)
@@ -2567,7 +3802,7 @@ int32_t func_0040afb0(uint8_t *vertices, int32_t numVertices, int32_t vert1, int
     }
     indices[0] = (uint16_t)vert1;
     indices[1] = (uint16_t)vert2;
-    return im2d_draw(GL_LINES, (const P4Sky2Vertex *)vertices, numVertices, indices, 2);
+    return im2d_submit(GL_LINES, (const P4Sky2Vertex *)vertices, numVertices, indices, 2);
 }
 
 /* RwIm2DRenderTriangle (SkyIm2DRenderTriangle, FUN_0040B230): one triangle. */
@@ -2584,7 +3819,7 @@ int32_t func_0040b230(uint8_t *vertices, int32_t numVertices, int32_t vert1, int
     indices[0] = (uint16_t)vert1;
     indices[1] = (uint16_t)vert2;
     indices[2] = (uint16_t)vert3;
-    return im2d_draw(GL_TRIANGLES, (const P4Sky2Vertex *)vertices, numVertices, indices, 3);
+    return im2d_submit(GL_TRIANGLES, (const P4Sky2Vertex *)vertices, numVertices, indices, 3);
 }
 
 /* RwIm2DRenderPrimitive (SkyIm2DRenderPrimitive, FUN_0040C0F0): unindexed primitive list. */
@@ -2595,7 +3830,7 @@ int32_t func_0040c0f0(int32_t primType, uint8_t *vertices, int32_t numVertices)
     if (mode == 0 || vertices == NULL || numVertices <= 0) {
         return 0;
     }
-    return im2d_draw(mode, (const P4Sky2Vertex *)vertices, numVertices, NULL, 0);
+    return im2d_submit(mode, (const P4Sky2Vertex *)vertices, numVertices, NULL, 0);
 }
 
 /* The Sofdec task submits through this seam, so movie policy cannot affect
@@ -2632,7 +3867,7 @@ int32_t func_0040d0a0(int32_t primType, uint8_t *vertices, int32_t numVertices,
             return 0;
         }
     }
-    return im2d_draw(mode, (const P4Sky2Vertex *)vertices, numVertices, indices, numIndices);
+    return im2d_submit(mode, (const P4Sky2Vertex *)vertices, numVertices, indices, numIndices);
 }
 
 /* Writes the Im2D entry points into a device block. The core reads them from the block
@@ -2648,6 +3883,15 @@ void p4gl_im2d_install(P4RwDevice *device)
 void p4gl_im2d_context_lost(void)
 {
     memset(sProgs, 0, sizeof sProgs);
+    memset(sFetchProgs, 0, sizeof sFetchProgs);
+    memset(sFetchFullProgs, 0, sizeof sFetchFullProgs);
+    memset(sZfProgs, 0, sizeof sZfProgs);
+    memset(sHaloProgs, 0, sizeof sHaloProgs);
+    sHaloVao = sHaloVbo = 0;
+    sHaloBase = SIZE_MAX;
+    sOpenCount = 0;
+    sHaloBatch.count = 0;
+    sPendMask.valid = 0;
     sProgram = 0;
     sDestTexture = 0;
     sDestW = sDestH = 0;

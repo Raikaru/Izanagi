@@ -394,6 +394,141 @@ static int expand_lines(GLenum mode, const P4ClipVertex *verts, uint32_t numVert
     return (int)visible;
 }
 
+/* The retail pipe cuts a triangle with a vertex behind the camera at the near plane before the GS sees it, giving the new vertices the colour, UV and fog byte of the 3D points
+ * (clip space is an affine image of the 3D points, so the same linear parameter gives them). The shader makes the colour and the fog screen-affine by scaling them with w, which
+ * is exact only while every w is positive: a vertex behind the camera blows the scaled values up (src/render/p4gl_atomic.c draw_crosses_camera_plane has the full account;
+ * public issue 19). The vertices here are already in clip space, so the cut is made on them: a triangle list, strip or fan with a vertex outside the near plane (z + w < 0, w > 0 for
+ * the rest) is drawn as a triangle list of cut triangles. P4PC_NEARPLANE=0 turns it off. */
+static P4ClipVertex *sCutVerts;
+static uint32_t sCutVertCap;
+static uint32_t *sCutIndices;
+static uint32_t sCutIndexCap;
+static int sInCut;
+
+static inline __attribute__((always_inline)) int near_inside(const P4ClipVertex *v)
+{
+    return v->pos[3] > 1e-6f && v->pos[2] + v->pos[3] >= 0.0f;
+}
+
+/* 1: the draw was cut into sCutVerts / sCutIndices (*outCount indices, possibly none), 0: it needs no cut, -1: no memory. */
+static inline __attribute__((always_inline)) int near_cut(GLenum mode, const P4ClipVertex *verts, uint32_t numVerts, const void *indices, GLenum indexType, int32_t count,
+                                                           uint32_t *outVerts, uint32_t *outCount)
+{
+    static int enabled = -1;
+    const uint32_t n = indices != NULL ? (uint32_t)(count > 0 ? count : 0) : numVerts;
+    const uint32_t triangles = mode == GL_TRIANGLES ? n / 3u : n >= 3u ? n - 2u : 0u;
+    uint32_t i;
+    int crossing = 0;
+    uint32_t nv = numVerts;
+    uint32_t ni = 0;
+
+    if (enabled < 0) {
+        enabled = p4gl_gl_feature("P4PC_NEARPLANE");
+    }
+    if (!enabled || sInCut || triangles == 0u) {
+        return 0;
+    }
+    for (i = 0; i < n && !crossing; i++) {
+        const uint32_t k = indices == NULL ? i : indexType == GL_UNSIGNED_SHORT ? ((const uint16_t *)indices)[i] : ((const uint32_t *)indices)[i];
+
+        crossing = k < numVerts && !near_inside(&verts[k]);
+    }
+    if (!crossing) {
+        return 0;
+    }
+    if (numVerts + 2u * triangles > sCutVertCap) {
+        const uint32_t vc = numVerts + 2u * triangles + 16u;
+        P4ClipVertex *gv = realloc(sCutVerts, (size_t)vc * sizeof *gv);
+
+        if (gv == NULL) {
+            return -1;
+        }
+        sCutVerts = gv;
+        sCutVertCap = vc;
+    }
+    if (6u * triangles > sCutIndexCap) {
+        const uint32_t ic = 6u * triangles + 16u;
+        uint32_t *gi = realloc(sCutIndices, (size_t)ic * sizeof *gi);
+
+        if (gi == NULL) {
+            return -1;
+        }
+        sCutIndices = gi;
+        sCutIndexCap = ic;
+    }
+    memcpy(sCutVerts, verts, (size_t)numVerts * sizeof *verts);
+    for (i = 0; i < triangles; i++) {
+        uint32_t t[3];
+        uint32_t k;
+        int in[3];
+        int nIn = 0;
+        uint32_t poly[4];
+        int np = 0;
+
+        for (k = 0; k < 3u; k++) {
+            uint32_t at;
+
+            if (mode == GL_TRIANGLES) {
+                at = i * 3u + k;
+            } else if (mode == GL_TRIANGLE_STRIP) {
+                at = i + (((i & 1u) != 0u && k < 2u) ? 1u - k : k);
+            } else {
+                at = k == 0u ? 0u : i + k;
+            }
+            t[k] = indices == NULL ? at : indexType == GL_UNSIGNED_SHORT ? ((const uint16_t *)indices)[at] : ((const uint32_t *)indices)[at];
+            if (t[k] >= numVerts) {
+                break;
+            }
+            in[k] = near_inside(&verts[t[k]]);
+            nIn += in[k];
+        }
+        if (k < 3u || nIn == 0) {
+            continue;
+        }
+        if (nIn == 3) {
+            sCutIndices[ni++] = t[0];
+            sCutIndices[ni++] = t[1];
+            sCutIndices[ni++] = t[2];
+            continue;
+        }
+        for (k = 0; k < 3u; k++) {
+            const uint32_t a = t[k];
+            const uint32_t b = t[(k + 1u) % 3u];
+
+            if (in[k]) {
+                poly[np++] = a;
+            }
+            if (in[k] != in[(k + 1u) % 3u]) {
+                const float da = verts[a].pos[2] + verts[a].pos[3];
+                const float db = verts[b].pos[2] + verts[b].pos[3];
+                const float u = da / (da - db);
+                P4ClipVertex *o = &sCutVerts[nv];
+                uint32_t c;
+
+                for (c = 0; c < 4u; c++) {
+                    o->pos[c] = verts[a].pos[c] + (verts[b].pos[c] - verts[a].pos[c]) * u;
+                    o->col[c] = verts[a].col[c] + (verts[b].col[c] - verts[a].col[c]) * u;
+                }
+                for (c = 0; c < 2u; c++) {
+                    o->uv[c] = verts[a].uv[c] + (verts[b].uv[c] - verts[a].uv[c]) * u;
+                }
+                poly[np++] = nv++;
+            }
+        }
+        sCutIndices[ni++] = poly[0];
+        sCutIndices[ni++] = poly[1];
+        sCutIndices[ni++] = poly[2];
+        if (np == 4) {
+            sCutIndices[ni++] = poly[0];
+            sCutIndices[ni++] = poly[2];
+            sCutIndices[ni++] = poly[3];
+        }
+    }
+    *outVerts = nv;
+    *outCount = ni;
+    return 1;
+}
+
 /* Draws the vertex buffer (indices NULL) or indices of the given GL type with the Im3D program.
  * `*uploaded` records whether `verts` is already in the vertex buffer. */
 static int draw_common(GLenum mode, const P4ClipVertex *verts, uint32_t numVerts, int *uploaded,
@@ -410,6 +545,7 @@ static int draw_common(GLenum mode, const P4ClipVertex *verts, uint32_t numVerts
     static int cullEnabled = -1;
     int never;
 
+
     /* ATST NEVER with a failure mode that writes colour: the first draw discards every fragment, so only the second one is drawn, and its test (inverted NEVER) cannot
      * discard anything, so it runs with the alpha function off (the same exact shortcut as the atomic and Im2D draws; P4PC_PASSCULL=0 keeps both). */
     if (cullEnabled < 0) {
@@ -420,6 +556,7 @@ static int draw_common(GLenum mode, const P4ClipVertex *verts, uint32_t numVerts
     if (!p4gl_gl_prepare_draw()) {
         return 1;
     }
+    p4gl_im2d_flush();
     if (p4gl_profile_pass != NULL) p4gl_profile_pass(P4GL_PROFILE_SCENE);
 
     if (!ensure_ready()) {
@@ -542,6 +679,30 @@ static int draw_common(GLenum mode, const P4ClipVertex *verts, uint32_t numVerts
     return 1;
 }
 
+/* The draw with its triangles cut at the near plane when one needs it (near_cut); draw_common draws what it is given. Not draw_common itself: the cut calls it. */
+static __attribute__((noinline)) int draw_cut_common(GLenum mode, const P4ClipVertex *verts, uint32_t numVerts, int *uploaded, const void *indices, GLenum indexType, uint32_t indexSize,
+                                                     int32_t count, const P4ClipDrawParams *dp)
+{
+    if (mode == GL_TRIANGLES || mode == GL_TRIANGLE_STRIP || mode == GL_TRIANGLE_FAN) {
+        uint32_t cutVerts = 0, cutCount = 0;
+        const int cut = near_cut(mode, verts, numVerts, indices, indexType, count, &cutVerts, &cutCount);
+
+        if (cut > 0) {
+            int up = 0;
+            int r = 1;
+
+            if (cutCount != 0u) {
+                sInCut = 1;
+                r = draw_common(GL_TRIANGLES, sCutVerts, cutVerts, &up, sCutIndices, GL_UNSIGNED_INT, (uint32_t)sizeof(uint32_t), (int32_t)cutCount, dp);
+                sInCut = 0;
+            }
+            *uploaded = 0; /* the shared vertex buffer held the cut copy */
+            return r;
+        }
+    }
+    return draw_common(mode, verts, numVerts, uploaded, indices, indexType, indexSize, count, dp);
+}
+
 int p4gl_im3d_draw(int32_t primType, const uint16_t *indices, int32_t numIndices)
 {
     const GLenum mode = prim_mode(primType);
@@ -568,7 +729,7 @@ int p4gl_im3d_draw(int32_t primType, const uint16_t *indices, int32_t numIndices
     memset(&dp, 0, sizeof dp);
     dp.raster = p4gl_render_state(P4GL_RS_TEXTURERASTER);
     dp.color[0] = dp.color[1] = dp.color[2] = dp.color[3] = 1.0f;
-    return draw_common(mode, sClip, sCount, &sUploaded, indices, GL_UNSIGNED_SHORT,
+    return draw_cut_common(mode, sClip, sCount, &sUploaded, indices, GL_UNSIGNED_SHORT,
                        (uint32_t)sizeof(uint16_t), numIndices, &dp);
 }
 
@@ -589,7 +750,7 @@ int p4gl_clip_draw_triangles(const P4ClipVertex *verts, uint32_t numVerts, const
         }
     }
     sUploaded = 0;   /* the draw replaced the shared vertex buffer */
-    return draw_common(GL_TRIANGLES, verts, numVerts, &uploaded, indices, GL_UNSIGNED_INT,
+    return draw_cut_common(GL_TRIANGLES, verts, numVerts, &uploaded, indices, GL_UNSIGNED_INT,
                        (uint32_t)sizeof(uint32_t), (int32_t)numIndices, params);
 }
 

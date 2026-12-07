@@ -1,0 +1,20 @@
+# RenderWare clean free lists (src/rwclean/rwc_mem.c, docs/rw_clean.md): creation (0x003e1030/1210/1220), _rwFreeListAllocReal, _rwFreeListFreeReal, RwFreeListDestroy,
+# _RwFreeListFree, the purge functions and _rwMemoryOpen/_rwMemoryClose (ctest rwclean_ovdiff_plcore-mem).
+# A free list lives in state that random arguments cannot build (blocks, live entries, the engine's list of lists), and a random word given as a
+# list is a different input for the retail loops and the clean ones (neither is meant to run on it), so these functions are compared on seeded
+# call sequences recorded from the retail code on the started engine (`S:`, tools/mipsdiff/engine.c): lists created in place and not (the
+# program's own creation functions), allocations, frees of live, freed and released entries, destroys; the result of every call, every allocator
+# call and all of memory must be identical.
+S:freelist:400:80
+# The allocator the engine stores when the application gives none (0x003e1ae0 malloc, 0x003e1af0 realloc, 0x003e1b00 calloc; the free slot is the C library's).
+003e1ae0
+003e1af0
+003e1b00
+# The memory module's first open from memory that holds no engine (zeros, random words, pointers) and the free-list calls after it: the open makes the list of
+# lists empty before it creates the descriptors' list (Orpheus: a cold Persona 3 start crashed in it).
+S:memopen:400:60
+# Frames of 112 bytes, 86 to a block (the 9666-byte request of Persona 3's frame list): entries released in any order give their block back at the free that
+# empties it, and the program's later stores into a released entry (RwObjectHasFrame's release after RwFrameDestroy, Orpheus class 22b) change nothing.
+S:freeblock:400:60
+# Free lists from a cold engine (docs/rw_clean.md, "Cold-start rule"): the program's own start-up first, then the list calls.
+S:coldboot-freelist:300:60

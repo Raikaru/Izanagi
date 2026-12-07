@@ -29,13 +29,19 @@ float p4pc_ee_sqrt(float a);
 #define RWC_ERR_INVALID_COMBINE 0x80000003
 #define RWC_ERR_NULL_POINTER 0x80000016
 
-static void rwcQuatError(RwInt32 code)
+/* The layer's one error report: a core error code (_rwerror) recorded for a plugin (the core is plugin 1). */
+void rwcReportError(RwInt32 plugin, RwInt32 code)
 {
     RwError e;
 
-    e.pluginID = RWC_QUAT_PLUGIN;
+    e.pluginID = plugin;
     e.errorCode = _rwerror(code);
     RwErrorSet(&e);
+}
+
+static void rwcQuatError(RwInt32 code)
+{
+    rwcReportError(RWC_QUAT_PLUGIN, code);
 }
 
 /* Element (row, column) of the rotation part. */

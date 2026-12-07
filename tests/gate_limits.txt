@@ -3,7 +3,8 @@
 # The ctest limits in tests/CMakeLists.txt (and the arguments of tests/*.sh) are written for llvmpipe, where the gates are judged in the
 # container. On a real GPU the same gates read frames that can differ a little from llvmpipe's. The game reads this
 # file (P4PC_GATE_LIMITS, with the gate's name in P4PC_GATE_NAME; src/render/p4gl_gl.c p4gl_gate_limit) and, when the loaded context's
-# GL_RENDERER contains the renderer text (any case) of a row for the gate, judges the frame by that row's limit instead.
+# GL_RENDERER or GL_VENDOR contains the renderer text (any case) of a row for the gate, judges the frame by that row's limit instead (a row for NVIDIA is every NVIDIA GPU's row:
+# the Colab T4 names itself 'Tesla T4/PCIe/SSE2', its vendor is 'NVIDIA Corporation').
 #
 #   <gate (the ctest name)>  <text in GL_RENDERER>  <limit in percent>
 #
@@ -19,7 +20,15 @@
 # Ten deterministic native runs: Arcana 2.1008%; renderer_port.md 11.2. Since the shaders truncate a whole step exactly (renderer_port.md 10.6a; ten
 # deterministic x64 runs of 056c6337): canonical fog 3.8654% (was 3.6758), Arcana 2.0866%, Daidara 6.0187% (was 5.8288): their blends round where the GS truncates.
 scene_near_fog                 NVIDIA    3.92
-scene_near_fog64               NVIDIA    3.92
+# 3.47: since the exact GS blend of the TV world's feedback (001279) the RTX 4080 and the Colab T4 read 3.4617 (3.898 before on the 4080: the exact frame is the retail-closer one, signed
+# bias +7.3 -> +0.5 levels); the L4 reads below 3.45. (3.92 above was the inexact blend's value.)
+scene_near_fog64               NVIDIA    3.47
+# AMD (radeonsi, GL_VENDOR 'AMD'): the exact blend reads 3.4532 (deterministic), 0.003 over the llvmpipe limit 3.45: signed +0.097 levels against the retail frame, the same move as the RTX 4080's
+# (3.898 -> 3.462); the row is the observed value plus a margin.
+scene_near_fog64               AMD       3.47
+# AMD reads scene_resolution_fog4k64 (a 3840x2160 port pin captured on NVIDIA) at 0.5487 with the exact Im2D ADD/SUB (0.4308 on the RTX 4080, 0.3214 before it): the frame moved 0.11 percent toward the GS's, the other
+# renderer's rounding of the 4K fog gradients stays; observed value plus a margin.
+scene_resolution_fog4k64       AMD       0.56
 scene_arcana_rankup_sparkles    NVIDIA    2.15
 scene_arcana_rankup_sparkles64  NVIDIA    2.15
 systems_shop_daidara           NVIDIA    6.07

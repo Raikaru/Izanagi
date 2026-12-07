@@ -611,6 +611,207 @@ done:
     return result;
 }
 
+/* FIELD/FLD_LMAP.BIN (the town map screen's common art): five blank SPR0 members with the PS2 table shapes (boot-chain-survey-b10: Golden merges this art into the l_mapx2.spr of each area archive and has
+ * no by-name counterpart); the map screen then lays out as on the PS2 with transparent common art (labelled stage-A deviation). */
+static int gen_fld_lmap(uint8_t **out, size_t *out_size, char *reason, size_t capacity)
+{
+    static const char *const names[5] = {"l_map_color.spr", "l_map_font.spr", "l_map_itamask.spr", "l_map_mask.spr", "l_map_telop.spr"};
+    static const unsigned shapes[5][2] = {{1, 3}, {1, 13}, {1, 9}, {2, 5}, {1, 9}};
+    Piece pieces[5];
+    uint8_t *made[5] = {0};
+    int result = -1;
+    for (unsigned i = 0; i < 5; ++i) {
+        size_t n = 0;
+        made[i] = blank_spr(shapes[i][0], shapes[i][1], &n);
+        if (!made[i]) { refuse(reason, capacity, "out of memory"); goto done; }
+        pieces[i] = (Piece){names[i], made[i], n};
+    }
+    result = write_archive(pieces, 5, out, out_size, reason, capacity);
+done:
+    for (unsigned i = 0; i < 5; ++i) free(made[i]);
+    return result;
+}
+
+/* BATTLE/RESULT/SIMPLE_W.BIN and SIMPLE_S.BIN (the victory result screen, btlResultSimple.c): the PS2 task reads archive entries 0..2 BY POSITION as sprite packs and draws sprite records by index
+ * (entry 0 up to record 24, entry 1 up to 1, entry 2 up to 7). Golden's simple_w/s.arc (PAK v2) hold the same glyph sheets re-laid out at twice the resolution (docs/golden_mode/golden-stage-a-deviations.md,
+ * `result art` row): the PS2 sprite tables (rectangles and mode words, structure facts of the PS2 file shapes: 26 / 2 / 10 records on 256x128, 256x128 and 256x512 4-bit textures) are kept and every mapped
+ * rectangle is filled by box-resampling the matching Golden sprite rectangle (Golden rectangles are in half-resolution units of a doubled texture: pixel = 2 x unit). Palette: white with the PS2 16-level alpha
+ * ramp 0..0x80 (the sheets are white-on-clear and tinted by vertex colour), so only Golden's alpha survives. */
+typedef struct ResultRec { uint16_t x0, y0, x1, y1; uint8_t mode; } ResultRec;
+static const ResultRec result_reslt1[26] = {
+    {1, 1, 97, 20, 4}, {1, 20, 60, 37, 4}, {1, 37, 72, 56, 4}, {1, 56, 56, 109, 4}, {57, 56, 112, 109, 4}, {113, 56, 168, 109, 4}, {71, 20, 110, 33, 4}, {71, 33, 111, 46, 4},
+    {98, 1, 140, 20, 4}, {0, 0, 0, 0, 4}, {0, 0, 0, 0, 4}, {0, 0, 0, 0, 4}, {0, 0, 415, 448, 12}, {0, 0, 11, 448, 12}, {0, 0, 640, 448, 12}, {0, 0, 0, 0, 4},
+    {0, 0, 640, 448, 12}, {0, 0, 0, 0, 4}, {0, 0, 2, 448, 12}, {0, 0, 3, 448, 12}, {0, 0, 4, 448, 12}, {0, 0, 0, 0, 4}, {0, 0, 254, 500, 12}, {0, 0, 0, 0, 4},
+    {113, 34, 253, 55, 4}, {0, 0, 0, 0, 4}};
+static const ResultRec result_reslt02[2] = {{1, 1, 221, 65, 4}, {1, 63, 153, 127, 4}};
+static const ResultRec result_reslt03[10] = {{1, 1, 256, 427, 4}, {0, 0, 0, 0, 4}, {1, 468, 227, 507, 4}, {1, 428, 66, 467, 4}, {0, 0, 0, 0, 4}, {0, 0, 865, 55, 12},
+                                             {0, 0, 477, 30, 12}, {0, 0, 607, 27, 12}, {0, 0, 0, 0, 4}, {0, 0, 0, 0, 4}};
+/* PS2 sprite of reslt1.spr -> sprite of Golden's result01x2.spr: MONEY, EXP, ITEM, the three icon tiles, small EXP, small YEN, P+Lv, the NONE banner */
+static const struct { uint8_t ps2, golden; } result_map0[] = {{0, 6}, {1, 5}, {2, 7}, {3, 1}, {4, 2}, {5, 3}, {6, 9}, {7, 10}, {8, 12}, {24, 23}};
+
+typedef struct GoldSheet { uint8_t *alpha; uint32_t w, h, unit; const uint8_t *spr; size_t size; unsigned sprites, textures; } GoldSheet;
+/* One Golden SPR0 member: texture 0 must be a 4-bit TMX0; its alpha (palette alpha x 2, clamped) is decoded to one byte per pixel. */
+static int gold_sheet(const uint8_t *spr, size_t size, GoldSheet *g, char *reason, size_t capacity)
+{
+    memset(g, 0, sizeof *g);
+    if (size < SPR_HEADER + 16 || memcmp(spr + 8, "SPR0", 4)) return refuse(reason, capacity, "result sheet: not an SPR0 member");
+    g->textures = rd16(spr + 0x14); g->sprites = rd16(spr + 0x16);
+    if (!g->textures || SPR_HEADER + 8u * (g->textures + g->sprites) > size) return refuse(reason, capacity, "result sheet: table outside the member");
+    uint32_t at = rd32(spr + SPR_HEADER + 4);
+    if (at > size || size - at < TMX_HEADER + 0x40 || spr[at] != 2 || memcmp(spr + at + 8, "TMX0", 4)) return refuse(reason, capacity, "result sheet: texture 0 is not a TMX0");
+    uint32_t w = rd16(spr + at + 0x12), h = rd16(spr + at + 0x14);
+    if (rd16(spr + at + 0x16) != 0x14 || !w || !h || (w & 1) || size - at < (size_t)TMX_HEADER + 0x40 + (size_t)w * h / 2) return refuse(reason, capacity, "result sheet: texture 0 is not a whole 4-bit image");
+    g->alpha = malloc((size_t)w * h);
+    if (!g->alpha) return refuse(reason, capacity, "out of memory");
+    const uint8_t *pal = spr + at + TMX_HEADER, *pix = pal + 0x40;
+    uint8_t a8[16];
+    for (unsigned i = 0; i < 16; ++i) { unsigned a = pal[i * 4 + 3] * 2u; a8[i] = (uint8_t)(a > 255 ? 255 : a); }
+    for (size_t i = 0; i < (size_t)w * h / 2; ++i) { g->alpha[2 * i] = a8[pix[i] & 15]; g->alpha[2 * i + 1] = a8[pix[i] >> 4]; }
+    g->w = w; g->h = h; g->spr = spr; g->size = size;
+    g->unit = rd16(spr + at + 2) == 1 ? 2 : 1;                 /* halfword +2 = 1: a doubled texture, sprite rectangles in half-resolution units */
+    return 0;
+}
+/* Pixel rectangle of Golden sprite `i` (rectangle words +0x54..+0x60 times the doubling), clamped to the texture. */
+static int gold_rect(const GoldSheet *g, unsigned i, uint32_t r[4], char *reason, size_t capacity)
+{
+    if (i >= g->sprites) return refuse(reason, capacity, "result sheet: sprite index beyond the table");
+    uint32_t at = rd32(g->spr + SPR_HEADER + 8u * (g->textures + i) + 4);
+    if (at > g->size || g->size - at < SPRITE_BYTES) return refuse(reason, capacity, "result sheet: sprite outside the member");
+    for (unsigned k = 0; k < 4; ++k) r[k] = rd32(g->spr + at + 0x54 + 4 * k) * g->unit;
+    if (r[2] > g->w) r[2] = g->w;
+    if (r[3] > g->h) r[3] = g->h;
+    if (r[0] >= r[2] || r[1] >= r[3]) return refuse(reason, capacity, "result sheet: empty sprite rectangle");
+    return 0;
+}
+/* Box-filter the pixel rectangle r of the alpha plane into dst (ow x oh), optionally turned 90 degrees clockwise first. */
+static void gold_resample(const GoldSheet *g, const uint32_t r[4], int rotate, uint32_t ow, uint32_t oh, uint8_t *dst)
+{
+    uint32_t cw = r[2] - r[0], ch = r[3] - r[1], rw = rotate ? ch : cw, rh = rotate ? cw : ch;
+    for (uint32_t oy = 0; oy < oh; ++oy) {
+        uint32_t y0 = oy * rh / oh, y1 = (oy + 1) * rh / oh;
+        if (y1 <= y0) y1 = y0 + 1;
+        for (uint32_t ox = 0; ox < ow; ++ox) {
+            uint32_t x0 = ox * rw / ow, x1 = (ox + 1) * rw / ow;
+            uint32_t total = 0, n = 0;
+            if (x1 <= x0) x1 = x0 + 1;
+            for (uint32_t y = y0; y < y1 && y < rh; ++y)
+                for (uint32_t x = x0; x < x1 && x < rw; ++x) {
+                    /* rotated pixel (x, y) is the source pixel (sx = y, sy = ch - 1 - x) of a clockwise turn */
+                    uint32_t sx = rotate ? y : x, sy = rotate ? ch - 1 - x : y;
+                    total += g->alpha[(size_t)(r[1] + sy) * g->w + r[0] + sx];
+                    ++n;
+                }
+            dst[(size_t)oy * ow + ox] = (uint8_t)(n ? total / n : 0);
+        }
+    }
+}
+static void blit_plane(uint8_t *canvas, uint32_t canvas_w, const ResultRec *rec, const uint8_t *plane)
+{
+    uint32_t w = (uint32_t)rec->x1 - rec->x0, h = (uint32_t)rec->y1 - rec->y0;
+    for (uint32_t y = 0; y < h; ++y) memcpy(canvas + (size_t)(rec->y0 + y) * canvas_w + rec->x0, plane + (size_t)y * w, w);
+}
+/* A PS2 SPR0: header, one texture entry, the sprite entries, then the 4-bit TMX0 (white palette with the PS2 alpha ramp, pixels from the alpha canvas). */
+static uint8_t *result_spr(uint32_t tw, uint32_t th, const ResultRec *recs, unsigned count, const uint8_t *canvas, size_t *size)
+{
+    size_t sprites_at = SPR_HEADER + 8u * (1 + count), tmx = TMX_HEADER + 0x40 + (size_t)tw * th / 2;
+    size_t pos = (sprites_at + (size_t)SPRITE_BYTES * count + 15) / 16 * 16, total = (pos + tmx + 15) / 16 * 16;
+    uint8_t *spr = calloc(1, total);
+    if (!spr) return NULL;
+    memcpy(spr + 8, "SPR0", 4);
+    wr32(spr, 1); wr32(spr + 4, 0);
+    wr32(spr + 0x0C, SPR_HEADER);
+    wr32(spr + 0x10, (uint32_t)(total - 4));
+    wr16(spr + 0x14, 1); wr16(spr + 0x16, count);
+    wr32(spr + 0x18, SPR_HEADER); wr32(spr + 0x1C, SPR_HEADER + 8);
+    wr32(spr + SPR_HEADER, 0); wr32(spr + SPR_HEADER + 4, (uint32_t)pos);
+    for (unsigned i = 0; i < count; ++i) {
+        size_t at = sprites_at + (size_t)SPRITE_BYTES * i;
+        wr32(spr + SPR_HEADER + 8u * (1 + i), 0); wr32(spr + SPR_HEADER + 8u * (1 + i) + 4, (uint32_t)at);
+        wr32(spr + at + 0x14, 0); wr32(spr + at + 0x18, recs[i].mode);
+        wr32(spr + at + 0x54, recs[i].x0); wr32(spr + at + 0x58, recs[i].y0); wr32(spr + at + 0x5C, recs[i].x1); wr32(spr + at + 0x60, recs[i].y1);
+        memset(spr + at + 0x64, 0x80, 16);
+    }
+    uint8_t *t = spr + pos;
+    wr16(t, 2); wr16(t + 2, 0); wr32(t + 4, (uint32_t)tmx);
+    memcpy(t + 8, "TMX0", 4);
+    wr16(t + 0x10, 1); wr16(t + 0x12, tw); wr16(t + 0x14, th); wr16(t + 0x16, 0x14);
+    for (unsigned i = 0; i < 16; ++i) {
+        uint8_t *e = t + TMX_HEADER + 4 * i;
+        e[0] = e[1] = e[2] = 0xFF; e[3] = (uint8_t)((i * 128u + 7) / 15);
+    }
+    uint8_t *pix = t + TMX_HEADER + 0x40;
+    for (size_t i = 0; i < (size_t)tw * th / 2; ++i) {
+        unsigned lo = (canvas[2 * i] * 15u + 127) / 255, hi = (canvas[2 * i + 1] * 15u + 127) / 255;
+        pix[i] = (uint8_t)(lo | hi << 4);
+    }
+    *size = total;
+    return spr;
+}
+int p4_golden_result_simple_to_ps2(const uint8_t *pak2, size_t size, int summer, uint8_t **out, size_t *out_size, char *reason, size_t capacity)
+{
+    Member *members = calloc(PAK_MAX, sizeof *members);
+    GoldSheet result = {0}, chara = {0};
+    uint8_t *canvas = NULL, *plane = NULL, *made[3] = {0};
+    size_t made_size[3] = {0};
+    unsigned count = 0;
+    int rc = -1;
+    const Member *res = NULL, *chr = NULL;
+    uint32_t r[4];
+    if (out) *out = NULL;
+    if (out_size) *out_size = 0;
+    if (!members) return refuse(reason, capacity, "out of memory");
+    if (!out || !out_size) { free(members); return refuse(reason, capacity, "no output"); }
+    if (parse_pak2(pak2, size, members, &count, reason, capacity)) goto done;
+    for (unsigned i = 0; i < count; ++i) {
+        size_t n = strlen(members[i].name);
+        if (!strcmp(members[i].name, "result01x2.spr")) res = &members[i];
+        else if (!strncmp(members[i].name, "chara_rslt", 10) && n > 4 && ieq(members[i].name + n - 4, ".spr")) chr = &members[i];
+    }
+    if (!res || !chr) { refuse(reason, capacity, "result pack: result01x2.spr or chara_rslt*.spr missing"); goto done; }
+    if (gold_sheet(res->bytes, res->size, &result, reason, capacity) || gold_sheet(chr->bytes, chr->size, &chara, reason, capacity)) goto done;
+    canvas = malloc((size_t)256 * 512);
+    plane = malloc((size_t)256 * 512);
+    if (!canvas || !plane) { refuse(reason, capacity, "out of memory"); goto done; }
+    /* entry 0: reslt1.spr */
+    memset(canvas, 0, (size_t)256 * 128);
+    for (unsigned k = 0; k < sizeof result_map0 / sizeof result_map0[0]; ++k) {
+        const ResultRec *rec = &result_reslt1[result_map0[k].ps2];
+        if (gold_rect(&result, result_map0[k].golden, r, reason, capacity)) goto done;
+        gold_resample(&result, r, 0, (uint32_t)rec->x1 - rec->x0, (uint32_t)rec->y1 - rec->y0, plane);
+        blit_plane(canvas, 256, rec, plane);
+    }
+    made[0] = result_spr(256, 128, result_reslt1, 26, canvas, &made_size[0]);
+    /* entry 1: reslt02.spr = Golden's vertical 'Result' (chara_rslt sprite 1) turned clockwise and cut into 'Res' | 'ult' */
+    memset(canvas, 0, (size_t)256 * 128);
+    if (gold_rect(&chara, 1, r, reason, capacity)) goto done;
+    {
+        uint32_t full = r[3] - r[1], cut = full * 221 / 373;                       /* the pieces' widths after the turn */
+        for (unsigned k = 0; k < 2; ++k) {
+            const ResultRec *rec = &result_reslt02[k];
+            uint32_t a = k ? cut : 0, b = k ? full : cut, sub[4] = {r[0], r[1] + (full - b), r[2], r[1] + (full - a)};
+            gold_resample(&chara, sub, 1, (uint32_t)rec->x1 - rec->x0, (uint32_t)rec->y1 - rec->y0, plane);
+            blit_plane(canvas, 256, rec, plane);
+        }
+    }
+    made[1] = result_spr(256, 128, result_reslt02, 2, canvas, &made_size[1]);
+    /* entry 2: reslt03.spr (summer: reslt04.spr) = the protagonist art (chara_rslt sprite 0); the PENALTY text halves have no Golden twin and stay clear */
+    memset(canvas, 0, (size_t)256 * 512);
+    if (gold_rect(&chara, 0, r, reason, capacity)) goto done;
+    gold_resample(&chara, r, 0, (uint32_t)result_reslt03[0].x1 - result_reslt03[0].x0, (uint32_t)result_reslt03[0].y1 - result_reslt03[0].y0, plane);
+    blit_plane(canvas, 256, &result_reslt03[0], plane);
+    made[2] = result_spr(256, 512, result_reslt03, 10, canvas, &made_size[2]);
+    if (!made[0] || !made[1] || !made[2]) { refuse(reason, capacity, "out of memory"); goto done; }
+    {
+        Piece pieces[3] = {{"reslt1.spr", made[0], made_size[0]}, {"reslt02.spr", made[1], made_size[1]}, {summer ? "reslt04.spr" : "reslt03.spr", made[2], made_size[2]}};
+        rc = write_archive(pieces, 3, out, out_size, reason, capacity);
+    }
+done:
+    free(result.alpha); free(chara.alpha); free(canvas); free(plane);
+    for (unsigned i = 0; i < 3; ++i) free(made[i]);
+    free(members);
+    return rc;
+}
+
 /* SPU/COMSE and SPU/BSE: structurally valid, silent sound banks with the PS2 shapes (counts only). Chunk ids are the four-character names
  * with every 32-bit word byte-reversed ("IECS" + reversed type). */
 enum { SPU_TONE = 50, SPU_MAX = 16384 };
@@ -762,12 +963,81 @@ int p4_golden_generated_boot_file(const char *key, uint8_t **out, size_t *out_si
     if (!key || !out || !out_size) return refuse(reason, capacity, "no output");
     if (ieq(key, "CAMP/ICON.BIN")) return gen_camp_icon(out, out_size, reason, capacity);
     if (ieq(key, "INIT/CAMP.BIN")) return gen_init_camp(out, out_size, reason, capacity);
+    if (ieq(key, "FIELD/FLD_LMAP.BIN")) return gen_fld_lmap(out, out_size, reason, capacity);
+    if (ieq(key, "MEMCARD/SAVE_LOAD.SPR")) {
+        /* the save / load screen's sprites (the PS2 memory card UI; Golden's memcard/mcpanel.arc is another file and no save is offered in stage A): a blank SPR0 of 4 textures and 256 records
+         * (labelled stage-A deviation: the screen draws no art) */
+        *out = blank_spr(4, 256, out_size);
+        return *out ? 0 : refuse(reason, capacity, "out of memory");
+    }
+    {   /* the other PS2 sprite files Golden has no counterpart of (the facility menus, the weather news, the party face icons: the table shapes of the owner's disc, `golden-first-bosses-map.json`
+         * ps2_spr_files); a blank SPR0 of that texture / sprite count (labelled stage-A deviation: those screens draw no art; a missing file made the facility event retry its load every frame) */
+        static const struct { const char *key; unsigned tex, sprites; } shells[] = {
+            {"FONT/GAME_HELP02.SPR", 1, 9}, {"FONT/WEATHER_NEWS.SPR", 4, 23}, {"CAMP/PARTY/FLD_KAO_ITEM01.SPR", 2, 3}, {"FACILITY/I_JMES01.SPR", 1, 2},
+            {"FACILITY/BONUS_EXP01.SPR", 2, 13}, {"FACILITY/GATTAI_BU01.SPR", 1, 2}, {"FACILITY/46SHOP_SPR01.SPR", 20, 90}, {"FACILITY/METAL_001.SPR", 14, 144},
+            {"FACILITY/VELVET01.SPR", 26, 489}};
+        for (size_t i = 0; i < sizeof shells / sizeof shells[0]; ++i)
+            if (ieq(key, shells[i].key)) {
+                *out = blank_spr(shells[i].tex, shells[i].sprites, out_size);
+                return *out ? 0 : refuse(reason, capacity, "out of memory");
+            }
+        if ((!strncmp(key, "CAMP/PARTY/FLD_KAO0", 19) && strlen(key) == 24 && ieq(key + 20, ".SPR") && key[19] >= '0' && key[19] <= '9') ||
+            (!strncmp(key, "CAMP/PARTY/FLD_KAO", 18) && strlen(key) == 24 && ieq(key + 20, ".SPR"))) {
+            *out = blank_spr(1, 1, out_size);
+            return *out ? 0 : refuse(reason, capacity, "out of memory");
+        }
+        if (!strncmp(key, "FACILITY/I_JMES_B", 17) && strlen(key) == 23 && ieq(key + 19, ".SPR")) {
+            *out = blank_spr(1, 2, out_size);
+            return *out ? 0 : refuse(reason, capacity, "out of memory");
+        }
+    }
+    if (strlen(key) > 14 && !strncmp(key, "FONT/JYOU_", 10) && ieq(key + strlen(key) - 4, ".SPR") && !strchr(key + 5, '/')) {
+        /* the facility message assist sprites (FONT/JYOU_01.SPR, JYOU_nn_A/B.SPR; fclMisc MsgAssist): Golden's font sprites are other files; a blank SPR0 of 64 records (labelled stage-A deviation: the
+         * assist art draws nothing) */
+        *out = blank_spr(1, 64, out_size);
+        return *out ? 0 : refuse(reason, capacity, "out of memory");
+    }
     if (ieq(key, "TITLE/LOGO.BIN")) return gen_logo(out, out_size, reason, capacity);
     if (ieq(key, "DICT/P4_NAMEENT01.SPR")) {
         /* the name entry screen's sprite file (PS2: 5 textures, 183 sprites): a blank shell of that table shape (Golden's p4p_nameent01x2.spr is a 2x file of another
          * layout; stage-A stand-in: the screen draws no art, its text and input run through the PS2 code) */
         *out = blank_spr(5, 183, out_size);
         return *out ? 0 : refuse(reason, capacity, "out of memory");
+    }
+    if (strlen(key) > 17 && !strncmp(key, "SOUND/BATTLE/", 13) && (ieq(key + strlen(key) - 4, ".AHX") || ieq(key + strlen(key) - 4, ".ADX")) && !strchr(key + 13, '/')) {
+        /* the battle voices (and the .ADX streams without a Golden cue, BOKO / EM109_END; the others are routed to their cue by golden_cpk_vfs.c) (SOUND/BATTLE/EMnnn_END.AHX and the like, one-shot streams): Golden's battle voices are cue-sheet waves of other names; the silent ADX of the BGM stand-in
+         * (labelled stage-A deviation: those battle voices are silent) */
+        size_t adx_size = 0;
+        *out = silent_adx(&adx_size);
+        if (!*out) return refuse(reason, capacity, "out of memory");
+        *out_size = adx_size;
+        return 0;
+    }
+    if (strlen(key) > 16 && !strncmp(key, "MODEL/PLAYER/", 13) && ieq(key + strlen(key) - 4, ".ACX") && !strchr(key + 13, '/')) {
+        /* the party member's battle voice bank as a field-started battle asks for it (mdlAppBindObjectRecord "%splayer/bc%03X.acx" with the main volume's "model/" prefix): the same silent bank
+         * (labelled stage-A deviation) */
+        return p4_golden_generated_boot_file("MODEL_BTL/PLAYER/BC001.ACX", out, out_size, reason, capacity);
+    }
+    if (strlen(key) > 16 && !strncmp(key, "MODEL_BTL/", 10) && ieq(key + strlen(key) - 4, ".ACX") && (!strncmp(key + 10, "ENEMY/", 6) || !strncmp(key + 10, "PLAYER/", 7))) {
+        /* the battle voice banks (MODEL_BTL/ENEMY/EMnnn.ACX, PLAYER/BCnnn[_cN].ACX; CRI ACX: big-endian {reserved, count}, then {offset, size} per ADX file): Golden's battle voices are cue-sheet
+         * waves of other names; a bank of 32 files that are all the silent ADX (labelled stage-A deviation: those battle voices are silent) */
+        enum { ACX_FILES = 32 };
+        size_t adx_size = 0;
+        uint8_t *adx = silent_adx(&adx_size);
+        if (!adx) return refuse(reason, capacity, "out of memory");
+        const size_t first = (8 + 8 * (size_t)ACX_FILES + 0x1F) / 0x20 * 0x20, total = first + adx_size;
+        uint8_t *acx = calloc(1, total);
+        if (!acx) { free(adx); return refuse(reason, capacity, "out of memory"); }
+        acx[7] = ACX_FILES;
+        for (unsigned i = 0; i < ACX_FILES; ++i) {
+            uint8_t *e = acx + 8 + 8u * i;
+            e[0] = (uint8_t)(first >> 24); e[1] = (uint8_t)(first >> 16); e[2] = (uint8_t)(first >> 8); e[3] = (uint8_t)first;
+            e[4] = (uint8_t)(adx_size >> 24); e[5] = (uint8_t)(adx_size >> 16); e[6] = (uint8_t)(adx_size >> 8); e[7] = (uint8_t)adx_size;
+        }
+        memcpy(acx + first, adx, adx_size);
+        free(adx);
+        *out = acx; *out_size = total;
+        return 0;
     }
     if (!strncmp(key, "BGM/", 4)) {
         /* the PS2 BGM volume holds one ADX file per track (01.ADX..115.ADX); Golden's music is ACB cue waves with another numbering, so every track is the
@@ -1064,6 +1334,29 @@ int p4_golden_pac_to_ps2(const uint8_t *pak2, size_t size, uint8_t **out, size_t
     Member *members = calloc(PAK_MAX, sizeof *members);
     if (!members) return refuse(reason, capacity, "out of memory");
     int result = p4_golden_pac_to_ps2_impl(members, pak2, size, out, out_size, reason, capacity);
+    free(members);
+    return result;
+}
+
+/* BATTLE/RESULT/BR_MSG.BIN (the victory screen's message banks, btlResultSimple.c reads entry 0 as a message record): Golden keeps the two banks of the result screen as the members sysmsg0_br.bmd and
+ * sysmsg1_br.bmd of battle/result/simple_w.arc (PAK v2; the same two in simple_s.arc); the PS2 archive carries them in that order. The BMD record is the PS2 message record. */
+int p4_golden_br_msg_to_ps2(const uint8_t *pak2, size_t size, uint8_t **out, size_t *out_size, char *reason, size_t capacity)
+{
+    Member *members = calloc(PAK_MAX, sizeof *members);
+    unsigned count = 0;
+    int result;
+    if (out) *out = NULL;
+    if (out_size) *out_size = 0;
+    if (!members) return refuse(reason, capacity, "out of memory");
+    if (!out || !out_size) { free(members); return refuse(reason, capacity, "no output"); }
+    if (parse_pak2(pak2, size, members, &count, reason, capacity)) { free(members); return -1; }
+    Piece pieces[2] = {{0}};
+    unsigned found = 0;
+    for (unsigned i = 0; i < count && found < 2; ++i) {
+        size_t n = strlen(members[i].name);
+        if (n > 4 && ieq(members[i].name + n - 4, ".BMD")) pieces[found++] = (Piece){members[i].name, members[i].bytes, members[i].size};
+    }
+    result = found == 2 ? write_archive(pieces, 2, out, out_size, reason, capacity) : refuse(reason, capacity, "result pack: not two message banks");
     free(members);
     return result;
 }
@@ -1647,4 +1940,271 @@ int32_t p4_golden_env_state(int32_t kind, int32_t state, int32_t cond, int32_t p
     case 7: return env + (period < 5 ? 150 : period == 5 ? 250 : 0);
     default: return env;
     }
+}
+
+/* ---- BATTLE/RESULT/SHUFFLE_W.BIN + SHUFFLE_S.BIN, BATTLE/RESULT/SF_TIME00.SPR, CARD/PSC_BASIC.BIN (Shuffle Time; docs/golden_mode/specs/re/shuffle-time-golden-vs-ps2.md) ----------------
+ * Golden's battle/result/shuffle.arc (PAK v2) holds, member for member, what the PS2 shuffle archive carries (btlShuffleDrawLoadBlob reads it by POSITION): nine effects (SHU_01..09.EPL), three sprite packs (sf_time01..03.spr),
+ * three message banks (btlShuffleMsg / Help / Help0) and the card table psc_basic.bin. Golden's sprite packs are re-authored UI at twice the resolution (118 sprites on three 1024-wide textures against the PS2's 66 on eight), so the PS2
+ * sprite tables (texture sizes, rectangles, mode words: structure facts of the PS2 file shapes) are rebuilt with TRANSPARENT textures (stage-A deviation: the shuffle UI text/labels do not draw until the sprite mapping exists);
+ * the effects the PS2 builder can build, the message banks and the card-table images of the PS2 shape are Golden's own. */
+typedef struct ShufTex { uint16_t w, h; uint8_t psm; } ShufTex;
+typedef struct ShufSprite { uint8_t tex, mode; uint16_t x0, y0, x1, y1; uint32_t extra[4]; } ShufSprite;
+/* sf1: 8 textures, 66 sprites */
+static const ShufTex sf1_tex[8] = {
+    {32, 16, 0x14},
+    {512, 256, 0x14},
+    {128, 64, 0x14},
+    {256, 128, 0x14},
+    {64, 64, 0x13},
+    {512, 128, 0x14},
+    {64, 64, 0x13},
+    {64, 64, 0x13},
+};
+static const ShufSprite sf1_spr[66] = {
+    {0, 4, 0, 0, 0, 0, {0, 0, 0, 0}},
+    {3, 4, 8, 31, 59, 50, {0, 0, 0, 0}},
+    {3, 4, 79, 33, 119, 50, {0, 0, 0, 0}},
+    {3, 4, 128, 31, 176, 51, {0, 0, 0, 0}},
+    {3, 4, 2, 72, 105, 92, {0, 0, 0, 0}},
+    {3, 4, 143, 52, 182, 72, {0, 0, 0, 0}},
+    {3, 4, 210, 51, 231, 72, {0, 0, 0, 0}},
+    {3, 4, 111, 51, 130, 70, {0, 0, 0, 0}},
+    {1, 4, 1, 1, 141, 145, {0, 0, 0, 0}},
+    {1, 4, 271, 1, 378, 106, {0, 0, 0, 0}},
+    {1, 4, 158, 191, 239, 244, {0, 0, 0, 0}},
+    {1, 4, 1, 146, 58, 226, {0, 0, 0, 0}},
+    {1, 4, 379, 1, 424, 96, {0, 0, 0, 0}},
+    {1, 4, 142, 122, 219, 190, {0, 0, 0, 0}},
+    {1, 4, 142, 1, 270, 121, {0, 0, 0, 0}},
+    {1, 4, 425, 63, 458, 126, {0, 0, 0, 0}},
+    {1, 4, 59, 146, 129, 194, {0, 0, 0, 0}},
+    {1, 4, 425, 1, 490, 62, {0, 0, 0, 0}},
+    {1, 4, 240, 196, 430, 235, {0, 0, 0, 0}},
+    {3, 4, 181, 32, 251, 51, {0, 0, 0, 0}},
+    {3, 4, 188, 51, 209, 72, {0, 0, 0, 0}},
+    {1, 4, 390, 97, 400, 130, {0, 0, 362, 0}},
+    {1, 5, 390, 97, 400, 130, {0, 0, 0, 0}},
+    {1, 4, 402, 97, 412, 130, {0, 0, 362, 0}},
+    {1, 5, 402, 97, 412, 130, {0, 0, 0, 0}},
+    {1, 4, 119, 245, 501, 253, {0, 335, 0, 0}},
+    {1, 6, 119, 245, 501, 253, {0, 0, 0, 0}},
+    {2, 4, 1, 0, 88, 64, {0, 0, 0, 0}},
+    {3, 4, 1, 1, 181, 28, {0, 0, 0, 0}},
+    {1, 4, 240, 176, 343, 195, {0, 0, 0, 0}},
+    {0, 4, 0, 0, 0, 0, {0, 0, 0, 0}},
+    {1, 4, 280, 107, 301, 126, {0, 0, 0, 0}},
+    {1, 4, 302, 107, 323, 126, {0, 0, 0, 0}},
+    {1, 4, 324, 107, 345, 126, {0, 0, 0, 0}},
+    {1, 4, 346, 107, 367, 126, {0, 0, 0, 0}},
+    {1, 4, 368, 107, 389, 126, {0, 0, 0, 0}},
+    {1, 4, 280, 127, 301, 146, {0, 0, 0, 0}},
+    {1, 4, 302, 127, 323, 146, {0, 0, 0, 0}},
+    {1, 4, 324, 127, 345, 146, {0, 0, 0, 0}},
+    {1, 4, 346, 127, 367, 146, {0, 0, 0, 0}},
+    {1, 4, 368, 127, 389, 146, {0, 0, 0, 0}},
+    {1, 4, 427, 145, 435, 153, {0, 0, 0, 0}},
+    {1, 4, 281, 148, 300, 175, {0, 0, 0, 0}},
+    {1, 4, 394, 152, 453, 168, {0, 0, 0, 0}},
+    {1, 4, 240, 176, 376, 195, {0, 0, 0, 0}},
+    {1, 4, 59, 195, 88, 221, {0, 0, 0, 0}},
+    {1, 4, 89, 195, 118, 221, {0, 0, 0, 0}},
+    {1, 4, 119, 195, 148, 221, {0, 0, 0, 0}},
+    {1, 4, 220, 122, 249, 148, {0, 0, 0, 0}},
+    {1, 4, 250, 122, 279, 148, {0, 0, 0, 0}},
+    {1, 4, 250, 149, 279, 175, {0, 0, 0, 0}},
+    {1, 4, 59, 222, 88, 248, {0, 0, 0, 0}},
+    {1, 4, 89, 222, 118, 248, {0, 0, 0, 0}},
+    {1, 4, 355, 148, 384, 174, {0, 0, 0, 0}},
+    {1, 4, 220, 149, 249, 175, {0, 0, 0, 0}},
+    {4, 4, 1, 1, 56, 56, {1, 0, 0, 0}},
+    {5, 4, 1, 1, 263, 53, {0, 0, 0, 0}},
+    {5, 4, 1, 54, 309, 108, {0, 0, 0, 0}},
+    {5, 4, 264, 1, 484, 53, {0, 0, 0, 0}},
+    {6, 4, 1, 1, 61, 61, {1, 0, 0, 0}},
+    {7, 4, 1, 1, 61, 61, {1, 0, 0, 5505108}},
+    {1, 4, 119, 245, 501, 253, {0, 167, 0, 0}},
+    {1, 4, 119, 245, 501, 253, {0, 223, 0, 0}},
+    {1, 4, 119, 245, 501, 253, {0, 279, 0, 0}},
+    {3, 4, 89, 51, 110, 72, {0, 0, 0, 0}},
+    {3, 4, 1, 50, 72, 69, {0, 0, 0, 0}},
+};
+/* sf2: 2 textures, 2 sprites */
+static const ShufTex sf2_tex[2] = {
+    {256, 256, 0x13},
+    {256, 256, 0x13},
+};
+static const ShufSprite sf2_spr[2] = {
+    {1, 4, 1, 1, 255, 255, {0, 0, 0, 0}},
+    {0, 4, 1, 1, 255, 255, {1, 0, 0, 0}},
+};
+/* sf3: 1 textures, 1 sprites */
+static const ShufTex sf3_tex[1] = {
+    {256, 512, 0x14},
+};
+static const ShufSprite sf3_spr[1] = {
+    {0, 4, 3, 2, 242, 450, {0, 0, 0, 0}},
+};
+/* sf0: 1 textures, 3 sprites */
+static const ShufTex sf0_tex[1] = {
+    {256, 256, 0x14},
+};
+static const ShufSprite sf0_spr[3] = {
+    {0, 4, 1, 1, 253, 57, {0, 0, 0, 0}},
+    {0, 4, 1, 58, 184, 111, {0, 0, 0, 0}},
+    {0, 4, 1, 112, 158, 236, {0, 0, 0, 0}},
+};
+
+static size_t shuf_pal_bytes(uint8_t psm) { return psm == 0x13 ? 0x400 : psm == 0x14 ? 0x40 : 0; }
+static size_t shuf_pix_bytes(const ShufTex *t) { return t->psm == 0x14 ? (size_t)t->w * t->h / 2 : t->psm == 1 ? (size_t)t->w * t->h * 3 : (size_t)t->w * t->h; }
+static size_t shuf_tmx_size(const ShufTex *t) { return TMX_HEADER + shuf_pal_bytes(t->psm) + shuf_pix_bytes(t); }
+/* A fully transparent TMX0 of the PS2 shape (palette alpha 0, pixels 0; the 24-bit kind has no alpha: black). */
+static void shuf_tmx(uint8_t *p, const ShufTex *t)
+{
+    size_t total = shuf_tmx_size(t);
+    memset(p, 0, total);
+    wr16(p, 2); wr16(p + 2, 0); wr32(p + 4, (uint32_t)total);
+    memcpy(p + 8, "TMX0", 4);
+    wr16(p + 0x10, 1); wr16(p + 0x12, t->w); wr16(p + 0x14, t->h); wr16(p + 0x16, t->psm);
+}
+static uint8_t *shuf_spr(const ShufTex *tex, unsigned tc, const ShufSprite *sp, unsigned sc, size_t *size)
+{
+    size_t sprites_at = SPR_HEADER + 8u * (tc + sc), pos = (sprites_at + (size_t)SPRITE_BYTES * sc + 15) / 16 * 16, total = pos;
+    for (unsigned i = 0; i < tc; ++i) total = (total + shuf_tmx_size(&tex[i]) + 15) / 16 * 16;
+    uint8_t *spr = calloc(1, total);
+    if (!spr) return NULL;
+    memcpy(spr + 8, "SPR0", 4);
+    wr32(spr, 1); wr32(spr + 4, 0);
+    wr32(spr + 0x0C, SPR_HEADER);
+    wr32(spr + 0x10, (uint32_t)(total - 4));
+    wr16(spr + 0x14, tc); wr16(spr + 0x16, sc);
+    wr32(spr + 0x18, SPR_HEADER); wr32(spr + 0x1C, SPR_HEADER + 8u * tc);
+    for (unsigned i = 0; i < tc; ++i) {
+        wr32(spr + SPR_HEADER + 8u * i, 0); wr32(spr + SPR_HEADER + 8u * i + 4, (uint32_t)pos);
+        shuf_tmx(spr + pos, &tex[i]);
+        pos = (pos + shuf_tmx_size(&tex[i]) + 15) / 16 * 16;
+    }
+    for (unsigned i = 0; i < sc; ++i) {
+        size_t at = sprites_at + (size_t)SPRITE_BYTES * i;
+        wr32(spr + SPR_HEADER + 8u * (tc + i), 0); wr32(spr + SPR_HEADER + 8u * (tc + i) + 4, (uint32_t)at);
+        wr32(spr + at + 0x14, sp[i].tex); wr32(spr + at + 0x18, sp[i].mode);
+        wr32(spr + at + 0x2C, sp[i].extra[0]); wr32(spr + at + 0x38, sp[i].extra[1]); wr32(spr + at + 0x40, sp[i].extra[2]); wr32(spr + at + 0x74, sp[i].extra[3]);
+        wr32(spr + at + 0x54, sp[i].x0); wr32(spr + at + 0x58, sp[i].y0); wr32(spr + at + 0x5C, sp[i].x1); wr32(spr + at + 0x60, sp[i].y1);
+        memset(spr + at + 0x64, 0x80, 16);
+    }
+    *size = total;
+    return spr;
+}
+/* psc_basic.bin: u32 100, u16 member count, u16 0, then {u32 offset, u32 size} per member, then the TMX0 members back to back. The PS2 card builder (pscResBuildMiscCardW00) needs exactly ten. */
+enum { PSC_PS2_MEMBERS = 10 };
+static const ShufTex psc_ps2[PSC_PS2_MEMBERS] = {{256, 256, 0x13}, {256, 256, 0x13}, {64, 128, 0x13}, {64, 128, 0x13}, {64, 64, 0x13}, {64, 64, 1}, {64, 64, 0x13}, {128, 256, 0x13}, {128, 256, 0x14}, {128, 128, 0x13}};
+/* the Golden member (index) of the same image shape that fills a PS2 slot, -1 = transparent */
+static const int8_t psc_from[PSC_PS2_MEMBERS] = {0, 1, 3, 3, 4, -1, 4, -1, -1, 6};
+int p4_golden_psc_basic_to_ps2(const uint8_t *in, size_t size, uint8_t **out, size_t *out_size, char *reason, size_t capacity)
+{
+    Piece golden[16];
+    unsigned gc = 0;
+    if (out) *out = NULL;
+    if (!in || size < 8 || !out || !out_size) return refuse(reason, capacity, "card table missing");
+    gc = rd16(in + 4);
+    if (rd32(in) != 100 || !gc || gc > 16 || size < 8u + 8u * gc) return refuse(reason, capacity, "card table: not a 100/<count> member table");
+    for (unsigned i = 0; i < gc; ++i) {
+        uint32_t off = rd32(in + 8 + 8 * i), len = rd32(in + 12 + 8 * i);
+        if (off > size || len > size - off || len < TMX_HEADER || memcmp(in + off + 8, "TMX0", 4) || rd32(in + off + 4) != len) return refuse(reason, capacity, "card table: a member is not a TMX0 inside the file");
+        golden[i] = (Piece){NULL, in + off, len};
+    }
+    size_t total = 8 + 8u * PSC_PS2_MEMBERS, at;
+    for (unsigned i = 0; i < PSC_PS2_MEMBERS; ++i) total += shuf_tmx_size(&psc_ps2[i]);
+    uint8_t *pack = calloc(1, total);
+    if (!pack) return refuse(reason, capacity, "out of memory");
+    wr32(pack, 100); wr16(pack + 4, PSC_PS2_MEMBERS);
+    at = 8 + 8u * PSC_PS2_MEMBERS;
+    for (unsigned i = 0; i < PSC_PS2_MEMBERS; ++i) {
+        const ShufTex *t = &psc_ps2[i];
+        size_t n = shuf_tmx_size(t);
+        int g = psc_from[i];
+        if (g >= 0 && (unsigned)g < gc && golden[g].size == n && rd16(golden[g].bytes + 0x12) == t->w && rd16(golden[g].bytes + 0x14) == t->h && rd16(golden[g].bytes + 0x16) == t->psm)
+            memcpy(pack + at, golden[g].bytes, n);
+        else
+            shuf_tmx(pack + at, t);
+        wr32(pack + 8 + 8 * i, (uint32_t)at); wr32(pack + 12 + 8 * i, (uint32_t)n);
+        at += n;
+    }
+    *out = pack; *out_size = total;
+    return 0;
+}
+/* BATTLE/RESULT/SF_TIME00.SPR (the "Shuffle Time" title: one 256x256 4-bit texture, three sprites). Golden draws no such title sprite: transparent. */
+int p4_golden_sf_time00_to_ps2(uint8_t **out, size_t *out_size)
+{
+    *out = shuf_spr(sf0_tex, 1, sf0_spr, 3, out_size);
+    return *out ? 0 : -1;
+}
+enum { SHUF_EPLS = 9, SHUF_ENTRIES = 16 };
+static const char *const shuf_epl_ps2[SHUF_EPLS] = {"SHU_01.EPL", "SHU_02.EPL", "SHU_03.EPL", "SHU_04.EPL", "SHU_05.EPL", "SHU_06.EPL", "SHU_07.EPL", "SHU_08.EPL", "SHU_09.EPL"};
+static const char *const shuf_epl_golden[SHUF_EPLS] = {"SHUFF_01.EPL", "SHUFF_02.EPL", "SHUFF_03.EPL", "SHUFF_04.EPL", "SHUFF_05.EPL", "SHUFF_06.EPL", NULL, NULL, "SHUFF_09.EPL"};
+static const char *const shuf_bmd[3] = {"btlShuffleMsg.bmd", "btlShuffleHelp.bmd", "btlShuffleHelp0.bmd"};
+static const Member *shuf_find(const Member *members, unsigned count, const char *name)
+{
+    for (unsigned k = 0; k < count; ++k) if (ieq(members[k].name, name)) return &members[k];
+    return NULL;
+}
+int p4_golden_shuffle_to_ps2(const uint8_t *pak2, size_t size, uint8_t **out, size_t *out_size, unsigned *empty_effects, char *reason, size_t capacity)
+{
+    Member *members = calloc(PAK_MAX, sizeof *members);
+    unsigned count = 0, empties = 0;
+    uint8_t *made[SHUF_ENTRIES] = {0};
+    Piece pieces[SHUF_ENTRIES];
+    char names[SHUF_ENTRIES][64];
+    int rc = -1;
+    if (out) *out = NULL;
+    if (out_size) *out_size = 0;
+    if (empty_effects) *empty_effects = 0;
+    if (!members) return refuse(reason, capacity, "out of memory");
+    if (!out || !out_size) { free(members); return refuse(reason, capacity, "no output"); }
+    if (parse_pak2(pak2, size, members, &count, reason, capacity)) { free(members); return -1; }
+    for (unsigned i = 0; i < SHUF_EPLS; ++i) {
+        const Member *m = shuf_epl_golden[i] ? shuf_find(members, count, shuf_epl_golden[i]) : NULL;
+        size_t n = 0;
+        if (m && !epl_verdict(m->bytes, m->size)) pieces[i] = (Piece){NULL, m->bytes, m->size};
+        else {
+            made[i] = empty_epl(&n);
+            if (!made[i]) { refuse(reason, capacity, "out of memory"); goto done; }
+            pieces[i] = (Piece){NULL, made[i], n};
+            ++empties;
+        }
+    }
+    {   /* the three sprite packs, rebuilt with the PS2 tables */
+        size_t n[3];
+        made[9] = shuf_spr(sf1_tex, 8, sf1_spr, 66, &n[0]);
+        made[10] = shuf_spr(sf2_tex, 2, sf2_spr, 2, &n[1]);
+        made[11] = shuf_spr(sf3_tex, 1, sf3_spr, 1, &n[2]);
+        for (unsigned i = 0; i < 3; ++i) {
+            if (!made[9 + i]) { refuse(reason, capacity, "out of memory"); goto done; }
+            pieces[9 + i] = (Piece){NULL, made[9 + i], n[i]};
+        }
+    }
+    for (unsigned i = 0; i < 3; ++i) {
+        const Member *m = shuf_find(members, count, shuf_bmd[i]);
+        /* Golden pads a bank (to 32 bytes at least): the record size word (+4) may be up to 63 bytes short of the member */
+        if (!m || m->size < 0x20 || memcmp(m->bytes + 8, "MSG1", 4) || rd32(m->bytes + 4) > m->size || m->size - rd32(m->bytes + 4) > 63) { refuse(reason, capacity, "shuffle pack: a message bank is missing or not a BMD"); goto done; }
+        pieces[12 + i] = (Piece){NULL, m->bytes, rd32(m->bytes + 4)};
+    }
+    {
+        const Member *m = shuf_find(members, count, "psc_basic.bin");
+        size_t n = 0;
+        if (!m) { refuse(reason, capacity, "shuffle pack: psc_basic.bin is missing"); goto done; }
+        if (p4_golden_psc_basic_to_ps2(m->bytes, m->size, &made[15], &n, reason, capacity)) goto done;
+        pieces[15] = (Piece){NULL, made[15], n};
+    }
+    for (unsigned i = 0; i < SHUF_ENTRIES; ++i) {
+        const char *base = i < SHUF_EPLS ? shuf_epl_ps2[i] : i < 12 ? (i == 9 ? "sf_time01.spr" : i == 10 ? "sf_time02.spr" : "sf_time03.spr") : i < 15 ? shuf_bmd[i - 12] : "psc_basic.bin";
+        const char *dir = i == 15 ? "../../../xrd630data/card/" : "../../../xrd630data/battle/result/";
+        snprintf(names[i], sizeof names[i], "%s%s", dir, base);
+        pieces[i].name = names[i];
+    }
+    rc = write_archive(pieces, SHUF_ENTRIES, out, out_size, reason, capacity);
+    if (!rc && empty_effects) *empty_effects = empties;
+done:
+    for (unsigned i = 0; i < SHUF_ENTRIES; ++i) free(made[i]);
+    free(members);
+    return rc;
 }

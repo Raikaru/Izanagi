@@ -49,8 +49,29 @@ def forecast(path):
     return ok, f"noise_gradient left={left:.2f} right={right:.2f} (need >=2.0), ring_pixels_in_left_margin={ring} (need >=500)"
 
 
+def straight_edge(pixels, channels, width, height, x0, x1):
+    """The longest run of rows over which a colour change of more than 40 across three pixels (the capture is scaled up, an edge is soft) sits
+    in the same column x0 < x < x1: the left edge of an orange block (the circles' colour showing through a stale stencil in the margin) is
+    such a run; a circle's edge is curved (a circle of radius 150 px has a column run of about 35 rows, one of 360 px about 55)."""
+    best = 0
+    for x in range(x0, x1):
+        run = 0
+        for y in range(height):
+            p = (y * width + x) * channels
+            if max(abs(pixels[p + channels + k] - pixels[p - 2 * channels + k]) for k in range(3)) > 40:
+                run += 1
+                best = max(best, run)
+            else:
+                run = 0
+    return best
+
+
+STRAIGHT_EDGE_LIMIT = 90  # the blocks of the unfixed screen had a left edge of 135 rows
+
+
 def card_screen(paths):
     results = []
+    straight = []
     for path in paths:
         width, height, channels, pixels = read_png(path)
         cl = margin(width, height)
@@ -67,8 +88,11 @@ def card_screen(paths):
                         differing += max(abs(a - b) for a, b in zip(pixels[p:p + 3], base)) > 6
                         total += 1
         results.append(differing / total)
-    ok = all(value >= 0.05 for value in results)
-    return ok, "margin_decoration=" + ",".join(f"{value:.3f}" for value in results) + " (each need >=0.05)"
+        straight.append(max(straight_edge(pixels, channels, width, height, 3, cl - 2),
+                            straight_edge(pixels, channels, width, height, width - cl + 3, width - 2)))
+    ok = all(value >= 0.05 for value in results) and all(value < STRAIGHT_EDGE_LIMIT for value in straight)
+    return ok, ("margin_decoration=" + ",".join(f"{value:.3f}" for value in results) + " (each need >=0.05), longest_straight_edge_in_margins=" +
+                ",".join(str(value) for value in straight) + f" (each need <{STRAIGHT_EDGE_LIMIT}: circles are curved)")
 
 
 def tunnel(paths):

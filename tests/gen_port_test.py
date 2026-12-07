@@ -107,6 +107,24 @@ class MatchContractsTest(unittest.TestCase):
             rewritten = text.replace(old, new)
             self.assertEqual(gen_port.marker_definition_name(rewritten, marker.end()), name, unit)
 
+    def test_camp_item_panel_reads_only_task_owned_inventory_rows(self):
+        # Public issue 26: with an expanded item catalog (any mod that adds items) the Camp item rows live after the
+        # Camp work, so the Use-it-on-whom heading, which still read the retail inline rows, drew item 0 (Blank x0).
+        repo = pathlib.Path(__file__).resolve().parents[1]
+        decomp = pathlib.Path(os.environ.get("P4PC_TEST_DECOMP", repo / "decomp"))
+        unit = "src/promoted/code1_0012.c"
+        with mock.patch.object(gen_port, "ROOT", repo):
+            fixes = [row for row in gen_port.read_mirror_fixes() if row[1] == unit]
+        text = (decomp / unit).read_text(encoding="utf-8")
+        for _, _, old, new, expected in fixes:
+            self.assertEqual(text.count(old), expected, old)
+            text = text.replace(old, new)
+        start = text.index("void radarDrawPanel(u8 *state)\n{")
+        body = text[start:text.index("\n}\n", start)]
+        self.assertEqual(re.findall(r"\(state \+ 0x(?:3E|40)\)", body), [])
+        self.assertEqual(body.count("inventoryRows[selectedItem]"), 2)
+        self.assertEqual(body.count("inventoryRows["), 6)
+
     def test_lockstep_visual_overrides_keep_update_and_particle_witnesses(self):
         repo = pathlib.Path(__file__).resolve().parents[1]
         for address in ("0048c4e0", "0048cdf0", "0048d8c0", "0048e2f0", "0048ec50",
@@ -1132,6 +1150,50 @@ class CensusConfigureTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(active, "src/unit.c\n")
         self.assertRegex(result.stdout, r"census_guard_stamp=.+/census\.ok")
+
+
+class RwCleanGovernedTest(unittest.TestCase):
+    policy = {"default": ["math"], "subsystems": {
+        "math": {"units": ["src/renderware/a.c"], "port_sources": [], "sources": ["src/rwclean/a.c"]},
+        "frames": {"units": ["src/renderware/b.c"], "port_sources": [], "sources": ["src/rwclean/b.c"]}}}
+
+    def governed(self, selected):
+        with mock.patch.object(gen_port, "read_rw_clean_policy", return_value=self.policy):
+            return gen_port.rw_clean_governed({"subsystems": selected})
+
+    def test_default_clean_units_need_baseline_rows(self):
+        # The baselines are the default build's: a selected default subsystem's clean units are compared like any unit.
+        self.assertEqual(self.governed(["math"]), "src/renderware/a.c\tinactive\n"
+                         "src/renderware/b.c\tactive\nsrc/rwclean/b.c\tinactive\n")
+
+    def test_other_selections_stay_governed(self):
+        self.assertEqual(self.governed([]), "src/renderware/a.c\tactive\nsrc/rwclean/a.c\tinactive\n"
+                         "src/renderware/b.c\tactive\nsrc/rwclean/b.c\tinactive\n")
+        self.assertEqual(self.governed(["math", "frames"]), "src/renderware/a.c\tinactive\n"
+                         "src/renderware/b.c\tinactive\nsrc/rwclean/b.c\tactive\n")
+
+
+class CodeAddressTakenAsDataTest(unittest.TestCase):
+    """A data-typed symbol at a function start is the function in every build (it was only in the 64-bit ones)."""
+    starts = {0x002B8C00, 0x00123450}
+    symbols = {"formationUpdate": (0x002B8C00, "data"), "gTable": (0x00764000, "data")}
+
+    def test_data_at_a_function_start_becomes_a_trap_or_native(self):
+        kind, value = gen_port.place_undefined("formationUpdate", set(), self.symbols)
+        self.assertEqual((kind, value), ("data", 0x002B8C00))            # the placement alone says data
+        self.assertEqual(gen_port.code_address_as_function(kind, value, self.starts), "trap")
+
+    def test_real_data_functions_and_unplaced_names_keep_their_kind(self):
+        self.assertEqual(gen_port.code_address_as_function("data", 0x00764000, self.starts), "data")
+        self.assertEqual(gen_port.code_address_as_function("trap", 0x002B8C00, self.starts), "trap")
+        self.assertIsNone(gen_port.code_address_as_function(None, "no placement", self.starts))
+
+    def test_the_tables_step_applies_it_to_every_build(self):
+        source = (pathlib.Path(gen_port.__file__)).read_text(encoding="utf-8")
+        self.assertIn("kind = code_address_as_function(kind, value, fn_starts)\n", source)
+        self.assertNotIn("a.ptr64 and kind == \"data\" and value in fn_starts", source)
+
+
 class FunctionPointerWordsTest(unittest.TestCase):
     def setUp(self):
         # The final aligned synthetic string word also resembles a code address.
@@ -1188,6 +1250,30 @@ class FunctionPointerWordsTest(unittest.TestCase):
                 out.write("00001010 00463620 s\n")
             with self.assertRaises(SystemExit):
                 gen_port.read_fnptr_words(path)
+
+    def test_callback_whose_address_reads_as_three_printable_bytes_and_a_nul_is_a_pointer(self):
+        # 0x004E2B70 is `p+N` and a NUL: with a printable byte before it (the high byte of the word before: 0x2B here) the run is four characters long and the old rule called it text
+        word = struct.pack("<I", 0x004E2B70)
+        data = struct.pack("<I", 0x2B000000) + word
+        starts = {0x004E2B70}
+        rows = gen_port.pointer_word_rows(data, self.base)
+        self.assertEqual(rows, [(0x1004, 0x004E2B70, True)])
+        self.assertEqual(list(gen_port.function_pointer_words(rows, starts)), [(0x1004, 0x004E2B70)])
+        # the same bytes as the tail of a longer text are text: no value, never patched
+        text = b"abcd" + word
+        rows = gen_port.pointer_word_rows(text, self.base)
+        self.assertEqual(rows, [(0x1004, None, True)])
+        self.assertEqual(list(gen_port.function_pointer_words(rows, starts)), [])
+
+    def test_a_string_looking_pointer_round_trips_with_its_value(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "words.txt"
+            rows = [(0x1004, 0x004E2B70, True), (0x1008, None, True), (0x100C, 0x00123450, False)]
+            gen_port.write_fnptr_words(path, "b" * 64, (0x1000, 0x2000), rows)
+            text = path.read_text(encoding="ascii")
+            self.assertIn("00001004 s 004e2b70\n", text)
+            self.assertIn("00001008 s\n", text)
+            self.assertEqual(gen_port.read_fnptr_words(path), ("b" * 64, (0x1000, 0x2000), rows))
 
     def test_android_layout_oracle_replaces_only_the_architecture_prefix(self):
         project = pathlib.Path(__file__).resolve().parents[1]

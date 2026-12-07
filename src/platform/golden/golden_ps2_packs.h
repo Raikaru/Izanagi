@@ -45,6 +45,11 @@ int p4_golden_title_to_ps2(const uint8_t *in, size_t size, const uint8_t *base_a
 int p4_golden_fld_smap_to_ps2(const uint8_t *pak2, size_t size, uint8_t **out, size_t *out_size, char *reason, size_t capacity);
 /* model/pack/<name>.pac (PAK v2 {se, AMD}) -> the PS2 kind-1 archive {AMD, empty sound bank} that mdlCreateModelObjectFromResource reads (golden_ps2_packs.c). */
 int p4_golden_pac_to_ps2(const uint8_t *pak2, size_t size, uint8_t **out, size_t *out_size, char *reason, size_t capacity);
+/* battle/result/simple_w.arc (PAK v2) -> BATTLE/RESULT/BR_MSG.BIN: the two message banks as a PS2 kind-1 archive. */
+int p4_golden_br_msg_to_ps2(const uint8_t *pak2, size_t size, uint8_t **out, size_t *out_size, char *reason, size_t capacity);
+/* battle/result/simple_w.arc (summer: simple_s.arc; PAK v2 {result01x2.spr, chara_rslt_*x2.spr, two message banks}) -> BATTLE/RESULT/SIMPLE_W.BIN (SIMPLE_S.BIN): the three PS2 sprite packs (reslt1 / reslt02 /
+ * reslt03 or reslt04) with the PS2 sprite tables and Golden's glyph art resampled into the PS2 rectangles (golden_ps2_packs.c). */
+int p4_golden_result_simple_to_ps2(const uint8_t *pak2, size_t size, int summer, uint8_t **out, size_t *out_size, char *reason, size_t capacity);
 /* field/fld_effect.bin (three members) -> FIELD/FLD_EFFECT.BIN: the first two (byte-identical to the PS2 file). */
 int p4_golden_fld_effect_to_ps2(const uint8_t *in, size_t size, uint8_t **out, size_t *out_size, char *reason, size_t capacity);
 /* field/lmap_spr/l_map_NN.arc (PAK v2) -> FIELD/FLD_LMAP(NN+1).BIN: five area sprites with the textures decimated 2 x 2 (the PS2 member sizes). */
@@ -85,4 +90,9 @@ uint8_t *p4_golden_silent_adx(size_t *size);
 int p4_golden_pm_check(int kind, const uint8_t *data, size_t size, char *reason, size_t capacity);
 /* Golden's environment state resolver (see golden_ps2_packs.c); also declared in p4pc/golden_model_game.h for the FldEnvResolveState hook. */
 int32_t p4_golden_env_state(int32_t kind, int32_t state, int32_t cond, int32_t period, int flag_8a, int winter, int flag_f12, int32_t band_state);
+/* battle/result/shuffle.arc (PAK v2) -> BATTLE/RESULT/SHUFFLE_W.BIN / SHUFFLE_S.BIN (16 members by position: nine effects, three sprite packs with transparent PS2-shaped textures, three message banks, the card table);
+ * `empty_effects` (optional) = effects that had no buildable Golden counterpart. psc_basic.bin -> CARD/PSC_BASIC.BIN (ten PS2-shaped members); SF_TIME00.SPR = the transparent PS2-shaped title sprite pack. */
+int p4_golden_shuffle_to_ps2(const uint8_t *pak2, size_t size, uint8_t **out, size_t *out_size, unsigned *empty_effects, char *reason, size_t capacity);
+int p4_golden_psc_basic_to_ps2(const uint8_t *in, size_t size, uint8_t **out, size_t *out_size, char *reason, size_t capacity);
+int p4_golden_sf_time00_to_ps2(uint8_t **out, size_t *out_size);
 #endif

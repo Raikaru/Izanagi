@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "p4gl.h"
 #include "p4gl_gl.h"
 #include "p4gl_readback.h"
 #include "p4gl_rt.h"
@@ -107,6 +108,7 @@ int p4gl_readback_rgba(uint32_t w, uint32_t h, uint8_t *rgba)
         return -1;
     }
 
+    p4gl_im2d_flush();
     p4gl_glBindFramebuffer(GL_FRAMEBUFFER, p4gl_rb_framebuffer);
     p4gl_glReadPixels(0, 0, (GLsizei)w, (GLsizei)h, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
     err = p4gl_glGetError();

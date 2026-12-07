@@ -61,6 +61,11 @@ foreach(_p4_row IN LISTS _p4_limit_rows)
     if(NOT "${_p4_environment}" MATCHES "(^|;)P4PC_GATE_NAME=")
       set_property(TEST ${_p4_gate} APPEND PROPERTY ENVIRONMENT "P4PC_GATE_NAME=${_p4_gate}")
     endif()
+    # ...and the file itself: the game reads the rows from P4PC_GATE_LIMITS, which only the native Windows gate runner and the cloud GPU lane set, so on every other
+    # hardware host (a plain ctest in the container: an AMD GPU read scene_near_fog64 3.4532 against the llvmpipe 3.45 although its row says 3.47) the rows were never read.
+    if(NOT "${_p4_environment}" MATCHES "(^|;)P4PC_GATE_LIMITS=")
+      set_property(TEST ${_p4_gate} APPEND PROPERTY ENVIRONMENT "P4PC_GATE_LIMITS=${_p4_limits}")
+    endif()
   endif()
 endforeach()
 unset(_p4_limits)

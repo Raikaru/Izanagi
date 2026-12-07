@@ -21,7 +21,7 @@ void func_004d18d0(void) { unlocks++; }
 void func_004c54a8(void) { svm_locks++; }
 void func_004c54c0(void) { svm_unlocks++; }
 int32_t func_004e2360(const char *name) { return (int32_t)strlen(name); }
-int32_t func_004d3220(uint8_t *adxt) { return (int8_t)adxt[2]; }
+int8_t func_004d3220(uint8_t *adxt) { return (int8_t)adxt[2]; }
 uint32_t func_004d2d70(uint32_t stm) { return U32(P4_G2H(stm), 0x14); }
 void func_004f0e80(void (*f)(void *, const char *), void *o) { err_func = f; err_obj = o; }
 

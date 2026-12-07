@@ -24,8 +24,7 @@ typedef struct RwcVectorGlobals {
 _Static_assert(__builtin_offsetof(RwcVectorGlobals, multPoint) == 8, "vector providers follow two words");
 
 /* The vector module's bookkeeping (retail gp-relative 0x00764890). */
-extern RwcModuleInfo D_00764890;
-#define RWC_VECTOR RWC_MODULE_GLOBALS(RwcVectorGlobals, D_00764890)
+#define RWC_VECTOR RWC_MODULE_GLOBALS(RwcVectorGlobals, RWC_VECTOR_MODULE)
 
 #define RWC_ERR_ZERO_LENGTH 0x19
 
@@ -113,12 +112,12 @@ void *_rwVectorOpen(void *instance, RwInt32 offset, RwInt32 size)
     RwcVectorGlobals *g;
 
     (void)size;
-    D_00764890.globalsOffset = offset;
+    RWC_VECTOR_MODULE.globalsOffset = offset;
     g = RWC_VECTOR;
     g->reserved0 = 0;
     g->reserved1 = 0;
     _rwVectorSetMultFn(0, 0, 0, 0);
-    D_00764890.numInstances++;
+    RWC_VECTOR_MODULE.numInstances++;
     return instance;
 }
 
@@ -126,7 +125,7 @@ void *_rwVectorClose(void *instance, RwInt32 offset, RwInt32 size)
 {
     (void)offset;
     (void)size;
-    D_00764890.numInstances--;
+    RWC_VECTOR_MODULE.numInstances--;
     return instance;
 }
 

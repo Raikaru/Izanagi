@@ -360,9 +360,9 @@ def read_units(root):
 
 # config/rw_clean.json names, per subsystem, the RenderWare units a clean subsystem replaces ("units", decomp paths),
 # the port transcriptions it retires ("port_sources", port paths) and its clean sources ("sources", port paths under
-# src/rwclean). `gen_port.py units --rw-clean <ids>` selects subsystems and records the selection in the build directory;
-# the default build selects none and is unchanged. A clean source's `// FUN_` markers make it the only owner of those
-# retail addresses: the mirror strips the definitions at those markers from every other compiled unit.
+# src/rwclean). `gen_port.py units --rw-clean <ids>` selects subsystems and records the selection in the build directory
+# (CMake passes the policy's "default" list unless P4_RW_CLEAN says otherwise). A clean source's `// FUN_` markers make it
+# the only owner of those retail addresses: the mirror strips the definitions at those markers from every other compiled unit.
 RW_CLEAN_POLICY = ROOT / "config/rw_clean.json"
 RW_CLEAN_DIR = "src/rwclean"
 RW_CLEAN_STRIPPED = "stripped_units.txt"   # in the mirror's RW_CLEAN_DIR: units whose definitions a clean unit took over
@@ -377,6 +377,9 @@ def read_rw_clean_policy():
         for src in sub["sources"]:
             if not src.startswith(RW_CLEAN_DIR + "/") or not src.endswith(".c"):
                 die(f"{RW_CLEAN_POLICY}: {sid}: clean source {src} is not a .c file under {RW_CLEAN_DIR}/")
+    default = policy.get("default")
+    if not isinstance(default, list) or any(s not in policy["subsystems"] for s in default):
+        die(f"{RW_CLEAN_POLICY}: `default` must list known subsystems")
     return policy
 
 
@@ -431,6 +434,9 @@ def rw_clean_apply(stage, plan, compiled):
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(f.read_bytes().replace(b"\r\n", b"\n"))
     owned = rw_clean_owned(plan)
+    # The census baselines are the default selection's: only a subsystem outside it changes a unit's counts against them.
+    default = set(read_rw_clean_policy()["default"])
+    switched = set(rw_clean_owned(rw_clean_plan([s for s in plan["subsystems"] if s not in default])))
     stripped = 0
     touched = []
     for u in compiled:
@@ -441,13 +447,15 @@ def rw_clean_apply(stage, plan, compiled):
         hits = [mk for mk in MARKER_RE.finditer(text) if int(mk[1], 16) in owned]
         if not hits:
             continue
-        touched.append(u)
+        if any(int(mk[1], 16) in switched for mk in hits):
+            touched.append(u)
         for mk in reversed(hits):
             start = text.rfind("\n", 0, mk.start()) + 1
             end = line_end(text, mk.end())
             name = marker_definition_name(text, mk.end())
             if name is not None:
-                pattern = re.compile(r"^[ \t]*[A-Za-z_][\w \t*]*?\b" + re.escape(name) + r"\s*\(", re.M)
+                # (the name may open its line: the return type on the line before)
+                pattern = re.compile(r"^[ \t]*(?:[A-Za-z_][\w \t*]*?\b)?" + re.escape(name) + r"\s*\(", re.M)
                 body = next(((m.start(), definition_end(text, m.start())) for m in pattern.finditer(text, end)
                              if definition_end(text, m.start()) is not None), None)
                 if body is None:
@@ -456,8 +464,8 @@ def rw_clean_apply(stage, plan, compiled):
             text = text[:start] + text[end:]
             stripped += 1
         path.write_text(text, encoding="utf-8", errors="surrogateescape", newline="\n")
-    # The units this selection changed (the 64-bit census does not compare their rule counts while the switch is on; the
-    # baseline takes the switched counts when the subsystem becomes the default). Inside the mirror, so a cached mirror has it.
+    # The units a selection outside the default changed (the 64-bit census does not compare their rule counts then; the
+    # baseline takes the switched counts when the subsystem joins the default). Inside the mirror, so a cached mirror has it.
     (stage / RW_CLEAN_DIR / RW_CLEAN_STRIPPED).write_text("".join(u + "\n" for u in sorted(touched)), encoding="utf-8", newline="\n")
     return len(owned), stripped
 
@@ -471,14 +479,17 @@ def rw_clean_cmake(plan):
 
 
 def rw_clean_governed(plan):
-    """Every unit the switch governs, `<unit> active|inactive`: the census compares an active governed unit
-    only when its baseline has it, and ignores an inactive one (tools/port64/unit64.py --rw-clean-units)."""
-    policy = read_rw_clean_policy()["subsystems"]
+    """The units the switch governs, `<unit> active|inactive`: the census ignores an inactive one and compares an active
+    one only when its baseline has it (tools/port64/unit64.py --rw-clean-units). The baselines are the default selection's,
+    so the clean sources of a selected default subsystem are not listed: like any compiled unit, each needs its row."""
+    policy = read_rw_clean_policy()
+    default = set(policy["default"])
     rows = []
-    for sid, sub in policy.items():
+    for sid, sub in policy["subsystems"].items():
         on = sid in plan["subsystems"]
         rows += [f"{u}\t{'inactive' if on else 'active'}" for u in sub["units"]]
-        rows += [f"{u}\t{'active' if on else 'inactive'}" for u in sub["sources"]]
+        if not (on and sid in default):
+            rows += [f"{u}\t{'active' if on else 'inactive'}" for u in sub["sources"]]
     return "".join(r + "\n" for r in rows)
 
 
@@ -3273,6 +3284,56 @@ def externalize_retail_data(mirror):
     return count, files
 
 
+PLACED_STATIC_RE = re.compile(
+    r"^static[ \t]+(?!inline\b)(?P<decl>(?:const[ \t]+|volatile[ \t]+|unsigned[ \t]+|signed[ \t]+)*[A-Za-z_][\w \t\*]*?[ \t\*](?P<name>[A-Za-z_]\w*)(?:\[[^\]]*\])*)"
+    r"(?P<attrs>(?:[ \t]*__attribute__\(\([^;=]*?\)\))*)[ \t]*(?P<init>=)?")
+
+
+def externalize_placed_statics(mirror, placed):
+    """A file-local (`static`) definition of a name that config/port_symbols*.txt places as retail data (`placed`: {name: address}) is a second copy of the retail word: code that
+    reaches the word by its address (a translated function, an override, the 64-bit rewrite's P4_GDATA) and the decomp's own C see two objects, and a write through one is never
+    read through the other (public issue 23: the fade colour and the rumble state). The definition becomes an `extern` declaration (its initial value is the retail image's, and an alignment attribute has nothing to align), and
+    the tables step defines the name at its address, so there is one object. A name that is `static` in several units is several variables: refused, place it by hand.
+    `tools/commented_statics.py` lists the statics whose comment names their address. -> (definitions made extern, files changed)."""
+    found = {}
+    texts = {}
+    for path in sorted((mirror / "src").rglob("*.c")):
+        text = path.read_text(encoding="utf-8", errors="surrogateescape")
+        if not any(n in text for n in placed):
+            continue
+        out, changed = [], 0
+        lines = text.split("\n")
+        i = 0
+        while i < len(lines):
+            line = lines[i]
+            m = PLACED_STATIC_RE.match(line) if line.startswith("static") else None
+            if m and m.group("name") in placed and "(" not in re.sub(r"__attribute__\(\(.*?\)\)", "", line.split("=", 1)[0]):
+                j, depth = i, 0
+                while j < len(lines):
+                    code = re.sub(r"//.*$", "", lines[j])
+                    depth += code.count("{") - code.count("}")
+                    if depth <= 0 and ";" in code:
+                        break
+                    j += 1
+                if j < len(lines):
+                    found.setdefault(m.group("name"), []).append(path)
+                    out.append(f"extern {m.group('decl')};   /* placed static: retail data at 0x{placed[m.group('name')]:08x} (config/port_symbols*.txt) */")
+                    changed += 1
+                    i = j + 1
+                    continue
+            out.append(line)
+            i += 1
+        if changed:
+            texts[path] = "\n".join(out)
+    many = {n: ps for n, ps in found.items() if len(ps) > 1}
+    if many:
+        die("a placed name is `static` in several units (several variables: place each by hand): "
+            + "; ".join(f"{n} in {', '.join(str(p.relative_to(mirror)) for p in ps)}" for n, ps in sorted(many.items())))
+    for path, text in texts.items():
+        path.write_text(text, encoding="utf-8", errors="surrogateescape")
+    return sum(len(ps) for ps in found.values()), len(texts)
+
+
 # The decomp calls `kwlnTaskGetWork()` with no argument where retail passes the task handle the
 # function itself received: $a0 is still live, so the call needs no explicit argument on the PS2. On
 # the host an empty argument list passes nothing. The pass hands the call the function's first integer
@@ -3907,6 +3968,8 @@ def generate_mirror(a):
     print(f"gen_port: mirror: hoisted {hoisted} block-scope prototypes to file scope in {hoist_files} files")
     ext, ext_files = contracts.run(externalize_retail_data, stage)
     print(f"gen_port: mirror: made {ext} definitions of retail-addressed names extern in {ext_files} files")
+    placed, placed_files = contracts.run(externalize_placed_statics, stage, {n: a for n, (a, k) in read_port_symbols().items() if k == "data"})
+    print(f"gen_port: mirror: made {placed} file-local definitions of port-placed retail data one object at its retail address in {placed_files} files")
     renamed, renamed_files = contracts.run(rename_conflicting_data_declarations, stage)
     print(f"gen_port: mirror: aliased {renamed} data declarations whose type disagrees with another in {renamed_files} files")
     forwarded, forwarded_files = contracts.run(forward_declare_prototype_structs, stage)
@@ -4147,6 +4210,14 @@ def place_undefined(name, reloc_types, syms):
     return None, "referenced as data or address with no placement"
 
 
+def code_address_as_function(kind, value, fn_starts):
+    """The address of retail code taken by name is the function (or its trap), not data, in every build. The decomp's symbol lists type some code as data
+    (`formationUpdate = 0x002b8c00; // type:data`), and `packet->updateFunc = formationUpdate;` is no call, so no relocation says "function": placed as data the name is the
+    guest number, and a pointer to it jumps into the retail MIPS bytes (on the i386 build the number is a host address, on the 64-bit builds it is not even that).
+    -> the kind the name is placed with."""
+    return "trap" if kind == "data" and value in fn_starts else kind
+
+
 def host_names(paths):
     """Names the host libraries export. The port never stubs these. Linux: the dynamic symbols
     of the shared libraries. Windows: the symbols the UCRT/mingw-w64 libraries, the compiler
@@ -4227,7 +4298,11 @@ def retail_function_names(decomp, build, *, staged_texts=None):
 
 
 def pointer_word_rows(data, base):
-    """(word address, pointer value or None, inside a C string literal)."""
+    """(word address, pointer value or None, inside a C string literal).
+
+    A word inside a printable run keeps its value when the four bytes before it are not text themselves: a callback address such as 0x004E2B70 reads `p+N` and a NUL,
+    and the byte before it (the high byte of the previous word) can be printable too, which makes the regular expression below call the pair a string. Only the tail of a
+    longer text has its value dropped."""
     # A retail code address is 24-bit, so a callback alone can resemble at most
     # three printable bytes followed by NUL. Longer terminated runs are text.
     # A string tail can therefore have the same bit pattern as a code address.
@@ -4242,14 +4317,16 @@ def pointer_word_rows(data, base):
         if not value & 3 and any(lo <= value < hi for lo, hi in CODE_RANGES):
             va = base + offset
             in_string = va in string_words
-            rows.append((va, None if in_string else value, in_string))
+            if in_string and offset >= 4 and all(0x20 <= b < 0x7F for b in data[offset - 4:offset]):
+                value = None            # the tail of a longer text
+            rows.append((va, value, in_string))
     return rows
 
 
 def function_pointer_words(rows, starts):
-    """Yield known function pointers; exclude string literals on both pointer widths."""
+    """Yield known function pointers; exclude the words of string literals on both pointer widths (a word that only looks like a string keeps its value: pointer_word_rows)."""
     for va, value, in_string in rows:
-        if not in_string and value in starts:
+        if value is not None and value in starts:
             yield va, value
 
 
@@ -4272,12 +4349,13 @@ def scan_fnptr_words(retail):
 
 def write_fnptr_words(path, sha, image, rows):
     lines = ["# Function-pointer words of the retail SLUS_217.82: every word of tools/gen_port.py's DATA_RANGES whose value is a",
-             "# code address (CODE_RANGES), as `<word address> <value>`. String-literal words use `<word address> s` only.",
+             "# code address (CODE_RANGES), as `<word address> <value>`. A word inside a string literal is `<word address> s` (the tail of a text: no value) or",
+             "# `<word address> s <value>` (it only looks like text: a callback whose address reads as three printable bytes and a NUL).",
              "# The tables step reads this address map without the ELF and verifies it against the ELF when one is given.",
              "# Regenerate: python tools/gen_port.py fnptr-words --retail SLUS_217.82 --out config/retail_fnptr_words.txt",
              f"sha256 {sha}",
              f"image {image[0]:08x} {image[1]:08x}"]
-    lines += [f"{va:08x} s" if in_string else f"{va:08x} {value:08x}" for va, value, in_string in rows]
+    lines += [(f"{va:08x} s {value:08x}" if value is not None else f"{va:08x} s") if in_string else f"{va:08x} {value:08x}" for va, value, in_string in rows]
     Path(path).write_text("\n".join(lines) + "\n", encoding="ascii", newline="\n")
 
 
@@ -4293,12 +4371,14 @@ def read_fnptr_words(path):
         elif parts[0] == "image":
             image = (int(parts[1], 16), int(parts[2], 16))
         else:
-            if len(parts) == 2 and parts[1] == "s":
+            if len(parts) == 3 and parts[1] == "s":
+                rows.append((int(parts[0], 16), int(parts[2], 16), True))
+            elif len(parts) == 2 and parts[1] == "s":
                 rows.append((int(parts[0], 16), None, True))
             elif len(parts) == 2:
                 rows.append((int(parts[0], 16), int(parts[1], 16), False))
             else:
-                die(f"{path}: expected <address> <value> or <address> s, without string bytes")
+                die(f"{path}: expected <address> <value>, <address> s or <address> s <value>, without string bytes")
     if not sha or not image or not rows:
         die(f"{path} is incomplete: regenerate it with gen_port.py fnptr-words")
     return sha, image, rows
@@ -4531,8 +4611,7 @@ def cmd_tables(a):
             continue
         rk = kinds.get(name, set())
         kind, value = place_undefined(name, rk, syms)
-        if a.ptr64 and kind == "data" and value in fn_starts:
-            kind = "trap"        # the address of retail code taken by name: the function (or its trap), not data
+        kind = code_address_as_function(kind, value, fn_starts)
         if kind is None:
             unplaced.append((name, value, rk))
         elif kind == "data" and not (image_lo <= value < image_hi):

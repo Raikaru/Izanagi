@@ -107,6 +107,10 @@ static int prepare_fusion(void)
             expected.category_mask != (1u << (actor + 4)) || !row->models_registered ||
             row->right_model_id != anchor ||
             row->left_model_id != (actor == 2 ? anchor + 1000u : P4_ITEM_MODEL_NONE);
+        /* Forged rows are never shop stock: gate 0 requires the row's own ID at quantity 255, which no item state
+         * byte reaches, so selling materials at Daidara can never craft one (public issue 28). */
+        if (!(row->requirements_mask & 1u) || row->requirements[0].item_id != id || row->requirements[0].quantity != 255u)
+            mismatch = 1;
         if (value) expected.value = (uint16_t)value;
         if (element) expected.element = (uint16_t)element;
         if (hit) expected.secondary_value = 99;
@@ -117,10 +121,18 @@ static int prepare_fusion(void)
         assert(!strcmp(text.owner, "p4pc.fusion-arts") && text.size == strlen(name) + 1 && !memcmp(text.bytes, name, text.size));
         assert(p4_game_tables_text_definition_find(builder.descriptions, P4_TEXT_ITEM, id, P4_TEXT_DESCRIPTION, &text) == P4_TABLE_OK);
         assert(!strcmp(text.owner, "p4pc.fusion-arts") && text.size > 1);
+        /* Info boxes never wrap: at most two lines of 24 printable characters joined by the native newline
+         * (public issue 25: a one-line description ran out of the Camp Equip box). */
+        unsigned lines = 1, columns = 0;
+        for (size_t i = 0; i + 1 < text.size; ++i) {
+            if (text.bytes[i] == 0x0a) { ++lines; columns = 0; continue; }
+            assert(text.bytes[i] >= 0x20 && text.bytes[i] < 0x7f && ++columns <= 24u);
+        }
+        assert(lines <= 2u && text.bytes[text.size - 1] == 0);
         ++count;
     }
     assert(!ferror(catalog) && !fclose(catalog) && count == 910);
-    if (!strcmp(fusion_mode, "wrong-anchor") || !strcmp(fusion_mode, "wrong-family")) assert(mismatches);
+    if (!strcmp(fusion_mode, "wrong-anchor") || !strcmp(fusion_mode, "wrong-family") || !strcmp(fusion_mode, "ungated")) assert(mismatches);
     else assert(!strcmp(fusion_mode, "good") && !mismatches);
     p4_game_tables_items_ui_destroy(ui);
     return 0;

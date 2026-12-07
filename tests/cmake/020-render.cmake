@@ -23,10 +23,22 @@ add_executable(alpha_pass_cull_test alpha_pass_cull_test.c)
 target_include_directories(alpha_pass_cull_test PRIVATE "${CMAKE_SOURCE_DIR}/src/render")
 target_link_libraries(alpha_pass_cull_test m)
 add_test(NAME alpha_pass_cull COMMAND alpha_pass_cull_test)
+add_executable(date_rect_test date_rect_test.c)
+target_include_directories(date_rect_test PRIVATE "${CMAKE_SOURCE_DIR}/src/render")
+target_link_libraries(date_rect_test m)
+add_test(NAME date_rect COMMAND date_rect_test)
 add_executable(skin_simd_test skin_simd_test.c)
 target_include_directories(skin_simd_test PRIVATE "${CMAKE_SOURCE_DIR}/include" "${CMAKE_SOURCE_DIR}/src/render")
 target_link_libraries(skin_simd_test m)
 add_test(NAME skin_simd COMMAND skin_simd_test)
+add_executable(rwc_vu0_fast_test rwc_vu0_fast_test.c)
+target_include_directories(rwc_vu0_fast_test PRIVATE "${CMAKE_SOURCE_DIR}/include" "${CMAKE_SOURCE_DIR}/src")
+target_link_libraries(rwc_vu0_fast_test m)
+add_test(NAME rwc_vu0_fast COMMAND rwc_vu0_fast_test)
+add_executable(skin_bounds_test skin_bounds_test.c)
+target_include_directories(skin_bounds_test PRIVATE "${CMAKE_SOURCE_DIR}/include" "${CMAKE_SOURCE_DIR}/src/render")
+target_link_libraries(skin_bounds_test m)
+add_test(NAME skin_bounds COMMAND skin_bounds_test)
 add_executable(program_cache_test program_cache_test.c)
 target_include_directories(program_cache_test PRIVATE "${CMAKE_SOURCE_DIR}/src/render")
 add_test(NAME program_cache COMMAND program_cache_test)
@@ -110,8 +122,11 @@ set_tests_properties(render_smoke PROPERTIES SKIP_RETURN_CODE 77 LABELS gl)
 add_test(NAME render_smoke_gl33 COMMAND "${CMAKE_COMMAND}" -E env P4PC_GL_API=gl $<TARGET_FILE:render_smoke> "${CMAKE_BINARY_DIR}/render_smoke_gl33.png")
 add_test(NAME render_smoke_es30 COMMAND "${CMAKE_COMMAND}" -E env P4PC_GL_API=gles MESA_GLES_VERSION_OVERRIDE=3.0 P4PC_GLES_BORDER=shader
   $<TARGET_FILE:render_smoke> "${CMAKE_BINARY_DIR}/render_smoke_es30.png")
+# The exact GS blend (video.exact_blend) reads the frame buffer in the fragment shader where the context has GL_EXT_shader_framebuffer_fetch (Mesa's llvmpipe, Adreno);
+# this run holds it to the copy of the pixels a draw covers that every other context uses, and the same blend checks must come out the same.
+add_test(NAME render_smoke_nofetch COMMAND "${CMAKE_COMMAND}" -E env P4PC_BLEND_FETCH=0 $<TARGET_FILE:render_smoke> "${CMAKE_BINARY_DIR}/render_smoke_nofetch.png")
 add_test(NAME render_smoke_rt COMMAND "${CMAKE_COMMAND}" -E env P4PC_RENDER_THREAD=1 $<TARGET_FILE:render_smoke> "${CMAKE_BINARY_DIR}/render_smoke_rt.png")
-set_tests_properties(render_smoke_gl33 render_smoke_es30 render_smoke_rt PROPERTIES SKIP_RETURN_CODE 77 LABELS gl)
+set_tests_properties(render_smoke_gl33 render_smoke_es30 render_smoke_nofetch render_smoke_rt PROPERTIES SKIP_RETURN_CODE 77 LABELS gl)
 add_test(NAME renderer_reference_scope COMMAND "${P4_PYTHON}"
   "${CMAKE_CURRENT_SOURCE_DIR}/renderer_scope_test.py"
   $<TARGET_FILE:render_smoke> "${CMAKE_BINARY_DIR}/renderer_reference_scope.png")
@@ -140,9 +155,9 @@ p4_ps2_exe(settings_render)
 add_test(NAME settings_render COMMAND settings_render "${CMAKE_BINARY_DIR}/settings_render")
 set_tests_properties(settings_render PROPERTIES SKIP_RETURN_CODE 77 LABELS gl TIMEOUT 120)
 
-# The sky driver's VU0 matrix and vector multiplies the GL device installs into RenderWare's engine slots (src/platform/rw_skytran.c),
-# production objects against the unchanged retail instructions in the R5900 interpreter, 2000 deterministic cases each: every guest byte
-# and every VU0 register the routine leaves equal (tests/sky_vector_vu0_test.c).
+# The sky driver's VU0 matrix and vector multiplies the GL device installs into RenderWare's engine slots (src/rwclean/rwc_vu0.c by default,
+# src/platform/rw_skytran.c with P4_RW_CLEAN=none), production objects against the unchanged retail instructions in the R5900 interpreter,
+# 2000 deterministic cases each: every guest byte and every VU0 register the routine leaves equal (tests/sky_vector_vu0_test.c).
 add_executable(sky_vector_vu0_test sky_vector_vu0_test.c "${P4_TABLES}"
   "${CMAKE_SOURCE_DIR}/tools/mipsdiff/r5900.c"
   $<TARGET_OBJECTS:p4decomp> $<TARGET_OBJECTS:p4port> $<TARGET_OBJECTS:p4portee>)
@@ -156,3 +171,6 @@ set_tests_properties(sky_vector_vu0 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 add_executable(cell_index_test cell_index_test.c)
 target_link_libraries(cell_index_test m)
 add_test(NAME cell_index COMMAND cell_index_test)
+add_executable(rwc_matrix_stream_test rwc_matrix_stream_test.c "${CMAKE_SOURCE_DIR}/src/rwclean/rwc_matrix_stream.c")
+target_include_directories(rwc_matrix_stream_test PRIVATE "${CMAKE_SOURCE_DIR}/include" "${CMAKE_SOURCE_DIR}/src")
+add_test(NAME rwc_matrix_stream COMMAND rwc_matrix_stream_test)

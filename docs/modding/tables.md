@@ -736,6 +736,19 @@ ships its name, property, element and price:
 | `available` | +38, `month,day` (signed i8) |
 | `moon-gates` | +3C, +40, `first,second` (u32) |
 
+A derived weapon also inherits its anchor's moon-gate words (`+3C`, `+40`), the
+materials Daidara asks for: selling those materials would then craft the derived
+row along with its anchor. A row that is not shop stock (a forged or reward
+weapon) overrides `moon-gates`, or states `require0-id`/`require0-quantity`
+with its own ID at quantity 255: a requirement on an item's own state byte is
+never met (the shop crafts a row only while that byte is 0, and only the shop
+sets it), so the row is never listed or crafted. Fusion Arts' forged weapons do
+this (`tools/mods/fusion_arts_forge.py`).
+
+A description has no automatic wrap in the Camp, shop and Equip info boxes:
+author explicit lines with the native newline byte (`0a`) inside the box's
+width (Camp Equip: two lines of about 24 glyphs).
+
 `kind` and `flags` always stay the anchor's. The anchor must be a retail item
 (below 1536); a row has `metadata` or `derive`, never both. A derived weapon
 without `right-model` binds the anchor's own native type-7 keys (right =

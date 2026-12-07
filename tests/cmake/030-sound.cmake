@@ -7,7 +7,7 @@ add_test(NAME vag COMMAND vag_test)
 # issues them: a synthetic bank always, the disc's spu/test bank when P4PC_ISO is set.
 add_executable(sdr_test sdr_test.c "${CMAKE_SOURCE_DIR}/src/platform/sound/ps2_sndcom.c"
   "${CMAKE_SOURCE_DIR}/src/platform/sound/sdr.c" "${CMAKE_SOURCE_DIR}/src/platform/sound/sdr_mem.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/sound/spu_pitch.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/sound/spu_pitch.c" "${CMAKE_SOURCE_DIR}/src/platform/sound/hsyn_se.c"
   "${CMAKE_SOURCE_DIR}/src/platform/sound/hd_bank.c" "${CMAKE_SOURCE_DIR}/src/platform/sound/vag.c"
   "${CMAKE_SOURCE_DIR}/src/platform/sound/p4snd_mixer.c" "${CMAKE_SOURCE_DIR}/src/platform/sound/p4snd_reverb.c" "${CMAKE_SOURCE_DIR}/src/platform/files/vfs.c"
   "${CMAKE_SOURCE_DIR}/src/platform/files/iso9660.c" "${CMAKE_SOURCE_DIR}/src/platform/gport.c" "${CMAKE_SOURCE_DIR}/src/platform/guest.c" "${P4_OS_SRC}")

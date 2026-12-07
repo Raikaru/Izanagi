@@ -262,3 +262,61 @@ done:
     p4pc_fpu_host_leave(csr);
     return result;
 }
+
+/* ---- Shuffle Time card faces (docs/golden_mode/specs/re/shuffle-time-golden-vs-ps2.md section 4): Golden's card textures resampled into the PS2 card files ---------------------------------------------------- */
+
+/* One decoded source pixel (RGBA, alpha 0..0x80 like the PS2) of a Golden TMX0: RGBA32 (kind 0) or 8-bit with the CSM1 clut (kind 0x13). */
+static int card_pixel(const uint8_t *t, unsigned w, const uint8_t pal[256][4], unsigned x, unsigned y, uint8_t px[4])
+{
+    const uint8_t *p;
+    if (t[0x16] == 0) p = t + TMX_HEADER + 4 * ((size_t)y * w + x);
+    else p = pal[t[TMX_HEADER + 1024 + (size_t)y * w + x]];
+    px[0] = p[0]; px[1] = p[1]; px[2] = p[2]; px[3] = p[3] > ALPHA_OPAQUE ? ALPHA_OPAQUE : p[3];
+    return 0;
+}
+/* Box-filter (integer, premultiplied) the source rectangle src = {x0, y0, x1, y1} of the Golden TMX0 into the rectangle dst of a dw x dh canvas (everything else transparent), quantised to the PS2 8-bit TMX0. */
+int p4_golden_card_to_ps2(const uint8_t *tmx, size_t size, const int src[4], unsigned dw, unsigned dh, const int dst[4], uint8_t **out, size_t *out_size, char *reason, size_t capacity)
+{
+    if (out) *out = NULL;
+    if (out_size) *out_size = 0;
+    if (!tmx || !src || !dst || !out || !out_size || !dw || !dh || dw > 512 || dh > 512) return refuse(reason, capacity, "card: no input or output");
+    if (size < TMX_HEADER || memcmp(tmx + 8, "TMX0", 4)) return refuse(reason, capacity, "card: not a TMX0");
+    const unsigned w = rd16(tmx + 0x12), h = rd16(tmx + 0x14), kind = tmx[0x16];
+    if ((kind != 0 && kind != 0x13) || !w || !h || size != (kind == 0 ? TMX_HEADER + (size_t)4 * w * h : TMX_HEADER + 1024 + (size_t)w * h)) return refuse(reason, capacity, "card: not a whole RGBA32 or 8-bit image");
+    if (src[0] < 0 || src[1] < 0 || src[2] <= src[0] || src[3] <= src[1] || (unsigned)src[2] > w || (unsigned)src[3] > h || dst[0] < 0 || dst[1] < 0 || dst[2] <= dst[0] || dst[3] <= dst[1] || (unsigned)dst[2] > dw || (unsigned)dst[3] > dh)
+        return refuse(reason, capacity, "card: rectangle outside the image");
+    uint8_t pal[256][4];
+    if (kind == 0x13)
+        for (unsigned i = 0; i < 256; ++i) memcpy(pal[i], tmx + TMX_HEADER + 4 * clut_swizzle(i), 4);   /* the clut is stored in CSM1 order: the swizzle is its own inverse */
+    Px *canvas = calloc((size_t)dw * dh, sizeof *canvas);
+    if (!canvas) return refuse(reason, capacity, "out of memory");
+    const unsigned sw = (unsigned)(src[2] - src[0]), sh = (unsigned)(src[3] - src[1]), ow = (unsigned)(dst[2] - dst[0]), oh = (unsigned)(dst[3] - dst[1]);
+    for (unsigned oy = 0; oy < oh; ++oy) {
+        unsigned y0 = (unsigned)src[1] + oy * sh / oh, y1 = (unsigned)src[1] + (oy + 1) * sh / oh;
+        if (y1 <= y0) y1 = y0 + 1;
+        for (unsigned ox = 0; ox < ow; ++ox) {
+            unsigned x0 = (unsigned)src[0] + ox * sw / ow, x1 = (unsigned)src[0] + (ox + 1) * sw / ow;
+            uint64_t sa = 0, sr = 0, sg = 0, sb = 0;
+            unsigned n = 0;
+            if (x1 <= x0) x1 = x0 + 1;
+            for (unsigned y = y0; y < y1 && y < h; ++y)
+                for (unsigned x = x0; x < x1 && x < w; ++x) {
+                    uint8_t p[4];
+                    card_pixel(tmx, w, pal, x, y, p);
+                    sa += p[3]; sr += (uint64_t)p[0] * p[3]; sg += (uint64_t)p[1] * p[3]; sb += (uint64_t)p[2] * p[3];
+                    ++n;
+                }
+            Px *o = &canvas[(size_t)(dst[1] + (int)oy) * dw + (size_t)(dst[0] + (int)ox)];
+            if (!sa || !n) continue;
+            o->r = (uint8_t)((sr + sa / 2) / sa); o->g = (uint8_t)((sg + sa / 2) / sa); o->b = (uint8_t)((sb + sa / 2) / sa);
+            o->a = (uint8_t)((sa + n / 2) / n);
+        }
+    }
+    const size_t total = TMX_HEADER + 1024 + (size_t)dw * dh;
+    uint8_t *file = calloc(1, total);
+    if (!file) { free(canvas); return refuse(reason, capacity, "out of memory"); }
+    if (write_tmx8(canvas, (int)dw, (int)dh, file, reason, capacity)) { free(canvas); free(file); return -1; }
+    free(canvas);
+    *out = file; *out_size = total;
+    return 0;
+}

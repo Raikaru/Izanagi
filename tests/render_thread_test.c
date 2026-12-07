@@ -191,7 +191,7 @@ static void install_fakes(void)
     /* the remaining entry points: harmless no-ops (a call through a null pointer would end the test, which is the finding) */
 #define NOP(name) p4gl_gl##name = (void *)fNothing
     NOP(GetString); NOP(GetStringi); NOP(CopyTexSubImage2D); NOP(ActiveTexture); NOP(TexParameteri); NOP(ClearColor); NOP(Flush);
-    NOP(Enable); NOP(Disable); NOP(BlendFunc); NOP(BindVertexArray); NOP(BindBuffer); NOP(EnableVertexAttribArray); NOP(VertexAttribDivisor);
+    NOP(Enable); NOP(Disable); NOP(BlendFunc); NOP(BindVertexArray); NOP(BindBuffer); NOP(BindBufferBase); NOP(EnableVertexAttribArray); NOP(VertexAttribDivisor);
     NOP(DeleteShader); NOP(ShaderSource); NOP(CompileShader); NOP(GetShaderInfoLog); NOP(DeleteProgram); NOP(AttachShader); NOP(LinkProgram);
     NOP(GetProgramiv); NOP(UseProgram); NOP(Uniform2f); NOP(Uniform1i); NOP(Uniform1f); NOP(DrawArraysInstanced); NOP(DeleteBuffers);
     NOP(DepthFunc); NOP(DepthMask); NOP(CullFace); NOP(BlitFramebuffer); NOP(FrontFace); NOP(ColorMask); NOP(BlendEquation); NOP(BlendFuncSeparate);

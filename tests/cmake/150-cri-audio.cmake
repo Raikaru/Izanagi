@@ -169,6 +169,16 @@ target_compile_definitions(sebank_test PRIVATE ${P4_PORT_DEFINES})
 target_link_libraries(sebank_test m)
 add_test(NAME sebank COMMAND sebank_test)
 set_tests_properties(sebank PROPERTIES SKIP_RETURN_CODE 77)
+# The SE voice (units, ramp, pitch and volume registers) against the registers of the retail synthesizer module:
+# synthetic tones always, the disc's bse and comse tones when P4PC_ISO names the image (tests/hsyn_se_test.c).
+add_executable(hsyn_se_test hsyn_se_test.c "${CMAKE_SOURCE_DIR}/src/platform/sound/hsyn_se.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/sound/spu_pitch.c" "${CMAKE_SOURCE_DIR}/src/platform/sound/hd_bank.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/files/vfs.c" "${CMAKE_SOURCE_DIR}/src/platform/files/iso9660.c" "${P4_OS_SRC}")
+target_include_directories(hsyn_se_test PRIVATE "${CMAKE_SOURCE_DIR}/include"
+  "${CMAKE_SOURCE_DIR}/src/platform/sound" "${CMAKE_SOURCE_DIR}/src/platform/files" "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_definitions(hsyn_se_test PRIVATE ${P4_PORT_DEFINES})
+target_link_libraries(hsyn_se_test m)
+add_test(NAME hsyn_se COMMAND hsyn_se_test)
 
 # CRI ACS server and fader (src/cri/acs.c): call order of ACSSVR_Init/Finish and the fader levels,
 # against recording stubs for the retail callees.

@@ -156,8 +156,10 @@ static void chunk_head(uint8_t *p, const char type[4], uint32_t size)
 
 /* .hd with one VAG at .bd offset 0 (rate 48000) and one tone: volume 127, centre, ADSR 0x80ff /
  * 0x5fc0 */
-static uint8_t tone_mix = 0x03; /* byte 19 of the tone: dry left and right */
-static int8_t tone_key, tone_fine; /* bytes 11 and 12: pitch in semitones and 1/128 semitone */
+static uint8_t tone_mix = 0x03; /* byte 13 of the tone: dry left and right */
+static int8_t tone_key, tone_fine; /* bytes 5 and 6: pitch in semitones and 1/128 semitone */
+static uint16_t tone_adsr2 = 0x5fc0; /* ADSR2 of the tone (release mode 0, shift 0: an instant release) */
+static int tone_unit;            /* 1: the tone's unit A is a square wave (byte 0x12), 100 ms period, +1 octave range (see test_unit) */
 
 static uint32_t make_hd(uint8_t *hd, uint32_t bd_size)
 {
@@ -166,7 +168,7 @@ static uint32_t make_hd(uint8_t *hd, uint32_t bd_size)
     memset(hd, 0, 0x100);
     chunk_head(hd, "Vers", 0x10);
     chunk_head(hd + 0x10, "Head", 0x40);
-    put32(hd + 0x1c, 0xbc);
+    put32(hd + 0x1c, 0xc2);
     put32(hd + 0x20, bd_size);
     put32(hd + 0x24, 0xffffffffu);
     put32(hd + 0x28, 0xffffffffu);
@@ -179,23 +181,32 @@ static uint32_t make_hd(uint8_t *hd, uint32_t bd_size)
     put32(hd + 0x50 + 0x14, 0);        /* VAG offset */
     hd[0x50 + 0x18] = 48000 & 255;     /* rate */
     hd[0x50 + 0x19] = 48000 >> 8;
-    chunk_head(hd + 0x6c, "Setb", 0x50);
+    chunk_head(hd + 0x6c, "Setb", 0x56);
     put32(hd + 0x6c + 0x0c, 0);
     put32(hd + 0x6c + 0x10, 0x14);
     put32(hd + 0x6c + 0x14, 0);        /* one set */
     put32(hd + 0x6c + 0x18, 0x1c);
-    t = hd + 0x6c + 0x1c + 2;          /* the set's first tone */
-    t[6] = 0;                          /* VAG 0 */
-    t[9] = 127;
-    t[10] = 64;
-    t[11] = (uint8_t)tone_key;
-    t[12] = (uint8_t)tone_fine;
-    t[19] = tone_mix;
-    t[20] = 0xff;                      /* ADSR1 0x80ff */
-    t[21] = 0x80;
-    t[22] = 0xc0;                      /* ADSR2 0x5fc0 */
-    t[23] = 0x5f;
-    return 0xbc;
+    put32(hd + 0x6c + 0x1c, 8);        /* the set: tones at +8, 50 bytes each, notes 0..0 */
+    hd[0x6c + 0x1c + 4] = 50;
+    t = hd + 0x6c + 0x1c + 8;          /* the set's first tone */
+    t[0] = 0;                          /* VAG 0 */
+    t[3] = 127;
+    t[4] = 64;
+    t[5] = (uint8_t)tone_key;
+    t[6] = (uint8_t)tone_fine;
+    t[12] = 1;                         /* the disc's tones all have this bit: the pan folds */
+    t[13] = tone_mix;
+    if (tone_unit) {
+        t[0x12] = 4;                   /* unit A: square */
+        t[0x18] = 100;                 /* period 100 ms */
+        t[0x1d] = 6;                   /* pitch range up 0x0600 = an octave, down 0 */
+        t[0x31] = 1;                   /* unit A starts at key on */
+    }
+    t[14] = 0xff;                      /* ADSR1 0x80ff */
+    t[15] = 0x80;
+    t[16] = (uint8_t)(tone_adsr2 & 255); /* ADSR2, 0x5fc0 unless a test sets it */
+    t[17] = (uint8_t)(tone_adsr2 >> 8);
+    return 0xc2;
 }
 
 /* .sq: one set, one sequence: note on set 0 tone 0 velocity 127 at 0, note off 50 ms later */
@@ -607,6 +618,82 @@ static void test_ramp(void)
     stop_events(h);
 }
 
+/* A tone's unit A (here a square wave of 100 ms with an octave of pitch range) moves the pitch of the note: the
+ * module's 240 Hz tick runs it, so each half period is 12 ticks (50 ms): the first half the tone's own pitch, the second
+ * an octave up, and so on. */
+static void test_unit(void)
+{
+    uint8_t bd[64];
+    static const uint8_t ev[] = {
+        0x00, 0x90, 0x00, 0x00, 0x7f,
+        0x82, 0x2c, 0xa0, 0x00, 0x00, 0x00, /* note off after 300 ms */
+        0x00, 0xff,
+    };
+    int32_t h[4];
+    int play;
+    double f0, f1, f2;
+
+    fprintf(stderr, "sdr_test: tone unit\n");
+    make_bd_square(bd);
+    tone_unit = 1;
+    play = start_events(bd, 64, ev, sizeof ev, h);
+    tone_unit = 0;
+    if (play < 0) {
+        return;
+    }
+    render_rms(10);
+    f0 = render_crossings(30); /* 10..40 ms: first half period */
+    render_rms(20);
+    f1 = render_crossings(30); /* 60..90 ms: second half period, an octave up */
+    render_rms(20);
+    f2 = render_crossings(30); /* 110..140 ms: the next first half */
+    fprintf(stderr, "sdr_test: crossings per second %.0f, %.0f, %.0f\n", f0, f1, f2);
+    if (f0 < 2500.0 || f0 > 4400.0) {
+        fail("unit: unexpected base frequency");
+    }
+    if (f1 < f0 * 1.8 || f1 > f0 * 2.2) {
+        fail("unit: the second half of the period is not an octave up");
+    }
+    if (f2 < f0 * 0.9 || f2 > f0 * 1.1) {
+        fail("unit: the next period does not start at the tone's own pitch");
+    }
+    stop_events(h);
+}
+
+/* The SPU2's release mode 0 is linear: a release of shift 13 (0.34 s) is a straight fall to zero, so 50 ms windows
+ * 75 ms and 125 ms into it have levels near 0.78 and 0.63 (an exponential fall that reached -60 dB at 0.34 s would
+ * give 0.22 and 0.08). */
+static void test_release_shape(void)
+{
+    uint8_t bd[64];
+    static const uint8_t ev[] = {
+        0x00, 0x90, 0x00, 0x00, 0x7f,
+        0x64, 0xa0, 0x00, 0x00, 0x00, /* note off after 100 ms */
+        0x00, 0xff,
+    };
+    int32_t h[4];
+    int play;
+    double a, b;
+
+    fprintf(stderr, "sdr_test: release shape%s", "\n");
+    make_bd_square(bd);
+    tone_adsr2 = 0x5fcd;
+    play = start_events(bd, 64, ev, sizeof ev, h);
+    tone_adsr2 = 0x5fc0;
+    if (play < 0) {
+        return;
+    }
+    render_rms(100);
+    render_rms(50);
+    a = render_rms(50);
+    b = render_rms(50);
+    fprintf(stderr, "sdr_test: release windows rms %.4f %.4f ratio %.2f%s", a, b, b / a, "\n");
+    if (a < 0.01 || b / a < 0.7 || b / a > 0.9) {
+        fail("release: the fall is not linear");
+    }
+    stop_events(h);
+}
+
 /* A routed note must leave a decaying tail, while dry-only routing must not.
  * The private ISO witness reuses these same audio assertions with the actual
  * room registers; the public fixture supplies its own synthetic network. */
@@ -871,6 +958,8 @@ int main(int argc, char **argv)
     test_loop();
     test_loop_marker();
     test_ramp();
+    test_unit();
+    test_release_shape();
     test_reverb();
     test_tone_pitch();
 

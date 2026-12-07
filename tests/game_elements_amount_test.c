@@ -20,6 +20,7 @@
 #include "p4pc/game_elements_calc_native.h"
 #include "p4pc/game_skills_native.h"
 #include "p4pc/game_tables.h"
+#include "p4pc/game_mode.h"
 #include "p4pc/game_damage_stage.h"
 #include "p4pc/game_recovery_stage.h"
 #include "datScript_internal.h"
@@ -76,6 +77,8 @@ static unsigned golden_enabled, golden_lookups;
 static u32 golden_flags, golden_selected;
 static DatUnit *golden_units;
 int p4_golden_battle_rows_enabled(void) { return (int)golden_enabled; }
+static P4GameMode test_game_mode = P4_GAME_MODE_PS2;
+P4GameMode p4_game_mode(void) { return test_game_mode; }
 uint32_t p4_golden_skill_flags(uint32_t id) { assert(id == 10); return golden_flags; }
 uint32_t p4_golden_skill_selector(uint32_t id) { return (p4_golden_skill_flags(id) >> 9) & 15u; }
 uint32_t p4_golden_skill_unit_guest(uint32_t selector)
@@ -701,6 +704,60 @@ static void composed_drain(const char *path, const char *choice)
     }
     printf("game_elements_amount: composed Life Drain %s passed\n", choice);
 }
+/* Golden mode: the equations of P4G.exe (FUN_004998e0 / FUN_00499f70), written out again here from the exe's float operations (docs/golden_mode/specs/re/
+ * damage-formulas-golden-vs-ps2.md). The harness inputs: attack = 30 + level + 3 * stat index, defense = 36 + target level, armor = 24 + target level, Attack's power the
+ * weapon's 40 + source level, the target affinity 125 percent, the level-difference table and the tier bonus the harness tables. */
+static s32 golden_expected(int magic, int flag2, int enemy_source)
+{
+    const f32 ls = (f32)initial_source.level, lt = (f32)initial_target.level;
+    const f32 attack = 30.0f + ls + 3.0f * (magic ? 1.0f : 0.0f), defense = 30.0f + lt + 6.0f, armor = 20.0f + lt + 4.0f;
+    const f32 power = flag2 ? 40.0f + ls : (f32)((DatSkillEntry *)(iGpffffb3b8 + 10 * 40))->power;
+    const f32 affinity = 125.0f / 100.0f;
+    const int diff = (int)initial_source.level - (int)initial_target.level;
+    const f32 level = level_factors[(!((initial_source.flags & 4u) && (traits & 1u)) && !((initial_target.flags & 4u) && (traits & 1u)) ? 0x1f : 0x5e) + diff];
+    const f32 tier = (f32)tier_factors[(30 + initial_source.level + 3) / 10 > 9 ? 9 : (30 + initial_source.level + 3) / 10];
+    f32 root, value;
+    if (!enemy_source) {
+        root = sqrtf((attack / 5.0f) * (((flag2 ? power * 0.5f * 30.0f : power * 30.0f)) / ((defense + defense) * 5.0f)));
+        return (s32)(affinity * (root * 10.0f));
+    }
+    root = sqrtf((attack / 5.0f) * ((power * 30.0f) / (((defense + defense) + armor * (magic ? 0.25f : flag2 ? 0.125f : 0.25f)) * 0.8f * 5.0f)));
+    if (magic) {
+        value = ((level * root * 10.0f + tier) - 30.0f);
+        if (value <= 0.0f) value = 1.0f;
+        return (s32)(affinity * (value + value));
+    }
+    if (flag2) return (s32)(level * ((affinity * root) * 10.0f));
+    value = level * root * 10.0f - 30.0f;
+    if (value <= 0.0f) value = 1.0f;
+    return (s32)(affinity * (value * 1.8f));
+}
+static void golden_formulas(void)
+{
+    u8 *flags = iGpffffb3b8 + 10 * 40;
+    const u8 saved_flags = *flags;
+    s32 ps2_flag2_enemy = 0, golden_flag2_enemy = 0;
+    for (unsigned magic = 0; magic < 2; ++magic) {
+        for (unsigned flag2 = 0; flag2 < (magic ? 1u : 2u); ++flag2) {
+            for (unsigned enemy_source = 0; enemy_source < 2; ++enemy_source) {
+                *flags = (u8)(flag2 ? saved_flags | 2u : saved_flags & ~2u);
+                initial_source.flags = enemy_source ? 4 : 0; initial_target.flags = enemy_source ? 0 : 4;
+                s32 amounts[2];
+                for (unsigned mode = 0; mode < 2; ++mode) {
+                    test_game_mode = mode ? P4_GAME_MODE_GOLDEN : P4_GAME_MODE_PS2;
+                    reset(10, 1);
+                    amounts[mode] = datScriptRunCalc(magic ? 2 : 1, (u16 *)source_unit, (u16 *)target_unit, 10, 1);
+                }
+                assert(amounts[1] == golden_expected((int)magic, (int)flag2, (int)enemy_source));
+                if (!magic && flag2 && enemy_source) { ps2_flag2_enemy = amounts[0]; golden_flag2_enemy = amounts[1]; }
+            }
+        }
+    }
+    /* Attack of an enemy: the PS2 body multiplies by fGpffff82c0, Golden's does not. */
+    assert(golden_flag2_enemy != ps2_flag2_enemy);
+    *flags = saved_flags; test_game_mode = P4_GAME_MODE_PS2;
+    initial_source.flags = 0; initial_target.flags = 0;
+}
 int main(int argc, char **argv)
 {
     int result = initialize(); if (result) return result;
@@ -737,6 +794,7 @@ int main(int argc, char **argv)
     row->damageClass = 2; amount_case(10, 1, 1, 0);
     legacy_leaf = actual_leaf = actual_family = 6;
     row->effectKind = 1; row->damageClass = 2; formulas();
+    golden_formulas();
     reset(10, 1);
     P4GameActionFrame frame = action_frame(10, P4_ACTION_COMPONENT_DAMAGE, 0);
     P4GameAffinityQuery neutral = {P4_AFFINITY_QUERY_PROVIDED, 100};

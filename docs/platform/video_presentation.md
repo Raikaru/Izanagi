@@ -37,6 +37,8 @@ Environment overrides take precedence over the INI file.
   reduction, and the draws that read it sample it stretched, as the PS2 did with its 640x448 frame; `full` keeps the copy at the render resolution. The picture is the same
   with the afterimage and haze edges a little softer (Galaxy S20+ at `scale:2`, the Shopping District and Yukiko's Castle: against `full`, 1 to 3% of the pixels differ by more than 2 of 255,
   at most 58 at a haze edge), and the whole-target copy and the full-screen blended draws read a fraction of the memory (the copy at 4x is 1/16 of the pixels). `scale:1` is unaffected (the copy is the frame itself). Recorded as a divergence from "scaled modes are the original picture at N times".
+- `video.hud_filter` / `P4PC_HUD_FILTER`: `pixel`, `smooth` or `sharp`. Left out, a player run uses `sharp` and a test or harness run `pixel` (the gates' baseline). How the
+  interface is drawn above the native sample grid ([HUD filter](#hud-filter)); no effect at the original size (`native:1`, `scale:1`). The Config row **HUD filter** (player runs) cycles the three and applies at once.
 - `video.movie_fit` / `P4PC_MOVIE_FIT`: default `bars`, retaining the original movie
   picture and bars. `zoom` fills the selected aspect uniformly with centred cropping
   (top/bottom for a wider target); `stretch` fills non-uniformly. The native Config
@@ -45,7 +47,7 @@ Environment overrides take precedence over the INI file.
   `4:3` adds bars; `integer` fits the largest whole multiple of 640x480 with bars.
 - `video.present` / `P4PC_PRESENT`: default `auto`. `blit` renders offscreen and fits to
   the drawable; `direct` draws into the window; `auto` selects the required path.
-- `video.framerate` / `P4PC_FRAMERATE`: default 30 in every run (60, 90, 120 and 144 are opt-in); 30 to 144. Above 30 the parts of the game that run on delta time (the field's free roam so far, [delta time](delta_time.md)) update at this rate, the rest stays at the PS2's 30; at 30 nothing changes.
+- `video.framerate` / `P4PC_FRAMERATE`: default 60 in a player run, 30 in every other run; 30 to 144. Above 30 the parts of the game that run on delta time (the field's free roam so far, [delta time](delta_time.md)) update at this rate, the rest stays at the PS2's 30; at 30 nothing changes.
 - `video.vsync` / `P4PC_VSYNC`: `on`, `off`, or default `auto` (on unless the display is
   known to run below 59 Hz). See pacing below.
 
@@ -63,7 +65,7 @@ The interface keeps its 640x448 coordinates, so at a wider aspect each 2D draw i
 chosen from the ordering-table queue or node callback that issues it: `CENTER` (4:3 scale, centred, clipped to the 4:3 canvas),
 `LEFT` / `RIGHT` (edge-anchored, clipped to the 4:3 canvas), `FILL` (stretched over the whole target: fades, noise, fog, frame
 copies), `ZOOM` (covers the target uniformly), `OPEN` (the 4:3 scale and centre, but not clipped to the canvas, for decoration
-and list animations that run past the original edges) and `TV` (the battle TV frame: `CENTER`, moved left to where Persona 4 Golden puts it at 16:9) and `PARTY` (the battle party portraits: hung from the right edge like `RIGHT`, drawn at Golden's size). A solid rectangle that spans 640 pixels is a fade or a letterbox bar
+and list animations that run past the original edges) and `TV` (the battle TV frame: `CENTER`, moved left to where Persona 4 Golden puts it at 16:9) and `PARTY` (the battle party portraits: hung from the right edge like `RIGHT`, drawn at Golden's size) and `BOX` (the conversation window: centred at the 4:3 scale, unclipped, its ends stretched to the edges of the screen). A solid rectangle that spans 640 pixels is a fade or a letterbox bar
 and always fills.
 
 Some producers draw a full-screen effect and ordinary interface from one callback, so their scope cannot tell them apart.
@@ -73,11 +75,13 @@ names the callback and the screen it was found on:
 | Callback | Screen | Rule |
 |---|---|---|
 | `00268230` | TV entry tunnel | everything `FILL` (the sides used to show only the backdrop colour, changing every frame) |
-| `002a6650` | memory-card screen | everything `OPEN` (circles and the DATA list ran into the 4:3 clip) |
+| `002a6650` | memory-card screen | the screen-wide draws (a 640x448 quad and the 640-wide bands above and below the list: they clear the stencil the list's circles are drawn through, in the alpha channel) `FILL`, everything else `OPEN` (circles and the DATA list ran into the 4:3 clip). Centred, the clears left the margins with the stencil of the rows drawn before and a circle's colour showed there as blocks |
 | `00283490` | weather-forecast window | 126-pixel noise tiles of a 128x128 texture `FILL`; the 256x256 ring sprite at the top-left corner `LEFT` |
 | `00263cb0`, `00266690` | date-change calendar and its weekday row | everything `OPEN` (the days slide in from, and run past, the screen edges; the extra width shows the next days instead of a cut at the 4:3 canvas) |
 | `00796460` (queue) | conversation bust (Igor, party members, ...) | the 511-pixel-wide bust `RIGHT` (`LEFT` when it is centred left of the middle): the 4:3 game cuts it at the edge of the screen, so it hangs from the edge it is cut by instead of ending in the middle of the picture |
-| `002167f0` (queue) | battle party portraits (head, gauge bars, HP/SP digits, the spinning COMMAND lettering) | `PARTY`: hung from the right edge like `RIGHT`, and every vertex is moved 1.3 times as large (Golden's art is 1.3 to 1.5 times the PS2's) and lower, so that the circle the COMMAND lettering spins on (radius 54 around the portrait, 4 canvas units from the right edge, 6 below the top) stays on the screen at every angle; the members are 96.5 canvas units apart (retail 85, Golden 102.7), each draw belonging to the slot its centre lies in, and all four members' circles end above the bottom of the screen. |
+| `0025ec10` | Velvet Room Fusion Forecast | the 512-pixel bust texture (Margaret) `RIGHT`/`LEFT` as the conversation bust; the room's frame, gears and banner stay centred |
+| `0045e310` | conversation window (name tab and dark box, two ordering-table layers around the bust) | `BOX`: the 4:3 game draws it from the left of the screen to past the right edge (x 37 to 737), under the bust's lower half; the part past x 500 moves right by the width the screen has beyond the 4:3 canvas (the retail edge, x 640, lands on the screen's edge), and with a bust on the left the left end moves left by the same width. The text, the name and the button prompt keep their 4:3 places |
+| `002167f0` (queue) | battle party portraits (head, gauge bars, HP/SP digits, the spinning COMMAND lettering) | `PARTY`: hung from the right edge like `RIGHT`, and every vertex is moved 1.3 times as large (Golden's art is 1.3 to 1.5 times the PS2's) and lower, so that the circle the COMMAND lettering spins on (radius 54 around the portrait, 4 canvas units from the right edge, 6 below the top) stays on the screen at every angle; the members are 96.5 canvas units apart (retail 85, Golden 102.7), each draw belonging to the slot its centre lies in, and all four members' circles end above the bottom of the screen. Rush (the auto-battle) draws the same pieces 1.256 times larger and 105 units apart, with the gauge piece's right end at x 616 (the menu's at 575); a draw that reaches past x 595 is taken back to the menu's geometry first, so both modes end up the same size and place (otherwise the enlarged portraits grew another 1.3 times and their HP/SP digits ran off the picture). |
 | `0020b1a0`..`0020b5b0` | battle command interface (scope `LEFT`) | the TV set (frame polygons and side bar, any draw 400 pixels wide or 300 high, and the 126-pixel static tiles at its corners) is one frame `TV`, as wide as Persona 4 Golden's (629 canvas units, 73.7 % of a 16:9 picture, at every aspect: the straight edges are 54 units longer than the retail frame's and its top 4 units higher, the corner pieces and the side edges' slant keep their size), centred, and at 16:9 moved left to Golden's place (10.5 % to 84.2 % of the picture, outside the party portraits; 21:9 and wider stay centred); the 3D scene shows around it. Screen-wide fills and the help bar (a 4-vertex draw as wide as the screen) `FILL`; the command wheel and its text stay `LEFT`, over the frame's lower-left corner. In the retail frame the portraits sit inside the frame. |
 | `0021a7b0`, `00219790` | enemy analysis cut-in | the panel `LEFT`, the diamond with the enemy `RIGHT` (the 4:3 game cuts the diamond at the right edge of the screen; centred it was cut in the middle of the wide picture) |
 | `00119e10`, `0021fea0` | Persona stat / level-up screen | a quad 500 pixels or more wide whose right edge runs past the 4:3 screen (the red wedge, the LEVEL UP lettering) `FILL`, so the wedge reaches the edge of the wide screen instead of ending in a vertical line at the canvas; the Persona art, which lies inside the screen, and the text stay centred |
@@ -177,6 +181,32 @@ reduction, not skipped checks; physical-size references compare directly.
 and physical-shift search without wrapping edges. Only its full-frame accelerator needs
 NumPy; native gates and the fog metric do not.
 
+### HUD filter
+
+<!-- divergence: DIV-VIDEO-HUD-FILTER -->
+The interface is an Im2D draw list in 640x448 game coordinates (853x448 at 16:9), and its art is the PS2's 1x bitmaps (the font is 32x32 glyph cells, in Golden mode too). Above the
+native sample grid there are two ways to put it on the target, chosen by `video.hud_filter`:
+
+| value | what is drawn | look |
+|---|---|---|
+| `pixel` | the exact-cell transport above: every GS 1x sample (the game's sampler already applied at 1x) fills its whole physical cell | an exact area upscale, bit-identical to the 1x picture reduced: hard blocks, stair-steps on diagonals, and at a fractional ratio (1080p is 2.25 x 2.41) blocks alternately 2 and 3 pixels wide. What the gates pin |
+| `smooth` | continuous 2D at the output resolution: coverage and sampling at the physical pixel, with the game's own NEAREST/LINEAR sampler | no stair-steps and even spacing; a LINEAR-filtered glyph or icon is bilinearly enlarged (soft) |
+| `sharp` (a player's default) | `smooth` plus sharp-bilinear sampling of the textures the game filters LINEAR: a texel's interior keeps its colour and the blend with its neighbour is one output pixel wide (`fwidth` of the texel coordinate, capped at 1 so a texel smaller than a pixel is plain bilinear) | `smooth` without the softness of a magnified texel; NEAREST textures are drawn as in `smooth` |
+
+Only draws of the 640x448 interface canvas take the continuous path. Frame and camera copies (the afterimage, haze and blur effects), movies, 3D, line draws and every offscreen
+target keep their paths, so the filter cannot change what the game reads back or the scene behind the interface. Draw order, the alpha/depth/DATE tests and the guest's state are
+the same in all three modes: it is presentation only. At the native size (`native:1`, `scale:1`, a target equal to the native grid) there is nothing to filter and all three are
+the same picture bit for bit; the gates (scale:1 or `P4PC_CONFIG=none` runs) draw `pixel`, so no gate picture changes. Golden mode's interface (font, icons, portraits, battle
+panels) is drawn by the same Im2D path from the adapter's textures and takes the setting the same way; an HD replacement texture is sharpened on its own texel grid.
+
+The Config row **HUD filter** exists in player runs (and in a run that names the setting) and changes the picture at once; the first-run INI names the key in a comment. It costs
+nothing measurable: the continuous path is the cheaper one (no per-fragment cell lookup), and sharp adds one `fwidth` and a few ALU operations per textured interface fragment.
+Measured on the battle command screen: RTX 4080 Laptop at 1920x1080 (`native:3`), the GPU time of the interface pass (`P4PC_GPU_TRACE`, 12 sampled frames per mode): `pixel` 0.37 ms
+(median), `smooth` 0.25, `sharp` 0.29. Galaxy S20+ (Adreno 650) at the phone default `native:2` (1280x896), flat out (virtual clock, every frame drawn, 3 runs each, the game thread
+bounds it): `pixel` 181 to 192 flips/s, `sharp` 181 to 187, `smooth` 182 to 202, all inside the run-to-run spread. The 26 pinned `*_nvidia64` gates run by hand on the 4080 give the same MADs as the
+build without the setting (they run `pixel`; 11 of them are over their pinned limit on this laptop GPU with or without it, the L4 and the land check judge them). `tests/render_smoke.c` (`hud_filter_frame`) pins the cell edges of `pixel`, the own-coverage edges of `smooth` and `sharp`, the sharp texel interiors,
+that sharp leaves a NEAREST texture alone and that the native size is not affected.
+
 ## Dynamic resolution
 
 Optional and off by default (the gates and every default run keep the fixed size). At `scale:N` the picture costs the GPU about N times N times the 640x448 one, which a phone
@@ -231,6 +261,16 @@ the wide window and `viewWindow` is the retail one):
 The rule for new fixes: code that sizes something from the view window outside an update gets the 4:3 window, so a size derived from it is a
 4:3 size. `p4gl_camera_wide_scale(camera)` returns the factor the same camera is drawn with (1 for a camera texture or a parallel camera,
 which are never widened).
+
+### Void fill
+
+<!-- divergence: DIV-RENDER-WIDE-VOID-FILL -->
+The 4:3 game never showed what lies past the end of a level's geometry: at a wider aspect the camera sees it as a block of the camera's clear colour (the black wedge past a
+building, the black half of Junes' west entrance at 32:9). After the world pass of a widened camera (`p4gl_aspect_camera_end`) the renderer copies the target's colour and depth
+and fills, in the two margins that lie outside the centred 4:3 picture, every pixel no draw wrote (depth still cleared and colour still the clear colour recorded at the camera's
+clear) with the colour of the nearest written pixel towards the middle of the same row, averaged over 17 rows. A row whose written pixels all lie in the 4:3 picture is left as
+it is (the void is the game's own there too). Nothing else is written, so a 4:3 picture, the 4:3 picture's own area of a wide one and every pixel the world covers are untouched.
+A screen-model cut-in (`P4GL_LAYOUT` model scopes) keeps its black margins. `P4PC_VOID_FILL=0` turns the pass off.
 
 ## Pacing
 

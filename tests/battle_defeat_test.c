@@ -11,7 +11,9 @@
  * (D_007EF9F8) is defeated, else continues. A test frame is one call, as the
  * field task or the field script's encounter request polls it. */
 #include "guest_test.h"
+#include "p4pc/game_mode.h"
 #include "p4pc/gmem.h"
+#include "p4pc/golden_flags.h"
 #include "p4pc/mod_authorize.h"
 #include "p4pc/mod_defeat.h"
 #include "p4pc/mod_hooks.h"
@@ -25,6 +27,8 @@
 
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "battle_defeat: FAIL line %d: %s\n", __LINE__, #x); failures++; } } while (0)
 static int failures;
+static P4GameMode game_mode = P4_GAME_MODE_PS2;
+P4GameMode p4_game_mode(void) { return game_mode; }   /* golden_flags.c asks; the retry snapshot covers its extension in Golden mode only */
 /* The two native sidecars, as fakes with the real call contract
  * (game_items.h, game_knowledge_runtime_internal.h): capture stores *out = NULL
  * when none is active, matches and restore refuse a store that is not the
@@ -424,6 +428,10 @@ int main(void)
         P4_G32(HERO + 0x3cu) = 98765;
         P4_G16(ITEMS - 6u) = 22;
         P4_G32(MONEY) = 123456;
+        game_mode = encounter == 0x215 ? P4_GAME_MODE_GOLDEN : P4_GAME_MODE_PS2;
+        p4_golden_flags_clear_extension();
+        p4_golden_flag_set(P4_G2H(FLAGS), 6562, 1); p4_golden_flag_set(P4_G2H(FLAGS), 5664, 0);   /* the Golden flag/value extension past the retail arrays */
+        p4_golden_value_set(P4_G2H(SCRIPT_VALUES), 200, 77); p4_golden_value_set(P4_G2H(SCRIPT_VALUES), 255, 0);
         memcpy(stock, P4_G2H(PERSONAS), sizeof stock);
         memcpy(items, P4_G2H(ITEMS), sizeof items);
         memcpy(flags, P4_G2H(FLAGS), sizeof flags);
@@ -443,6 +451,8 @@ int main(void)
             P4_G32(SCRIPT_VALUES + 0x79u * 4u) = 42;
             P4_G8(COMMUNITY + 0x80u) = 0;
             P4_G8(0x00796E50u + 0x40u) ^= 0xff;
+            p4_golden_flag_set(P4_G2H(FLAGS), 6562, 0); p4_golden_flag_set(P4_G2H(FLAGS), 5664, 1);
+            p4_golden_value_set(P4_G2H(SCRIPT_VALUES), 200, 5); p4_golden_value_set(P4_G2H(SCRIPT_VALUES), 255, 9);
             lose(); poll(); poll();
             CHECK(!memcmp(P4_G2H(PERSONAS), stock, sizeof stock));
             CHECK(!memcmp(P4_G2H(ITEMS), items, sizeof items));
@@ -454,6 +464,13 @@ int main(void)
             CHECK(P4_G16(ITEMS - 6u) == 22);
             CHECK(!memcmp(P4_G2H(0x00796E50u), party, sizeof party));
             CHECK(P4_G32(MONEY) == 123456);
+            if (encounter == 0x215) {   /* Golden mode: the extension is rewound with the retail arrays */
+                CHECK(p4_golden_flag_get(P4_G2H(FLAGS), 6562) == 1 && p4_golden_flag_get(P4_G2H(FLAGS), 5664) == 0);
+                CHECK(p4_golden_value_get(P4_G2H(SCRIPT_VALUES), 200) == 77 && p4_golden_value_get(P4_G2H(SCRIPT_VALUES), 255) == 0);
+            } else {                    /* PS2 mode: the extension is not part of the retry */
+                CHECK(p4_golden_flag_get(P4_G2H(FLAGS), 6562) == 0 && p4_golden_flag_get(P4_G2H(FLAGS), 5664) == 1);
+                CHECK(p4_golden_value_get(P4_G2H(SCRIPT_VALUES), 200) == 5 && p4_golden_value_get(P4_G2H(SCRIPT_VALUES), 255) == 9);
+            }
         }
         CHECK(script.calls == 2 && created == 3 && !game_overs);
     }

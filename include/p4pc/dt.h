@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: LicenseRef-reconstructed */
 /* Delta time (docs/platform/delta_time.md).
  *
- * The PS2 game updates once per tick (1/30 s). The delta-time mode runs the update at the display rate (video.framerate 31..144; opt-in, a
- * player run starts at 30 too) for the parts of the game that have been converted, as Persona 4 Golden does; everything else keeps the PS2's tick.
+ * The PS2 game updates once per tick (1/30 s). The delta-time mode runs the update at the display rate (video.framerate 31..144, default
+ * 60 in a player run) for the parts of the game that have been converted, as Persona 4 Golden does; everything else keeps the PS2's tick.
  *
  *   p4_dt        how many ticks of continuous (float) state this update advances: exactly 1.0f whenever the mode is off. A converted site
  *                writes `x = x + v * p4_dt;` (two statements, never fused): at 1.0f the product is v bit for bit, so the pinned game (30,
@@ -27,8 +27,7 @@ extern int32_t p4_dt_active;
 
 #define P4DT_RATE_MIN 30
 #define P4DT_RATE_MAX 144
-#define P4DT_RATE_DEFAULT 60       /* the first rate the Config row offers above 30 */
-#define P4DT_RATE_PLAYER_DEFAULT 30 /* what a run with no setting gets: the mode is opt-in until its slices are verified (phone, audio, pacing) */
+#define P4DT_RATE_DEFAULT 60
 
 /* ---- the clock (src/platform/dt_core.c; pure, no guest or host dependencies) ---- */
 
@@ -47,8 +46,16 @@ typedef struct P4DtClock {
 
 /* A rate from a setting, clamped to 30..144 (30 is "off": the PS2's own update). */
 uint32_t p4dt_clamp_rate(long value);
+/* `rate` limited by a display that completes `swap_hz` swaps a second (0 or below 29.5: not known or not waiting, no limit); never below 30. */
+uint32_t p4dt_limit_rate(uint32_t rate, float swap_hz);
 /* Parses a setting string ("60"); NULL or garbage gives `fallback`, anything else is clamped. */
 uint32_t p4dt_parse_rate(const char *text, uint32_t fallback);
+
+/* The clocks of converted animations, in ticks as floats. Each is two statements and exact at dt = 1.0f (the integer counter of the PS2 as a float):
+ * p4dt_clock_step advances `time` by dt and lands exactly on `duration` once it is within 0.001 tick of it (a sum of fractions never misses the end);
+ * p4dt_phase_step advances a looping `phase` by dt and wraps it at `period`. */
+float p4dt_clock_step(float time, float dt, float duration);
+float p4dt_phase_step(float phase, float dt, float period);
 
 void p4dtc_reset(P4DtClock *c, uint32_t rate);
 /* One update begins at `now_units` (a monotonic time): sets *dt (ticks, 0 < dt <= 1.0f) and *ticks (0 or 1). The first update after a reset
@@ -66,12 +73,22 @@ uint64_t p4dtc_nominal(uint32_t rate, uint64_t n);
 
 /* The configured rate (video.framerate / P4PC_FRAMERATE): 30 means off. */
 uint32_t p4dt_rate(void);
+/* The display's refresh rate in Hz while a swap waits for the display's blank (the renderer writes it: p4gl_context.c), 0 when a swap does not wait or the
+ * rate is not known. The mode never updates faster than a swap can complete: a configured rate above it runs at it (the S20+ shows 60 Hz at its QHD+ size or
+ * with its standard motion smoothness; 120 updates into 60 swaps made the carried clock late, dropped scheduler time and starved the audio streams). */
+extern volatile float p4_dt_swap_hz;
+/* The rate the mode runs at: p4dt_rate() limited by the display, never below 30. */
+uint32_t p4dt_effective_rate(void);
 /* Before kwlnRunFrame: decides this update (on or off, tick or sub-tick) and publishes p4_dt, p4_dt_ticks and p4_dt_active. */
 void p4dt_begin_update(void);
 /* After kwlnRunFrame. */
 void p4dt_end_update(void);
 /* The flip (RASTERSHOWRASTER): in the mode, waits for the display-rate deadline instead of the next 60 Hz tick; otherwise p4pc_vsync_wait(). */
 void p4dt_flip(void);
+/* 1 while the mode has run since the CRI handshake last slept: the game thread may hold wakeups that the CRI server queued during the mode
+ * (src/cri/cri_glue.c drops them before its first handshake sleep, then reports it with p4dt_stale_wakeups_done). */
+int p4dt_stale_wakeups(void);
+void p4dt_stale_wakeups_done(void);
 /* 1 when this update is a sub-tick one: dt mode on and no tick crossed. */
 int p4dt_sub_update(void);
 /* The live pad record for tasks that run on a sub-tick update (0x94 bytes, as D_008C0240): the master record with the current held buttons

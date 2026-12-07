@@ -218,15 +218,15 @@ def exact_155(p):
 
 
 # ---- stage-A table entries ----------------------------------------------------------------------
-# The PS2 guest has none of the Golden objects the handlers look at, so each command takes its own "object absent" branch; 4149, 154 and 155 would otherwise
-# need a Golden play-data domain and are labelled no-ops. (id, params, result or None, return)
+# The PS2 guest has none of the Golden objects the handlers look at, so each command takes its own "object absent" branch; 154 and 155 would otherwise
+# need a Golden scene state and are labelled no-ops (4149 restores the checkpoint the port's field root takes: docs/golden_mode/specs/re/dungeon-checkpoint-continue-golden-vs-ps2.md). (id, params, result or None, return)
 
 STAGE_A = {
     141: dict(params=0, ret=1, result=None, note='gate passes (no field map); scheduler task absent; mode switch not modelled'),
     154: dict(params=0, ret=1, result=None, note='labelled deviation: no scene state swap'),
     155: dict(params=0, ret=1, result=None, note='labelled deviation: no scene state swap'),
     156: dict(params=0, ret=1, result=None, note='task absent: no-op'),
-    4149: dict(params=0, ret=1, result=None, note='labelled deviation: no snapshot exists, nothing is restored'),
+    4149: dict(params=0, ret=1, result=None, note='restores the dungeon checkpoint (golden_checkpoint.c); with none taken nothing is restored'),
     4150: dict(params=0, ret=1, result=0, note='floor task gone'),
     4151: dict(params=0, ret=1, result=0, note='floor task gone'),
     4155: dict(params=0, ret=1, result=0, note='no task, flag never set'),

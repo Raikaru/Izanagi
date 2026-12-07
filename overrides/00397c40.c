@@ -50,6 +50,7 @@ static void p4_copy16_00397c40(u32 *d, u32 *s)
 
 s32 func_00397c40(u8 *arg0)
 {
+    if (arg0 == NULL) return 0;   /* Golden mode: a native Golden model has no PS2 animation hierarchy and mdlUpdateDrawState hands its null hierarchy over; retail never passes null */
     u32 flags = *(u32 *)arg0;
     u32 root[16] __attribute__((aligned(16)));
     u32 ident[16] __attribute__((aligned(16)));

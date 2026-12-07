@@ -194,4 +194,148 @@ static inline void p4gl_skin_verts_simd(uint8_t *out, size_t stride, const uint8
 
 #endif /* P4GL_SKIN_SIMD */
 
+/* ---- GPU skinning's helpers (p4gl_atomic.c skin_gpu_prepare): the vertex shader blends with the same expression as p4gl_skin_verts_scalar; what the GPU cannot know is the world-space bounds of
+ * the posed mesh, which a destination-alpha draw wants (p4gl_date_rect.h) and which the CPU skinner used to find vertex by vertex. A skinned vertex is a convex combination
+ * (non-negative weights over their sum) of pos * bone[k] of its influences, so it lies inside the union of the boxes the bind-pose positions of each bone's vertices fill, carried by that
+ * bone's matrix; a vertex with no usable influence stays where it is. */
+
+/* A weight as the skinning kernels read it: a denormal is zero (the EE float mode flushes it and the GPU may; the sky preparation of the skin puts a matrix-cache offset into the low bits of
+ * every weight, so an unused weight is a denormal). */
+static inline float p4gl_skin_weight_canon(float w)
+{
+    uint32_t bits;
+
+    memcpy(&bits, &w, sizeof bits);
+    if ((bits & 0x7F800000u) == 0u) {
+        return 0.0f;
+    }
+    return w;
+}
+
+typedef struct P4SkinBoxes {
+    float box[256][6];     /* per bone: min xyz, max xyz of the bind-pose positions it influences (valid where used[b]) */
+    uint8_t used[256];
+    float rest[6];         /* the same for vertices with no usable influence (valid where restUsed) */
+    uint8_t restUsed;
+    uint8_t convex;        /* 0: a weight is negative or not finite, the blend is not a convex combination: no bounds */
+} P4SkinBoxes;
+
+static inline void p4gl_skin_box_add(float *box, const float p[3], int *any)
+{
+    int k;
+
+    if (!*any) {
+        for (k = 0; k < 3; k++) {
+            box[k] = p[k];
+            box[3 + k] = p[k];
+        }
+        *any = 1;
+        return;
+    }
+    for (k = 0; k < 3; k++) {
+        box[k] = p[k] < box[k] ? p[k] : box[k];
+        box[3 + k] = p[k] > box[3 + k] ? p[k] : box[3 + k];
+    }
+}
+
+/* usable <= 256. Positions are 12 bytes per vertex, weights four floats and indices four bone bytes per vertex, as for the kernels. */
+static inline __attribute__((noinline)) void p4gl_skin_bind_boxes(P4SkinBoxes *out, const uint8_t *verts, const float *weights, const uint32_t *indices, int32_t usable, int32_t numVertices)
+{
+    int32_t i;
+    int32_t k;
+    int any[256] = {0};
+    int restAny = 0;
+
+    memset(out->used, 0, sizeof out->used);
+    out->restUsed = 0;
+    out->convex = 1;
+    for (i = 0; i < numVertices; i++) {
+        float p[3];
+        int usedAny = 0;
+
+        memcpy(p, verts + (size_t)i * 12u, 12);
+        for (k = 0; k < 4; k++) {
+            const float w = p4gl_skin_weight_canon(weights[4 * i + k]);
+            const uint32_t bi = (indices[i] >> (8 * k)) & 0xFFu;
+
+            if (w != 0.0f && !(w > 0.0f && w < 1e30f)) { /* negative, NaN or infinite */
+                out->convex = 0;
+            }
+            if (w == 0.0f || (int32_t)bi >= usable) {
+                continue;
+            }
+            p4gl_skin_box_add(out->box[bi], p, &any[bi]);
+            out->used[bi] = 1;
+            usedAny = 1;
+        }
+        if (!usedAny) {
+            p4gl_skin_box_add(out->rest, p, &restAny);
+            out->restUsed = 1;
+        }
+    }
+}
+
+/* The bounds of the posed mesh: every used bone's box through its matrix (bones[b]: the 16-float RwMatrix rows of the kernels), the unweighted vertices as they are, widened by the
+ * rounding slack of the vertex shader (1e-5 of the magnitudes summed, ten times the worst error of the four-term blend). Returns 0 when there is nothing to bound or a bound is not finite. */
+static inline int p4gl_skin_posed_bounds(const P4SkinBoxes *bx, const float (*bones)[16], int32_t usable, float lo[3], float hi[3])
+{
+    float mag[3] = {0.0f, 0.0f, 0.0f};
+    int any = 0;
+    int32_t b;
+    int k;
+
+    if (!bx->convex) {
+        return 0;
+    }
+    if (bx->restUsed) {
+        for (k = 0; k < 3; k++) {
+            lo[k] = bx->rest[k];
+            hi[k] = bx->rest[3 + k];
+            mag[k] = (lo[k] < 0.0f ? -lo[k] : lo[k]) > (hi[k] < 0.0f ? -hi[k] : hi[k]) ? (lo[k] < 0.0f ? -lo[k] : lo[k]) : (hi[k] < 0.0f ? -hi[k] : hi[k]);
+        }
+        any = 1;
+    }
+    for (b = 0; b < usable; b++) {
+        int corner;
+
+        if (!bx->used[b]) {
+            continue;
+        }
+        for (corner = 0; corner < 8; corner++) {
+            const float x = (corner & 1) != 0 ? bx->box[b][3] : bx->box[b][0];
+            const float y = (corner & 2) != 0 ? bx->box[b][4] : bx->box[b][1];
+            const float z = (corner & 4) != 0 ? bx->box[b][5] : bx->box[b][2];
+            const float *m = bones[b];
+
+            for (k = 0; k < 3; k++) {
+                const float t0 = x * m[0 + k], t1 = y * m[4 + k], t2 = z * m[8 + k], t3 = m[12 + k];
+                const float v = ((t0 + t1) + t2) + t3;
+                const float a = (t0 < 0.0f ? -t0 : t0) + (t1 < 0.0f ? -t1 : t1) + (t2 < 0.0f ? -t2 : t2) + (t3 < 0.0f ? -t3 : t3);
+
+                if (!any) {
+                    lo[k] = hi[k] = v;
+                } else {
+                    lo[k] = v < lo[k] ? v : lo[k];
+                    hi[k] = v > hi[k] ? v : hi[k];
+                }
+                mag[k] = a > mag[k] ? a : mag[k];
+            }
+            any = 1;
+        }
+    }
+    if (!any) {
+        return 0;
+    }
+    for (k = 0; k < 3; k++) {
+        const float slack = 1e-5f * mag[k] + 1e-6f;
+
+        lo[k] -= slack;
+        hi[k] += slack;
+        if (!(lo[k] > -1e30f) || !(hi[k] < 1e30f)) { /* also catches NaN */
+            return 0;
+        }
+    }
+    return 1;
+}
+
 #endif /* P4GL_SKIN_H */

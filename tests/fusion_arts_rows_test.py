@@ -3,8 +3,10 @@
 This never opens an installed game, renders a sprite, or admits native tables.
 The catalogue is an independent consumer of the authored row IDs and anchors.
 """
+import importlib.util
 import os
 from pathlib import Path
+import re
 import struct
 import subprocess
 import sys
@@ -16,7 +18,7 @@ from game_elements_inputs_test import input_disc
 ROOT = Path(__file__).resolve().parents[1]
 MOD = ROOT / "mods" / "p4pc.fusion-arts"
 MODES = ("good", "wrong-anchor", "wrong-family", "bad-kind", "bad-flags",
-         "missing-icon", "conflicting-icon", "missing-name")
+         "missing-icon", "conflicting-icon", "missing-name", "ungated")
 FAMILY = {1: 1, 2: 2, 3: 4, 4: 8, 6: 16, 7: 32, 8: 64}
 
 
@@ -66,6 +68,9 @@ def mutated_xml(mode, rows):
     if mode == "wrong-anchor":
         other = next(row[3] for row in rows if row[2] == actor and row[3] != anchor)
         line = line.replace(marker, f'derive="{other}" icon-source="anchor"', 1)
+    elif mode == "ungated":
+        line = re.sub(r' require0-id="\d+" require0-quantity="\d+"', "", line, count=1)
+        assert "require0" not in line
     elif mode == "missing-icon":
         line = line.replace(' icon-source="anchor"', "", 1)
     elif mode == "conflicting-icon":
@@ -78,7 +83,52 @@ def mutated_xml(mode, rows):
     return "".join(lines).encode("utf-8")
 
 
+def forge_module():
+    spec = importlib.util.spec_from_file_location("fusion_arts_forge", ROOT / "tools" / "mods" / "fusion_arts_forge.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def check_shipped_xml():
+    """forge.xml is exactly what the generator emits for the catalogue block, and every forged weapon is
+    shop-proof with a description that fits an info box: never stocked by Daidara (public issue 28: selling
+    materials crafted hundreds of forged weapons) and at most two lines of 24 glyphs (public issue 25)."""
+    forge = forge_module()
+    script = (MOD / "main.luau").read_text(encoding="utf-8")
+    block = script.split("local CATALOG = [[\n", 1)[1].split("\n]]", 1)[0]
+    signature = {entry[0]: entry[7] for entry in forge.SIGNATURES}
+    rows = []
+    for line in block.splitlines():
+        item, kind, actor, band, key, anchor, value, element, hit, name = line.split("\t")
+        item, actor, band, key, anchor, value, element, hit = map(int, (item, actor, band, key, anchor, value, element, hit))
+        text = {"generic": lambda: forge.generic_text(key), "wild": lambda: forge.WILD_TEXT,
+                "signature": lambda: signature[key]}[kind]()
+        rows.append((item, kind, actor, band - 1, key, anchor, value, element, bool(hit), name, text))
+    shipped = (MOD / "data" / "forge.xml").read_text(encoding="utf-8")
+    assert forge.forge_xml(rows) == shipped, "data/forge.xml differs from tools/mods/fusion_arts_forge.py output"
+    items = re.findall(r'<item id="(\d+)"([^>]*)/>', shipped)
+    assert len(items) == 910
+    for item, attributes in items:
+        assert f'require0-id="{item}" require0-quantity="255"' in attributes and "require1" not in attributes, item
+    descriptions = re.findall(r'role="1" bytes="([0-9a-f]+)"', shipped)
+    assert len(descriptions) == 910
+    for encoded in descriptions:
+        data = bytes.fromhex(encoded)
+        assert data.endswith(b"\0") and b"\0" not in data[:-1]
+        lines = data[:-1].split(b"\n")
+        assert 1 <= len(lines) <= 2 and all(0 < len(entry) <= 24 and all(0x20 <= c < 0x7F for c in entry)
+                                           for entry in lines), data
+    try:
+        forge.wrap("Forged from a Hierophant Persona. Magic damage down (strong).")
+    except SystemExit:
+        pass
+    else:
+        raise AssertionError("an over-long description must be refused by the generator")
+
+
 def main():
+    check_shipped_xml()
     separator = sys.argv.index("--driver-end")
     driver = sys.argv[1:separator]
     if not driver or sys.argv[separator + 1:]:

@@ -6,6 +6,8 @@
 #   P4PC_ANDROID_BUILD debug|release (the APK's signing and Java settings; the native code is built the same way as every other target)
 #   P4PC_ANDROID_CMAKE_ARGS, P4PC_ANDROID_TAG   one extra CMake argument (-DP4_OPT=O0) and the build directory suffix that keeps its cache apart
 #   P4PC_ANDROID_VERSION_NAME, P4PC_ANDROID_VERSION_CODE   the APK's version (for example `git describe --tags` and `git rev-list --count HEAD`)
+#   P4PC_DEBUG_KEY_REQUIRED=1 (the p4pc lane tooling sets it) with the shared debug keystore mounted at /debug-key/p4pc-debug.keystore (tools/debug_key.py): the
+#   debug APK is signed with that key and the build fails when it is missing or the APK carries another certificate. Without it, Gradle's own debug key.
 # A retail SLUS_217.82 mounted at /opt/p4 is optional: the tables step then checks it against config/retail_fnptr_words.txt.
 set -eu
 src=/lane/src
@@ -21,8 +23,18 @@ p4pc_build_cache_profile "android-$abi" "${P4PC_CHECK_LOG_DIR:-$build}/build-tra
 if [ -n "${P4PC_JOBS:-}" ]; then export CMAKE_BUILD_PARALLEL_LEVEL=$P4PC_JOBS; fi
 now() { date +%s; }
 mkdir -p "$build" "$cache" /lane/out
-# the debug key is created once and kept in the cache, so every build is signed alike and `adb install -r` updates instead of failing
+# Gradle keeps its generated debug key in the cache volume, which is per host: APKs of different hosts were signed with different keys and could not be
+# installed over each other (INSTALL_FAILED_UPDATE_INCOMPATIBLE; an agent then ran `pm uninstall` and lost the app's media directory). The p4pc lanes stage ONE
+# shared debug keystore on every host (tools/debug_key.py), mounted read-only at /debug-key; it replaces the cache's debug.keystore before the build.
 export GRADLE_USER_HOME=$cache/gradle P4PC_DL_CACHE=$cache/dl ANDROID_USER_HOME=$cache/android-user
+shared_debug_key=/debug-key/p4pc-debug.keystore
+use_shared_key=0
+if [ "${P4PC_ANDROID_BUILD:-debug}" = debug ] && [ "${P4PC_ANDROID_PHONE_RUNNER:-0}" != 1 ] && { [ "${P4PC_DEBUG_KEY_REQUIRED:-0}" = 1 ] || [ -f "$shared_debug_key" ]; }; then
+  [ -f "$shared_debug_key" ] || { echo "P4PC android: the shared debug keystore is not staged on this host (run: python tools/debug_key.py stage); refusing to sign with a host-only key" >&2; exit 1; }
+  mkdir -p "$ANDROID_USER_HOME"
+  cp "$shared_debug_key" "$ANDROID_USER_HOME/debug.keystore"
+  use_shared_key=1
+fi
 
 t=$(now)
 sh "$src/ci/android/build_deps.sh" "$cache/deps" "$abi" > "$build/deps-$abi.log" 2>&1 || { tail -n 40 "$build/deps-$abi.log"; exit 1; }
@@ -146,6 +158,9 @@ python3 "$src/tools/build_cache.py" run android.package -- gradle --no-daemon --
 apk=$(find "$src/android" \( -name "app-$variant.apk" -o -name "app-$variant-unsigned.apk" \) 2>/dev/null | head -n 1)
 [ -n "$apk" ] || { echo "P4PC android: no APK produced"; exit 1; }
 cp "$apk" "/lane/out/p4pc-$abi-$variant.apk"
+if [ "$use_shared_key" = 1 ]; then
+  python3 "$src/tools/debug_key.py" verify-apk "/lane/out/p4pc-$abi-$variant.apk" || { echo "P4PC android: the APK is not signed with the shared debug key" >&2; exit 1; }
+fi
 # Keep the normal package for installs, and separately build the unsigned APK
 # used for reproducibility comparisons (debug signatures vary by host).
 rm -rf "$src/android/app/build/outputs"

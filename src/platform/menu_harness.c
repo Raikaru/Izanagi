@@ -531,6 +531,21 @@ static void settingsCheck(const char *name)
             ok = !strcmp(p4cfg_str("video.movie_fit", ""), expected) &&
                 p4cfg_video()->movieFit == mode;
         }
+    } else if (!strcmp(name, "hud-pixel") || !strcmp(name, "hud-smooth") || !strcmp(name, "hud-sharp")) {
+        const char *expected = name + 4;
+        const int mode = !strcmp(expected, "pixel") ? P4CFG_HUD_PIXEL : !strcmp(expected, "smooth") ? P4CFG_HUD_SMOOTH : P4CFG_HUD_SHARP;
+        const int entry = settingsEntry("HUD filter");
+        char label[96], value[96];
+        ok = p4_settings_active() && entry >= 0 &&
+            p4_settings_entry(entry, label, sizeof label, value, sizeof value) == 0 &&
+            p4_settings_entry_available(entry) && p4_settings_native_find_row(entry) >= 0 && !strcmp(value, expected) &&
+            !strcmp(p4cfg_str("video.hud_filter", ""), expected) && p4cfg_video()->hudFilter == mode;
+        /* the live callback first, then the saved choice read back from the file */
+        if (ok) {
+            p4cfg_clear();
+            p4cfg_load();
+            ok = !strcmp(p4cfg_str("video.hud_filter", ""), expected) && p4cfg_video()->hudFilter == mode;
+        }
     } else if (!strcmp(name, "movie-persisted")) {
         p4cfg_clear();
         p4cfg_load();

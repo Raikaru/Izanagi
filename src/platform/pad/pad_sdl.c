@@ -362,6 +362,15 @@ SDL_Window *p4pc_pad_sdl_window(void)
     return sWindow;
 }
 
+float p4pc_pad_sdl_display_refresh(void)
+{
+    SDL_Window *window = p4pc_pad_sdl_window();
+    const SDL_DisplayID display = window != NULL ? SDL_GetDisplayForWindow(window) : 0;
+    const SDL_DisplayMode *mode = display != 0 ? SDL_GetCurrentDisplayMode(display) : NULL;
+
+    return mode != NULL ? mode->refresh_rate : 0.0f;
+}
+
 static uint8_t triggerByte(Sint16 axis)
 {
     return (uint8_t)((int)axis * 255 / 32767);
@@ -1206,6 +1215,10 @@ static void walkScriptRead(P4PadSnapshot *out)
             }
             if (p4walk_status(sWalk) == P4WALK_FAILED) {
                 exit(3);
+            }
+            if (p4walk_status(sWalk) == P4WALK_DONE && getenv("P4PC_WALK_EXIT_ON_DONE") != NULL) {   /* a scripted run that has nothing more to show ends (frees the PC GPU slot) */
+                fflush(stderr);
+                exit(0);
             }
         }
         {

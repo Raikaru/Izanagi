@@ -258,7 +258,7 @@ def rewrite_outputs(path, flags, work, root, syms, oracle_flags, clang, abi, dep
         "flags": flags, "root": os.path.abspath(root), "oracle_flags": oracle_flags,
         "layouts": layouts, "symbol_rows": sym_rows, "abi_rows": abi_rows,
         "compiler": build_cache.compiler_identity(clang),
-        "zig_cc": os.environ.get("P4PC_ZIG_CC") == "1",
+        "zig_cc": os.environ.get("P4PC_ZIG_CC") == "1", "printf_family": sorted(gr.PRINTF_FAMILY.items()),
         "versions": build_cache.versions(__file__, gr.__file__, gen_port.__file__)}, produce)
     return ipath, parsed[0] if parsed else json.loads(data)
 
@@ -509,7 +509,8 @@ def cmd_report(a):
                              f"  python tools/port64/unit64.py report --dir <build>/gen/obj64/units --census-refresh {path} --clang {a.clang}")
                 base.update(patch["units"])
             # Units the RenderWare clean switch governs (gen/rw_clean_units.txt, docs/rw_clean.md): an inactive one is not part of
-            # this build, and an active one is compared once its baseline row exists (a subsystem's rows are added when it becomes the default).
+            # this build, and an active one is compared once its baseline row exists. A selected default subsystem's clean units are
+            # not listed there: the baselines are the default build's, so each needs its row like any other unit.
             governed = {}
             if getattr(a, "rw_clean_units", None):
                 for ln in open(a.rw_clean_units):

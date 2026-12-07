@@ -126,11 +126,27 @@ def name_span(node):
 # Printf-family calls retain guest-address/soft-double masks even after the
 # libc rename binds their spelling to a retail entry. Values name the shared
 # native formatter entry, not a second host-CRT implementation.
-PRINTF_FAMILY = {
-    "sprintf": "sprintf", "snprintf": "snprintf",
-    "printf": "printf", "fprintf": "fprintf",
-    "func_00442088": "sprintf", "func_00440b68": "printf",
-}
+PRINTF_FAMILY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "config", "printf_family.txt")
+
+
+def read_printf_family(path=PRINTF_FAMILY_FILE):
+    """{name: family}: the C library's four names, then the rows of config/printf_family.txt (`<name> <family>`, `#` comments): the retail entries of the game's own
+    formatter, which a unit that calls `sprintf` names after the libc rename (a retail address). family: sprintf snprintf printf fprintf (printf_rewrite.FIXED)."""
+    out = {"sprintf": "sprintf", "snprintf": "snprintf", "printf": "printf", "fprintf": "fprintf"}
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as stream:
+            lines = stream.read().splitlines()
+        for n, raw in enumerate(lines, 1):
+            f = raw.split("#", 1)[0].split()
+            if not f:
+                continue
+            if len(f) != 2 or f[1] not in ("sprintf", "snprintf", "printf", "fprintf"):
+                sys.exit(f"{path}:{n}: expected `<name> sprintf|snprintf|printf|fprintf`, got {raw!r}")
+            out[f[0]] = f[1]
+    return out
+
+
+PRINTF_FAMILY = read_printf_family()
 
 def letter_class(ch):
     """the register class of a signature letter: p (a function pointer `f` too), x (float/double), i"""

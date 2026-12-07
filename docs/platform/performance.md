@@ -167,6 +167,10 @@ thread needs for them. Each saving below has an environment switch (`=0` restore
 - **Merged draw runs** (render thread, `P4PC_RT_MERGE`). Runs of three or more "upload four vertices, draw the strip" pairs (HUD sprites, text) become one upload and one draw
   in the render thread's executor, with the last pair left alone (see `render_thread.md`). The picture is unchanged: the primitives keep their order and the joins between strips
   are zero-area triangles. Per frame on the phone: the castle floor has 5 runs and 258 driver calls saved, North Shopping District 100 saved and the school classroom 106.
+  The instanced cell rects of the Im2D cell path merge the same way (`P4PC_RT_MERGE_INST=0` off), and the Im2D quad batcher (`P4PC_IM2D_BATCH=0` off) keeps strictly disjoint
+  HUD quads of different textures in a few open batches, drops quads wholly off the screen, and flushes before a texture's pixels, mip settings or slot change; the cell path no
+  longer rebinds its vertex array for every cell draw. Same pixels (the 325 scenes64 gates are byte for byte as before); S20+ at 2x flat out: no scene slower, the field-68
+  corridor 207 to 79 draws a frame and 4.5 to 2.7 ms of render thread CPU, the Steamy Bathhouse fights 14 percent less render thread CPU.
 
 - **Program binary cache** (`P4PC_PROGCACHE`). Every program (the model and UI shaders, movie conversion, the present blit) is built through `p4gl_gl_build_program`. When the
   context supports program binaries (OpenGL ES 3.0 and desktop GL 4.1 and later; the probe line shows `program_binary=1`, and the context must report at least one binary
@@ -250,6 +254,53 @@ thread needs for them. Each saving below has an environment switch (`=0` restore
   the same multiplies and adds in the same order as the scalar expression, no fused multiply-add, so every lane is the scalar result's bits in the EE float mode and in round-to-nearest;
   `skin_simd` compares the two kernels bit for bit on random matrices, weights and vertices): `P4PC_SKIN_SIMD=0` runs the scalar kernel. The Im2D bounding box and colour are computed only for a draw that is logged (`p4gl_drawlog_wanted`), and the recorded fixed-function state
   (blend, depth, cull, masks, enables) is compared with the driver's only after something recorded it.
+
+- **Destination-alpha snapshots copy only what the draw can reach** (`P4PC_DATE_RECT`, on by default; `=0` copies the whole target as before). A model draw that tests the destination
+  alpha (the GS's DATE: the characters' shadow and outline passes, 57 to 80 draws in a battle frame of the Steamy Bathhouse) reads the frame buffer as it was before the draw: the port copies
+  the target into a texture and the fragment shader fetches the texel at its own window position. It reads nothing outside the pixels of its own triangles, but the copy was the whole target, so
+  at the phone's default 2x (1280x896, 4.6 MB each) a battle frame copied ~88 Mpixels, 7 of the 11.5 to 12.1 ms a flip cost on an Adreno 650 flat out (the GPU 98% busy at 587 MHz; skipping the copies
+  left 4.6 ms, 64x64 copies 5.5 ms: the cost was the bandwidth, not the render-pass break each copy makes on a tiler). (An older note that the copies are 256x256 holds for the field's shadow target
+  only; a battle copies the scene target.) The copy is now the rectangle the draw's triangles can cover: the screen bounds of the eight corners of the mesh's object-space bounds (a static mesh's bounds
+  from its build, a skinned mesh's world-space bounds from its upload, found only for a draw that has the test), clamped to the target with two pixels of margin (`src/render/p4gl_date_rect.h`,
+  `tests/date_rect_test.c` projects random points of random boxes through random cameras, viewports and targets and checks each pixel lies inside). The projection is a projective map, so with every
+  corner in front of the camera the mesh lies inside the hull of the projected corners; a bound that reaches the camera plane, the copy of a near-plane-clipped draw or a viewport the state filter
+  does not know keeps the whole copy. Nothing the shader reads changes: 19 of 19 frames of a battle (the command menu, the targeting, the mass skill, the All-Out Attack prompt, its cut-in and the
+  brawl cloud) are byte-identical to the whole-target copy at 1280x896 on the S20+. The same walk flat out: 5.55 and 5.56 ms a flip against 11.84 and 12.14 (render thread busy 5.2 ms against
+  11.6, the game thread's wait for it 2.1 against 7.3), copied area 1.5 Mpixels a flip against ~88.
+
+- **Skinning on the GPU** (on by default, `P4PC_GPU_SKIN=0` keeps the CPU blend: DIV-RENDER-GPU-SKIN; `P4PC_GPU_SKIN_DIAG=1` checks it against the CPU skinner). A skinned model's vertices were blended on the game thread
+  and uploaded whole every draw (`skin_upload`: 8.6 to 10.9 percent of the S20+'s game thread in the bathhouse battle and the north field, 44 bytes of every vertex through `glBufferData`). The
+  geometry keeps one static buffer (bind-pose position and normal, texture coordinates, colour, four bone indices as bytes and four weights: 64 bytes a vertex, made again when a guest byte of
+  those arrays changes, compared every draw like the texture coordinates above), the bone matrices (skin-to-bone times node) are still made on the CPU in the EE float mode and go to one uniform block of 32, 64,
+  128 or 256 bones (std140, binding 0, the smallest block that holds the skeleton: GL wants the bound buffer at least as large as the block; eight such buffers are kept, and a draw whose matrices equal those a buffer
+  was filled with binds it and uploads nothing: a model's passes and its 57 to 80 destination-alpha draws of a battle frame repeat their pose), and the vertex shader does the weighted sum with the
+  scalar kernel's expression term for term (`p4Skin`, `p4gl_skin.h`). That sum is the GPU's (round to nearest, possibly fused), not the PS2's truncating arithmetic, which is why it is a divergence
+  and not an optimisation that keeps the picture: a posed position can differ in its last bit or two. Older GPUs: the block holds at most 256 bones (16 KiB, the smallest MAX_UNIFORM_BLOCK_SIZE of any OpenGL ES 3.0 or OpenGL 3.1 context), so every conforming driver takes it; a context without `glBindBufferBase` (OpenGL ES 2.0) never takes the GPU route, and a skinning program that fails to build switches it off for the rest of the run (the draws after the one that found it take `skin_upload`). The destination-alpha rectangle of a skinned draw needs the world-space bounds the CPU used to
+  find vertex by vertex: they are now the union of every bone's bind-pose box (the bind-pose positions of the vertices it influences) carried by that bone's matrix, plus the vertices no bone
+  influences, which contain every posed vertex because a posed vertex is a convex combination of its bones' images of it (`tests/skin_bounds_test.c`: 25000 random meshes, the scalar blend and a
+  fused one inside; a negative, infinite or NaN weight has no bounds and copies the whole target). On the S20+ the posed bounds stay tight: on 5000 draws of the battle the box edge is 1.09 to 1.21 times the exact one
+  (volume 1.45 to 1.52 times) and none was outside it. S20+ flat out (virtual clock, native:2, `perf_scene.py` bathhouse-cupid battle, three runs each): the game thread's CPU per flip in the battle falls
+  from 3.4 ms (3.4, 3.5, 3.4) to 3.05 ms (3.2 with the check on, 3.0, 3.1), the render thread's busy time rises by about 0.15 ms (from 5.0-5.1 to 5.2-5.3: the palette upload and the skinning in the
+  vertex shader), and the flip rate, bound by the render thread flat out, does not change (5.30 to 5.52 ms against 5.34 to 5.47). `tests/render_smoke.c` draws a two-bone quad both ways in three poses (one with a
+  weight rewritten between draws) and compares the pictures.
+
+## Benchmark scenes
+
+`tools/perf_scene.py` records a fight as a repeatable benchmark (public issue 24: a phone slower than the S20+ could not hold full speed in the Steamy Bathhouse's battles at 2x). `perf_scene.py scenes`
+lists them; `env SCENE` prints the environment of a run and `summary LOG` the cost of the fight from its log. The scene starts from a save of the player's own progress (the retail_refs save
+`story0520bathhouse1f`, folder `mc0/BASLUS-21782Save0`), walks into the floor and fights the nearest symbol enemy with the walk `tools/retail_refs_walks/perf_bathhouse_battle.walk`. The enemy is forced
+(`P4PC_POKE` rewrites the floor's encounter table to one enemy group from boot, read from the player's disc by the tool), Yu's first four skills are the four mass elemental skills and the walk's weakness
+rules choose the one the enemies are weak to, so every run knocks the group down and plays the All-Out Attack (prompt, cut-in, brawl) and the results. The run is flat out (`P4PC_VIRTUAL_CLOCK=1`: the frame
+cost, not the 30 Hz pacing, is measured) at `P4PC_RESOLUTION=native:2`, the render scale of a phone by default, and ends with the walk (`P4PC_WALK_EXIT_ON_DONE=1`).
+`P4PC_RENDER_THREAD_STATS=1` and the log's `p4diag: perf` lines give the render thread's busy time and the flips per second; `P4PC_GPU_TRACE` (it turns the render thread off) the GPU timeline.
+On a phone the number depends on the GPU clock (an Adreno 650 falls from 587 to 305 MHz when hot): sample `/sys/class/kgsl/kgsl-3d0/clock_mhz` once a second beside the run, compare runs at the same clock
+and repeat the baseline.
+
+| Galaxy S20+ (Adreno 650), `native:2`, flat out, 587 MHz | ms per presented frame |
+|---|---|
+| Steamy Bathhouse hall (field, idle) | 5.7 (the HUD and the dungeon's full-screen passes ~9.7 screens of draw area, 3.4 of it) |
+| bathhouse battle, three enemies, All-Out Attack, whole-target DATE copies | 11.5 to 12.1 (7 of it the copies) |
+| the same, `P4PC_DATE_RECT=1` (default) | 5.5 to 5.6 (left out one class at a time, in ms: the Im2D draws -1.8, the model draws without DATE -1.3, the DATE draws with their copies -1.2) |
 
 ## GL state and draw windows
 

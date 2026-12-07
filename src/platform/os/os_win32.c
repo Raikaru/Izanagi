@@ -12,6 +12,7 @@
 #include <direct.h>
 #include <errno.h>
 #include <io.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -257,10 +258,25 @@ static LONG WINAPI crash_handler(EXCEPTION_POINTERS *ep) {
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
+/* abort() (a failed internal check that prints nothing) ends the process with the call stack as offsets into the exe (llvm-symbolizer --relative-address). */
+static void abort_handler(int sig)
+{
+    void *frames[32];
+    USHORT n = CaptureStackBackTrace(1, 32, frames, NULL);
+    HMODULE exe = GetModuleHandleW(NULL);
+    (void)sig;
+    fprintf(stderr, "p4pc: abort()\n");
+    for (USHORT i = 0; i < n; i++)
+        fprintf(stderr, "p4pc:   abort frame %u: exe+0x%llx\n", (unsigned)i, (unsigned long long)((uintptr_t)frames[i] - (uintptr_t)exe));
+    fflush(stderr);
+    TerminateProcess(GetCurrentProcess(), 3);
+}
+
 void p4_os_init(void) {
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
     _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
     AddVectoredExceptionHandler(1, crash_handler);
+    signal(SIGABRT, abort_handler);
 }
 
 int p4_os_restart_self(int argc, char **argv)

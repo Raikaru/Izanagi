@@ -355,6 +355,8 @@ uint32_t p4_game_tables_items_native_description(uint32_t id) { return text_bind
 uint32_t p4_game_tables_items_native_category_name(uint32_t id)
 {
     if (id < P4_ITEM_RETAIL_COUNT) return 0;
+    /* Golden's kinds 6..9 are ranges of Golden's own item table, not registered mod categories: no category name, the retail copy recipe stands. */
+    if (p4_game_mode() == P4_GAME_MODE_GOLDEN) return 0;
     const P4ItemRow *row = (const P4ItemRow *)p4_game_tables_items_native_metadata(id);
     if (row->kind < 6) return 0;
     const P4GameItemCategoryView *category = p4_game_tables_items_category_find(active, row->kind);
@@ -405,6 +407,9 @@ void p4_game_tables_items_native_draw_icon(uint32_t id, float x, float y, float 
 }
 int p4_game_tables_items_native_draw_category_icon(uint32_t id, float x, float y, float depth, uint32_t rgba)
 {
+    /* Golden's kinds 6..9 (Blue Quartz 0x851, the outfits ...) have no registered category art: the item row draws the per-item flag icon (the result screen's
+     * drop list refused here with "unresolved table reference" when a kind-8 item dropped). */
+    if (p4_game_mode() == P4_GAME_MODE_GOLDEN) return 0;
     const P4ItemRow *row = (const P4ItemRow *)p4_game_tables_items_native_metadata(id);
     if (row->kind < 6) return 0;
     const P4GameItemCategoryView *category = p4_game_tables_items_category_find(active, row->kind);

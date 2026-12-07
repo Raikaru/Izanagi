@@ -423,6 +423,13 @@ fn domainExecutables(m: *const M) []const Domain {
         .libs = m.a.dupe(core.Lib, &.{.m}) catch @panic("OOM"),
     } });
     add(&out, m.a, .{ .spec = .{
+        .name = "hsyn_se_test",
+        .sources = m.strs(&.{ m.t("hsyn_se_test.c"), m.s("src/platform/sound/hsyn_se.c"), m.s("src/platform/sound/spu_pitch.c"), m.s("src/platform/sound/hd_bank.c"), m.s("src/platform/files/vfs.c"), m.s("src/platform/files/iso9660.c"), v.os_src }),
+        .includes = m.strs(&.{ inc, sound, files }),
+        .defines = port_defs,
+        .libs = m.a.dupe(core.Lib, &.{.m}) catch @panic("OOM"),
+    } });
+    add(&out, m.a, .{ .spec = .{
         .name = "cri_acs_test",
         .sources = m.cat(&.{ &.{m.t("cri_acs_test.c")}, guest, &.{ m.s("src/platform/ee_dfloat.c"), m.s("src/platform/ee_dlibm.c"), m.s("src/platform/ps2_fpbit.c") } }),
         .libs = m.a.dupe(core.Lib, &.{.m}) catch @panic("OOM"),

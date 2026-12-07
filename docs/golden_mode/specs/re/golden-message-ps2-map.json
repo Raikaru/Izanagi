@@ -1622,9 +1622,9 @@
    "golden_english": 5,
    "golden_common_archive": 0,
    "ps2": 0,
-   "policy": "guarded flag write with Golden-only flag ids",
+   "policy": "community command (Golden: operation 0 writes a guarded flag with Golden-only flag ids; the PS2 handler has other operations): skipped",
    "golden_english_actions": {
-    "refuse": 5
+    "neutral": 5
    }
   },
   {
@@ -1637,7 +1637,7 @@
    "golden_english": 4650,
    "golden_common_archive": 2786,
    "ps2": 847,
-   "policy": "voice cue / stop (kind 5, a Golden-only ambience channel, is a no-op on the PS2 = neutral)",
+   "policy": "voice cue / stop (a kind other than 1 and 3, e.g. kind 5 a Golden-only ambience channel, is neutral: the PS2 handler would read it as another operation)",
    "golden_english_actions": {
     "keep": 4639,
     "neutral": 11

@@ -37,7 +37,7 @@ case $scenario in
     velvet_menu) script=apollo_velvet_compendium_gate.txt; gate=3900; noref=1; nodone=1; check=velvet_menu_check.py ;;
     compendium_desc) script=apollo_velvet_compendium_desc.txt; gate=5700; noref=1; check=compendium_desc_check.py; checkargs=--model-right ;;
     club) script=apollo_club_floor_menu_gate.txt; gate=5950 ;;
-    minimap) script=apollo_club_1f.txt; gate=8300; refname=systems_minimap_async ;;
+    minimap) script=apollo_club_1f.txt; gate=8300; refname=systems_minimap_eb ;; # the exact GS blend of the TV world's feedback (renderer_port.md): re-pinned from systems_minimap_async
     game1f) script=apollo_game_1f_gate.txt; gate=6000; refname=systems_game1f_faced ;; # its enemies steer by their facing: the reference is from the build where walkers face their way
     heaven1f) script=apollo_heaven_1f_gate.txt; gate=6000; refname=systems_heaven1f_faced ;; # as game1f below
     daidara) script=apollo_daidara_purchase_gate.txt; gate=5300 ;;

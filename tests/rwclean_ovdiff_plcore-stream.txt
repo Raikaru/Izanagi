@@ -1,0 +1,5 @@
+# RenderWare clean chunk streams (src/rwclean/rwc_stream.c, docs/rw_clean.md): ChunkIsComplex, the chunk header reads and writes, RwStreamFindChunk and the value readers and
+# writers (ctest rwclean_ovdiff_plcore-stream). Memory streams over random chunk-structured data, on the started engine (docs/override_diff.md, S: scenarios).
+S:stream:600:40
+# From a cold engine (docs/rw_clean.md, "Cold-start rule").
+S:coldboot-stream:300:40

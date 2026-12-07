@@ -49,11 +49,11 @@ extern uint8_t *K_Clump_GetLightC(void);
 #define D_005E57A8 P4_GARRAY(char, 0x005E57A8u)   /* the boot logo task's name (logoDraw.c) */
 extern void *kwlnTaskGetTaskByName(const void *name);
 extern int32_t kwlnTaskDestroyWithHierarchy(void *task);
-extern uint32_t datCalcMaxHpById(int32_t id);
+extern uint16_t datCalcMaxHpById(int32_t id);   /* u16 in the decomp */
 extern void datSetUnitHp(int32_t id, int32_t hp);
 extern void datSetHeroLevel(int32_t id, int32_t level);   /* the character's level (datInitDefaultGameState passes (1, 1)) */
 extern void datSetUnitSp(int32_t id, int32_t sp);
-extern uint32_t datCalcMaxSpById(int32_t id);
+extern uint16_t datCalcMaxSpById(int32_t id);   /* u16 in the decomp */
 extern void datInitDefaultGameState(void);   /* what New Game runs: the party's levels, HP/SP, items, flags */
 extern void hFadeTaskStart(int16_t mode); /* Also used by the optional live fade-in diagnostic. */
 

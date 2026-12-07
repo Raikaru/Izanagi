@@ -1,0 +1,14 @@
+# RenderWare clean entry list, RwSList (src/rwclean/rwc_list.c, docs/rw_clean.md): its retail-addressed functions (ctest rwclean_ovdiff_plcore-list).
+# The list allocates through the engine's allocator slots and reports out-of-memory through the error module, so it runs on the started engine
+# (docs/override_diff.md): the harness' allocator refuses a block over 128 KiB.
+X:003d5300  # _rwSListDestroyArray
+X:003df5d0  # _rwSListCreate
+X:003df6e0  # _rwSListGetNewEntry
+X:003df7e0  # _rwSListDestroyEndEntries
+X:003df7f0  # _rwSListDestroy
+X:003df860  # _rwSListGetNumEntries
+X:003df870  # _rwSListGetEntry
+X:003df890  # _rwSListGetArray
+X:003df8a0  # _rwSListGetEnd
+# The program's own start-up from a cold engine, the clean functions running as natives inside it (docs/rw_clean.md, "Cold-start rule").
+S:coldboot:300:10

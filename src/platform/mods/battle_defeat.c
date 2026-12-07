@@ -64,6 +64,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "p4pc/golden_flags.h"
 
 extern void *datUnitCreatePc(uint16_t id);
 extern void *datUnitCreateEncounterGroup(uint16_t encounter);
@@ -147,6 +148,9 @@ static struct {
     uint8_t community[COMMUNITY_SIZE];
     uint8_t flags[GAME_FLAGS_SIZE];
     uint8_t script_values[SCRIPT_VALUES_SIZE];
+    /* Golden mode: the flag and script-value extension past the retail arrays (golden_flags.h), one payload in the save section's layout; absent in PS2 mode */
+    uint8_t golden_extension[P4_FLAGS_SAVE_BYTES];
+    int golden_extension_valid;
     uint8_t knowledge[KNOWLEDGE_SIZE];
     uint8_t money[4];
     uint32_t groups[GROUPS];
@@ -351,6 +355,11 @@ void p4_mod_defeat_battle_begin(uint32_t setup)
     memcpy(snapshot.community, community, COMMUNITY_SIZE);
     memcpy(snapshot.flags, flags, GAME_FLAGS_SIZE);
     memcpy(snapshot.script_values, script_values, SCRIPT_VALUES_SIZE);
+    snapshot.golden_extension_valid = 0;
+    if (p4_golden_flags_active()) {
+        p4_golden_flags_save_payload(snapshot.golden_extension);
+        snapshot.golden_extension_valid = 1;
+    }
     memcpy(snapshot.knowledge, knowledge, KNOWLEDGE_SIZE);
     memcpy(snapshot.money, money, 4);
     void *hero_tail = guest(HERO_RECORD + UNIT_SIZE, sizeof snapshot.hero_tail);
@@ -437,6 +446,7 @@ static int restore(int enemy_groups)
     memcpy(guest(COMMUNITY, COMMUNITY_SIZE), snapshot.community, COMMUNITY_SIZE);
     memcpy(guest(GAME_FLAGS, GAME_FLAGS_SIZE), snapshot.flags, GAME_FLAGS_SIZE);
     memcpy(guest(SCRIPT_VALUES, SCRIPT_VALUES_SIZE), snapshot.script_values, SCRIPT_VALUES_SIZE);
+    if (snapshot.golden_extension_valid) p4_golden_flags_restore_payload(snapshot.golden_extension, P4_FLAGS_SAVE_BYTES);   /* the payload was written by save_payload above */
     memcpy(guest(KNOWLEDGE, KNOWLEDGE_SIZE), snapshot.knowledge, KNOWLEDGE_SIZE);
     memcpy(guest(MONEY, 4), snapshot.money, 4);
     memcpy(guest(HERO_RECORD + UNIT_SIZE, sizeof snapshot.hero_tail), snapshot.hero_tail, sizeof snapshot.hero_tail);

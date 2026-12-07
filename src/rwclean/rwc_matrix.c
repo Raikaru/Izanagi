@@ -28,9 +28,7 @@ typedef struct RwcMatrixGlobals {
 } RwcMatrixGlobals;
 
 /* The matrix module's bookkeeping (retail gp-relative 0x00764858) and its free list's descriptor (0x008871C0). */
-extern RwcModuleInfo D_00764858;
-extern RwUInt8 D_008871C0[];
-#define RWC_MATRIX RWC_MODULE_GLOBALS(RwcMatrixGlobals, D_00764858)
+#define RWC_MATRIX RWC_MODULE_GLOBALS(RwcMatrixGlobals, RWC_MATRIX_MODULE)
 
 #define RWC_MATRIX_OPTIMIZE_IDENTITY 0x00020000u
 #define RWC_MATRIX_HINT 0x0003000du
@@ -311,6 +309,18 @@ RwMatrix *RwMatrixInvert(RwMatrix *dst, const RwMatrix *m)
 
 /* ---------------------------------------------------------------- building transformations */
 
+#define RWC_ERR_INVALID_COMBINE 0x80000003
+
+/* A combine value other than replace, preconcatenate and postconcatenate: the core reports the invalid-parameter error
+ * (plugin 1) and the function returns NULL with the matrix untouched. */
+static int rwcCombineInvalid(RwInt32 combine)
+{
+    if (combine == RWC_COMBINE_REPLACE || combine == RWC_COMBINE_PRECONCAT || combine == RWC_COMBINE_POSTCONCAT)
+        return 0;
+    rwcReportError(1, RWC_ERR_INVALID_COMBINE);
+    return 1;
+}
+
 static void rwcCombine(RwMatrix *m, const RwMatrix *t, RwInt32 combine)
 {
     if (combine == RWC_COMBINE_PRECONCAT)
@@ -331,6 +341,8 @@ RwMatrix *RwMatrixRotateOneMinusCosineSine(RwMatrix *m, const RwV3d *axis, RwRea
     RwReal x = axis->x, y = axis->y, z = axis->z;
     RwReal xy = oneMinusCos * (x * y), xz = oneMinusCos * (x * z), yz = oneMinusCos * (y * z);
 
+    if (rwcCombineInvalid(combine))
+        return 0;
     r.right.x = 1.0f - oneMinusCos * (1.0f - x * x);
     r.right.y = xy + sine * z;
     r.right.z = xz - sine * y;
@@ -355,12 +367,15 @@ RwMatrix *RwMatrixRotate(RwMatrix *m, const RwV3d *axis, RwReal angle, RwInt32 c
     RwV3d unit;
 
     rwcV3dNormalizeReciprocal(&unit, axis);
-    return RwMatrixRotateOneMinusCosineSine(m, &unit, 1.0f - cosf(radians), sinf(radians), combine);
+    RwMatrixRotateOneMinusCosineSine(m, &unit, 1.0f - cosf(radians), sinf(radians), combine);
+    return m;     /* the matrix, also when the combine value was invalid (retail ignores the inner call's NULL) */
 }
 
 // FUN_003E0A90
 RwMatrix *RwMatrixScale(RwMatrix *m, const RwV3d *s, RwInt32 combine)
 {
+    if (rwcCombineInvalid(combine))
+        return 0;
     if (combine == RWC_COMBINE_PRECONCAT) {
         m->right.x = m->right.x * s->x; m->right.y = m->right.y * s->x; m->right.z = m->right.z * s->x;
         m->up.x = m->up.x * s->y; m->up.y = m->up.y * s->y; m->up.z = m->up.z * s->y;
@@ -383,6 +398,8 @@ RwMatrix *RwMatrixScale(RwMatrix *m, const RwV3d *s, RwInt32 combine)
 // FUN_003E0C90
 RwMatrix *RwMatrixTranslate(RwMatrix *m, const RwV3d *t, RwInt32 combine)
 {
+    if (rwcCombineInvalid(combine))
+        return 0;
     if (combine == RWC_COMBINE_PRECONCAT) {
         m->pos.x = t->x * m->right.x + t->y * m->up.x + t->z * m->at.x + m->pos.x;
         m->pos.y = t->x * m->right.y + t->y * m->up.y + t->z * m->at.y + m->pos.y;
@@ -406,6 +423,8 @@ RwMatrix *RwMatrixTranslate(RwMatrix *m, const RwV3d *t, RwInt32 combine)
 // FUN_003E0E20
 RwMatrix *RwMatrixTransform(RwMatrix *m, const RwMatrix *t, RwInt32 combine)
 {
+    if (rwcCombineInvalid(combine))
+        return 0;
     if (combine == RWC_COMBINE_PRECONCAT || combine == RWC_COMBINE_POSTCONCAT) {
         rwcCombine(m, t, combine);
     } else {
@@ -419,20 +438,32 @@ RwMatrix *RwMatrixTransform(RwMatrix *m, const RwMatrix *t, RwInt32 combine)
 // FUN_003E0F40
 RwBool RwMatrixDestroy(RwMatrix *m)
 {
-    D_008873FC(RWC_MATRIX->freeList, m);
+    RWC_ALLOC_FREELIST_FREE(RWC_MATRIX->freeList, m);
     return RWC_TRUE;
 }
 
 // FUN_003E0F80
 RwMatrix *RwMatrixCreate(void)
 {
-    RwMatrix *m = (RwMatrix *)D_008873F8(RWC_MATRIX->freeList, RWC_MATRIX_HINT);
+    RwMatrix *m = (RwMatrix *)RWC_ALLOC_FREELIST_ALLOC(RWC_MATRIX->freeList, RWC_MATRIX_HINT);
 
     if (m) {
+        /* The whole identity is stored, off-diagonal zeros included: a block the free list recycles (RwMatrixDestroy, then
+         * RwMatrixCreate) holds the previous matrix. The type flags are assigned (0x20003) and the three padding
+         * words are not written (recorded from the retail program; ovdiff compares it against garbage-filled free-list blocks). */
         m->right.x = 1.0f;
-        m->flags = RWC_MATRIX_ORTHONORMAL | RWC_MATRIX_IDENTITY;
+        m->right.y = 0.0f;
+        m->right.z = 0.0f;
+        m->up.x = 0.0f;
         m->up.y = 1.0f;
+        m->up.z = 0.0f;
+        m->at.x = 0.0f;
+        m->at.y = 0.0f;
         m->at.z = 1.0f;
+        m->pos.x = 0.0f;
+        m->pos.y = 0.0f;
+        m->pos.z = 0.0f;
+        m->flags = RWC_MATRIX_ORTHONORMAL | RWC_MATRIX_IDENTITY;
     }
     return m;
 }
@@ -443,9 +474,9 @@ void *_rwMatrixOpen(void *instance, RwInt32 offset, RwInt32 size)
     RwcMatrixGlobals *g;
 
     (void)size;
-    D_00764858.globalsOffset = offset;
+    RWC_MATRIX_MODULE.globalsOffset = offset;
     g = RWC_MATRIX;
-    g->freeList = RwFreeListCreateAndPreallocateSpace(sizeof(RwMatrix), 256, 16, 1, D_008871C0, RWC_MATRIX_FREELIST_HINT);
+    g->freeList = RwFreeListCreateAndPreallocateSpace(sizeof(RwMatrix), 256, 16, 1, RWC_MATRIX_FREELIST_DESC, RWC_MATRIX_FREELIST_HINT);
     if (!g->freeList)
         return 0;
     g->optimizations = RWC_MATRIX_OPTIMIZE_IDENTITY;
@@ -453,7 +484,7 @@ void *_rwMatrixOpen(void *instance, RwInt32 offset, RwInt32 size)
     g->tolerance.normal = 0.01f;
     g->tolerance.orthogonal = 0.01f;
     g->tolerance.identity = 0.01f;
-    D_00764858.numInstances++;
+    RWC_MATRIX_MODULE.numInstances++;
     return instance;
 }
 
@@ -468,6 +499,6 @@ void *_rwMatrixClose(void *instance, RwInt32 offset, RwInt32 size)
         RwFreeListDestroy(g->freeList);
         g->freeList = 0;
     }
-    D_00764858.numInstances--;
+    RWC_MATRIX_MODULE.numInstances--;
     return instance;
 }

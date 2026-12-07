@@ -23,6 +23,7 @@
 #include <SDL3/SDL.h>
 
 #include "hd_bank.h"
+#include "hsyn_se.h"
 #include "spu_pitch.h"
 #include "p4snd.h"
 #include "sdr_mem.h"
@@ -76,6 +77,9 @@ typedef struct {
 typedef struct {
     P4SndVoice *v;
     int inst; /* -1 when the slot is free */
+    P4SeVoice eng; /* the synthesizer's voice: its registers, advanced at the module's tick (hsyn_se.h) */
+    int eng_on;
+    uint16_t ap, al, ar; /* the pitch and volume registers last given to the mixer voice */
 } SeVoice;
 
 typedef struct {
@@ -93,13 +97,6 @@ typedef struct {
     struct {
         uint16_t tone;
         int sev; /* index into se_voices, -1 none */
-        double base_rate;  /* Hz the tone plays at without a pitch ramp */
-        uint32_t sample_rate;
-        int32_t tone_pitch; /* combine with bend before the one Note2Pitch lookup */
-        int ramp;          /* a pitch ramp is running */
-        double ramp_t, ramp_dur; /* seconds elapsed, total */
-        double ramp_from, ramp_to; /* pitch offset in 1/128 semitone */
-        double bend;       /* the pitch offset now, 1/128 semitone */
     } notes[MAX_NOTES];
     struct {
         int id;   /* loop number, -1 free */
@@ -120,6 +117,7 @@ static struct {
     SeVoice se_voices[MAX_SE_VOICES];
     int hooked;
     int ticker;
+    double se_accum; /* seconds since the synthesizer's last 240 Hz tick */
 } S;
 
 /* ------------------------------------------------------------------ logging */
@@ -275,6 +273,7 @@ static void se_voice_kill(int sev)
     p4snd_voice_destroy(S.se_voices[sev].v);
     S.se_voices[sev].v = NULL;
     S.se_voices[sev].inst = -1;
+    S.se_voices[sev].eng_on = 0;
     for (p = 0; p < MAX_PLAYS; p++) {
         for (n = 0; n < MAX_NOTES; n++) {
             if (S.plays[p].notes[n].sev == sev) {
@@ -384,17 +383,28 @@ static int se_voice_alloc(int inst)
     return -1;
 }
 
-static void pan_gains(int pan, float amp, float *l, float *r)
+/* The mixer gain of a voice volume register: 15 bits, bit 14 the sign, 0x4000 is full scale. */
+static float vol_gain(uint16_t reg)
 {
-    float p = (float)(pan - 64) / 64.0f;
+    int v = reg & 0x4000 ? (int)reg - 0x8000 : (int)reg;
 
-    if (p > 1.0f) {
-        p = 1.0f;
-    } else if (p < -1.0f) {
-        p = -1.0f;
+    return (float)v / 16384.0f;
+}
+
+/* Gives the mixer voice the synthesizer voice's pitch and volume registers. */
+static void se_apply(SeVoice *sv)
+{
+    const P4SeVoice *e = &sv->eng;
+
+    if (e->pitch != sv->ap) {
+        p4snd_voice_set_rate(sv->v, (double)e->pitch * 48000.0 / 4096.0);
+        sv->ap = e->pitch;
     }
-    *l = amp * (p > 0.0f ? 1.0f - p : 1.0f);
-    *r = amp * (p < 0.0f ? 1.0f + p : 1.0f);
+    if (e->vol_l != sv->al || e->vol_r != sv->ar) {
+        p4snd_voice_set_gain(sv->v, 0, vol_gain(e->vol_l), vol_gain(e->vol_r));
+        sv->al = e->vol_l;
+        sv->ar = e->vol_r;
+    }
 }
 
 static void note_on(SePlay *pl, uint16_t toneid, int vel)
@@ -402,18 +412,18 @@ static void note_on(SePlay *pl, uint16_t toneid, int vel)
     SqPlayer *pp = &S.players[pl->player];
     HsInst *in = &S.inst[pp->inst];
     const uint32_t set = (uint32_t)toneid >> 8;
-    const uint32_t idx = toneid & 0xff;
+    const uint32_t note = toneid & 0xff;
     const P4HdTone *t;
     VagPcm *pcm;
     P4SndEnv env;
-    float l, r, amp;
-    int sev, n;
+    SeVoice *sv;
+    int sev, n, vi;
 
-    if (set >= in->hd.nsets || idx >= in->hd.sets[set].ntones) {
+    if (set >= in->hd.nsets || note < in->hd.sets[set].lowest || note - in->hd.sets[set].lowest >= in->hd.sets[set].ntones) {
         log_once(P4SDR_ID_SKSESQ, 90, toneid, "note on for a tone the bank does not have");
         return;
     }
-    t = &in->hd.sets[set].tones[idx];
+    t = &in->hd.sets[set].tones[note - in->hd.sets[set].lowest];
     pcm = get_pcm(in, t->vag);
     if (pcm == NULL) {
         log_once(P4SDR_ID_SKSESQ, 91, toneid, "tone whose VAG cannot be decoded");
@@ -429,25 +439,32 @@ static void note_on(SePlay *pl, uint16_t toneid, int vel)
         log_once(P4SDR_ID_SKSESQ, 92, 0, "no free mixer voice for a note");
         return;
     }
-    amp = ((float)vel / 127.0f) * ((float)t->vol / 127.0f) * ((float)pl->seq->vol / 127.0f) *
-          ((float)pl->set->vol / 127.0f);
-    pan_gains(t->pan, amp, &l, &r);
+    sv = &S.se_voices[sev];
+    /* MODSESQ (0xbb0) scales the velocity by the sequence's and the set's volume; the synthesizer then makes the voice
+     * volume register from it, the tone's volume and the pan law (hsyn_se.c) */
+    vi = vel * (int)pl->seq->vol / 127;
+    vi = vi * (int)pl->set->vol / 127;
+    if (vi > 127) {
+        vi = 127;
+    }
+    if (p4se_start(&sv->eng, t->raw, (int)note, vi, 0x40, pcm->rate) < 0) {
+        log_once(P4SDR_ID_SKSESQ, 97, toneid, "tone with a field the SE voice model does not cover");
+    }
     p4hd_adsr_to_env(t->adsr1, t->adsr2, &env);
-    p4snd_voice_set_gain(S.se_voices[sev].v, 0, l, r);
-    p4snd_voice_set_mix(S.se_voices[sev].v, t->mix & 1, t->mix >> 1 & 1, t->mix >> 2 & 1, t->mix >> 3 & 1);
-    /* the tone's own pitch: semitones and 1/128 semitone on top of the VAG's rate */
-    pl->notes[n].sample_rate = pcm->rate;
-    pl->notes[n].tone_pitch = (int32_t)t->key * 128 + t->fine;
-    pl->notes[n].base_rate = p4spu_pitch_rate(pcm->rate, pl->notes[n].tone_pitch);
-    p4snd_sample_start(S.se_voices[sev].v, &pcm->s, pl->notes[n].base_rate, &env);
+    p4snd_voice_set_gain(sv->v, 0, vol_gain(sv->eng.vol_l), vol_gain(sv->eng.vol_r));
+    p4snd_voice_set_mix(sv->v, t->mix & 1, t->mix >> 1 & 1, t->mix >> 2 & 1, t->mix >> 3 & 1);
+    p4snd_sample_start(sv->v, &pcm->s, (double)sv->eng.pitch * 48000.0 / 4096.0, &env);
+    sv->ap = sv->eng.pitch;
+    sv->al = sv->eng.vol_l;
+    sv->ar = sv->eng.vol_r;
+    sv->eng_on = 1;
     pl->notes[n].tone = toneid;
     pl->notes[n].sev = sev;
-    pl->notes[n].ramp = 0;
-    pl->notes[n].bend = 0.0;
     if (log_on()) {
-        fprintf(stderr, "[sdr t=%llu] note_on play=%d tone=%u/%u vel=%d vag=%u slot=%d voice=%d vol=%d/%d/%d pan=%d mix=%d\n",
-                (unsigned long long)p4snd_frames_rendered(), (int)(pl - S.plays), (unsigned)set, (unsigned)idx, vel, (unsigned)t->vag, n, sev,
-                (int)t->vol, (int)pl->seq->vol, (int)pl->set->vol, (int)t->pan, (int)t->mix);
+        fprintf(stderr, "[sdr t=%llu] note_on play=%d tone=%u/%u vel=%d vag=%u slot=%d voice=%d vol=%d/%d/%d pan=%d mix=%d regs=%u/%u/%u\n",
+                (unsigned long long)p4snd_frames_rendered(), (int)(pl - S.plays), (unsigned)set, (unsigned)note, vel, (unsigned)t->vag, n, sev,
+                (int)t->vol, (int)pl->seq->vol, (int)pl->set->vol, (int)t->pan, (int)t->mix, (unsigned)sv->eng.pitch,
+                (unsigned)sv->eng.vol_l, (unsigned)sv->eng.vol_r);
     }
 }
 
@@ -461,6 +478,7 @@ static void note_off(SePlay *pl, uint16_t toneid)
                 fprintf(stderr, "[sdr t=%llu] note_off play=%d tone=%u/%u slot=%d\n", (unsigned long long)p4snd_frames_rendered(),
                         (int)(pl - S.plays), (unsigned)(toneid >> 8), (unsigned)(toneid & 0xff), n);
             }
+            p4se_release(&S.se_voices[pl->notes[n].sev].eng);
             p4snd_sample_release(S.se_voices[pl->notes[n].sev].v);
             pl->notes[n].sev = -1;
             return;
@@ -468,53 +486,18 @@ static void note_off(SePlay *pl, uint16_t toneid)
     }
 }
 
-/* The pitch ramp of a sequence control event (control 0x0e up, 0x0f down), as the synthesizer module does it:
- * every playing note of the tone changes its pitch offset, from where it is now, by value / 100 semitones
- * (the module keeps 1/128 semitone: value * 128 / 100) in `time` sequence ticks, and keeps the offset
- * afterwards. */
+/* The pitch ramp of a sequence control event (control 0x0e up, 0x0f down): every playing note of the tone changes its
+ * pitch offset from where it is now by value / 100 semitones in `time` sequence ticks (MODHSYN 0x25a4 -> 0xaf78), a ramp
+ * the synthesizer voice runs at its own tick (p4se_ramp) and keeps the offset afterwards. */
 static void note_ramp(SePlay *pl, const P4SqEvent *ev)
 {
     int n;
-    double total = (double)((ev->value & 0xffff) * 128 / 100);
-    double dur = (double)(ev->time > 0 ? ev->time : 1) / pl->tick_hz;
+    uint32_t ms = (uint32_t)((double)(ev->time > 0 ? ev->time : 1) * 1000.0 / pl->tick_hz);
 
-    if (ev->control == 0x0f) {
-        total = -total;
-    }
     for (n = 0; n < MAX_NOTES; n++) {
         if (pl->notes[n].sev >= 0 && pl->notes[n].tone == ev->tone) {
-            pl->notes[n].ramp_from = pl->notes[n].bend;
-            pl->notes[n].ramp_to = pl->notes[n].bend + total;
-            pl->notes[n].ramp_t = 0.0;
-            pl->notes[n].ramp_dur = dur;
-            pl->notes[n].ramp = 1;
+            p4se_ramp(&S.se_voices[pl->notes[n].sev].eng, ev->control == 0x0e, ms, (uint32_t)(ev->value & 0xffff));
         }
-    }
-}
-
-/* Advance the existing ramp timing, then add the tone's fine pitch and bend
- * before LIBSD's one integer-table conversion. Keep the mixer's rate cap. */
-static void play_ramps(SePlay *pl, double seconds)
-{
-    int n;
-
-    for (n = 0; n < MAX_NOTES; n++) {
-        double f, rate;
-
-        if (pl->notes[n].sev < 0 || !pl->notes[n].ramp) {
-            continue;
-        }
-        pl->notes[n].ramp_t += seconds;
-        f = pl->notes[n].ramp_t >= pl->notes[n].ramp_dur ? 1.0 : pl->notes[n].ramp_t / pl->notes[n].ramp_dur;
-        pl->notes[n].bend = pl->notes[n].ramp_from + (pl->notes[n].ramp_to - pl->notes[n].ramp_from) * f;
-        if (f >= 1.0) {
-            pl->notes[n].ramp = 0;
-        }
-        rate = p4spu_pitch_rate(pl->notes[n].sample_rate, pl->notes[n].tone_pitch + (int32_t)pl->notes[n].bend);
-        if (rate > pl->notes[n].base_rate * 4.0) {
-            rate = pl->notes[n].base_rate * 4.0;
-        }
-        p4snd_voice_set_rate(S.se_voices[pl->notes[n].sev].v, rate);
     }
 }
 
@@ -555,6 +538,7 @@ static void play_stop(SePlay *pl)
 
     for (n = 0; n < MAX_NOTES; n++) {
         if (pl->notes[n].sev >= 0) {
+            p4se_release(&S.se_voices[pl->notes[n].sev].eng);
             p4snd_sample_release(S.se_voices[pl->notes[n].sev].v);
             pl->notes[n].sev = -1;
         }
@@ -646,8 +630,18 @@ static void se_tick(double seconds)
         if (pl->used && !pl->ended) {
             play_run(pl, seconds * pl->tick_hz);
         }
-        if (pl->used) {
-            play_ramps(pl, seconds);
+    }
+    /* the synthesizer's 240 Hz tick: units, ramps, pitch and volume of every voice */
+    S.se_accum += seconds;
+    while (S.se_accum >= (double)P4SE_TICK_US * 1e-6) {
+        S.se_accum -= (double)P4SE_TICK_US * 1e-6;
+        for (i = 0; i < MAX_SE_VOICES; i++) {
+            SeVoice *sv = &S.se_voices[i];
+
+            if (sv->inst >= 0 && sv->eng_on && !p4snd_sample_done(sv->v)) {
+                p4se_tick(&sv->eng);
+                se_apply(sv);
+            }
         }
     }
     for (i = 0; i < MAX_SE_VOICES; i++) {

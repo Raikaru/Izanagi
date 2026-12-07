@@ -51,6 +51,17 @@ static void *texture(const P4GoldenModel *m, uint32_t node, char *error, size_t 
     snprintf(name,sizeof name,"%.*s",(int)n->name_size,(const char *)m->bytes+n->name);
     func_003ef470(tex,name); uint32_t sampler=0x1102; memcpy((uint8_t *)tex+80,&sampler,4); return tex;
 }
+/* Stage-A deviation (labelled): a collision proxy material (`atari:...`: the diffuse (1,0,0,1) with no layer of the door_atari / hit objects of the dungeon floors, the engine's
+ * collision proxy that the game never draws) is not drawn in the lenient in-game build: the geometry stays in the clump (collision, door logic), its atomic loses the render flag
+ * (the guest's mdlDrawAtomicIfVisible skips it) and its colour alpha is zero. */
+static int proxy_material(const P4GoldenModel *m, uint32_t node)
+{
+    const P4GoldenModelNode *mn=&m->nodes[node];
+    if(!p4_golden_model_stage_a_lenient() || mn->name_size<6 || memcmp((const char *)m->bytes+mn->name,"atari:",6)) return 0;
+    static unsigned logged;
+    if(logged++<4) fprintf(stderr,"Golden model: collision proxy material %.*s is not drawn (labelled stage-A deviation)%c",(int)mn->name_size,(const char *)m->bytes+mn->name,10);
+    return 1;
+}
 static void *material(const P4GoldenModel *m, uint32_t node, void **textures, char *error, size_t capacity)
 {
     uint32_t layer=p4_golden_model_child(m,node,9,0);
@@ -75,8 +86,10 @@ static void *material(const P4GoldenModel *m, uint32_t node, void **textures, ch
     uint32_t rgba=p4_golden_model_child(m,node,0x8082,0);
     if(rgba!=NONE) {
         const uint8_t *p=m->bytes+m->nodes[rgba].args;
-        for(unsigned j=0;j<4;++j) { float f=f32(p+4*j); if(!isfinite(f) || f<0 || f>1) { RpMaterialDestroy(mat); named(error,capacity,m,node,"diffuse range U05"); return NULL; } color[j]=(uint8_t)(f*255+0.5f); }
+        for(unsigned j=0;j<4;++j) { float f=f32(p+4*j); if(isfinite(f) && (f<0 || f>1) && p4_golden_model_stage_a_lenient()) f=f<0?0.0f:1.0f; /* stage-A deviation: an out-of-range component (the summon cut-in backdrop stores -1) is clamped */
+        if(!isfinite(f) || f<0 || f>1) { RpMaterialDestroy(mat); named(error,capacity,m,node,"diffuse range U05"); return NULL; } color[j]=(uint8_t)(f*255+0.5f); }
     }
+    if(proxy_material(m,node)) color[3]=0;   /* stage-A deviation (labelled), see proxy_material: its atomic is not rendered either, the alpha is the second guard */
     memcpy((uint8_t *)mat+4,color,4);
     const float surface[3]={1,0,1}; memcpy((uint8_t *)mat+12,surface,12);
     if(tex) RpMaterialSetTexture(mat,tex);
@@ -152,6 +165,7 @@ static void *build(const P4GoldenModelScene *s, char *error, size_t capacity, vo
         if(!atomic) { func_003c2a80(geometry); goto failed; }
         func_003c1b90(atomic,mesh->bone==NONE?root:frames[mesh->bone]);
         func_003c0210(atomic,geometry,0); func_003c2a80(geometry); RpClumpAddAtomic(clump,atomic);
+        if(proxy_material(m,mesh->material)) ((uint8_t *)atomic)[2]&=(uint8_t)~4u;   /* RwObject flags: rpATOMICRENDER cleared, rpATOMICCOLLISIONTEST kept */
         if(native) native->geometries[i]=geometry; /* atomic owns the geometry reference */
     }
     RwFrameUpdateObjects(root);
@@ -266,9 +280,14 @@ done:
             char *slot_end=NULL, *time_end=NULL;
             long slot=slot_text?strtol(slot_text,&slot_end,10):32;
             double seconds=time_text?strtod(time_text,&time_end):NAN;
-            if(!slot_text || !time_text || slot_end==slot_text || *slot_end || time_end==time_text || *time_end ||
+            /* P4PC_GOLDEN_MODEL_LENIENT=1 (owner witness only): pose the skeleton of a clip that also carries material/layer channels, skipping those channels (the in-game stage-A pose) */
+            const char *lenient_text=getenv("P4PC_GOLDEN_MODEL_LENIENT");
+            int previous_lenient=p4_golden_model_ignore_effect_adjuncts(lenient_text && *lenient_text=='1');
+            int played_bad=!slot_text || !time_text || slot_end==slot_text || *slot_end || time_end==time_text || *time_end ||
                slot< -1 || slot>31 || !isfinite(seconds) ||
-               p4_golden_model_play(r->clump,0,(int32_t)slot,NULL,seconds,0,error,capacity)) {
+               p4_golden_model_play(r->clump,0,(int32_t)slot,NULL,seconds,0,error,capacity);
+            p4_golden_model_ignore_effect_adjuncts(previous_lenient);
+            if(played_bad) {
                 if(error && capacity && !error[0]) snprintf(error,capacity,"invalid Golden motion capture controls");
                 p4_golden_model_destroy(r->clump); return NULL;
             }
@@ -281,7 +300,12 @@ done:
 }
 void *p4_golden_model_load(const char *path, char *error, size_t capacity)
 {
-    return load(path,1,error,capacity);
+    /* P4PC_GOLDEN_MODEL_LENIENT=1 (owner viewer only): the in-game stage-A build (material layers and effect adjuncts skipped) for a model the strict viewer refuses */
+    const char *lenient_text=getenv("P4PC_GOLDEN_MODEL_LENIENT");
+    int previous=p4_golden_model_ignore_effect_adjuncts(lenient_text && *lenient_text=='1');
+    void *clump=load(path,1,error,capacity);
+    p4_golden_model_ignore_effect_adjuncts(previous);
+    return clump;
 }
 const P4GoldenModelScene *p4_golden_model_scene_of(void *clump)
 {

@@ -56,7 +56,7 @@ void func_004be480(void *snd) { rec("snd_free"); }
 void func_004be9c0(void *snd) { rec("snd_stop"); }
 int32_t func_004bea98(uint32_t snd) { return 1; }
 void func_004bf950(uint32_t snd) { rec("snd_prep"); }
-int32_t func_004beec0(uint32_t snd) { return 0; }
+int8_t func_004beec0(uint32_t snd) { (void)snd; return 0; }
 void func_004bf938(uint32_t snd, int32_t v) { }
 void func_004bf960(void *snd) { rec("snd_fin"); }
 void func_004c1038(void *fdr) { rec("hl_step"); }

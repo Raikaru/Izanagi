@@ -185,6 +185,66 @@ static void test_wakeup(void) {
     CHECK(func_00421730(1) == 1);
 }
 
+/* The delta-time mode drops the wakeups queued for the game thread while it sat in the mode's timed flip wait (src/cri/cri_glue.c, GitHub issue 29): a
+ * sleep that consumed them returned at once and the plain 30 Hz updates after the mode ran at the vsync rate. After the drop the sleep blocks until a
+ * real wakeup. It drops exactly the wakeups queued during that wait: a real pending wakeup (queued while the thread was not in the flip wait) survives. */
+static void p_stale_waker(void *a) {
+    (void)a;
+    mark('W');
+    func_00421710(1);
+}
+
+/* The CRI server's passes: two WakeupThread calls at the game thread while it sits in the timed wait. */
+static void p_dt_waker(void *a) {
+    (void)a;
+    func_00421710(1);
+    func_00421710(1);
+}
+
+static void dt_flip_wait_with_wakers(int32_t w) {
+    CHECK(func_00421600(w, 0) == w);
+    p4pc_dt_wait_until(p4pc_dt_sched_ns() + 2000000ull); /* the waker runs while the game thread waits */
+}
+
+static void test_dt_drop_wakeups(void) {
+    int32_t w = spawn(p_stale_waker, 20);
+    int32_t k = spawn(p_dt_waker, 20);
+
+    /* The wakeups queued during the timed wait are dropped, and only those. */
+    dt_flip_wait_with_wakers(k);
+    CHECK(func_00421710(1) == 0); /* a real one, queued with the game thread running */
+    CHECK(p4pc_dt_drop_main_wakeups() == 1);
+    CHECK(func_00421730(1) == 1); /* the real wakeup is still pending, the two from the wait are gone */
+    CHECK(func_00421720(1) == 0);
+    CHECK(func_00421720(1) == 0);
+    CHECK(p4pc_dt_drop_main_wakeups() == 1);
+    CHECK(func_00421730(1) == 2); /* queued outside the wait: nothing to drop */
+    /* A wakeup the wait queued and a sleep consumed is not dropped twice: the count follows the consumption. */
+    dt_flip_wait_with_wakers(k);
+    CHECK(func_00421700() == 0);      /* consumes one of the two */
+    CHECK(func_00421710(1) == 0);     /* a real one */
+    CHECK(p4pc_dt_drop_main_wakeups() == 1);
+    CHECK(func_00421730(1) == 1);     /* only the real one is left (the other queued one was dropped, the consumed one is gone) */
+    /* Only queued-by-the-wait wakeups: all dropped, the next sleep blocks until a real wakeup. */
+    dt_flip_wait_with_wakers(k);
+    CHECK(p4pc_dt_drop_main_wakeups() == 1);
+    CHECK(func_00421730(1) == 0); /* nothing is left to cancel */
+    reset_order();
+    CHECK(func_00421600(w, 0) == w);
+    CHECK(func_00421700() == 0);
+    CHECK(strcmp(order, "W") == 0); /* the sleep blocked: the waker ran first */
+    p4pc_vsync_wait(); /* the waker's wakeup made main run first: let the waker finish (a thread still ready would change the order of later tests) */
+    /* Without the drop the queued wakeups are consumed and the sleep does not block (the waker has not run). */
+    CHECK(func_00421710(1) == 0);
+    reset_order();
+    CHECK(func_00421600(w, 0) == w);
+    CHECK(func_00421700() == 0);
+    CHECK(strcmp(order, "") == 0);
+    CHECK(func_00421700() == 0); /* now the waker's wakeup */
+    CHECK(strcmp(order, "W") == 0);
+    p4pc_vsync_wait();
+}
+
 /* RotateThreadReadyQueue from outside: main moves X to the tail of priority 20, so Y runs
  * first when main sleeps. */
 static void p_rot_x(void *a) {
@@ -880,6 +940,7 @@ int main(void) {
     test_small_stack_relocation();
     test_stack_admission();
     test_context_incarnations();
+    test_dt_drop_wakeups();
     test_carry(); /* last: it leaves the carried anchor on the fake clock's timeline */
     if (failures) {
         fprintf(stderr, "kernel_threads: %d failure(s)\n", failures);

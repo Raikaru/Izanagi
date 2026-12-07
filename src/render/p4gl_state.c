@@ -551,6 +551,28 @@ int p4gl_gs_clamp_get(uint32_t *wms, uint32_t *wmt)
     return 1;
 }
 
+void p4gl_state_save(P4GlStateSnap *out)
+{
+    memcpy(out->rs, sRenderState, sizeof out->rs);
+    out->rsHit = sRenderStateHit;
+    out->skyAlpha1 = sSkyAlpha1;
+    out->skyTest1 = sSkyTest1;
+    out->frameMask = sFrameMask;
+    out->clampOverride = sClampOverride;
+    out->clampValue = sClampValue;
+}
+
+void p4gl_state_restore(const P4GlStateSnap *in)
+{
+    memcpy(sRenderState, in->rs, sizeof sRenderState);
+    sRenderStateHit = in->rsHit;
+    sSkyAlpha1 = in->skyAlpha1;
+    sSkyTest1 = in->skyTest1;
+    sFrameMask = in->frameMask;
+    sClampOverride = in->clampOverride;
+    sClampValue = in->clampValue;
+}
+
 /* RwRenderState CULLMODE (rwCULLMODECULLNONE 1, CULLBACK 2, CULLFRONT 3; unset is none). RenderWare
  * follows the Direct3D convention: a triangle is front-facing when its vertices run clockwise on its
  * screen, whose y axis points down. The port's clip space has y up (and mirrors x, see

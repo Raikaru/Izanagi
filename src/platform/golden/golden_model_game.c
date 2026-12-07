@@ -13,6 +13,7 @@
 #include "golden_field_objects.h"
 #include "golden_model_rw.h"
 #include "p4pc/gmem.h"
+#include "p4pc/dt.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -34,6 +35,12 @@ typedef struct GameModel {
     int hold_pose;  /* real Golden title character: frame 0 of Golden's one motion is held until the PS2 title asks for its reaction clip (animation id 2) */
     int32_t clip_alarm;     /* the reaction clip's time driver (a repeating 1/60 s alarm), 0 when idle */
     double clip_seconds;    /* elapsed clip time: one tick per alarm, so the clip is deterministic in lockstep runs */
+    int mot_active;         /* in-game motion route (stage A): a request on layer 0 selected the Golden clip `mot_ordinal` of this model */
+    int mot_loop;           /* flags bit 0 of the request */
+    int mot_bad;            /* the clip could not be posed (absent / unresolved channels): the pose stays where it is, no retry every frame */
+    uint32_t mot_ordinal;   /* physical clip ordinal in file order (0 = the base clip) */
+    int mot_animation;      /* the PS2 animation index that was asked (for the log) */
+    double mot_seconds;     /* elapsed clip time in seconds: the sum of clock unit * layer speed * p4_dt / 30 since the request */
 } GameModel;
 static GameModel *models;
 
@@ -171,11 +178,36 @@ static uint32_t complete(int32_t alarm, void *user)
     if (r->alarm == alarm) r->alarm = 0;
     return 0;
 }
+/* The guest's static logical-motion -> model-slot tables still hold the PS2 rows. Golden's are proven (docs/golden_mode/specs/re/l1-battle-motion-id-map-proof.json and
+ * l1-battle-boss-motion-map-proof.json: Steam .sdata 0x90ae60 / .xpdata 0xaecbd8): the generic 3 x 34 genus rows are copied row by row (Golden[g*34 .. g*34+29] into 0x5f6ca0 + g*30, the
+ * retained tail +90..95 untouched) and the boss formation map's first 30 bytes into 0x6355a0 (tail +30..31 untouched). After that the `animation` index a battle model is asked for is the
+ * Golden model slot (clip ordinal slot + 1) and the MODEL0 timing rows (published from Golden) index the clips they describe. Published once, before the first model exists. */
+static const uint8_t golden_genus_motion[3][34] = {
+    {0, 2, 14, 13, 3, 4, 5, 6, 0, 16, 17, 18, 15, 7, 8, 9, 10, 1, 13, 19, 20, 22, 21, 12, 11, 6, 23, 24, 25, 26, 28, 29, 30, 31},
+    {0, 3, 2, 1, 4, 4, 0, 4, 5, 8, 9, 10, 7, 0, 0, 0, 0, 0, 1, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {0, 1, 2, 3, 4, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}};
+static const uint8_t golden_boss_motion[34] = {0, 3, 2, 1, 4, 4, 0, 4, 5, 8, 9, 10, 7, 12, 13, 14, 15, 17, 1, 11, 0, 0, 0, 16, 12, 0, 6, 18, 0, 0, 0, 0, 0, 0};
+#define GENUS_MOTION_TABLE 0x005f6ca0u
+#define BOSS_MOTION_TABLE 0x006355a0u
+static void motion_tables_publish(void)
+{
+    static int done;
+    if (done || !p4_golden_game_models_active()) return;
+    done = 1;
+    for (unsigned g = 0; g < 3; ++g) memcpy(P4_G2H(GENUS_MOTION_TABLE + 30u * g), golden_genus_motion[g], 30);
+    memcpy(P4_G2H(BOSS_MOTION_TABLE), golden_boss_motion, 30);
+    fprintf(stderr, "Golden models: the guest's logical-motion tables (0x5f6ca0 genus rows, 0x6355a0 boss formation row) now hold Golden's rows%c", 10);
+}
 static void model_begin(void *model, const char *path, const uint8_t *memory, size_t memory_size)
 {
     if (!p4_golden_game_models_active()) return;
-    if (!model || !((path && *path) || memory) || find(model))
+    motion_tables_publish();
+    if (!model || !((path && *path) || memory) || find(model)) {
+        uint16_t t = 0, i = 0;
+        if (model) { memcpy(&t,(const uint8_t *)model + MODEL_TYPE,2); memcpy(&i,(const uint8_t *)model + MODEL_ID,2); }
+        fprintf(stderr,"Golden model source identity refused: model %p type %u id %u path %s memory %p already known %d%c",model,(unsigned)t,(unsigned)i,path ? path : "(none)",(const void *)memory,model ? find(model) != NULL : 0,10);
         refuse("pending:U12-model-source-identity");
+    }
     GameModel *r = calloc(1,sizeof *r);
     if (!r) refuse("Golden model pending allocation");
     r->model = model;
@@ -258,7 +290,10 @@ void p4_golden_game_model_copy(void *source, void *destination)
     if (!r) refuse("Golden model clone allocation");
     r->model = destination;
     char error[256] = "";
+    /* the clone is built the way its source was (in-game models are built without their EFFECT_* adjuncts and with the stage-A material leniency; a floor enemy's slot tint clones the model) */
+    int previous_ignore = p4_golden_model_ignore_effect_adjuncts(1);
     r->clump = p4_golden_model_clone(from->clump,error,sizeof error);
+    p4_golden_model_ignore_effect_adjuncts(previous_ignore);
     if (!r->clump) { free(r); refuse(error); }
     r->published = 1;
     r->inert = from->inert;
@@ -453,6 +488,21 @@ static void build_field_objects(FieldScenery *s)
     }
     fprintf(stderr, "Golden field objects f%03u_%03u: %zu placed objects, %zu with a model entry%c", s->major, s->minor, s->object_count, entries, 10);
 }
+/* The guest copy of a field object's model key. p4_gport_str interns by the ADDRESS of the string in never-freed port memory, so a key array that lives in a per-visit FieldObject took a new slot on every
+ * field visit and the port half ran out (the town map field f001_001, a few dozen visits in): the copies are interned here by content, once per distinct key. */
+static uint32_t object_key_guest(const char *key)
+{
+    static struct { char *text; uint32_t guest; } table[1024];
+    static size_t used;
+    for (size_t i = 0; i < used; ++i) if (!strcmp(table[i].text, key)) return table[i].guest;
+    if (used == sizeof table / sizeof table[0]) refuse("Golden field object key table full");
+    char *copy = strdup(key);
+    if (!copy) refuse("Golden field object key allocation");
+    uint32_t guest = p4_gport_str(copy);
+    if (!guest) refuse("Golden field object key: port-owned guest storage exhausted");
+    table[used].text = copy; table[used].guest = guest;
+    return table[used++].guest;
+}
 int p4_golden_game_field_objects(void *resource)
 {
     FieldScenery *s = sceneries;
@@ -477,7 +527,7 @@ int p4_golden_game_field_objects(void *resource)
         }
         p4_golden_model_destroy(probe);
         extern void *mdlCreateModelObjectFromData(uint32_t type, uint16_t id, void *path, uint32_t flags);
-        void *model = mdlCreateModelObjectFromData(4, f->entry_type == 2 ? (uint16_t)(f->o.id + 0x3E8) : f->o.id, P4_G2H(p4_gport_str(f->key)), 0);
+        void *model = mdlCreateModelObjectFromData(4, f->entry_type == 2 ? (uint16_t)(f->o.id + 0x3E8) : f->o.id, P4_G2H(object_key_guest(f->key)), 0);
         if (!model) continue;
         { GameModel *door = find(model); if (door) door->door = (f->o.flags & 2u) ? 2 : (f->o.flags & 1u) ? 1 : 0; }
         uint8_t *e = res + 0x120 + 0x18 * (size_t)count;
@@ -636,8 +686,16 @@ int p4_golden_game_model_inert_motion(void *model, int animation)
 int p4_golden_game_model_motion_noop(void *model, int animation)
 {
     static unsigned logged;
-    if (!find(model)) return 0;
-    if (logged < 48) { ++logged; fprintf(stderr, "Golden model: animation request %d on an in-game model is a no-op, static pose (stage-A deviation: pending U08)%c", animation, 10); }
+    const GameModel *r = find(model);
+    if (!r) return 0;
+    if (logged < 48) {
+        uint16_t type = 0, id = 0;
+        memcpy(&type, (const uint8_t *)model + MODEL_TYPE, 2); memcpy(&id, (const uint8_t *)model + MODEL_ID, 2);
+        ++logged;
+        fprintf(stderr, "Golden model: animation request %d on type %u id %u -> %s (stage-A in-game motion route; the PS2 dispatch is skipped)%c", animation, (unsigned)type, (unsigned)id,
+                r->mot_active && r->mot_animation == animation ? "Golden clip ordinal" : "no Golden clip (static pose)", 10);
+        if (r->mot_active && r->mot_animation == animation) fprintf(stderr, "Golden model: ... ordinal %u%s%c", (unsigned)r->mot_ordinal, r->mot_loop ? " looped" : "", 10);
+    }
     return 1;
 }
 int p4_golden_game_model_node_missing(void *model)
@@ -646,4 +704,127 @@ int p4_golden_game_model_node_missing(void *model)
     if (!find(model)) return 0;
     if (logged < 16) { ++logged; fprintf(stderr, "Golden model: a PS2 node/helper lookup on an in-game model answers not found (stage-A deviation: pending U09)%c", 10); }
     return 1;
+}
+
+/* The town map screen (FldLmapUpdate): the PS2 UI has five destination slots and starts the procedure `slot + 1` of the map script; Golden's lmap.bf has nine destinations (sel_000..sel_008). Stage-A
+ * deviation: Triangle on the map screen toggles a second page, whose slots 0..3 start sel_005..sel_008 (the Dojima Residence, ...); the art is blank in stage A, so the page is not drawn. (Kept in this
+ * file because it reads the guest pad words like the rest of the in-game Golden glue.) */
+static int lmap_page;
+void p4_golden_lmap_page_poll(void)
+{
+    if (!p4_golden_game_models_active()) return;
+    if (*(const uint8_t *)P4_G2H(0x008C024Eu) & 0x10u) {
+        lmap_page ^= 1;
+        fprintf(stderr, "Golden town map: second destination page %s (stage-A deviation: the PS2 map UI has five slots, lmap.bf nine)%c", lmap_page ? "on" : "off", 10);
+    }
+}
+int p4_golden_lmap_proc(int proc)
+{
+    if (!p4_golden_game_models_active()) return proc;
+    int page = lmap_page;
+    lmap_page = 0;
+    return page && proc >= 1 && proc <= 4 ? proc + 5 : proc;
+}
+
+/* Stage A (labelled deviation, pending U08): the layer clock of an in-game Golden model. The PS2 code reads a layer's animation index (+0xF0) and clock
+ * (+0xF8, mdlGetLayerWeight) from the model's layer record (0xA4 bytes at +0xEC) and some waits depend on the clock advancing (the Cross attack of a dungeon
+ * floor waits for the frame of its hit window and its end: FldEvent_FieldToBattle). A native model has no PS2 animation table, so the PS2 dispatch and advance
+ * code do nothing and that wait never ended. A request records the animation (as mdlStartLayerAnimation does: flags bit 0, not-finished 0, index, clock 0) and
+ * mdlAdvanceModel advances the clock by one tick of the layer's speed (mdlAdvanceLayer's arithmetic, `elapsed = factor * speed * p4_dt`); the pose stays the
+ * bind pose and the motion length stays 0 (mdlGetLayerKeyTime), so the PS2's own "clock >= length" waits are already satisfied. */
+#define LAYER_RECORD 0xEC
+#define LAYER_SIZE 0xA4
+static int clock_layer(const GameModel *r, uint32_t layer)
+{
+    if (!r || r->inert || layer > 1) return 0;
+    const uint8_t *m = (const uint8_t *)r->model;
+    uint32_t table; memcpy(&table, m + 0x120 + (size_t)layer * LAYER_SIZE, 4);
+    uint32_t extra = 0; if (layer == 0) memcpy(&extra, m + 0x234, 4);
+    return table == 0 && extra == 0;   /* no PS2 animation table: the PS2 code never touches this layer */
+}
+/* Physical clip ordinal (file order, 0 = the base clip) for the PS2 animation index `animation` asked of `model`, or -1 for none (docs/golden_mode/golden-stage-a-deviations.md, motion row).
+ * Battle units (kinds 1 player, 2 enemy, 3/11 persona): the guest resolved the index through the tables published above, so it is the Golden slot and the clip is slot + 1.
+ * The protagonist's field models (kinds 4 and 9, fc_01_xx): Golden's clips follow the PS2 field animation ids one to one (witnessed on fc_01_10 / fc_01_00: ordinals 0 and 1 idle, 2 and 3 the 26-frame
+ * walk pair, 4 and 5 the 20-frame run pair, 9 / 10 / 11 idle / walk / run of the day-event triple), so the ordinal is the id.
+ * The other party models (fc_02_xx .. fc_18_xx: four clips, base idle / 26-frame walk / empty / second idle): the PS2 idle ids 0, 1, 9 and 27 (FldCharacterAnimSelect) play the base clip and its move ids 2..5, 10, 11
+ * (FldMoveAnimPrimary/Secondary: 2 for every follower) the walk cycle (ordinal 1); other ids keep their ordinal.
+ * NPCs (kind 5): their ids come from Golden's own scripts, which name Golden's clips, so the ordinal is the id. Anything else (weapons, symbols, objects): no clip.
+ * A missing clip falls back to the base clip at the tick. */
+int p4_golden_game_motion_ordinal(const void *model, int animation)
+{
+    uint16_t type = 0, id = 0;
+    if (animation < 0 || animation > 0x7f) return -1;
+    memcpy(&type, (const uint8_t *)model + MODEL_TYPE, 2); memcpy(&id, (const uint8_t *)model + MODEL_ID, 2);
+    switch (type & 0xffffu) {
+    case 1: case 2: case 3: case 11: return animation + 1;
+    case 4: case 9:
+        if ((id >> 8) == 1) return animation;
+        if (animation == 0 || animation == 1 || animation == 9 || animation == 27) return 0;
+        if ((animation >= 2 && animation <= 5) || animation == 10 || animation == 11) return 1;
+        return animation;
+    case 5: return animation;
+    default: return -1;
+    }
+}
+void p4_golden_game_model_layer_request(void *model, uint32_t layer, int animation, unsigned frame, int flags)
+{
+    (void)frame;
+    GameModel *r = find(model);
+    if (!clock_layer(r, layer) || animation < 0) return;
+    uint8_t *l = (uint8_t *)model + LAYER_RECORD + (size_t)layer * LAYER_SIZE;
+    uint16_t f; memcpy(&f, l, 2);
+    f = (uint16_t)((f & ~1u) | ((unsigned)flags & 1u));
+    memcpy(l, &f, 2);
+    /* the layer stays 'finished' (+2 = 1, as mdlInitSlotRecord leaves it): no producer ends a clip, and waits on the finished flag must keep passing */
+    int16_t a = (int16_t)animation; memcpy(l + 4, &a, 2);
+    float zero = 0.0f; memcpy(l + 0xC, &zero, 4);
+    /* the in-game motion route (layer 0 only: the second layer is the PS2 overlay/face layer, which Golden's clips carry as material channels): the request selects the Golden clip that
+     * mdlAdvanceModel then poses from the elapsed time; the layer record above (clock, finished flag) is unchanged, so no PS2 wait depends on the clip */
+    if (layer == 0) {
+        int ordinal = p4_golden_game_motion_ordinal(model, animation);
+        r->mot_animation = animation;
+        r->mot_loop = flags & 1;
+        r->mot_seconds = 0.0;
+        r->mot_bad = 0;
+        r->mot_active = ordinal >= 0;
+        r->mot_ordinal = ordinal >= 0 ? (uint32_t)ordinal : 0;
+    }
+}
+void p4_golden_game_model_layers_tick(void *model)
+{
+    GameModel *r = find(model);
+    if (!r) return;
+    float factor; memcpy(&factor, P4_G2H(0x00761130u), 4);   /* iGpffff8040: the clock unit */
+    for (uint32_t layer = 0; layer < 2; layer++) {
+        if (!clock_layer(r, layer)) continue;
+        uint8_t *l = (uint8_t *)model + LAYER_RECORD + (size_t)layer * LAYER_SIZE;
+        int16_t a; memcpy(&a, l + 4, 2);
+        if (a < 0) continue;
+        float speed, t; memcpy(&speed, l + 8, 4); memcpy(&t, l + 0xC, 4);
+        float elapsed = factor * speed;
+        elapsed = elapsed * p4_dt;
+        t = t + elapsed;
+        memcpy(l + 0xC, &t, 4);
+        if (layer == 0 && r->mot_active && !r->mot_bad && r->published) {
+            char error[160] = "";
+            /* the PS2 layer clock counts frames of 1/30 s (a clip's duration is its frame count / 30): factor * speed * p4_dt frames per update, p4_dt being the number of 30 Hz ticks of the update */
+            r->mot_seconds += (double)(factor > 0.0f ? factor : 1.0f) * (double)(speed > 0.0f ? speed : 1.0f) * (double)p4_dt / 30.0;
+            int previous = p4_golden_model_ignore_effect_adjuncts(1);          /* stage-A lenient pose: material/layer channels are skipped, the skeleton plays */
+            int failed = p4_golden_model_play_physical(r->clump, 0, r->mot_ordinal, r->mot_seconds, r->mot_loop, error, sizeof error);
+            if (failed && r->mot_ordinal != 0) {                                 /* no such clip in this model: its base clip (the idle stance) instead of the bind pose */
+                static unsigned fallbacks;
+                char again[160] = "";
+                if (!p4_golden_model_play_physical(r->clump, 0, 0, r->mot_seconds, 1, again, sizeof again)) {
+                    if (fallbacks < 24) { ++fallbacks; fprintf(stderr, "Golden model: clip ordinal %u (animation %d) is absent here (%s): the base clip plays instead%c", (unsigned)r->mot_ordinal, r->mot_animation, error, 10); }
+                    r->mot_ordinal = 0; r->mot_loop = 1; failed = 0;
+                }
+            }
+            p4_golden_model_ignore_effect_adjuncts(previous);
+            if (failed) {
+                static unsigned logged;
+                r->mot_bad = 1;
+                if (logged < 24) { ++logged; fprintf(stderr, "Golden model: clip ordinal %u (animation %d) cannot be posed (%s): the model keeps its pose%c", (unsigned)r->mot_ordinal, r->mot_animation, error, 10); }
+            }
+        }
+    }
 }

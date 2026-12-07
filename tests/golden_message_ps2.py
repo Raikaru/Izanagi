@@ -301,7 +301,7 @@ POLICY = {
     0xF244: (_k(lambda o: o[0] < PS2_SLOT_LIMIT), 'bound text slot'),
     # voice and bank requests: the PS2 handlers queue the same keys; the VFS serves the partitions
     0xF586: (_k(lambda o: o[3] == 1), 'bank request'),
-    0xF561: (lambda o: KEEP if o[0] in (1, 3) and o[1] == 0 else (NEUTRAL if o[0] == 5 else REFUSE), 'voice cue / stop (kind 5, a Golden-only ambience channel, is a no-op on the PS2 = neutral)'),
+    0xF561: (lambda o: (KEEP if o[1] == 0 else REFUSE) if o[0] in (1, 3) else NEUTRAL, 'voice cue / stop (a kind other than 1 and 3, e.g. kind 5 a Golden-only ambience channel, is neutral: the PS2 handler would read it as another operation)'),
     # cosmetic scene tasks: the resource, motion and icon index spaces are Golden's own and unproved on the PS2 tables -> no effect
     0xF388: (lambda o: NEUTRAL, 'emotion icon task'),
     0xF689: (lambda o: NEUTRAL, 'resource motion task'),
@@ -316,7 +316,7 @@ POLICY = {
     # Golden-only: no slot on the PS2 (group 6) -> a null handler call
     0xF5C1: (lambda o: NEUTRAL, 'group 6 does not exist on the PS2'),
     # state writes whose domain the PS2 does not have: flag ids 5685.. exceed the PS2 flag area
-    0xF547: (lambda o: REFUSE, 'guarded flag write with Golden-only flag ids'),
+    0xF547: (lambda o: NEUTRAL, 'community command (Golden: operation 0 writes a guarded flag with Golden-only flag ids; the PS2 handler has other operations): skipped'),
 }
 
 # The Golden 'alternate vocabulary' of the common archive (data.cpk, no locale override): dispatch spillovers, null slots, F2 08 ... F1 3F.

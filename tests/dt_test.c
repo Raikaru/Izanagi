@@ -19,6 +19,16 @@ static int failures;
         }                                                   \
     } while (0)
 
+static void test_rate_limit(void)
+{
+    CHECK(p4dt_limit_rate(120, 60.000004f) == 60, "120 on a 60 Hz display runs at 60");
+    CHECK(p4dt_limit_rate(144, 119.88f) == 120, "144 on a 119.88 Hz display runs at 120");
+    CHECK(p4dt_limit_rate(90, 60.0f) == 60 && p4dt_limit_rate(60, 60.0f) == 60, "90 -> 60, 60 stays");
+    CHECK(p4dt_limit_rate(60, 144.0f) == 60 && p4dt_limit_rate(144, 240.0f) == 144, "a faster display does not raise it");
+    CHECK(p4dt_limit_rate(120, 0.0f) == 120 && p4dt_limit_rate(120, 12.0f) == 120, "an unknown or implausible refresh rate limits nothing");
+    CHECK(p4dt_limit_rate(30, 60.0f) == 30 && p4dt_limit_rate(60, 45.0f) == 45, "30 stays off; 45 Hz limits 60 to 45");
+}
+
 static void test_rate_settings(void)
 {
     CHECK(p4dt_parse_rate("60", 30) == 60, "60");
@@ -153,13 +163,76 @@ static void test_deadlines(void)
     CHECK(d == now + p4dtc_nominal(144, 1), "a long stall restarts the grid at now: %llu", (unsigned long long)(d - now));
 }
 
+/* The clocks of converted animations (the camera turn of 5 ticks, the CHECK icon's 16-tick loop): exact at 30 (the integer counter as a float), and at every
+ * other rate the same total in the same number of ticks, ending exactly on the duration. */
+static void test_animation_clocks(void)
+{
+    static const uint32_t rates[] = {30, 60, 90, 120, 144};
+    size_t r;
+    float t;
+    int k;
+
+    /* at dt = 1.0f: the retail counters */
+    t = 0.0f;
+    for (k = 1; k <= 5; k++) {
+        t = p4dt_clock_step(t, 1.0f, 5.0f);
+        CHECK(t == (float)k, "30: clock %g at step %d", (double)t, k);
+    }
+    t = 0.0f;
+    for (k = 1; k <= 40; k++) {
+        t = p4dt_phase_step(t, 1.0f, 16.0f);
+        CHECK(t == (float)(k % 16), "30: phase %g at step %d", (double)t, k);
+    }
+    for (r = 0; r < sizeof rates / sizeof rates[0]; r++) {
+        const uint32_t rate = rates[r];
+        P4DtClock c;
+        float dt, prev_sine = 0.0f, sum = 0.0f, phase = 0.0f, clock = 0.0f;
+        int32_t ticks;
+        uint64_t n, updates = 0, phase_ticks = 0;
+        const float duration = 5.0f;
+        const double half_pi = 1.5707963267948966;
+        double first_ease = 0.0, last_ease = 0.0;
+
+        p4dtc_reset(&c, rate);
+        for (n = 1; n <= 3u * rate && clock < duration; n++) { /* the camera turn: sum of the eased steps = the whole ease, the last update lands on the duration */
+            float sine;
+
+            p4dtc_begin(&c, 3000000000ull + p4dtc_nominal(rate, n), &dt, &ticks);
+            clock = p4dt_clock_step(clock, dt, duration);
+            sine = (float)sin(half_pi * (double)clock / (double)duration);
+            sum += sine - prev_sine;
+            prev_sine = sine;
+            updates++;
+            if (n == 1)
+                first_ease = (double)sine;
+            last_ease = (double)sine;
+        }
+        CHECK(clock == duration, "rate %u: the turn ends exactly on its duration (%.9g)", (unsigned)rate, (double)clock);
+        CHECK(updates == (uint64_t)duration * rate / 30u || updates == (uint64_t)duration * rate / 30u + 1u,
+              "rate %u: the 5-tick turn took %llu updates", (unsigned)rate, (unsigned long long)updates);
+        CHECK(fabs((double)sum - last_ease) < 1e-5 && fabs(last_ease - 1.0) < 1e-9, "rate %u: the eased steps sum to the whole turn (%.9g)", (unsigned)rate, (double)sum);
+        CHECK(first_ease > 0.0 && (rate == 30 || first_ease < 0.5), "rate %u: the first step is a part of the turn (%.5g)", (unsigned)rate, first_ease);
+        /* the CHECK icon: 16 ticks make one loop at any rate */
+        p4dtc_reset(&c, rate);
+        for (n = 1; n <= 4u * rate; n++) { /* four seconds = 120 ticks = 7.5 loops */
+            p4dtc_begin(&c, 3000000000ull + p4dtc_nominal(rate, n), &dt, &ticks);
+            phase = p4dt_phase_step(phase, dt, 16.0f);
+            phase_ticks += (uint64_t)ticks;
+            CHECK(phase >= 0.0f && phase < 16.0f, "rate %u: phase %g out of range", (unsigned)rate, (double)phase);
+        }
+        CHECK(phase_ticks == 120 && fabs((double)phase - 8.0) < 1e-2, "rate %u: 120 ticks leave the icon at phase 8 (%.5g)", (unsigned)rate, (double)phase);
+    }
+}
+
 int main(void)
 {
     test_rate_settings();
+    test_rate_limit();
     test_rates();
     test_exact_values();
     test_gaps();
     test_deadlines();
+    test_animation_clocks();
     if (failures != 0) {
         fprintf(stderr, "dt_test: %d failure(s)\n", failures);
         return 1;

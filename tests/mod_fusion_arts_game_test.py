@@ -31,6 +31,14 @@ title):
           refusals first, then sees the exchange: Yu wears the forged weapon,
           the replaced one is back in the items (one more held) and the forged
           copy left them, with exactly one core exchange.
+  equip   qol_load_free.walk, test.fusion.gift puts eight forged weapons into Yu's items (the widest descriptions
+          and a Wild and two signature weapons), then Camp > Equip > Yu > Weapon: one capture per list row. Every
+          description must stay inside the Equip info box (tests/equip_text_check.py: public issue 25, a one-line
+          description ran out of the box).
+  daidara the Apollo save's own Daidara walk (tools/systems/apollo_daidara_shop.txt: buy a weapon, then SELL ALL
+          MATERIALS) with the bundled mod on and test.fusion.stock watching the forged rows' shop state: selling
+          materials must craft none of them (public issue 28: it crafted hundreds, one at a time). Skipped without
+          the Apollo save.
 """
 import argparse
 import os
@@ -121,6 +129,51 @@ p4.events.on("frame_start", function()
 end)
 
 p4.log("FUSION_WITNESS_READY")
+""",
+    "test.fusion.gift": """--!strict
+-- Puts the forged weapons listed below into the items once, so the Camp Equip list shows their descriptions.
+-- datItemSetCount(item, count) is the game's own setter, as in test.fusion.forge.
+local SET_COUNT = 0x00106620
+local IDS = {@IDS@}
+local given = false
+
+p4.events.on("field_enter", function()
+    if given then return end
+    given = true
+    for _, id in IDS do
+        p4.call(SET_COUNT, "vhi", id, 1)
+    end
+    p4.log("TEST_GIFT count=" .. #IDS)
+end)
+
+p4.log("FUSION_GIFT_READY")
+""",
+    "test.fusion.stock": """--!strict
+-- Watches the forged rows' shop state (clndGetMoonPhase, the item state byte: nonzero once Daidara has stocked or
+-- crafted the row) and the yen, and logs when either changes.
+local MOON, MONEY = 0x00110830, 0x00105ed0
+local FIRST, LAST = 2048, 2957
+local frames, forged, yen = 0, -1, -1
+
+p4.events.on("frame_start", function()
+    frames += 1
+    if frames % 30 ~= 0 then return end
+    local count = 0
+    for id = FIRST, LAST do
+        if p4.call(MOON, "Bi", id) ~= 0 then count += 1 end
+    end
+    if count ~= forged then
+        forged = count
+        p4.log("TEST_STOCK forged_unlocked=" .. count)
+    end
+    local now = p4.call(MONEY, "I")
+    if now ~= yen then
+        yen = now
+        p4.log("TEST_YEN " .. now)
+    end
+end)
+
+p4.log("FUSION_STOCK_READY")
 """,
     "test.fusion.deny": """--!strict
 -- Authorizers run in snapshot mode (no p4.log there): the context is copied
@@ -225,6 +278,7 @@ p4.log("FUSION_WEAPON_FIXTURE_READY")
 
 def write_fixtures(root):
     for name, source in FIXTURES.items():
+        source = source.replace("@IDS@", ", ".join(str(item) for item in gift_ids()))
         package = root / name
         package.mkdir(parents=True)
         (package / "mod.ini").write_text(
@@ -234,6 +288,22 @@ def write_fixtures(root):
             encoding="ascii")
         (package / "main.luau").write_text(source, encoding="utf-8")
     shutil.copytree(ROOT / "mods" / "p4pc.fusion-arts", root / "p4pc.fusion-arts")
+
+
+def gift_ids():
+    """Yu's forged weapons with the longest descriptions: five Persona arcana whose names are widest, one Wild,
+    both Yu signatures."""
+    script = (ROOT / "mods" / "p4pc.fusion-arts" / "main.luau").read_text(encoding="utf-8")
+    block = script.split("local CATALOG = [[" + chr(10), 1)[1].split(chr(10) + "]]", 1)[0]
+    ids = []
+    for line in block.splitlines():
+        item, kind, actor, band, key = line.split(chr(9))[:5]
+        if actor != "1":
+            continue
+        if (kind == "generic" and band == "1" and int(key) in (3, 6, 13, 15, 21)) or                 (kind == "wild" and key == "25") or kind == "signature":
+            ids.append(int(item))
+    assert len(ids) == 8, ids
+    return ids
 
 
 def need(text, pattern, what):
@@ -247,12 +317,12 @@ def counters(match):
             for key, value in re.findall(r"(\w+)=(\S+)", match.group(0))}
 
 
-def launch(work, name, fixtures, common, driver, elf, seeds, walk, extra=None, settings=None):
+def launch(work, name, fixtures, common, driver, elf, seeds, walk, extra=None, settings=None, seed=SEED):
     """One game process from a fresh copy of the seed; returns its log text. settings: {mod id: {key: value}}
     stored the way a player sets them (mod-settings/<id>.ini beside p4pc.ini)."""
     root = work / name
     card = root / "card" / "mc0"
-    shutil.copytree(seeds / SEED, card)
+    shutil.copytree(seeds / seed, card)
     config = root / "p4pc.ini"
     config.write_text("[mods]\nenabled=%s\n" % ",".join(fixtures), encoding="utf-8")
     for mod, values in (settings or {}).items():
@@ -260,7 +330,9 @@ def launch(work, name, fixtures, common, driver, elf, seeds, walk, extra=None, s
         (root / "mod-settings" / f"{mod}.ini").write_text("".join(f"{k} = {v}\n" for k, v in values.items()),
                                                           encoding="ascii")
     env = dict(common, P4PC_CONFIG=str(config), P4PC_SAVE_DIR=str(card.parent), P4PC_SCENE_ARTIFACTS=str(root),
-               P4PC_WALK_SCRIPT=str(WALKS / walk), P4PC_NEWGAME_GATE="40000", **(extra or {}))
+               P4PC_WALK_SCRIPT=str(WALKS / walk), P4PC_NEWGAME_GATE="40000")
+    env.update(extra or {})
+    env = {key: value for key, value in env.items() if value is not None}
     log = root / (name + ".log")
     with log.open("wb") as output:
         result = subprocess.run([*driver, str(elf)], cwd=root, env=env, stdout=output, stderr=subprocess.STDOUT,
@@ -354,6 +426,49 @@ def weapon(work, common, driver, elf, seeds):
         assert (work / "weapon" / f"menu_{shot}.png").is_file(), f"weapon: no capture {shot}"
 
 
+# Camp > Equip (third root entry) > Yu > Weapon: the list of owned weapons, SQUARE shows the Info box, one capture per row
+# (the box shows the selected weapon's effect and description).
+EQUIP_ROWS = 9
+EQUIP_SCRIPT = ("walkdone,wait120,open,wait60,down,down,wait30,cross,wait120,cross,wait120,cross,wait120,square,wait90,shot:e0," +
+                ",".join(f"down,wait45,shot:e{row}" for row in range(1, EQUIP_ROWS)) + ",circle,wait60,circle,wait60,circle,wait60")
+
+
+def equip(work, common, driver, elf, seeds):
+    text = launch(work, "equip", ("p4pc.fusion-arts", "test.fusion.gift"), common, driver, elf, seeds,
+                  "qol_load_free.walk", {"P4PC_MENU_SCRIPT": EQUIP_SCRIPT, "P4PC_MENU_EXIT": "1"},
+                  settings={"p4pc.fusion-arts": {"weapon_fusion": "on"}})
+    need(text, r"FUSION_ARTS_READY weapon_fusion=on", "the bundled mod")
+    need(text, r"TEST_GIFT count=8", "the gifted weapons")
+    root = work / "equip"
+    shots = [root / f"menu_e{row}.png" for row in range(EQUIP_ROWS)]
+    for shot in shots:
+        assert shot.is_file(), f"equip: no capture {shot.name}"
+    import equip_text_check
+    for shot in shots:
+        equip_text_check.check(shot)
+
+
+# Entrance > Teddie > Daidara: buy a weapon, then Sell item > sell all materials (yen 9,999,999 -> 9,941,999 -> 9,945,239 in
+# retail and in the port, tools/systems/apollo_daidara_shop.txt).
+def daidara(work, common, driver, elf, seeds):
+    # After the sale every crafted weapon waits for one Cross (its message) before the shop stocks it: 400 more presses.
+    walk = (ROOT / "tools/systems/apollo_daidara_shop.txt").read_text(encoding="utf-8")
+    assert "timeout:9000" in walk
+    walk = walk.replace("timeout:9000", "timeout:60000") + "wait:200" + chr(10) + ("press:cross" + chr(10) + "wait:40" + chr(10)) * 400
+    script = work / "daidara-walk.txt"
+    script.write_text(walk, encoding="utf-8")
+    text = launch(work, "daidara", ("p4pc.fusion-arts", "test.fusion.stock"), common, driver, elf, seeds,
+                  script, {"P4PC_NEWGAME_GATE": "60000"},
+                  settings={"p4pc.fusion-arts": {"weapon_fusion": "on"}}, seed="card_apollo")
+    need(text, r"FUSION_ARTS_READY weapon_fusion=on", "the bundled mod")
+    need(text, r"FUSION_STOCK_READY", "the stock watcher")
+    yen = [int(value) for value in re.findall(r"TEST_YEN (\d+)", text)]
+    assert 9945239 in yen, f"daidara: the walk did not sell the materials (yen {yen})"
+    unlocked = [int(value) for value in re.findall(r"TEST_STOCK forged_unlocked=(\d+)", text)]
+    assert unlocked and max(unlocked) == 0, (
+        f"daidara: selling materials stocked or crafted forged weapons {unlocked} (they come only from the Velvet Room)")
+
+
 def forge(text):
     before = counters(need(text, r"FUSION_BEFORE [^\n]*", "the before state"))
     after = counters(need(text, r"FUSION_AFTER [^\n]*", "the after state"))
@@ -380,7 +495,7 @@ def deny(text):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--scenario", action="append", choices=("forge", "deny", "velvet", "weapon"))
+    parser.add_argument("--scenario", action="append", choices=("forge", "deny", "velvet", "weapon", "equip", "daidara"))
     parser.add_argument("--display", action="append", choices=tuple(DISPLAYS))
     parser.add_argument("--driver", nargs=argparse.REMAINDER, required=True)
     args = parser.parse_args()
@@ -396,7 +511,7 @@ def main():
     if not elf.is_file() or not iso.is_file() or not (seeds / SEED / SLOT).is_dir():
         print("mod_fusion_arts: retail ELF/ISO or private story0422personas seed unavailable", file=sys.stderr)
         return 77
-    selected = args.scenario or ["forge", "deny", "velvet", "weapon"]
+    selected = args.scenario or ["forge", "deny", "velvet", "weapon", "equip", "daidara"]
     args.out.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix="mod-fusion-", dir=args.out)).resolve()
     mod_witness.begin(work)
@@ -430,6 +545,15 @@ def main():
         if "weapon" in selected:
             weapon(work, common, args.driver, elf, seeds)
             print("mod_fusion_arts_game: weapon ok")
+        if "equip" in selected:
+            equip(work, common, args.driver, elf, seeds)
+            print("mod_fusion_arts_game: equip ok")
+        if "daidara" in selected:
+            if (seeds / "card_apollo").is_dir():
+                daidara(work, common, args.driver, elf, seeds)
+                print("mod_fusion_arts_game: daidara ok")
+            else:
+                print("mod_fusion_arts_game: daidara skipped, no Apollo save")
         outcome = "pass"
         print(f"mod_fusion_arts_game: PASS mod_witness=true reference_eligible=false evidence={work}")
         return 0

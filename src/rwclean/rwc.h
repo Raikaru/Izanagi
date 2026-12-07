@@ -61,22 +61,42 @@ typedef struct RwcModuleInfo {
     RwInt32 numInstances;
 } RwcModuleInfo;
 
-/* The engine's globals block (retail 0x008872E0); a module's globals are at block + globalsOffset. */
-extern RwUInt8 D_008872E0[];
-#define RWC_MODULE_GLOBALS(T, module) ((T *)(D_008872E0 + (module).globalsOffset))
-
-/* The engine's allocator slots (retail 0x008873E8..0x008873FC): malloc, free, realloc, calloc, then the free-list
- * allocate and free entries. Each takes the RenderWare allocation hint as its last argument. */
+/* The engine's allocator slots: malloc, free, realloc, calloc, then the free-list allocate and free entries. Each
+ * takes the RenderWare allocation hint as its last argument. */
+typedef void *(*RwcMallocFn)(RwUInt32 size, RwUInt32 hint);
+typedef void (*RwcFreeFn)(void *block);
+typedef void *(*RwcReallocFn)(void *block, RwUInt32 size, RwUInt32 hint);
+typedef void *(*RwcCallocFn)(RwUInt32 size, RwUInt32 hint);
+#ifdef RWC_PLCORE      /* (the math units' census rows count record types: they stay as they were) */
+/* The application's allocator (the RwMemoryFunctions RwEngineInit is given); the engine copies its four words into the first four allocator slots. */
+typedef struct RwcMemoryFunctions {
+    RwcMallocFn mallocFn;
+    RwcFreeFn freeFn;
+    RwcReallocFn reallocFn;
+    RwcCallocFn callocFn;
+} RwcMemoryFunctions;
+#endif
 typedef void *(*RwcFreeListAllocFn)(void *freeList, RwUInt32 hint);
 typedef RwBool (*RwcFreeListFreeFn)(void *freeList, void *block);
-extern RwcFreeListAllocFn D_008873F8;
-extern RwcFreeListFreeFn D_008873FC;
+
+/* Where the program keeps the engine's globals is a per-game fact: the neutral names below (RWC_ENGINE_BLOCK,
+ * RWC_ALLOC_FREELIST_ALLOC/FREE, each module's bookkeeping record, ...) are bound to a game's data addresses by the
+ * binding header (src/rwclean/bind/p4.h for Persona 4; another game adds bind/<game>.h and compiles with
+ * -DRWC_BIND_HEADER='"bind/<game>.h"'). No other file of this layer names a data address. */
+#ifndef RWC_BIND_HEADER
+#define RWC_BIND_HEADER "bind/p4.h"
+#endif
+#include RWC_BIND_HEADER
+
+/* The engine's globals block; a module's globals are at block + globalsOffset. */
+#define RWC_MODULE_GLOBALS(T, module) ((T *)(RWC_ENGINE_BLOCK + (module).globalsOffset))
 
 /* Error reporting: _rwerror (retail 0x003df590) turns a core error code into the value RwErrorSet (0x003df4d0) records
  * with the plugin id 1 (the core). */
 typedef struct RwError { RwInt32 pluginID; RwInt32 errorCode; } RwError;
 RwInt32 _rwerror(RwInt32 code, ...);
 RwError *RwErrorSet(RwError *code);
+void rwcReportError(RwInt32 plugin, RwInt32 code);     /* the report above for a plugin (rwc_quat.c) */
 
 /* The retail float libm (include/p4pc/libc_rename.h binds these names to the retail cores). */
 float sinf(float x);

@@ -8,6 +8,7 @@
 #include "../src/platform/files/vfs.h"
 #include "guest_test.h"
 #include <assert.h>
+#include <math.h>
 #include <setjmp.h>
 #include <stdio.h>
 #include <string.h>
@@ -15,6 +16,7 @@
 static P4GameMode mode=P4_GAME_MODE_GOLDEN;
 static jmp_buf failure;
 static char refused[256], loaded_path[768];
+float p4_dt = 1.0f;   /* the layer clock of golden_model_game.c reads the delta-time tick */
 static unsigned loads, clones, destroys, cancels, auxiliary_frees, vfs_opens;
 static uint8_t definition[1508];
 static void *clumps[32];
@@ -94,12 +96,13 @@ void mdlFreeAuxBlock(void *model)
 static const uint8_t base_source[]={'A','M','D',0,1,2,3,4,5,6,7,8,9,10,11,12};
 static uint8_t title_source[8][16];
 static int open_kind;   /* 0 npc definition, 1 field base, 2..9 the title characters */
-static int play_calls, play_fail;
+static int play_calls, play_fail, play_fail_nonzero, played_loop, played_lenient;
 static double played_seconds;
+static uint32_t played_ordinal;
 int p4_golden_model_play_physical(void *clump,uint32_t model_ordinal,uint32_t physical,double seconds,int loop,char *error,size_t capacity)
 {
-    assert(clump && model_ordinal==0 && physical==1 && !loop); played_seconds=seconds; ++play_calls;
-    if (play_fail) { snprintf(error,capacity,"no clip"); return -1; }
+    assert(clump && model_ordinal==0); played_seconds=seconds; played_ordinal=physical; played_loop=loop; played_lenient=ignore_effects_now; ++play_calls;
+    if (play_fail || (play_fail_nonzero && physical)) { snprintf(error,capacity,"no clip"); return -1; }
     return 0;
 }
 int vfs_open(const char *path,int flags)
@@ -137,6 +140,8 @@ static void expect_name(uint32_t type,uint16_t id,int packed,const char *expecte
 int main(void)
 {
     assert(!p4t_guest_init());
+    /* the in-game motion route reads the layer clock unit (0x761130) and publishes the guest's logical-motion tables (0x5f6ca0 genus rows, 0x6355a0 boss row): on i386 the host address IS the guest address, so the pages must be mapped (a 64-bit host resolves them in the reserved guest block) */
+    if (p4t_guest_map(0x005f6000u,0x1000u) || p4t_guest_map(0x00635000u,0x1000u) || p4t_guest_map(0x00761000u,0x1000u)) return 77;
     for (unsigned i=0;i<32;++i) clumps[i]=p4t_galloc(16,16);
     definition[4]=119; definition[5]=1; /* all 375 real-shape records, no matching mask */
     expect_name(2,0x111,1,"model/pack/em111.pac"); /* generic manager does not apply battle override */
@@ -184,6 +189,72 @@ int main(void)
     assert(p4_golden_game_model_node_missing(c)==1 && p4_golden_game_model_motion_noop(c,3)==1);
     assert(p4_golden_game_model_node_missing(&refused)==0 && p4_golden_game_model_motion_noop(&refused,3)==0);
     assert(!refused[0]);
+    /* the layer clock (stage A): a request records the animation and flag bit 0 on layer 0's record (+0xEC), clock 0; an unowned model and a negative id change nothing */
+    {
+        uint8_t *m=(uint8_t *)c;
+        uint16_t flags0; int16_t index; float clock0;
+        memset(m+0xEC,0,0xA4);
+        p4_golden_game_model_layer_request(c,0,7,4,1);
+        memcpy(&flags0,m+0xEC,2); memcpy(&index,m+0xF0,2); memcpy(&clock0,m+0xF8,4);
+        assert((flags0&1)==1 && index==7 && clock0==0.0f);
+        p4_golden_game_model_layer_request(c,0,-1,4,0);
+        memcpy(&index,m+0xF0,2); assert(index==7);
+        memset(m+0xEC,0,0xA4);
+        p4_golden_game_model_layer_request(&refused,0,7,4,1);
+        p4_golden_game_model_layer_request(c,2,7,4,1);                          /* only the two animation layers */
+        memcpy(&index,m+0xF0,2); assert(index==0 && !refused[0]);
+    }
+    /* the in-game motion route: Golden's logical-motion rows are published into the guest tables at the first model, and a layer-0 request selects a clip the tick poses from the elapsed time */
+    {
+        static const uint8_t genus0[8]={0,2,14,13,3,4,5,6};
+        uint8_t *m=(uint8_t *)c; uint16_t type=1; float speed=1.0f;
+        assert(!memcmp(P4_G2H(0x005f6ca0),genus0,8) && *(uint8_t *)P4_G2H(0x005f6ca0+30+1)==3 && *(uint8_t *)P4_G2H(0x005f6ca0+60+6)==5 && *(uint8_t *)P4_G2H(0x005f6ca0+90)==0);
+        assert(*(uint8_t *)P4_G2H(0x006355a0+13)==12 && *(uint8_t *)P4_G2H(0x006355a0+29)==0 && *(uint8_t *)P4_G2H(0x006355a0+30)==0);
+        memcpy(m+0xD4,&type,2);
+        assert(p4_golden_game_motion_ordinal(c,5)==6 && p4_golden_game_motion_ordinal(c,0)==1 && p4_golden_game_motion_ordinal(c,-1)==-1 && p4_golden_game_motion_ordinal(c,0x80)==-1);
+        type=4; memcpy(m+0xD4,&type,2);
+        { uint16_t id=0x0110; memcpy(m+0xD6,&id,2); assert(p4_golden_game_motion_ordinal(c,5)==5 && p4_golden_game_motion_ordinal(c,11)==11);   /* the protagonist's field model (fc_01_xx): the PS2 field animation id is the ordinal */
+          id=0x0210; memcpy(m+0xD6,&id,2);                                                      /* a follower (fc_02_10): idle ids -> base clip, move ids -> the walk cycle */
+          assert(p4_golden_game_motion_ordinal(c,0)==0 && p4_golden_game_motion_ordinal(c,27)==0 && p4_golden_game_motion_ordinal(c,2)==1 && p4_golden_game_motion_ordinal(c,5)==1 && p4_golden_game_motion_ordinal(c,7)==7);
+          id=0; memcpy(m+0xD6,&id,2); }
+        type=5; memcpy(m+0xD4,&type,2); assert(p4_golden_game_motion_ordinal(c,3)==3);          /* an NPC: Golden's own id */
+        type=8; memcpy(m+0xD4,&type,2); assert(p4_golden_game_motion_ordinal(c,0)==-1);         /* a symbol model has no clips */
+        type=1; memcpy(m+0xD4,&type,2);
+        memset(m+0xEC,0,0xA4); memcpy(m+0xEC+8,&speed,4);
+        { uint16_t one=1; memcpy(m+0xEC+2,&one,2); }                                             /* the PS2 layer is 'finished' (mdlInitSlotRecord) */
+        play_calls=0; play_fail=0; played_seconds=-1;
+        p4_golden_game_model_layer_request(c,0,3,4,1);
+        assert(play_calls==0);                                                                   /* the request itself plays nothing */
+        p4_golden_game_model_layers_tick(c);
+        assert(play_calls==1 && played_ordinal==4 && played_loop==1 && fabs(played_seconds-1.0/30)<1e-12 && played_lenient==1 && !ignore_effects_now);   /* slot 3 + 1, looped, lenient pose, switch restored */
+        p4_golden_game_model_layers_tick(c);
+        assert(play_calls==2 && fabs(played_seconds-2.0/30)<1e-12);
+        { uint16_t fin; memcpy(&fin,m+0xEC+2,2); assert(fin==1); }                               /* the PS2 'finished' flag is untouched: waits keep passing */
+        p4_golden_game_model_layer_request(c,1,3,4,1);                                           /* layer 1 (the PS2 overlay layer) never poses */
+        p4_golden_game_model_layers_tick(c);
+        assert(play_calls==3 && fabs(played_seconds-3.0/30)<1e-12);
+        play_fail_nonzero=1;
+        p4_golden_game_model_layer_request(c,0,9,4,0);                                           /* a clip this model lacks: the base clip plays instead (looped), and keeps playing */
+        p4_golden_game_model_layers_tick(c);
+        assert(play_calls==5 && played_ordinal==0 && played_loop==1);
+        p4_golden_game_model_layers_tick(c);
+        assert(play_calls==6 && played_ordinal==0);                                              /* the fallback is now the running clip: one call per tick */
+        play_fail_nonzero=0; play_fail=1;
+        p4_golden_game_model_layer_request(c,0,9,4,0);                                           /* even the base clip fails: refused once, then left alone */
+        p4_golden_game_model_layers_tick(c);
+        assert(play_calls==8 && played_ordinal==0);
+        p4_golden_game_model_layers_tick(c); p4_golden_game_model_layers_tick(c);
+        assert(play_calls==8);
+        play_fail=0;
+        p4_golden_game_model_layer_request(c,0,3,4,1);                                           /* a new request clears the refusal and restarts the time */
+        p4_golden_game_model_layers_tick(c);
+        assert(play_calls==9 && played_ordinal==4 && fabs(played_seconds-1.0/30)<1e-12);
+        p4_golden_game_model_layer_request(c,0,-1,4,0);                                          /* a negative index keeps the running clip */
+        p4_golden_game_model_layers_tick(c);
+        assert(play_calls==10 && fabs(played_seconds-2.0/30)<1e-12);
+        memset(m+0xEC,0,0xA4);
+        type=0; memcpy(m+0xD4,&type,2);
+    }
     p4_golden_game_model_release(c); assert(destroys==3);
     p4_golden_game_model_release(c); assert(destroys==3); /* no double destruction */
     /* Memory pair: a byte-identical copy of the qualified Golden source builds the native model, anything else refuses by name. */

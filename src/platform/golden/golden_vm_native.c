@@ -157,6 +157,10 @@ static int golden(P4GameMode mode,P4GoldenAi *unused,uint32_t command,
     const int64_t *arguments,P4GoldenAiResult *result)
 {
     (void)unused; require(running!=NULL);
+    if(command==8477) {   /* boss presentation wait: needs no actor and no roster, writes no BF result */
+        require(p4_golden_ai_execute(mode,p4_golden_ai_native_camera_view(),command,arguments,result));
+        return !result->wait;
+    }
     P4GoldenAi *ai;
     uint32_t actor=P4_G32(running->work+0x154);
     require(!p4_golden_ai_native_refresh(actor,command,&ai));

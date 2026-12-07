@@ -105,6 +105,14 @@ static void animation_skin(void)
     near(s.helpers[0].world[12],18);
     bank.channels[0].flags=P4_GM_CHANNEL_SENTINEL;
     assert(p4_golden_model_pose(&s,&bank,0,0,error,sizeof error)); assert(strstr(error,"exception"));
+    /* the stage-A lenient pose (the in-game motion route): a channel with a target exception is skipped, so the skeleton stays at rest instead of refusing the clip; an empty clip is
+     * refused as such so that the caller can fall back to its base clip; the strict path is unchanged once the switch is off again */
+    assert(!p4_golden_model_ignore_effect_adjuncts(1));
+    assert(!p4_golden_model_pose(&s,&bank,0,0,error,sizeof error)); near(s.meshes[0].vertex[0].position[0],expected);
+    assert(p4_golden_model_pose(&s,&bank,3,0.5f,error,sizeof error)); assert(strstr(error,"empty"));
+    assert(p4_golden_model_ignore_effect_adjuncts(0)==1);
+    assert(p4_golden_model_pose(&s,&bank,0,0,error,sizeof error)); assert(strstr(error,"exception"));
+    assert(!p4_golden_model_pose(&s,&bank,3,0.5f,error,sizeof error));
     p4_golden_model_motions_free(&bank); p4_golden_model_scene_free(&s);
 }
 static void curves(void)

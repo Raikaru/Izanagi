@@ -28,7 +28,7 @@ static int failures;
 static void unsetAll(void)
 {
     static const char *const names[] = {"P4PC_FULLSCREEN", "P4PC_WINDOW_W", "P4PC_WINDOW_H", "P4PC_VSYNC", "P4PC_RESOLUTION", "P4PC_PRESENT_FIT", "P4PC_PRESENT", "P4PC_VOLUME",
-                                        "P4PC_STICK_DEADZONE", "P4PC_ASPECT", "P4PC_MOVIE_FIT", "P4PC_DYNRES", "P4PC_FEEDBACK"};
+                                        "P4PC_STICK_DEADZONE", "P4PC_ASPECT", "P4PC_MOVIE_FIT", "P4PC_DYNRES", "P4PC_FEEDBACK", "P4PC_HUD_FILTER"};
     size_t i;
 
     for (i = 0; i < sizeof names / sizeof names[0]; i++) {
@@ -391,6 +391,30 @@ int main(void)
         CHECK(w == 1600 && h == 900);
     }
 
+    /* video.hud_filter: pixel in a test/harness run (the gates' cell transport), sharp for a player; the file and P4PC_HUD_FILTER choose, an unknown value is pixel. */
+    CHECK(strcmp(p4cfg_default_hud_filter(0), "pixel") == 0 && strcmp(p4cfg_default_hud_filter(1), "sharp") == 0);
+    p4cfg_clear();
+    p4cfg_parse_text("");
+    CHECK(p4cfg_video()->hudFilter == P4CFG_HUD_PIXEL); /* the test run: a player's default is checked below */
+    p4cfg_clear();
+    p4cfg_parse_text("[video]\nhud_filter = smooth\n");
+    CHECK(p4cfg_video()->hudFilter == P4CFG_HUD_SMOOTH);
+    p4cfg_clear();
+    p4cfg_parse_text("[video]\nhud_filter = Sharp\n");
+    CHECK(p4cfg_video()->hudFilter == P4CFG_HUD_SHARP);
+    p4cfg_clear();
+    p4cfg_parse_text("[video]\nhud_filter = bogus\n");
+    CHECK(p4cfg_video()->hudFilter == P4CFG_HUD_PIXEL);
+    p4_os_setenv("P4PC_HUD_FILTER", "pixel", 1);
+    p4cfg_clear();
+    p4cfg_parse_text("[video]\nhud_filter = sharp\n");
+    CHECK(p4cfg_video()->hudFilter == P4CFG_HUD_PIXEL); /* the environment wins */
+    p4_os_setenv("P4PC_HUD_FILTER", "smooth", 1);
+    p4cfg_clear();
+    CHECK(p4cfg_video()->hudFilter == P4CFG_HUD_SMOOTH);
+    unsetAll();
+    p4cfg_clear();
+
     /* The default of a run that names no resolution: only a player's run gets one (a test or harness run keeps the original size, the gates' baseline). */
     CHECK(p4cfg_default_resolution(0, 0) == NULL && p4cfg_default_resolution(0, 1) == NULL);
     CHECK(strcmp(p4cfg_default_resolution(1, 0), "native:" P4CFG_DESKTOP_RESOLUTION_CAP_STR) == 0);
@@ -406,6 +430,16 @@ int main(void)
         p4cfg_parse_text("");
         p = p4cfg_video();
         CHECK(p->resolution == P4CFG_RESOLUTION_NATIVE && p->blit);
+        CHECK(p->hudFilter == P4CFG_HUD_SHARP); /* a player's default; the template names it only in a comment */
+        p4cfg_clear();
+        p4cfg_parse_text("[video]\nhud_filter = pixel\n");
+        CHECK(p4cfg_video()->hudFilter == P4CFG_HUD_PIXEL);
+        p4cfg_clear();
+        p4cfg_parse_text("[video]\nhud_filter =\n");
+        CHECK(p4cfg_video()->hudFilter == P4CFG_HUD_SHARP);
+        p4cfg_clear();
+        p4cfg_parse_text("");
+        p = p4cfg_video();
 #ifdef __ANDROID__
         CHECK(p->nativeCap == atoi(P4CFG_PHONE_RESOLUTION_CAP_STR));
 #else

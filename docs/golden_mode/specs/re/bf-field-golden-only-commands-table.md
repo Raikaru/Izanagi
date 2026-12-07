@@ -29,7 +29,7 @@ Every handler returns 1 (continue) except where a **yield** (return 0, interpret
 
 | Command | Exact (2020 build) | Stage-A table entry |
 |---|---|---|
-| **4149** `0x68C1D0`, 0 args | `memcpy(0x4DDC3B0, 0x4DE66F8, 0xA344)`: **restore the live play data from its snapshot** (section 3: the block is the whole play-data / save block; the snapshot is made by `0x72D9E0`, `memcpy(0x4DE66F8, 0x4DDC3B0, 0xA344)`, which has no direct caller: it is reached through a function pointer). Returns 1, no result. | **no-op, return 1** (labelled deviation: the guest has no Golden play-data domain and no snapshot, so a restore could only zero or corrupt state). The script calls it once, at word 50, under a condition on the result of common command 2 (`COMM 2; PUSHIS 0; PUSHLIX 16; EQ; IF`). Which event takes the snapshot, and so when a restore is meaningful, is **not read**. |
+| **4149** `0x68C1D0`, 0 args | `memcpy(0x4DDC3B0, 0x4DE66F8, 0xA344)`: **restore the live play data from its snapshot** (section 3: the block is the whole play-data / save block; the snapshot is taken by the field root task at `0x643C24` when a dungeon field is ready, [dungeon-checkpoint-continue-golden-vs-ps2.md](dungeon-checkpoint-continue-golden-vs-ps2.md); `0x72D9E0`, the same copy in a helper, is dead code: no caller, no pointer). Returns 1, no result. | **restores the checkpoint** the port's field root took at the same moment (`golden_checkpoint.c`: the save-image sections, the Golden flag/value extension and the two native sidecars; with no checkpoint it touches nothing), return 1, no result. The script calls it once, at word 50 (`dng_decease`, the party-wipe procedure, on "Continue": `COMM 2; PUSHIS 0; PUSHLIX 16; EQ; IF`). |
 | **4150** `0x68C200`, 0 args | If the dungeon floor task (`[0xDCABC0]`, looked up with `0x82BCE0`) is gone: result 0. Else scan rows 0..23 x slots 0..15 of the floor's object table (`+0x118`, row-major, each slot a pointer to a task whose block `+0x40` is the object): result 1 on the first live slot whose object byte `+0xA8` is 1 **and** whose bit is set in the row's 16-bit mask (`[0x4E0A8B8]`, one halfword per row), else 0. | **result 0, return 1** (floor task gone). |
 | **4151** `0x68C300`, 0 args | As 4150 with the object byte `+0x04` equal to 6. | **result 0, return 1**. |
 | **4155** `0x68C9D0`, 0 args | Result = `[0xDDBE48] == 1`. The dword is a cache refreshed by `0x6563F0` (reader `0x6563E0`): `(state word at +8 of the block of the task at [0x21EB4A28]) == 0x3FF`, only while that task pointer is nonzero. | **result 0, return 1** (no such task, the cache is never set). |
@@ -61,11 +61,11 @@ No stage-A entry yields: the objects a yield would wait for do not exist, and a 
 | `[0x4E0A834]` | 0x98A0 | the 154/155 staging block (0x29F dwords) |
 | `0x4DE66CC` | 0xA31C | the language global (`[0xBFEF78]`) |
 
-Consequences: (a) the Golden flag space is **6,656 flags**; the highest flag id used by Golden's `comutbl.bin` is 5,690 (see [fld-data-task-golden-vs-ps2.md](fld-data-task-golden-vs-ps2.md)), inside it. (b) 4149 is the only command of the ten that touches the block as a whole; the snapshot is a plain memcpy and the whole block is what a Golden **save** would contain, so a later native play-data domain implements 4149 as "copy snapshot over live" together with the snapshot trigger.
+Consequences: (a) the Golden flag space is **6,656 flags**; the highest flag id used by Golden's `comutbl.bin` is 5,690 (see [fld-data-task-golden-vs-ps2.md](fld-data-task-golden-vs-ps2.md)), inside it. (b) 4149 is the only command of the ten that touches the block as a whole; the snapshot is a plain memcpy and the whole block is what a Golden **save** would contain, so 4149 is "copy snapshot over live"; the snapshot trigger and the port's implementation are in [dungeon-checkpoint-continue-golden-vs-ps2.md](dungeon-checkpoint-continue-golden-vs-ps2.md).
 
 ## 4. What stage A changes in the scripts (labelled deviations)
 
-* 4149, 154/155: the player never gets the "restore" / "scene state" behaviour (the script flow continues).
+* 154/155: the player never gets the "scene state" behaviour (the script flow continues). (4149 is no longer a deviation: it restores the dungeon checkpoint, see section 3's link.)
 * 4167/4168: no party costume dialog (the costume talk is skipped, the following 4168 continues at once).
 * 141: no scheduler start request from this path (see the 141 row).
 * 4150/4151/4155/156: the exact "object absent" behaviour (no deviation from the 2020 build, which runs the same branch when the object is absent).
@@ -79,6 +79,6 @@ Consequences: (a) the Golden flag space is **6,656 flags**; the highest flag id 
 ## 6. Not verified here
 
 * No witness: nothing of the table has run in the engine.
-* Which event takes the play-data snapshot (`0x72D9E0` is reached through a pointer), hence when 4149 matters; the identity of the task at `[0x21EB4A28]` (4155) and of the mode numbers of `0x795D50` (141).
+* The identity of the task at `[0x21EB4A28]` (4155) and of the mode numbers of `0x795D50` (141). (The snapshot trigger is read: the field root task, [dungeon-checkpoint-continue-golden-vs-ps2.md](dungeon-checkpoint-continue-golden-vs-ps2.md).)
 * The exact semantics of the dungeon-floor object bytes `+0xA8` and `+0x04` (4150/4151).
 * Whether skipping the scene-state swap (154/155) is safe for the scenes that use it (only the call sites 9301/9434 in `field.bf` were looked at; the scene's own script flow was not).

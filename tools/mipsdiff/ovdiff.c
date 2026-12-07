@@ -64,6 +64,13 @@ static int g_paired_device;     /* opt-in production RW raster boundary */
 /* -F: the retail code runs on its own the whole way: a callee that has a native is interpreted too (the soft-float double helpers and libm cores run as retail's
  * code beside the native, which keeps its host doubles), so the comparison is the port's double arithmetic against the retail's, not against itself. */
 static int g_full;
+static int g_engine;            /* -X: the engine is started before the cases (engine.c); a function then needs a quarter of its cases valid */
+static unsigned g_ncases;
+static int g_engine_all;        /* -X: every target runs with the engine started (list files mark single functions `X:<addr>`, or all of a file with `%engine`) */
+static int g_full_cmdline;
+static int scenario_run(const char *spec, FILE *rf);
+static int g_probe;             /* --probe: engine.c, one retail function on the started engine */
+static int engine_probe(int argc, char **argv);
 
 /* Guest memory: GH turns a guest address into a host pointer, GA a host pointer into its guest address, P4_FN_H2G a host function
  * pointer into the function word the guest holds. Identity casts on i386; on x86_64 the guest RAM is a block at no fixed address. */
@@ -861,6 +868,8 @@ static void *ov_malloc(uint32_t size, uint32_t flags);
 static void ov_free(void *p);
 static void *ov_realloc(void *p, uint32_t size);
 static void *ov_calloc(uint32_t n, uint32_t size);
+static void *ov_fl_alloc(void *freeList, uint32_t hint);
+static uint32_t ov_fl_free(void *freeList, void *block);
 static void fill_arena(int mode, int special) {
     uint32_t *d = (uint32_t *)GH(ARENA);
     for (uint32_t i = 0; i < DATA_SZ / 4; i++) {
@@ -904,12 +913,17 @@ static void fill_arena(int mode, int special) {
         memcpy(fr + 0x50, id, 64);
         *(uint32_t *)(fr + 0xA0) = ARENA + 0xC400u;     /* the frame's root is itself, clean: RwFrameGetLTM returns +0x50 */
     }
-    for (int i = 0; i < g_nslots; i++) {
+    for (int i = 0; i < g_nslots && !g_engine; i++) {      /* -X: the started engine's own slots stay (engine.c) */
         const p4pc_native_t *n = find_native(g_slot_fn[i]);
         /* a slot whose native is impure (the Im2D draw functions drive OpenGL, absent in the harness) logs its call like a slot the port lacks */
         *(uint32_t *)GH(g_slot_addr[i]) = n && !impure_reason(n->addr, n->name) ? P4_FN_H2G(n->fn) : ov_word(ov_cb, "iiiii");
     }
     ov_install_slots((uint32_t *)GH(SLOT_ALLOC));
+    /* The free-list slots (0x008873F8/FC) belong to the generated cases only: a replay keeps the words it recorded there. */
+    if (!g_engine) {
+        ((uint32_t *)GH(SLOT_ALLOC))[4] = ov_word((void *)ov_fl_alloc, "ppi");
+        ((uint32_t *)GH(SLOT_ALLOC))[5] = ov_word((void *)ov_fl_free, "ipp");
+    }
 }
 
 /* ---------------------------------------------------------------- the harness state of one run */
@@ -952,9 +966,10 @@ static int trap_hook(const char *name, uint32_t addr, const uint32_t args[4]) {
 }
 
 static uint32_t g_pool;
+static uint32_t g_pool_end = POOL_END, g_pool_maxblock = 0x20000;     /* the engine boot's allocator uses a heap of its own (engine.c) */
 static uint32_t pool_alloc(uint32_t size) {
     uint32_t p = (g_pool + 15) & ~15u;
-    if (size > 0x20000 || p + size > POOL_END) return 0;
+    if (size > g_pool_maxblock || p + size > g_pool_end) return 0;
     g_pool = p + (size ? size : 1);
     return p;
 }
@@ -984,6 +999,42 @@ static void *ov_calloc(uint32_t n, uint32_t size) {
     return GH(p);
 }
 
+/* The engine's free-list slots (0x008873F8 allocate, 0x008873FC free): a stand-in free list for the code that takes entries from
+ * the engine's lists (RwMatrixCreate/Destroy). A block it hands out is never zeroed: a new one holds deterministic garbage and a
+ * freed one is the next block allocated (LIFO), still holding the entry it had, as a recycled free-list entry does; so a function
+ * that leaves part of a fresh entry to "what the free list returns" differs from retail whenever retail writes it. Entries are
+ * 64 bytes (the matrix list's; every list the harness stands in for so far has that size) unless the descriptor's first word
+ * says otherwise. */
+enum { OV_FL_STACK = 16 };
+static uint32_t g_fl_stack[OV_FL_STACK];
+static unsigned g_fl_n;
+static void *ov_fl_alloc(void *freeList, uint32_t hint) {
+    uint32_t a[4] = { ov_ga(freeList), hint, 0, 0 };
+    log_call(0xFFFF0006u, a, 2);
+    if (g_fl_n) return GH(g_fl_stack[--g_fl_n]);
+    uint32_t size = 64, d = ov_ga(freeList);
+    if (d >= RAM_LO && d + 4 <= RAM_HI) {
+        uint32_t w = *(uint32_t *)GH(d);
+        if (w >= 16 && w <= 1024 && !(w & 15)) size = w;
+    }
+    uint32_t p = pool_alloc(size);
+    if (!p) return GH(0);
+    for (uint32_t i = 0; i < size / 4; i++) {
+        uint32_t h = (p + 4 * i + 1) * 2654435761u;
+        h ^= h >> 13;
+        h *= 40503u;
+        ((uint32_t *)GH(p))[i] = h ^ (h >> 16) ^ 0x3F800000u;
+    }
+    return GH(p);
+}
+static uint32_t ov_fl_free(void *freeList, void *block) {
+    uint32_t a[4] = { ov_ga(freeList), ov_ga(block), 0, 0 };
+    log_call(0xFFFF0007u, a, 3);
+    uint32_t b = ov_ga(block);
+    if (g_fl_n < OV_FL_STACK && b >= RAM_LO && b < RAM_HI) g_fl_stack[g_fl_n++] = b;
+    return 1;
+}
+
 #ifdef P4_GUEST64
 /* A call site with a float parameter is not adapted (P4_SIG has no float class): its pointer arguments arrive as host pointers in 64-bit
  * registers. Such a value is its guest address; an integer is itself. */
@@ -996,6 +1047,18 @@ static uint32_t ov_cb(uint32_t a, uint32_t b, uint32_t c, uint32_t d) {
 #endif
     log_call(0xFFFF0005u, args, 1);      /* only the first argument is known to exist */
     return 1;
+}
+
+/* The same callback for a hook that reports failure (a custom stream's read, write or skip that returns 0; a file function that returns 0). */
+#ifdef P4_GUEST64
+static uint32_t ov_cb0(uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d) {
+    uint32_t args[4] = { ov_arg(a), ov_arg(b), ov_arg(c), ov_arg(d) };
+#else
+static uint32_t ov_cb0(uint32_t a, uint32_t b, uint32_t c, uint32_t d) {
+    uint32_t args[4] = { a, b, c, d };
+#endif
+    log_call(0xFFFF0006u, args, 1);
+    return 0;
 }
 
 /* A paired rendering caller needs the real RW lock contract: the generic
@@ -1092,19 +1155,22 @@ static int paired_device_callback(void *fn) {
 static int ov_callback(uint32_t t) {
     void *f = P4_FN_G2H(t);
     return f == (void *)ov_malloc || f == (void *)ov_free || f == (void *)ov_realloc || f == (void *)ov_calloc ||
-        f == (void *)ov_cb || paired_device_callback(f);
+        f == (void *)ov_fl_alloc || f == (void *)ov_fl_free || f == (void *)ov_cb || f == (void *)ov_cb0 || paired_device_callback(f);
 }
 static const Sig *ov_sig(void *f) {
     static const Sig sm = { 0, "ov_malloc", 'p', "ii", 0 }, sf = { 0, "ov_free", 'v', "p", 0 }, sr = { 0, "ov_realloc", 'p', "pi", 0 },
-                     sc = { 0, "ov_calloc", 'p', "ii", 0 }, sb = { 0, "ov_cb", 'i', "iiii", 0 };
+                     sc = { 0, "ov_calloc", 'p', "ii", 0 }, sb = { 0, "ov_cb", 'i', "iiii", 0 },
+                     sfa = { 0, "ov_fl_alloc", 'p', "pi", 0 }, sff = { 0, "ov_fl_free", 'i', "pp", 0 };
     static const Sig sd = {0, "production_rw_raster", 'i', "ppi", 0};
     if (paired_device_callback(f)) return &sd;
-    return f == (void *)ov_malloc ? &sm : f == (void *)ov_free ? &sf : f == (void *)ov_realloc ? &sr : f == (void *)ov_calloc ? &sc : &sb;
+    return f == (void *)ov_malloc ? &sm : f == (void *)ov_free ? &sf : f == (void *)ov_realloc ? &sr : f == (void *)ov_calloc ? &sc :
+           f == (void *)ov_fl_alloc ? &sfa : f == (void *)ov_fl_free ? &sff : &sb;
 }
 #else
 static int ov_callback(uint32_t t) {
     return t == (uint32_t)(uintptr_t)ov_malloc || t == (uint32_t)(uintptr_t)ov_free || t == (uint32_t)(uintptr_t)ov_realloc ||
-           t == (uint32_t)(uintptr_t)ov_calloc || t == (uint32_t)(uintptr_t)ov_cb || paired_device_callback((void *)(uintptr_t)t);
+           t == (uint32_t)(uintptr_t)ov_calloc || t == (uint32_t)(uintptr_t)ov_fl_alloc || t == (uint32_t)(uintptr_t)ov_fl_free ||
+           t == (uint32_t)(uintptr_t)ov_cb || t == (uint32_t)(uintptr_t)ov_cb0 || paired_device_callback((void *)(uintptr_t)t);
 }
 #endif
 
@@ -1370,11 +1436,20 @@ static void run_interp(const Sig *s, const Case *cs, Result *r, Info *in, const 
     c->lo_pc = g_full ? RAM_LO : s->addr;
     c->hi_pc = g_full ? RAM_HI : in->end;
     c->trace = g_verbose && getenv("P4_TRACE") != NULL;
+    c->trace_calls = g_verbose && getenv("P4_CALL_TRACE") != NULL;
     c->hook = interp_hook;
+    if (g_full) {
+        /* memcpy and memset stay the port's (logged, as on the native side: the --wrap pair above) even when everything else is interpreted;
+         * so do sinf and cosf (0x0044b7b0, 0x0044b610: the interpreter's soft libm differs from the PCSX2-exact one the port runs, docs/rw_clean.md) */
+        static const uint32_t libc_hooked[] = { 0x0043f810u, 0x0043f9c8u, 0x0044b7b0u, 0x0044b610u };
+        c->hooked = libc_hooked;
+        c->nhooked = sizeof libc_hooked / sizeof libc_hooked[0];
+    }
     g_nlog = 0;
     g_log_overflow = 0;
     g_stub_seq = 0;
     g_pool = POOL_BASE;
+    g_fl_n = 0;
     g_why = NULL;
     g_sig = 0;
     vu_seed_host(entry_vf);
@@ -1415,6 +1490,7 @@ static void run_native(const Sig *s, const Case *cs, Result *r, const p4pc_nativ
     g_log_overflow = 0;
     g_stub_seq = 0;
     g_pool = POOL_BASE;
+    g_fl_n = 0;
     NRet nr;
     memset(&nr, 0, sizeof nr);
     vu_seed_host(entry_vf);
@@ -1781,17 +1857,25 @@ static void protect_main_stack(void) {
     fclose(f);
 }
 
+static int engine_boot(void);     /* engine.c */
+
 static void child_entry(void) {
     protect_main_stack();
     Report rep;
     const Sig *s = g_child.s;
     g_top_name = s->name;
-    run_one(s, g_child.ncases, g_child.only_case, &rep);
+    if (g_engine && engine_boot() != 0) {
+        memset(&rep, 0, sizeof rep);
+        snprintf(rep.status, sizeof rep.status, "engine boot failed");
+        rep.bad = 1;
+    } else {
+        run_one(s, g_child.ncases, g_child.only_case, &rep);
+    }
     fprintf(g_child.rf, "%08x\t%s\t%s\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%s\n", s->addr, s->name, rep.status, rep.attempts, rep.valid, rep.exact, rep.proven,
             rep.fp, rep.special, rep.bad, rep.nfault, rep.inconclusive, rep.repro);
     fflush(g_child.rf);
     _exit(g_replay_paired ? (!rep.valid || rep.bad || rep.nfault || rep.inconclusive || rep.fp || rep.special)
-        : (rep.bad != 0 && !expected_reason(s->addr) ? 1 : 0));
+        : ((rep.bad != 0 && !expected_reason(s->addr)) || (g_engine && rep.valid < g_ncases / 4) ? 1 : 0));
 }
 
 static void child_run(const Sig *s, unsigned ncases, unsigned only_case, FILE *rf) {
@@ -1820,6 +1904,7 @@ static void child_run(const Sig *s, unsigned ncases, unsigned only_case, FILE *r
 static const char *dir_of(const char *path, char *buf, size_t n) { snprintf(buf, n, "%s", path); char *sl = strrchr(buf, '/'); if (sl) *sl = 0; else strcpy(buf, "."); return buf; }
 
 #include "replay.c"
+#include "engine.c"
 
 static const char *golden_path, *windows_path;      /* -R / -W: replay mode (replay.c) */
 
@@ -2580,13 +2665,16 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[ai], "--paired")) g_replay_paired = 1;
         else if (!strcmp(argv[ai], "--paired-device")) g_paired_device = 1;
         else if (!strcmp(argv[ai], "-G")) g_use_globals = 1;
-        else if (!strcmp(argv[ai], "-E")) g_replay_interp = 1; else if (!strcmp(argv[ai], "-Q")) g_dblcores = 1; else if (!strcmp(argv[ai], "-F")) g_full = 1;
+        else if (!strcmp(argv[ai], "-E")) g_replay_interp = 1; else if (!strcmp(argv[ai], "-Q")) g_dblcores = 1; else if (!strcmp(argv[ai], "-F")) g_full = g_full_cmdline = 1;
+        else if (!strcmp(argv[ai], "-X")) g_engine_all = 1;
+        else if (!strcmp(argv[ai], "--probe")) { g_probe = 1; ai++; break; }
         else if (!strcmp(argv[ai], "-V")) setenv("P4_REPLAY_DEBUG", "1", 1);      /* with -R -v: print each bad call's arguments and regions */
         else if (!strcmp(argv[ai], "-D") && ai + 1 < argc) g_wanted_path = argv[++ai];
         else if (!strcmp(argv[ai], "-P") && ai + 1 < argc) g_peek = argv[++ai];
         else if (!strcmp(argv[ai], "-v")) g_verbose = 1;
         else { fprintf(stderr, "ovdiff: unknown option %s\n", argv[ai]); return 2; }
     }
+    g_ncases = ncases;
     if (g_paired_device && (!g_replay_paired || !g_use_globals)) {
         fprintf(stderr, "ovdiff: --paired-device requires --paired and -G\n");
         return 2;
@@ -2672,6 +2760,13 @@ int main(int argc, char **argv) {
     al.sa_handler = on_alarm;
     sigaction(SIGALRM, &al, NULL);
 
+    if (g_probe) {
+        g_engine = g_full = 1;
+        int prc = engine_probe(argc - ai, argv + ai);
+        fflush(stdout);
+        _exit(prc);
+    }
+
     FILE *rf = report_path ? fopen(report_path, "w") : stdout;
     if (!rf) { perror(report_path); return 2; }
     fprintf(rf, "# addr\tname\tstatus\tattempts\tvalid\texact\tproven\tfloat-tol\tspecial\tmismatch\tinvalid\tinconclusive\trepro\n");
@@ -2684,18 +2779,47 @@ int main(int argc, char **argv) {
             FILE *lf = fopen(argv[ai] + 1, "r");
             if (!lf) { perror(argv[ai] + 1); return 2; }
             char line[128];
-            while (fgets(line, sizeof line, lf) && ntargets < (size_t)argc + 4000) {
+            size_t first = ntargets;
+            int both = 0;      /* `%engine`: every function of this file also runs, after the others, with the engine started */
+            while (fgets(line, sizeof line, lf) && ntargets < (size_t)argc + 2000) {
                 char *t = strtok(line, " \t\r\n");
                 if (!t || t[0] == '#') continue;
+                if (!strcmp(t, "%engine")) { both = 1; continue; }
                 targets[ntargets++] = strdup(t);
             }
             fclose(lf);
+            for (size_t k = first, last = ntargets; both && k < last && ntargets < (size_t)argc + 4000; k++) {
+                if (targets[k][0] == 'X' && targets[k][1] == ':') continue;
+                char *x = malloc(strlen(targets[k]) + 3);
+                sprintf(x, "X:%s", targets[k]);
+                targets[ntargets++] = x;
+            }
         } else {
             targets[ntargets++] = argv[ai];
         }
     }
     for (size_t ti = 0; ti < ntargets; ti++) {
         const char *a = targets[ti];
+        g_engine = g_engine_all;
+        if (a[0] == 'X' && a[1] == ':') { g_engine = 1; a += 2; }
+        g_full = g_full_cmdline || g_engine;
+        if (a[0] == 'S' && a[1] == ':') {      /* a stateful scenario (engine.c) */
+#ifdef P4_GUEST64
+            fflush(rf);
+            pid_t spid = fork();
+            if (spid == 0) {
+                g_engine = g_full = 1;
+                _exit(scenario_run(a + 2, rf));
+            }
+            int sst = 0;
+            waitpid(spid, &sst, 0);
+            if (WIFSIGNALED(sst) || WEXITSTATUS(sst) != 0) any_bad |= 1;
+#endif
+            continue;
+        }
+#ifndef P4_GUEST64
+        if (g_engine) continue;     /* the i386 build patches the device handle's data words with host functions: the retail engine start would run the GL device */
+#endif
         for (size_t i = 0; i < g_nsigs; i++) {
             const Sig *s = &g_sigs[i];
             if (strcmp(a, "all") == 0 ? s->callee_only : s->addr != (uint32_t)strtoul(a, NULL, 16)) continue;

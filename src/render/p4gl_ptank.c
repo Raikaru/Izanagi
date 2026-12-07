@@ -223,10 +223,10 @@ static void dir_to_camera(float m[4][4], const float v[3], float out[3])
     }
 }
 
-static void to_clip(const float proj[6], const float cam[3], float out[4])
+static void to_clip(const float proj[8], const float cam[3], float out[4])
 {
-    out[0] = cam[0] * proj[0] + cam[2] * proj[4];
-    out[1] = cam[1] * proj[1] + cam[2] * proj[5];
+    out[0] = cam[0] * proj[0] + cam[2] * proj[4] + proj[6];
+    out[1] = cam[1] * proj[1] + cam[2] * proj[5] + proj[7];
     out[2] = cam[2] * proj[2] + proj[3];
     out[3] = cam[2];
 }
@@ -255,7 +255,7 @@ int p4gl_ptank_draw(void *atomic)
     int j;
     float m[4][4];
     float mvp[16];
-    float proj[6];
+    float proj[8];
     Cluster position;
     Cluster matrix;
     Cluster size;

@@ -133,9 +133,27 @@ void p4pc_ee_add_verify(float a, float b, float r)
     }
 }
 
-float p4pc_ee_div(float a, float b) { return float_of(p4pc_ee_div_bits(bits_of(a), bits_of(b))); }
+/* AArch64 in the EE float mode: the host's double-precision divide and square root with the nearest-rounding pack (p4pc_ee_div_hw_bits, include/p4pc/eefloat.h:
+ * the same bits as the integer versions, proved there); any other thread or mode takes the integer versions. */
+float p4pc_ee_div(float a, float b)
+{
+#if defined(__aarch64__)
+    if (p4pc_ee_in_mode()) {
+        return float_of(p4pc_ee_div_hw_bits(bits_of(a), bits_of(b)));
+    }
+#endif
+    return float_of(p4pc_ee_div_bits(bits_of(a), bits_of(b)));
+}
 
-float p4pc_ee_sqrt(float a) { return float_of(p4pc_ee_sqrt_bits(bits_of(a))); }
+float p4pc_ee_sqrt(float a)
+{
+#if defined(__aarch64__)
+    if (p4pc_ee_in_mode()) {
+        return float_of(p4pc_ee_sqrt_hw_bits(bits_of(a)));
+    }
+#endif
+    return float_of(p4pc_ee_sqrt_bits(bits_of(a)));
+}
 
 float p4pc_ee_rsqrt(float a, float b) { return float_of(p4pc_ee_rsqrt_bits(bits_of(a), bits_of(b))); }
 

@@ -884,9 +884,11 @@ int r5900_call(R5900 *c, uint32_t entry) {
         if (!br.taken) { pc += 8; continue; }
         const uint32_t t = br.target;
         c->indirect = (ins >> 26) == 0 && ((ins & 63) == 9 || ((ins & 63) == 8 && ((ins >> 21) & 31) != 31));
-        const int inside = t >= c->lo_pc && t < c->hi_pc;
+        int inside = t >= c->lo_pc && t < c->hi_pc;
+        for (unsigned h = 0; inside && h < c->nhooked; h++) if (c->hooked[h] == t) inside = 0;
         if (t == R5900_SENTINEL) { pc = t; continue; }
         if (br.call) {
+            if (c->trace_calls) fprintf(stderr, "  call %08x from %08x a0=%08x a1=%08x a2=%08x a3=%08x sp=%08x\n", t, pc, (uint32_t)c->r[4], (uint32_t)c->r[5], (uint32_t)c->r[6], (uint32_t)c->r[7], (uint32_t)c->r[29]);
             if (inside) { pc = t; continue; }
             if (!c->hook || !c->hook(c, t, c->user)) { c->fault_src = c->src[(ins >> 21) & 31]; return R5900_CALL; }
             pc += 8;

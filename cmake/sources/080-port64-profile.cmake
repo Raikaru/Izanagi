@@ -13,10 +13,9 @@ option(P4_PORT64 "rewrite and compile the decomp mirror for x86_64 (the 64-bit m
 set(P4_PORT64_OPT "O0" CACHE STRING "optimisation level of the 64-bit mirror: O0 (compile-only check), O1, O2, O3")
 option(P4_PORT64_LINK "link the 64-bit executable p4pc64 (needs x86_64 SDL3 and FFmpeg)" OFF)
 set(P4_PORT64_OBJS)
-# The architecture of the 64-bit build: x86_64, or aarch64, compiled with clang either across from x86_64 and run under qemu-user or on an AArch64 Linux
-# host itself (GitHub's ARM runners, ci/Dockerfile.arm64) (docs/port64.md 7: the arm64 Debian multiarch libraries and gcc's files are the sysroot;
-# -fsigned-char because char is unsigned on AArch64 and MIPS's is signed; the decomp is built for that).
-set(P4_PORT64_ARCH "x86_64" CACHE STRING "architecture of the 64-bit build: x86_64 or aarch64 (cross under qemu-user, or native on AArch64)")
+# The architecture of the 64-bit build: x86_64 on Linux and Windows; aarch64 only on macOS (the Android build selects its arm64 target by ANDROID_ABI). Linux AArch64
+# (glibc) is not a target. -fsigned-char because char is unsigned on AArch64 and MIPS's is signed; the decomp is built for that.
+set(P4_PORT64_ARCH "x86_64" CACHE STRING "architecture of the 64-bit build: x86_64, or aarch64 (macOS)")
 if(P4_ANDROID64)
   # Android: the NDK clang finds bionic's headers itself, so the target is all the units and the port sources need. The libraries (bionic's stubs,
   # SDL3 and FFmpeg) are the 32-bit build's (the Android block above). PIC, because libmain.so is a shared library; the i386 layout oracle of the
@@ -65,23 +64,9 @@ elseif(P4_APPLE)
   string(JOIN " " P4_X64_TARGET_STRING ${P4_X64_TARGET_FLAGS})
   set(P4_PORT64_ENV "${CMAKE_COMMAND}" -E env "P4_PORT64_TARGET=${P4_X64_TARGET_STRING}")
 elseif(P4_PORT64_ARCH STREQUAL "aarch64")
-  set(P4_X64_TRIPLE aarch64-linux-gnu)
-  # gcc's files: Debian's cross install on an x86_64 build host, the machine's own on an AArch64 one.
-  if(CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
-    set(P4_X64_GCC_DIR /usr/lib/gcc/aarch64-linux-gnu/14)
-  else()
-    set(P4_X64_GCC_DIR /usr/lib/gcc-cross/aarch64-linux-gnu/14)
-    # Its tests run under qemu-user (binfmt): a CPU-time budget test reports itself skipped there (P4PC_PERF_EMULATED).
-    set(P4_PORT64_EMULATED qemu-user)
-  endif()
-  set(P4_X64_SYSROOT_FLAGS --gcc-install-dir=${P4_X64_GCC_DIR} -isystem/usr/aarch64-linux-gnu/include -isystem/usr/include/aarch64-linux-gnu)
-  set(P4_X64_TARGET_FLAGS --target=${P4_X64_TRIPLE} ${P4_X64_SYSROOT_FLAGS} -fsigned-char -ffp-contract=off)
-  set(P4_X64_LINK_FLAGS --target=${P4_X64_TRIPLE} --gcc-install-dir=${P4_X64_GCC_DIR} -fuse-ld=lld -no-pie)
-  set(P4_X64_LIBDIR /usr/lib/aarch64-linux-gnu)
-  set(P4_X64_EXTRA_FLAGS -mno-outline-atomics)   # (the libgcc helper __aarch64_ldadd4_rel the outlined atomics call is not a host function the tables know)
-  set(P4_X64_LIBDIR2 /lib/aarch64-linux-gnu)
-  string(JOIN " " P4_X64_TARGET_STRING ${P4_X64_TARGET_FLAGS})
-  set(P4_PORT64_ENV "${CMAKE_COMMAND}" -E env "P4_PORT64_TARGET=${P4_X64_TARGET_STRING}")
+  # Linux AArch64 (glibc) is not a target (owner decision 2026-11-23: "I don't care about glibc arm. I want Android anyway."). The arm64 targets are
+  # Android (the NDK build; this block is not reached for it) and macOS (above). The qemu-user lanes, their images and their census are retired.
+  message(FATAL_ERROR "port64: Linux AArch64 (glibc) is not a supported target; build for Android arm64 (docs/android.md) or use an x86_64 host")
 else()
   set(P4_X64_TRIPLE x86_64-linux-gnu)
   set(P4_X64_TARGET_FLAGS --target=x86_64-linux-gnu -m64)
@@ -93,8 +78,6 @@ else()
 endif()
 if(P4_ANDROID64 OR P4_APPLE)
   # (P4_X64_GEN_TOOLS is set above)
-elseif(P4_PORT64_ARCH STREQUAL "aarch64")
-  set(P4_X64_GEN_TOOLS --arm64 --nm /usr/bin/llvm-nm --objdump /usr/bin/llvm-objdump)   # GNU objdump cannot read AArch64 relocations on an x86 host
 else()
   set(P4_X64_GEN_TOOLS)
 endif()
@@ -102,7 +85,7 @@ endif()
 # The rewriter's rule counts per unit are a contract (tools/port64/unit64.py report --census-baseline; docs/port64.md): the build of the 64-bit mirror fails when a
 # unit's counts differ from the baseline file (a rule that stops firing, fires elsewhere or a different number of times: the decomp, a pin or the rewriter changed
 # under it), and `unit64.py report --census-refresh <file>` rewrites the baseline for a diff that has been reviewed. One baseline per target (x86_64 Linux:
-# config/port64_census.txt, x86_64 Windows: config/port64w_census.txt, AArch64: config/port64a64_census.txt, Android: config/port64android_<arch>_census.txt,
+# config/port64_census.txt, x86_64 Windows: config/port64w_census.txt, Android: config/port64android_<arch>_census.txt,
 # macOS: config/port64macos_<arch>_census.txt), and a compiler of a major the baseline has no section for fails it too (the layout oracle is the compiler's own
 # record dump, so a few counts depend on the major: the file holds the full baseline of the CI compiler and patches for other majors, tools/port64/unit64.py).
 # -DP4_CENSUS_CHECK=OFF (a warning at every configure) is for experiments.
@@ -140,8 +123,6 @@ elseif(P4_APPLE)
   set(P4_CENSUS_BASELINE "${CMAKE_SOURCE_DIR}/config/port64macos_${P4_PORT64_ARCH}_census.txt")
 elseif(P4_PORT64_ARCH STREQUAL "x86_64")
   set(P4_CENSUS_BASELINE "${CMAKE_SOURCE_DIR}/config/port64_census.txt")
-elseif(P4_PORT64_ARCH STREQUAL "aarch64")
-  set(P4_CENSUS_BASELINE "${CMAKE_SOURCE_DIR}/config/port64a64_census.txt")
 endif()
 # (CMake's if() combines AND and OR left to right: the AArch64-host conjunct needs its own parentheses.)
 if(P4_PORT64 AND NOT P4_WIN32 AND ((CMAKE_SYSTEM_NAME STREQUAL "Linux" AND (CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64"
@@ -157,7 +138,7 @@ if(P4_PORT64 AND NOT P4_WIN32 AND ((CMAKE_SYSTEM_NAME STREQUAL "Linux" AND (CMAK
     endif()
     set_property(GLOBAL APPEND PROPERTY JOB_POOLS port64=${P4_PORT64_JOBS})
     set(P4_PORT64_TOOLS "${CMAKE_SOURCE_DIR}/tools/port64/unit64.py" "${CMAKE_SOURCE_DIR}/tools/port64/gptr_rewrite.py"
-      "${CMAKE_SOURCE_DIR}/tools/gen_port.py")
+      "${CMAKE_SOURCE_DIR}/tools/gen_port.py" "${CMAKE_SOURCE_DIR}/config/printf_family.txt")
     set(P4_PORT64_ABIS)
     set(P4_PORT64_UNITS)
     foreach(unit IN LISTS P4_UNIT_SRCS)

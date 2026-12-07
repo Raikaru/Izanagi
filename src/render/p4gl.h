@@ -127,8 +127,9 @@ void p4gl_aspect_camera_end(void *camera);
 /* Original window for pixel-aspect layout calculations, not world projection. */
 float p4gl_camera_retail_view_x(const void *camera);
 /* OPEN: centred at the 4:3 scale like CENTER but not clipped to the 4:3 canvas, for screens whose decoration and list
- * animations run past the original edges (the memory-card screen). */
-enum { P4GL_LAYOUT_CENTER, P4GL_LAYOUT_LEFT, P4GL_LAYOUT_RIGHT, P4GL_LAYOUT_FILL, P4GL_LAYOUT_ZOOM, P4GL_LAYOUT_OPEN, P4GL_LAYOUT_TV, P4GL_LAYOUT_PARTY };
+ * animations run past the original edges (the memory-card screen). BOX: the conversation window, centred at the 4:3 scale, its ends stretched to the edges of
+ * the screen. */
+enum { P4GL_LAYOUT_CENTER, P4GL_LAYOUT_LEFT, P4GL_LAYOUT_RIGHT, P4GL_LAYOUT_FILL, P4GL_LAYOUT_ZOOM, P4GL_LAYOUT_OPEN, P4GL_LAYOUT_TV, P4GL_LAYOUT_PARTY, P4GL_LAYOUT_BOX };
 /* Per-element layout of one Im2D draw inside a producer that mixes full-screen effects with ordinary 4:3 interface: the
  * ordering-table callback `key` (queue or node, retail address), the scope's layout, the bound raster's size (0 when
  * untextured), the draw's bounding box (x0, y0, x1, y1 in virtual coordinates) and vertex count. Returns the layout to use. */
@@ -141,6 +142,11 @@ float p4gl_camera_wide_scale(const void *camera);
 float p4gl_layout_party_y(int slot, float y);
 /* The party slot (0..) of a portrait draw whose retail bounding box is `y0`..`y1`. */
 int p4gl_layout_party_slot(float y0, float y1);
+/* Where a draw of the party panel with the bounding box top/bottom/right puts its point (x, y) of the 640x448 canvas (out); the Rush geometry (right edge past x 595: the game
+ * draws the portraits about 1.25 times larger there) is first taken back to the menu's. Returns 1 for a Rush draw. */
+int p4gl_layout_party_point(float top, float bottom, float right, float x, float y, float out[2]);
+/* A screen-model scope (cut-in) was drawn since the last call: returned once, then cleared. */
+int p4gl_layout_model_scope_take(void);
 void p4gl_layout_begin(uint32_t callback, unsigned command);
 /* Explicit Im2D layer policy; restored by the same balanced layout_end. */
 void p4gl_layout_push(int layout);
@@ -282,9 +288,9 @@ const void *p4gl_camera_current(void);
  * identity. Returns 0 for a degenerate camera (src/render/p4gl_camera.c). */
 int p4gl_camera_object_matrix(const void *ltm, const void *camera, float m[4][4], float mvpCol[16]);
 
-/* Constants that take a camera-space point to clip space: clip = (x * out[0], y * out[1],
+/* Constants that take a camera-space point to clip space: clip = (x * out[0] + z * out[4] + out[6], y * out[1] + z * out[5] + out[7],
  * z * out[2] + out[3], z). Returns 0 for a degenerate camera (src/render/p4gl_camera.c). */
-int p4gl_camera_projection(const void *camera, float out[6]);
+int p4gl_camera_projection(const void *camera, float out[8]);
 
 /* Im3D (src/render/p4gl_im3d.c; called from overrides/00410420.c and the other RwIm3D entry points).
  * Transform copies numVerts RwIm3DVertex records (36 bytes) and moves them to clip space under the
@@ -342,6 +348,7 @@ int p4gl_sky_alpha_uses_source(void);
 int p4gl_sky_date(void);
 /* Copy the current physical target to texture unit 1 for a GS destination-alpha test. */
 void p4gl_dest_alpha_snapshot(int width, int height);
+void p4gl_dest_alpha_snapshot_rect(int width, int height, int x, int y, int w, int h);
 uint32_t p4gl_sky_alpha_raw(void);
 uint32_t p4gl_sky_test_raw(void);
 int p4gl_gs_log_on(void);
@@ -364,6 +371,19 @@ void p4gl_frame_mask_restore(void);
 void p4gl_gs_clamp_set(uint64_t clamp);
 void p4gl_gs_clamp_clear(void);
 int p4gl_gs_clamp_get(uint32_t *wms, uint32_t *wmt);
+
+typedef struct P4GlStateSnap {
+    uint32_t rs[29];
+    uint32_t rsHit;
+    uint32_t skyAlpha1;
+    uint32_t skyTest1;
+    uint32_t frameMask;
+    int clampOverride;
+    uint64_t clampValue;
+} P4GlStateSnap;
+void p4gl_state_save(P4GlStateSnap *out);
+void p4gl_state_restore(const P4GlStateSnap *in);
+void p4gl_im2d_flush(void);
 
 /* The value the game set for a RwRenderState id, else dflt; the FARFOGPLANE float when finite and past
  * fogStart, else 0 (src/render/p4gl_state.c). */

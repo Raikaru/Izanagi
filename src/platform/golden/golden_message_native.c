@@ -117,8 +117,8 @@ static unsigned operand(const uint8_t *pair)
 /* Neutral controls: the PS2 handler exists (or the table has no slot) but the operand spaces are Golden's, so the effect is absent in stage A. */
 static int neutral(uint32_t command,const uint8_t *arguments,unsigned argument_count)
 {
-    if(command==0xf5c1 || command==0xf388 || command==0xf689) return 1;
-    return command==0xf561 && argument_count && operand(arguments)==5;
+    if(command==0xf5c1 || command==0xf388 || command==0xf689 || command==0xf547) return 1;   /* F5 47: the community command (Golden: a flag write by operation 0; the PS2 handler has other operations) */
+    return command==0xf561 && argument_count && operand(arguments)!=1 && operand(arguments)!=3;   /* a voice kind other than 1 and 3 (5: a Golden-only ambience channel) */
 }
 int p4_golden_text_control_skipped(uint32_t command,const void *arguments)
 {

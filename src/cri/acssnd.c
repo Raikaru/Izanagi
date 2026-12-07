@@ -36,7 +36,7 @@ extern void func_004bd850(uint8_t *f);                                 /* revers
 extern void func_004bd9d0(uint8_t *f, int32_t curve);                  /* fader curve */
 extern void func_004bd9d8(uint8_t *f, uint32_t fn, uint32_t obj, uint32_t ev); /* fade start hook (code and argument words) */
 extern void func_004bd9e8(uint8_t *f, uint32_t fn, uint32_t obj, uint32_t ev); /* fade end hook */
-extern int32_t func_004bf930(uint32_t snd);                               /* +0xa4 byte */
+extern int8_t func_004bf930(uint32_t snd);                                /* +0xa4 byte (the decomp defines it s8) */
 extern void func_004c01c0(uint32_t snd, int32_t v);                       /* +0xa4 byte = v */
 extern int32_t func_004d43f8(void *adxt);                               /* ADXT status of a voice's handle */
 extern void *func_004deec0(void *aixp, int32_t i);                     /* AIXP -> its ADXT */

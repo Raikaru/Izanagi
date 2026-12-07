@@ -192,6 +192,12 @@ int p4_golden_model_scene(const uint8_t *bytes, size_t size, P4GoldenModelScene 
                 P4GoldenModelMesh *dst=&s.meshes[s.mesh_count++]; dst->node=mesh; dst->bone=bone;
                 uint32_t mat=p4_golden_model_child(m,mesh,0x8061,0), arrays=NONE; size_t triangles=0;
                 dst->material=mat==NONE?NONE:p4_golden_model_resolve(m,mesh,u32(m->bytes+m->nodes[mat].args));
+                if(dst->material==NONE && p4_golden_model_stage_a_lenient()) {
+                    /* stage-A deviation (labelled): a mesh of an in-game model that names no resolvable material (a battle skill effect model) is not drawn instead of refusing the whole model */
+                    static unsigned logged;
+                    if(logged<8) { ++logged; fprintf(stderr,"Golden model: a mesh without a resolvable material is not drawn (labelled stage-A deviation)%c",10); }
+                    --s.mesh_count; continue;
+                }
                 if(dst->material==NONE) { fail(error,capacity,m->nodes[mesh].offset,"unresolved material U02"); goto invalid; }
                 for(uint32_t d=m->nodes[mesh].first;d!=NONE;d=m->nodes[d].next) if(m->nodes[d].type==0x8066) {
                     uint32_t a=p4_golden_model_resolve(m,mesh,u32(m->bytes+m->nodes[d].args)); size_t n=0;
@@ -222,26 +228,38 @@ allocation:
 invalid:
     p4_golden_model_scene_free(&s); return -1;
 }
+/* 1 when the channel is a plain bone translation/rotation/scale curve of a skeleton bone; otherwise 0 and (with `error`) the refusal text of the strict path. */
+static int channel_playable(const P4GoldenModelScene *s, const P4GoldenChannel *c, char *error, size_t capacity)
+{
+    const P4GoldenModel *m=&s->source;
+    if(c->flags) { if(error) fail(error,capacity,m->nodes[c->node].offset,"motion target exception OPEN U02/U07/U10"); return 0; }
+    uint32_t type=m->nodes[c->target].type, dimensions=u32(m->bytes+m->nodes[c->curve].args+4);
+    int width=c->command==0x4b?4:3;
+    if(type!=4 || (c->command!=0x48 && c->command!=0x4b && c->command!=0x4c)) { if(error) fail(error,capacity,m->nodes[c->node].offset,"material/layer motion semantics OPEN U05/U07"); return 0; }
+    if((dimensions!=(uint32_t)width || c->option) && (dimensions!=1 || c->option>=(uint32_t)width)) { if(error) fail(error,capacity,m->nodes[c->node].offset,"motion component semantics OPEN U07"); return 0; }
+    if(s->bone_index[c->target]==NONE) { if(error) fail(error,capacity,m->nodes[c->node].offset,"bone target outside skeleton U02"); return 0; }
+    return 1;
+}
 int p4_golden_model_pose(P4GoldenModelScene *s, const P4GoldenMotions *bank, uint32_t index, float frame, char *error, size_t capacity)
 {
     if(!s || !bank || index>=bank->clip_count || !isfinite(frame)) return fail(error,capacity,0,"invalid motion request");
     const P4GoldenModel *m=&s->source; const P4GoldenMotion *clip=&bank->clips[index];
     if(clip->flags&P4_GM_MOTION_NECK) return fail(error,capacity,m->nodes[clip->node].offset,"supplemental neck execution OPEN U10");
-    /* Check before mutating: unresolved sentinels/target semantics never disappear. */
+    /* An empty clip restores the rest pose (the T-pose of an authored character); the stage-A in-game route treats it as "no clip" so its caller can fall back to the base clip */
+    if(!clip->count && p4_golden_model_stage_a_lenient()) return fail(error,capacity,m->nodes[clip->node].offset,"empty motion (stage-A lenient: not posed)");
+    /* Check before mutating: unresolved sentinels/target semantics never disappear. Stage-A lenient mode (the in-game model route, labelled deviation): a channel that is not a plain
+     * bone translate/rotate/scale (a material or layer colour/UV channel, a sentinel/external target, an unresolved component) is skipped instead of refusing the whole clip, so the
+     * skeleton still plays (blink/UV channels of a character clip are not applied). */
+    const int lenient=p4_golden_model_stage_a_lenient();
     for(uint32_t i=0;i<clip->count;++i) {
         const P4GoldenChannel *c=&bank->channels[clip->first+i];
-        if(c->flags) return fail(error,capacity,m->nodes[c->node].offset,"motion target exception OPEN U02/U07/U10");
-        uint32_t type=m->nodes[c->target].type, dimensions=u32(m->bytes+m->nodes[c->curve].args+4);
-        int width=c->command==0x4b?4:3;
-        if(type!=4 || (c->command!=0x48 && c->command!=0x4b && c->command!=0x4c))
-            return fail(error,capacity,m->nodes[c->node].offset,"material/layer motion semantics OPEN U05/U07");
-        if((dimensions!=(uint32_t)width || c->option) && (dimensions!=1 || c->option>=(uint32_t)width))
-            return fail(error,capacity,m->nodes[c->node].offset,"motion component semantics OPEN U07");
-        if(s->bone_index[c->target]==NONE) return fail(error,capacity,m->nodes[c->node].offset,"bone target outside skeleton U02");
+        if(!channel_playable(s,c,lenient?NULL:error,capacity) && !lenient) return -1;
     }
     for(uint32_t i=0;i<s->bone_count;++i) if(m->nodes[s->bones[i].node].parent==clip->model) memcpy(s->bones[i].pose,s->bones[i].rest,sizeof s->bones[i].pose);
     for(uint32_t i=0;i<clip->count;++i) {
-        const P4GoldenChannel *c=&bank->channels[clip->first+i]; uint32_t bone=s->bone_index[c->target];
+        const P4GoldenChannel *c=&bank->channels[clip->first+i];
+        if(lenient && !channel_playable(s,c,NULL,0)) continue;
+        uint32_t bone=s->bone_index[c->target];
         float value[4]; if(p4_golden_model_curve(m,c->curve,frame,value)) return fail(error,capacity,m->nodes[c->curve].offset,"invalid spherical curve U15");
         uint32_t dimensions=u32(m->bytes+m->nodes[c->curve].args+4);
         float *dest=s->bones[bone].pose+(c->command==0x48?0:c->command==0x4b?3:7);
@@ -273,7 +291,7 @@ int p4_golden_model_static_check(const P4GoldenModelScene *s, char *error, size_
             return -1;
         }
     }
-    if(!s->mesh_count) return fail(error,capacity,0,"no static draw geometry");
+    if(!s->mesh_count && !ignore_effects) return fail(error,capacity,0,"no static draw geometry");   /* the stage-A lenient in-game build accepts an empty model (a battle skill effect model whose meshes name no material) */
     unsigned dropped_layers=0, dropped_uv_sets=0, dropped_transforms=0;
     for(uint32_t i=0;i<s->mesh_count;++i) {
         const P4GoldenModelMesh *mesh=&s->meshes[i];

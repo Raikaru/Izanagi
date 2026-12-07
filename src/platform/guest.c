@@ -76,6 +76,7 @@ static int guest_guard_hit(uint64_t guest_off);   /* the stack arena's guard pag
 #if defined(P4_GUEST_CHECK)
 /* The OS handler owns signals/exceptions and the native trace on every target.
  * Keep guest address and stack-guard diagnosis identical across platforms. */
+static void guest_dump_windows(void);
 static void guest_fault_note(uintptr_t a)
 {
     uint64_t base = (uint64_t)(uintptr_t)p4_guest_base;
@@ -85,6 +86,7 @@ static void guest_fault_note(uintptr_t a)
         fprintf(stderr, "p4 guest fault: access on guest address 0x%08x\n", (unsigned)(a - base));
     else if (((uint64_t)a & 0xFFFF000000000000ull) == 0xDEAD000000000000ull)
         fprintf(stderr, "p4 guest fault: call of guest code address 0x%08x, which has no function in the table\n", (unsigned)a);
+    if (a >= base && a - base < 0x100000000ull) guest_dump_windows();
 }
 
 static void guest_segv_install(void) { p4_os_fault_note = guest_fault_note; }
@@ -181,6 +183,15 @@ void p4_guest_window(uint32_t guest, void *host, size_t size)
 {
     if (n_windows < 8 && host && size) windows[n_windows++] = (Window){guest, (uint8_t *)host, size};
 }
+
+#if defined(P4_GUEST_CHECK)
+static void guest_dump_windows(void)
+{
+    for (int i = 0; i < n_windows; i++)
+        fprintf(stderr, "p4 guest fault: window %d guest 0x%08x host %p size 0x%llx\n", i, (unsigned)windows[i].guest, (void *)windows[i].host, (unsigned long long)windows[i].size);
+    fprintf(stderr, "p4 guest fault: %d windows, guest base %p\n", n_windows, (void *)p4_guest_base);
+}
+#endif
 
 void *p4_g2h_slow(uint32_t a) P4_GUEST_SLOW_CC
 {

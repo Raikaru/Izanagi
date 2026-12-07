@@ -337,12 +337,25 @@ static int test_generated(void)
     n = walk(out, out_size, names, payload, sizes, &end);
     CHECK(n == 6 && !strcmp(names[0], "c_equip_01.spr") && !strcmp(names[5], "noiz.spr") && payload[1][0x14] == 21 && payload[1][0x16] == 208 && end == out_size);
     free(out);
+    CHECK(!p4_golden_generated_boot_file("FIELD/FLD_LMAP.BIN", &out, &out_size, reason, sizeof reason));
+    n = walk(out, out_size, names, payload, sizes, &end);
+    CHECK(n == 5 && !strcmp(names[0], "l_map_color.spr") && !strcmp(names[4], "l_map_telop.spr") && payload[1][0x14] == 1 && payload[1][0x16] == 13 && payload[3][0x14] == 2 && end == out_size);
+    free(out);
     out = NULL;
     CHECK(!p4_golden_generated_boot_file("TITLE/LOGO.BIN", &out, &out_size, reason, sizeof reason));
     n = walk(out, out_size, names, payload, sizes, &end);
     CHECK(out_size == 295936 && n == 2 && !strcmp(names[0], "atlus_logo01.tmx") && !strcmp(names[1], "cri_logo01.tmx") && sizes[0] == 32896 && sizes[1] == 262272);
     CHECK(payload[1][0] == 2 && !memcmp(payload[1] + 8, "TMX0", 4) && payload[1][0x12] == 0 && payload[1][0x13] == 4 && payload[1][0x14] == 0 && payload[1][0x15] == 2 && payload[1][0x16] == 0x14);
     free(out);
+    {   /* the facility / party sprite shells: the PS2 texture and sprite counts of the owner's disc */
+        static const struct { const char *key; unsigned tex, sprites; } shells[] = {
+            {"FACILITY/METAL_001.SPR", 14, 144}, {"FACILITY/VELVET01.SPR", 26, 489}, {"CAMP/PARTY/FLD_KAO03.SPR", 1, 1}, {"FACILITY/I_JMES_B07.SPR", 1, 2}, {"FONT/WEATHER_NEWS.SPR", 4, 23}};
+        for (unsigned i = 0; i < sizeof shells / sizeof shells[0]; ++i) {
+            CHECK(!p4_golden_generated_boot_file(shells[i].key, &out, &out_size, reason, sizeof reason) && !memcmp(out + 8, "SPR0", 4) && out[0x14] == shells[i].tex && out[0x16] == (shells[i].sprites & 255u) && out[0x17] == (shells[i].sprites >> 8));
+            free(out);
+            out = NULL;
+        }
+    }
     CHECK(p4_golden_generated_boot_file("EVENT/ICON.BIN", &out, &out_size, reason, sizeof reason) == 1 && !out);
     CHECK(p4_golden_generated_boot_file("SPU/TEST.HD", &out, &out_size, reason, sizeof reason) == 1 && !out);
     return 0;
@@ -783,14 +796,147 @@ static int test_pac(void)
     Mem none[1] = {{"bc001.se", se, sizeof se}};
     total = pak2(pak, none, 1);
     CHECK(p4_golden_pac_to_ps2(pak, total, &out, &out_size, reason, sizeof reason) && strstr(reason, "AMD"));
+    {   /* BR_MSG.BIN: the two message banks of simple_w.arc, in order */
+        static uint8_t spr[200], b0[100], b1[60];
+        memset(b0, 4, sizeof b0); memset(b1, 5, sizeof b1);
+        Mem r[4] = {{"result01x2.spr", spr, sizeof spr}, {"chara_rslt_wntrx2.spr", spr, sizeof spr}, {"sysmsg0_br.bmd", b0, sizeof b0}, {"sysmsg1_br.bmd", b1, sizeof b1}};
+        total = pak2(pak, r, 4);
+        CHECK(!p4_golden_br_msg_to_ps2(pak, total, &out, &out_size, reason, sizeof reason));
+        CHECK(walk(out, out_size, names, payload, sizes, &end) == 2 && !strcmp(names[0], "sysmsg0_br.bmd") && sizes[0] == 100 && sizes[1] == 60 && !memcmp(payload[1], b1, 60));
+        free(out);
+        total = pak2(pak, r, 3);
+        CHECK(p4_golden_br_msg_to_ps2(pak, total, &out, &out_size, reason, sizeof reason) && strstr(reason, "two"));
+    }
     amd[0] = 'X';
     total = pak2(pak, m, 2);
     CHECK(p4_golden_pac_to_ps2(pak, total, &out, &out_size, reason, sizeof reason) && strstr(reason, "Golden model"));
     return 0;
 }
+/* A Golden-style SPR0: one 4-bit TMX0 (tw x th, doubled flag 1, white palette with an alpha ramp) and `sprites` records whose rectangles (words +0x54..+0x60, half-resolution units) are given; plane = one nibble per pixel. */
+static size_t gold_spr(uint8_t *out, uint32_t tw, uint32_t th, unsigned sprites, const uint32_t (*rects)[4], const uint8_t *plane)
+{
+    size_t sprites_at = 0x20 + 8u * (1 + sprites), pos = (sprites_at + 0x80u * sprites + 15) / 16 * 16, tmx = 0x40 + 0x40 + (size_t)tw * th / 2;
+    memset(out, 0, pos + tmx);
+    memcpy(out + 8, "SPR0", 4);
+    w16(out + 0x14, 1); w16(out + 0x16, sprites);
+    w32(out + 0x24, (uint32_t)pos);
+    for (unsigned i = 0; i < sprites; ++i) {
+        size_t at = sprites_at + 0x80u * i;
+        w32(out + 0x20 + 8 * (1 + i) + 4, (uint32_t)at);
+        for (unsigned k = 0; k < 4; ++k) w32(out + at + 0x54 + 4 * k, rects[i][k]);
+    }
+    uint8_t *t = out + pos;
+    t[0] = 2; w16(t + 2, 1); w32(t + 4, (uint32_t)tmx); memcpy(t + 8, "TMX0", 4);
+    w16(t + 0x10, 1); w16(t + 0x12, tw); w16(t + 0x14, th); w16(t + 0x16, 0x14);
+    for (unsigned i = 0; i < 16; ++i) { t[0x40 + 4 * i] = t[0x41 + 4 * i] = t[0x42 + 4 * i] = 0xFF; t[0x43 + 4 * i] = (uint8_t)((i * 128 + 7) / 15); }
+    for (size_t i = 0; i < (size_t)tw * th / 2; ++i) t[0x80 + i] = (uint8_t)(plane[2 * i] | plane[2 * i + 1] << 4);
+    return pos + tmx;
+}
+/* the nibble at (x, y) of the 256-wide 4-bit texture of a PS2 SPR0 member */
+static unsigned ps2_nibble(const uint8_t *spr, unsigned x, unsigned y)
+{
+    const uint8_t *t = spr + r32(spr + 0x24);
+    uint8_t b = t[0x80 + ((size_t)y * 256 + x) / 2];
+    return x & 1 ? b >> 4 : b & 15;
+}
+/* BATTLE/RESULT/SIMPLE_W.BIN / SIMPLE_S.BIN from Golden's simple_w/s.arc: the PS2 shapes with Golden's alpha resampled into the PS2 rectangles */
+static int test_result_simple(void)
+{
+    static uint8_t plane0[512 * 512], plane1[1024 * 1024], s0[512 * 512 / 2 + 0x2000], s1[1024 * 1024 / 2 + 0x2000], pak[1 << 20], bmd[8];
+    static const uint32_t rects0[24][4] = {{0}, {2, 2, 76, 76}, {78, 2, 152, 76}, {154, 2, 228, 76}, {0}, {2, 78, 77, 102}, {2, 110, 140, 134}, {86, 78, 176, 101}, {0}, {192, 157, 248, 177},
+                                           {192, 179, 250, 199}, {0}, {178, 78, 248, 112}, {178, 113, 224, 153}, {0}, {0, 0, 586, 544}, {0, 0, 44, 544}, {0}, {0, 0, 4, 544}, {0, 0, 6, 544},
+                                           {0, 0, 8, 544}, {0, 0, 750, 754}, {0}, {1, 157, 191, 189}};
+    static const uint32_t rects1[2][4] = {{0, 0, 334, 508}, {434, 154, 512, 510}};
+    const char *names[64]; const uint8_t *payload[64]; uint32_t sizes[64]; size_t end;
+    uint8_t *out; size_t out_size, total; char reason[200];
+    memset(plane0, 0, sizeof plane0); memset(plane1, 0, sizeof plane1);
+    for (unsigned y = 220; y < 268; ++y) for (unsigned x = 4; x < 280; ++x) plane0[y * 512 + x] = 15;      /* Golden sprite 6 (MONEY) fully opaque */
+    for (unsigned y = 0; y < 1016; ++y) for (unsigned x = 0; x < 668; ++x) plane1[y * 1024 + x] = 15;   /* chara_rslt sprite 0 (the portrait) fully opaque */
+    for (unsigned y = 878; y < 1020; ++y) for (unsigned x = 868; x < 1024; ++x) plane1[y * 1024 + x] = 15; /* the bottom 20 percent of the vertical 'Result' */
+    size_t n0 = gold_spr(s0, 512, 512, 24, rects0, plane0), n1 = gold_spr(s1, 1024, 1024, 2, rects1, plane1);
+    Mem m[4] = {{"result01x2.spr", s0, n0}, {"chara_rslt_wntrx2.spr", s1, n1}, {"sysmsg0_br.bmd", bmd, sizeof bmd}, {"sysmsg1_br.bmd", bmd, sizeof bmd}};
+    total = pak2(pak, m, 4);
+    CHECK(!p4_golden_result_simple_to_ps2(pak, total, 0, &out, &out_size, reason, sizeof reason));
+    CHECK(out_size == 105024 && walk(out, out_size, names, payload, sizes, &end) == 3 && end == out_size);                 /* the PS2 file's size */
+    CHECK(!strcmp(names[0], "reslt1.spr") && !strcmp(names[1], "reslt02.spr") && !strcmp(names[2], "reslt03.spr") && sizes[0] == 20096 && sizes[1] == 16832 && sizes[2] == 67072);
+    CHECK(payload[0][0x14] == 1 && payload[0][0x16] == 26 && payload[1][0x16] == 2 && payload[2][0x16] == 10 && r32(payload[0] + 0x10) == 20096 - 4);
+    uint32_t sprite24 = r32(payload[0] + 0x20 + 8 * (1 + 24) + 4), sprite12 = r32(payload[0] + 0x20 + 8 * (1 + 12) + 4);
+    CHECK(r32(payload[0] + sprite24 + 0x18) == 4 && r32(payload[0] + sprite24 + 0x54) == 113 && r32(payload[0] + sprite24 + 0x5C) == 253 && r32(payload[0] + sprite24 + 0x60) == 55);
+    CHECK(r32(payload[0] + sprite12 + 0x18) == 12 && r32(payload[0] + sprite12 + 0x5C) == 415 && r32(payload[0] + sprite12 + 0x60) == 448 && payload[0][sprite12 + 0x64] == 0x80);
+    const uint8_t *tmx = payload[0] + r32(payload[0] + 0x24);
+    CHECK(!memcmp(tmx + 8, "TMX0", 4) && tmx[0] == 2 && r32(tmx + 4) == 0x40 + 0x40 + 256 * 128 / 2 && tmx[0x12] == 0 && tmx[0x13] == 1 && tmx[0x14] == 128 && tmx[0x16] == 0x14);
+    CHECK(tmx[0x40] == 0xFF && tmx[0x43] == 0 && tmx[0x40 + 60] == 0xFF && tmx[0x40 + 63] == 0x80 && tmx[0x40 + 4 * 8 + 3] == 0x44);   /* white, alpha ramp 0..0x80 */
+    CHECK(ps2_nibble(payload[0], 1, 1) == 15 && ps2_nibble(payload[0], 96, 19) == 15 && ps2_nibble(payload[0], 60, 5) == 15);   /* MONEY rectangle (1,1,97,20): all opaque */
+    CHECK(ps2_nibble(payload[0], 10, 25) == 0 && ps2_nibble(payload[0], 100, 5) == 0);                                       /* EXP rectangle (Golden sprite 5 clear) and outside stay clear */
+    CHECK(ps2_nibble(payload[1], 2, 20) == 15 && ps2_nibble(payload[1], 100, 20) == 0 && ps2_nibble(payload[1], 200, 20) == 0);   /* 'Res': the vertical text's bottom turns to the left */
+    CHECK(ps2_nibble(payload[1], 10, 90) == 0 && ps2_nibble(payload[1], 100, 90) == 0);                                      /* 'ult' (the top of the vertical text) is clear */
+    CHECK(r32(payload[2] + 0x20 + 8 * (1 + 0) + 4) > 0 && ps2_nibble(payload[2], 100, 200) == 15 && ps2_nibble(payload[2], 100, 450) == 0 && ps2_nibble(payload[2], 0, 200) == 0);   /* the portrait fills (1,1,256,427) */
+    free(out);
+    CHECK(!p4_golden_result_simple_to_ps2(pak, total, 1, &out, &out_size, reason, sizeof reason) && out_size == 105024);
+    walk(out, out_size, names, payload, sizes, &end);
+    CHECK(!strcmp(names[2], "reslt04.spr"));
+    free(out);
+    total = pak2(pak, m + 1, 3);                                                      /* result01x2.spr missing */
+    CHECK(p4_golden_result_simple_to_ps2(pak, total, 0, &out, &out_size, reason, sizeof reason) && strstr(reason, "missing") && !out);
+    {   /* a texture that is not a TMX0, or not 4-bit, is refused */
+        uint8_t keep = s0[r32(s0 + 0x24) + 8];
+        s0[r32(s0 + 0x24) + 8] = 'X';
+        total = pak2(pak, m, 4);
+        CHECK(p4_golden_result_simple_to_ps2(pak, total, 0, &out, &out_size, reason, sizeof reason) && strstr(reason, "TMX0"));
+        s0[r32(s0 + 0x24) + 8] = keep;
+        w16(s0 + r32(s0 + 0x24) + 0x16, 0x13);
+        total = pak2(pak, m, 4);
+        CHECK(p4_golden_result_simple_to_ps2(pak, total, 0, &out, &out_size, reason, sizeof reason) && strstr(reason, "4-bit"));
+    }
+    return 0;
+}
+/* Shuffle Time: battle/result/shuffle.arc -> SHUFFLE_W/S.BIN (16 members by position), psc_basic.bin -> ten PS2-shaped members, SF_TIME00.SPR */
+static int test_shuffle(void)
+{
+    static uint8_t arc[1 << 18], goodepl[0x2A0], badepl[0x2A0], bmd[3][64], psc[8 + 8 + 66624], member[0x2A0];
+    static const char *const bmd_names[3] = {"btlShuffleMsg.bmd", "btlShuffleHelp.bmd", "btlShuffleHelp0.bmd"};
+    const char *names[64]; const uint8_t *payload[64]; uint32_t sizes[64]; size_t end;
+    uint8_t *out; size_t out_size, total, n_good, n_bad;
+    unsigned empty = 0;
+    char reason[200];
+    n_good = epl(goodepl, 0, 210);
+    n_bad = epl(badepl, 1, 211);                                                   /* a version the PS2 effect builder cannot build */
+    for (unsigned i = 0; i < 3; ++i) { memset(bmd[i], 0, sizeof bmd[i]); w32(bmd[i], 7); w32(bmd[i] + 4, 40 + i); memcpy(bmd[i] + 8, "MSG1", 4); }   /* sizes 40, 41, 42 in a 64-byte member: Golden pads its banks */
+    memset(psc, 0, sizeof psc);
+    w32(psc, 100); w16(psc + 4, 1); w32(psc + 8, 16); w32(psc + 12, 66624);
+    psc[16] = 2; w32(psc + 20, 66624); memcpy(psc + 24, "TMX0", 4); w16(psc + 16 + 0x10, 1); w16(psc + 16 + 0x12, 256); w16(psc + 16 + 0x14, 256); w16(psc + 16 + 0x16, 0x13); psc[16 + 0x40 + 0x400 + 5] = 77;
+    (void)member;
+    Mem m[14] = {{"SHUFF_01.EPL", goodepl, n_good}, {"SHUFF_02.EPL", badepl, n_bad}, {"SHUFF_03.EPL", goodepl, n_good}, {"SHUFF_04.EPL", goodepl, n_good}, {"SHUFF_05.EPL", goodepl, n_good}, {"SHUFF_06.EPL", goodepl, n_good},
+                 {"SHUFF_09.EPL", goodepl, n_good}, {"sf_time01x2.spr", member, 16}, {bmd_names[0], bmd[0], sizeof bmd[0]}, {bmd_names[1], bmd[1], sizeof bmd[1]}, {bmd_names[2], bmd[2], sizeof bmd[2]},
+                 {"psc_basic.bin", psc, sizeof psc}};
+    total = pak2(arc, m, 12);
+    CHECK(!p4_golden_shuffle_to_ps2(arc, total, &out, &out_size, &empty, reason, sizeof reason));
+    CHECK(walk(out, out_size, names, payload, sizes, &end) == 16 && end == out_size);
+    CHECK(empty == 3);                                                             /* SHU_02 (unbuildable), SHU_07 and SHU_08 (no Golden counterpart) */
+    CHECK(strstr(names[0], "SHU_01.EPL") && sizes[0] == n_good && sizes[1] == 0x90 && sizes[6] == 0x90 && sizes[7] == 0x90);
+    CHECK(!memcmp(payload[0], goodepl, n_good) && !memcmp(payload[8], goodepl, n_good));
+    CHECK(strstr(names[9], "sf_time01.spr") && !memcmp(payload[9] + 8, "SPR0", 4) && payload[9][0x14] == 8 && payload[9][0x16] == 66);
+    CHECK(payload[10][0x14] == 2 && payload[10][0x16] == 2 && payload[11][0x14] == 1 && payload[11][0x16] == 1);
+    CHECK(sizes[12] == 40 && sizes[13] == 41 && sizes[14] == 42);                  /* the banks are cut to their record size */
+    CHECK(strstr(names[15], "psc_basic.bin") && r32(payload[15]) == 100 && payload[15][4] == 10);
+    {   /* psc_basic: slot 0 is Golden's member (the 256 x 256 8-bit shape matches), slot 2 (64 x 128) is a transparent shell */
+        uint32_t off0 = r32(payload[15] + 8), off2 = r32(payload[15] + 8 + 16);
+        CHECK(r32(payload[15] + 12) == 66624 && payload[15][off0 + 0x40 + 0x400 + 5] == 77);
+        CHECK(r32(payload[15] + 12 + 16) == 9280 && payload[15][off2 + 0x16] == 0x13 && payload[15][off2 + 0x40 + 3] == 0);
+    }
+    free(out);
+    CHECK(p4_golden_shuffle_to_ps2(arc, pak2(arc, m, 8), &out, &out_size, &empty, reason, sizeof reason) && strstr(reason, "message bank"));
+    {   /* the card table needs the 100/<count> header */
+        uint8_t bad[32] = {0};
+        CHECK(p4_golden_psc_basic_to_ps2(bad, sizeof bad, &out, &out_size, reason, sizeof reason) && strstr(reason, "member table"));
+    }
+    CHECK(!p4_golden_sf_time00_to_ps2(&out, &out_size) && !memcmp(out + 8, "SPR0", 4) && out[0x14] == 1 && out[0x16] == 3);
+    free(out);
+    return 0;
+}
 int main(void)
 {
-    if (test_icon() || test_datmsg() || test_panel() || test_font() || test_ps_model() || test_itemtbl() || test_community_fishing() || test_generated() || test_btleff() || test_title() || test_field_data() || test_maps() || test_adx() || test_field() || test_env_state() || test_pac()) return 1;
+    if (test_result_simple() || test_icon() || test_datmsg() || test_panel() || test_font() || test_ps_model() || test_itemtbl() || test_community_fishing() || test_generated() || test_btleff() || test_title() || test_field_data() || test_maps() || test_adx() || test_field() || test_env_state() || test_pac() || test_shuffle()) return 1;
     puts("golden_ps2_packs: ok");
     return 0;
 }

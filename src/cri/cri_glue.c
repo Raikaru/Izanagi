@@ -11,6 +11,7 @@
 
 #include "p4pc/os.h"
 #include "p4pc/dt.h"
+#include "p4pc/platform.h"
 
 extern int32_t func_0042ba20(void);
 extern int32_t func_0042ba70(void);
@@ -52,6 +53,11 @@ void ADXM_WaitVsync(void)
      * run in that wait. The handshake is not armed, so a pass wakes nobody. */
     if (p4_dt_active)
         return;
+    /* The first handshake after the mode: the server's passes queued one wakeup each for the game thread while it sat in the mode's timed flip wait, and
+     * a sleep that consumes a queued wakeup returns at once, so the plain updates that followed (the CHECK icon of a field turns the mode off for a
+     * few updates) ran a full tick every vsync, at twice the speed, until the queue was empty (GitHub issue 29). The pass that is due wakes it. */
+    if (p4dt_stale_wakeups() && p4pc_dt_drop_main_wakeups())
+        p4dt_stale_wakeups_done();
     *(volatile int32_t *)P4_G2H(0x007199ec) = 1;
     func_004cbd28();
 }

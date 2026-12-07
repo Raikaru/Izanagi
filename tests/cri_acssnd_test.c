@@ -60,7 +60,7 @@ void func_004bd850(uint8_t *f) { (void)f; rec("reverse"); }
 void func_004bd9d0(uint8_t *f, int32_t c) { (void)f; rec("curve(%d)", c); }
 void func_004bd9d8(uint8_t *f, uint32_t fn, uint32_t obj, uint32_t ev) { (void)f; (void)obj; rec("hs(%d,%d)", P4_FN_G2H(fn) == (void *)func_004c0658, (int)ev); }
 void func_004bd9e8(uint8_t *f, uint32_t fn, uint32_t obj, uint32_t ev) { (void)f; (void)obj; rec("he(%d,%d)", P4_FN_G2H(fn) == (void *)func_004c0658, (int)ev); }
-int32_t func_004bf930(uint32_t snd) { return B8(P4_G2H(snd), 0xa4); }
+int8_t func_004bf930(uint32_t snd) { return (int8_t)B8(P4_G2H(snd), 0xa4); }
 void func_004c01c0(uint32_t snd, int32_t v) { B8(P4_G2H(snd), 0xa4) = (int8_t)v; rec("a4(%d)", v); }
 int32_t d43f8_ret;
 int32_t func_004d43f8(void *h) { (void)h; return d43f8_ret; }

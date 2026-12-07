@@ -13,6 +13,19 @@ uint64_t p4dtc_nominal(uint32_t rate, uint64_t n)
     return (n * 3000000000ull) / (rate != 0 ? rate : 1u);
 }
 
+uint32_t p4dt_limit_rate(uint32_t rate, float swap_hz)
+{
+    if (rate > P4DT_RATE_MIN && swap_hz >= 29.5f) {
+        uint32_t cap = (uint32_t)(swap_hz + 0.5f);
+
+        if (cap < P4DT_RATE_MIN)
+            cap = P4DT_RATE_MIN;
+        if (rate > cap)
+            return cap;
+    }
+    return rate;
+}
+
 uint32_t p4dt_clamp_rate(long value)
 {
     return value < P4DT_RATE_MIN ? P4DT_RATE_MIN : value > P4DT_RATE_MAX ? P4DT_RATE_MAX : (uint32_t)value;
@@ -82,4 +95,22 @@ uint64_t p4dtc_deadline(P4DtClock *c, uint64_t now_units)
         due = c->base_units + p4dtc_nominal(c->rate, 1);
     }
     return due;
+}
+
+float p4dt_clock_step(float time, float dt, float duration)
+{
+    float next = time + dt;
+
+    if (next >= duration - 0.001f)
+        next = duration;
+    return next;
+}
+
+float p4dt_phase_step(float phase, float dt, float period)
+{
+    float next = phase + dt;
+
+    if (next >= period)
+        next = next - period;
+    return next;
 }

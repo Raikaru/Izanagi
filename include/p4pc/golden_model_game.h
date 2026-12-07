@@ -37,6 +37,11 @@ int p4_golden_game_model_inert_motion(void *model, int animation);
  * U08/U09 refusals. 0 for a model that is not owned (the PS2 code runs). */
 int p4_golden_game_model_motion_noop(void *model, int animation);
 int p4_golden_game_model_node_missing(void *model);
+/* Stage A: the layer clock of an in-game model (see golden_model_game.c): a motion request records the animation on the layer record, mdlAdvanceModel ticks the clock. */
+void p4_golden_game_model_layer_request(void *model, uint32_t layer, int animation, unsigned frame, int flags);
+void p4_golden_game_model_layers_tick(void *model);
+/* Physical clip ordinal (file order, 0 = the base clip) the in-game motion route plays for the PS2 animation index `animation` asked of `model`; -1 when there is none. */
+int p4_golden_game_motion_ordinal(const void *model, int animation);
 /* Golden mode replaces the PS2 field environment state resolver (FldEnvResolveState) with Golden's own (implemented in golden_ps2_packs.c; the hook is
  * config/mirror_fixes.txt). kind/state are the u16 field major id and base state, cond the weather condition, period the time slot, winter = date in
  * January 1 .. February 29, band_state = the step record state when the room is in a band (-1 = not). */

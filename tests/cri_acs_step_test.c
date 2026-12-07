@@ -58,7 +58,7 @@ int32_t func_004bdd48(void *f) { (void)f; rec("start_hook"); return 1; }
 int32_t func_004bdd78(void *f) { (void)f; rec("end_hook"); return 1; }
 int32_t func_004bdaf0(void *f, int32_t level) { (void)f; (void)level; return db_level; }
 int32_t func_004bea98(uint32_t snd) { (void)snd; return 1; }
-int32_t func_004beec0(uint32_t snd) { (void)snd; return 2; }
+int8_t func_004beec0(uint32_t snd) { (void)snd; return 2; }
 static int idx_of(void *h) { return (int)(((uint8_t *)h - handles_mem) / 8); }
 int32_t func_004bee38(void *snd) { return phase_of[idx_of(snd)]; }
 int32_t func_004bedf0(void *snd) { return want_of[idx_of(snd)]; }

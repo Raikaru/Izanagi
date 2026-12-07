@@ -15,6 +15,7 @@
 #include <string.h>
 
 #include "p4gl.h"
+#include "p4gl_date_rect.h"
 #include "p4gl_gl.h"
 #include "p4gl_passcull.h"
 #include "p4gl_profile.h"
@@ -46,6 +47,7 @@
 #define P4_TEXTURE_SAMPLER 80      /* RwTexture.filterAddressing */
 #define P4_TRIANGLE_SIZE 8         /* RpTriangle: vertIndex[3] u16, matIndex i16 */
 #define P4_TRIANGLE_MAT 6
+#define P4_CAMERA_NEAR 128         /* RwCamera.nearPlane */
 #define P4_CAMERA_FAR 132          /* RwCamera.farPlane */
 #define P4_CAMERA_FOGPLANE 136     /* RwCamera.fogPlane */
 
@@ -78,7 +80,11 @@ typedef struct P4AtomicCacheEntry {
     GLuint vao; /* the entry's vertex array: its two buffers and the five attribute pointers, bound by one call (0: P4PC_ATOMIC_VAO=0) */
     uint32_t *ranges; /* per material bucket (numMaterials + 1): first index, index count */
     uint8_t *alphaRange; /* per material bucket: the smallest and largest vertex alpha of its triangles (alpha-test pass culling) */
+    P4AtomicVertex *cpuVerts; /* the vertices as the build made them (what fill_vertices gives), kept by the first draw of this entry across the camera plane so that the next ones copy them instead of filling them again */
     uint8_t skinAlphaLo, skinAlphaHi; /* the same over the whole mesh, of the last skinned upload */
+    float bmin[3], bmax[3]; /* the bounds of the vertex positions (the camera-plane test of draw_crosses_camera_plane) */
+    float skinMin[3], skinMax[3]; /* the bounds of the last skinned upload's world-space positions, when skinBounds (made only for a draw with the destination alpha test) */
+    uint8_t skinBounds;
     uint8_t modelEdgeCount, modelBasis[2]; /* 0: unprepared; 255: invalid mask */
     uint8_t modelEdges[8][3]; /* vertex pair, crop kind */
     /* what a skinned upload does not recompute each frame: the vertices' texture coordinates and colours (pose-invariant) as uv (8 bytes) + rgba (4) + uv2 (8) per vertex, with the
@@ -86,7 +92,25 @@ typedef struct P4AtomicCacheEntry {
     uint8_t *skinStatic, *skinSrc;
     uint8_t skinLit, skinHasUv, skinHasUv2, skinHasPrelit, skinStaticLo, skinStaticHi;
     uint16_t hashNext; /* the next entry of this entry's hash chain, as index + 1 (0: the end), see cache_lookup_or_build */
+    struct P4GpuSkin *gpu; /* GPU skinning's buffers of this geometry (skin_gpu_prepare), NULL until it is skinned that way */
 } P4AtomicCacheEntry;
+
+/* A skinned vertex for the GPU: the bind-pose vertex as the shaders read it, its four bone indices and weights (skin_gpu_prepare). */
+typedef struct P4SkinVertex {
+    P4AtomicVertex v;
+    uint8_t bone[4];
+    float w[4];
+} P4SkinVertex;
+_Static_assert(sizeof(P4SkinVertex) == 64, "P4SkinVertex layout");
+
+typedef struct P4GpuSkin {
+    GLuint vbo, vao; /* the vertices above; the vertex array binds them with the entry's index buffer and seven attributes */
+    uint8_t *src;    /* the guest bytes the buffer was made from, to notice a change: positions, normals (when hasNormals), weights, indices */
+    int32_t numVertices;
+    uint8_t hasNormals;
+    int32_t boxUsable; /* the usable bone count `boxes` was made for (0: not made) */
+    P4SkinBoxes boxes;
+} P4GpuSkin;
 
 /* The per-draw values of both shaders, packed in one vec4 array so that a draw costs one glUniform4fv instead of about a dozen uniform calls (the GL driver pays
  * per call, and on the render thread per recorded call). The macros keep the shaders' code as it was; every value is the float it was before (integers
@@ -124,9 +148,44 @@ typedef struct P4AtomicCacheEntry {
     "#define uUseUv2 int(uD[19].w)\n" \
     "#define uUvM mat3(uD[20].xyz, uD[21].xyz, uD[22].xyz)\n" \
     "#define uEnvMap int(uD[23].x)\n" \
-    "#define uEnvColor uD[23].y\n"
+    "#define uEnvColor uD[23].y\n" \
+    "#define uPrelitScale int(uD[23].z)\n"
+
+/* GPU skinning (skin_gpu_prepare): programs for a skinned draw get these pieces before the vertex body (the attributes, the bone palette block and the blend), the others
+ * get none and the body's P4_SKIN_APPLY is empty. The blend is the expression of p4gl_skin_verts_scalar (p4gl_skin.h) term for term. aBone holds the four bone indices
+ * as 0..255 (an unnormalised byte attribute), aWeight the four weights; uD[23].w is the usable bone count and uBone four rows per bone. The block is as large as its bucket
+ * (N bones): GL wants the bound buffer at least as large as the block. */
+#define P4_ATOMIC_SKIN_PIECE(N) \
+    "layout(location = 5) in vec4 aBone;\n" \
+    "layout(location = 6) in vec4 aWeight;\n" \
+    "layout(std140) uniform P4Bones { vec4 uBone[4 * " P4_ATOMIC_STR(N) "]; };\n" \
+    "void p4Skin(inout vec3 p, inout vec3 n, vec4 wv, vec4 bv, int usable) {\n" \
+    "    vec3 acc = vec3(0.0);\n" \
+    "    vec3 nb = vec3(0.0);\n" \
+    "    float wsum = 0.0;\n" \
+    "    for (int k = 0; k < 4; k++) {\n" \
+    "        float w = wv[k];\n" \
+    "        int b = int(bv[k] + 0.5);\n" \
+    "        if (w == 0.0 || b >= usable) continue;\n" \
+    "        vec3 r0 = uBone[4 * b].xyz;\n" \
+    "        vec3 r1 = uBone[4 * b + 1].xyz;\n" \
+    "        vec3 r2 = uBone[4 * b + 2].xyz;\n" \
+    "        vec3 r3 = uBone[4 * b + 3].xyz;\n" \
+    "        acc += w * (((p.x * r0 + p.y * r1) + p.z * r2) + r3);\n" \
+    "        nb += w * ((n.x * r0 + n.y * r1) + n.z * r2);\n" \
+    "        wsum += w;\n" \
+    "    }\n" \
+    "    if (wsum > 0.0) { p = acc / wsum; n = nb / wsum; }\n" \
+    "}\n" \
+    "#define P4_SKIN_APPLY p4Skin(iPos, iNrm, aWeight, aBone, int(uD[23].w + 0.5));\n"
+#define P4_ATOMIC_SKIN_BUCKETS 4
+static const int kSkinBucketBones[P4_ATOMIC_SKIN_BUCKETS] = {32, 64, 128, 256};
+static const char *const kAtomicSkinPiece[P4_ATOMIC_SKIN_BUCKETS] = {P4_ATOMIC_SKIN_PIECE(32), P4_ATOMIC_SKIN_PIECE(64), P4_ATOMIC_SKIN_PIECE(128), P4_ATOMIC_SKIN_PIECE(256)};
 
 static const char kAtomicVertexSource[] =
+    "#ifndef P4_SKIN_APPLY\n"
+    "#define P4_SKIN_APPLY\n"
+    "#endif\n"
     "layout(location = 0) in vec3 aPos;\n"
     "layout(location = 1) in vec3 aNrm;\n"
     "layout(location = 2) in vec2 aUv;\n"
@@ -139,21 +198,30 @@ static const char kAtomicVertexSource[] =
     "out float vFogZ;\n"
     "out float vFog;\n"
     "void main() {\n"
-    "    gl_Position = uMvp * vec4(aPos, 1.0);\n"
+    "    vec3 iPos = aPos;\n"
+    "    vec3 iNrm = aNrm;\n"
+    "    P4_SKIN_APPLY\n"
+    "    gl_Position = uMvp * vec4(iPos, 1.0);\n"
     "    vFogZ = gl_Position.w;\n"
     "    /* The retail vertex fog byte is linear in depth and clamped per vertex; the GS interpolates it affinely in screen space (like the colour below). */\n"
     "    vFog = clamp((uFogEnd - gl_Position.w) / max(uFogEnd - uFogStart, 1e-3), 0.0, 1.0) * gl_Position.w;\n"
-    "    vNrm = uNrm * aNrm;\n"
+    "    vNrm = uNrm * iNrm;\n"
     "    vUv = (uUvM * vec3(uUseUv2 != 0 ? aUv2 : aUv, 1.0)).xy;\n"
     "    if (uModelUv.x > 1.0) vUv = aUv * uModelUv.x + uModelUv.yz;\n"
     "    /* The RpMatFX environment-map pass looks its texture up by the camera-space normal. */\n"
     "    if (uEnvMap != 0) vUv = vec2(0.5 + 0.5 * vNrm.x, 0.5 - 0.5 * vNrm.y);\n"
     "    vCol = aCol;\n"
+    "    if (uPrelitScale != 0) {\n"
+    "        /* An unlit prelit geometry drawn TEXTURED: its bytes are GS vertex colours (0x80 is 1.0 of the texel they multiply), the shader wants c / 255, so the byte\n"
+    "         * becomes (b * 255 + 64) / 128, clamped at 255. An untextured draw shows its colour as it is: no scale. */\n"
+    "        vec3 b = floor(aCol.rgb * 255.0 + 0.5);\n"
+    "        vCol.rgb = min(floor((b * 255.0 + 64.0) / 128.0), vec3(255.0)) / 255.0;\n"
+    "    }\n"
     "    if (uLitMode != 0) {\n"
     "        /* RenderWare lighting of a lit geometry: the prelit colour plus the ambient light and the directional\n"
     "         * lights (surfaces facing against the light's at vector), each scaled by the material's ambient or\n"
     "         * diffuse coefficient (uAmb and uDirCol arrive scaled). */\n"
-    "        vec3 n = normalize(uWorldRot * aNrm);\n"
+    "        vec3 n = normalize(uWorldRot * iNrm);\n"
     "        vec3 l = uAmb + uDirCol0 * max(-dot(n, uDirAt0), 0.0) + uDirCol1 * max(-dot(n, uDirAt1), 0.0);\n"
     "        vCol.rgb = min(aCol.rgb + l, vec3(1.0));\n"
     "    }\n"
@@ -256,6 +324,7 @@ static uint32_t sCacheNext;
 static uint16_t sCacheHash[P4_ATOMIC_HASH_SIZE];
 static int sReady;
 static GLuint sVao;
+static GLuint sClipVao, sClipVbo, sClipIbo; /* the buffers a draw across the camera plane is uploaded to (clip_near_prepare) */
 /* The fragment shader is built per draw state (A_DATE, A_MODELUV, A_TEX, A_BORDER, A_ALPHA, A_LIT, A_FOG: each 0 or 1): the draws of a frame use a handful of the 128, and a
  * program without the branches of the others needs fewer registers and runs more fragments at once. Built the first time a draw needs one (the binary cache keeps it). */
 typedef struct AtomicProgram {
@@ -267,7 +336,10 @@ typedef struct AtomicProgram {
 } AtomicProgram;
 #define P4_ATOMIC_DEFINES 7 /* the draw-state bits of variant_key, one #define each (A_DATE ... A_FOG) */
 #define P4_ATOMIC_VARIANTS (1 << P4_ATOMIC_DEFINES) /* the draw states */
-static AtomicProgram sPrograms[P4_ATOMIC_VARIANTS + 1]; /* [P4_ATOMIC_VARIANTS]: the one program that branches at run time (P4PC_ATOMIC_VARIANTS=0) */
+/* [bucket * (P4_ATOMIC_VARIANTS + 1) + key]: bucket 0 the plain vertex shader, 1.. the GPU skinning shader of that palette size (kSkinBucketBones); key P4_ATOMIC_VARIANTS: the one program that
+ * branches at run time (P4PC_ATOMIC_VARIANTS=0) */
+static AtomicProgram sPrograms[(P4_ATOMIC_VARIANTS + 1) * (1 + P4_ATOMIC_SKIN_BUCKETS)];
+static int sSkinBucket; /* the skinning bucket the draw in progress uses (0: its vertices are in the buffer as the shaders read them) */
 static unsigned sProgramBuilds;
 static int sProgramKey = -1; /* the variant in use */
 static int sVariants = -1;    /* P4PC_ATOMIC_VARIANTS=0 builds one program with every branch (the shader before) */
@@ -287,6 +359,7 @@ static int variant_key(const float d[P4_ATOMIC_PACKED_COUNT][4])
 }
 
 static int program_select(int key);
+static void skin_gpu_program_failed(void);
 
 /* Sends the packed per-draw values when they differ from what the program holds (one call; the draw's own order of setting them does not matter). */
 static int d_differs(const float d[P4_ATOMIC_PACKED_COUNT][4], const AtomicProgram *prog)
@@ -311,8 +384,11 @@ static void d_flush(void)
     if (sVariants < 0) {
         sVariants = p4gl_gl_feature("P4PC_ATOMIC_VARIANTS");
     }
-    key = sVariants ? variant_key(sD) : P4_ATOMIC_VARIANTS;
+    key = (sVariants ? variant_key(sD) : P4_ATOMIC_VARIANTS) + sSkinBucket * (P4_ATOMIC_VARIANTS + 1);
     if (key != sProgramKey && !program_select(key)) {
+        if (sSkinBucket != 0) {
+            skin_gpu_program_failed();
+        }
         return;
     }
     prog = &sPrograms[sProgramKey];
@@ -362,13 +438,15 @@ static float f32_at(const void *base, size_t off)
 }
 
 /* Builds (once) and uses the program of a draw state (variant_key). The defines go to the compiler as separate pieces of source: no text is joined here. */
-static int program_select(int key)
+static int program_select(int index)
 {
+    const int bucket = index / (P4_ATOMIC_VARIANTS + 1);
+    const int key = index % (P4_ATOMIC_VARIANTS + 1);
     static const char *const kDefine[P4_ATOMIC_DEFINES][2] = {
         {"#define A_DATE false\n", "#define A_DATE true\n"}, {"#define A_MODELUV false\n", "#define A_MODELUV true\n"}, {"#define A_TEX false\n", "#define A_TEX true\n"},
         {"#define A_BORDER false\n", "#define A_BORDER true\n"}, {"#define A_ALPHA false\n", "#define A_ALPHA true\n"}, {"#define A_LIT false\n", "#define A_LIT true\n"},
         {"#define A_FOG false\n", "#define A_FOG true\n"}};
-    AtomicProgram *prog = &sPrograms[key];
+    AtomicProgram *prog = &sPrograms[index];
 
     if (prog->program == 0) {
         const char *pieces[P4_ATOMIC_DEFINES];
@@ -381,7 +459,8 @@ static int program_select(int key)
         if (key == P4_ATOMIC_VARIANTS) {
             pieces[0] = "#define A_RUNTIME 1\n";
         }
-        prog->program = p4gl_gl_build_program_defs(kAtomicVertexSource, kAtomicFragmentSource, "atomic", pieces, key == P4_ATOMIC_VARIANTS ? 1 : P4_ATOMIC_DEFINES);
+        prog->program = p4gl_gl_build_program_vdefs(kAtomicVertexSource, kAtomicFragmentSource, bucket != 0 ? "atomic skin" : "atomic", bucket != 0 ? &kAtomicSkinPiece[bucket - 1] : NULL,
+                                                    bucket != 0, pieces, key == P4_ATOMIC_VARIANTS ? 1 : P4_ATOMIC_DEFINES);
         if (prog->program == 0) {
             return 0;
         }
@@ -393,7 +472,7 @@ static int program_select(int key)
         p4gl_glUniform1i(loc[1], 0);
         p4gl_glUniform1i(loc[2], 1);
     }
-    sProgramKey = key;
+    sProgramKey = index;
     sProgram = prog->program;
     p4gl_glUseProgram(sProgram);
     return 1;
@@ -430,7 +509,23 @@ static int ensure_ready(void)
  * buffers and the four pointers, so nothing of the previous entry survives. */
 static GLuint sVaoPool[P4_ATOMIC_CACHE_SIZE];
 static unsigned sVaoPoolCount;
+/* The same for the vertex arrays of GPU skinning (seven attributes enabled: kept apart from the entries' five, whose programs have no attribute 5 or 6) and the bone palette's buffer. */
+static GLuint sGVaoPool[P4_ATOMIC_CACHE_SIZE];
+static unsigned sGVaoPoolCount;
+/* The bone palettes of the last draws, one uniform buffer each: a model is drawn again and again in a frame (its passes, its shadow and outline draws: 57 to 80 destination-alpha draws of a
+ * bathhouse battle) with the very bone matrices, so a draw whose first `usable` matrices equal those a buffer was filled with binds that buffer and uploads nothing. The least recently used
+ * buffer is refilled otherwise. The block of every skinning program is binding 0 (the default of a linked program). */
+#define P4_PALETTE_SLOTS 8
+static struct {
+    GLuint buffer;
+    uint8_t *bytes; /* what the buffer holds: the matrices of the draw that filled it, a whole block */
+    uint32_t size;  /* the bytes of the buffer */
+    uint32_t stamp;
+} sPalette[P4_PALETTE_SLOTS];
+static uint32_t sPaletteClock;
+static int sPaletteBound = -1;
 static int sVaoOn = -1;
+static int sDateRect = -1; /* P4PC_DATE_RECT: a destination-alpha snapshot copies only the rectangle the draw can reach (p4gl_date_rect.h); 0 copies the whole target */
 
 static void entry_attribs(void)
 {
@@ -483,8 +578,19 @@ static inline __attribute__((always_inline)) void cache_free_entry(P4AtomicCache
         buffers[0] = e->vbo;
         buffers[1] = e->ibo;
         p4gl_glDeleteBuffers(2, buffers);
+        if (e->gpu != NULL) {
+            if (e->gpu->vbo != 0) {
+                p4gl_glDeleteBuffers(1, &e->gpu->vbo);
+            }
+            if (e->gpu->vao != 0 && sGVaoPoolCount < P4_ATOMIC_CACHE_SIZE) {
+                sGVaoPool[sGVaoPoolCount++] = e->gpu->vao;
+            }
+            free(e->gpu->src);
+            free(e->gpu);
+        }
         free(e->ranges);
         free(e->alphaRange);
+        free(e->cpuVerts);
         free(e->skinStatic);
         free(e->skinSrc);
     }
@@ -528,8 +634,13 @@ void p4gl_atomic_context_lost(void)
     for (int i = 0; i < P4_ATOMIC_CACHE_SIZE; i++) {
         if (sCache[i].valid) {
             free(sCache[i].alphaRange);
+            free(sCache[i].cpuVerts);
             free(sCache[i].skinStatic);
             free(sCache[i].skinSrc);
+            if (sCache[i].gpu != NULL) {
+                free(sCache[i].gpu->src);
+                free(sCache[i].gpu);
+            }
             free(sCache[i].ranges); /* the buffers went with the context: no glDeleteBuffers, the names are other objects' now */
         }
         memset(&sCache[i], 0, sizeof sCache[i]);
@@ -537,7 +648,15 @@ void p4gl_atomic_context_lost(void)
     sCacheNext = 0;
     memset(sCacheHash, 0, sizeof sCacheHash);
     sVaoPoolCount = 0;
+    sGVaoPoolCount = 0;
+    for (int i = 0; i < P4_PALETTE_SLOTS; i++) {
+        free(sPalette[i].bytes);
+    }
+    memset(sPalette, 0, sizeof sPalette);
+    sPaletteBound = -1;
+    sSkinBucket = 0;
     sVao = 0;
+    sClipVao = sClipVbo = sClipIbo = 0;
     sProgram = 0;
     sModelUvActive = 0;
     sModelAnchorValid = 0;
@@ -610,6 +729,20 @@ static void view_of_geometry(P4GeomView *v, const void *geometry, const void *mo
     v->matStride = sizeof(uint32_t);
 }
 
+/* RwGlobals (RwEngineInstance, 0x008872E0): curCamera at +0, curWorld at +4. A world sector is drawn inside its world's camera update, so curWorld is the world
+ * the sector belongs to. RpWorld.flags follows the 8-byte RwObject; rpWORLDNORMALS is 0x10 and rpWORLDLIGHT 0x20. */
+#define P4_RW_GLOBALS 0x008872E0u
+#define P4_RW_CURWORLD 4
+#define P4_WORLD_FLAGS 8
+#define P4_WORLD_LIT 0x30u
+
+static uint32_t current_world_flags(void)
+{
+    const uint32_t world = *(const uint32_t *)P4_G2H(P4_RW_GLOBALS + P4_RW_CURWORLD);
+
+    return world != 0 ? *(const uint32_t *)((const uint8_t *)P4_G2H(world) + P4_WORLD_FLAGS) : 0u;
+}
+
 /* Returns 0 when the sector has no vertices or no mesh header to draw from. */
 static int view_of_sector(P4GeomView *v, const void *sector)
 {
@@ -625,6 +758,12 @@ static int view_of_sector(P4GeomView *v, const void *sector)
     v->prelit = ptr_at(sector, P4_SECTOR_PRELIT);
     if (mesh == NULL || v->numVertices <= 0 || v->verts == NULL) {
         return 0;
+    }
+    if (v->normals != NULL && (current_world_flags() & P4_WORLD_LIT) == P4_WORLD_LIT) {
+        /* A world with rpWORLDLIGHT and normals is lit by RenderWare (RpWorldSectorPS2AllLightingSetup applies the lights flagged rpLIGHTLIGHTWORLD to the sectors):
+         * the lights add to the prelit colours, as for a lit geometry. Shadow Mitsuo's Void Quest colosseum (field 243 room 2) is such a world; drawn from its prelit
+         * colours alone its walls and floor came out black. */
+        v->flags = P4_WORLD_LIT;
     }
     v->mesh = mesh;
     v->triangles = mesh;
@@ -645,20 +784,12 @@ static const void *view_material(const P4GeomView *v, uint32_t b)
 
 /* A prelit colour is a GS vertex colour: a textured GS draw computes texel * colour / 128, so the byte 0x80 is 1.0 and 0xFF is
  * 2.0 (the GS dump of the Dojima room: its vertex colours peak at 0x80 after the game's lighting). The shader's vertex colours
- * are c / 255, so the colour channels are scaled by 255 / 128 and clamped; alpha is kept. Geometry without prelit colours keeps
- * the white default (the protagonist is unlit and drew washed out when every textured colour was scaled). The unscaled field
- * came out 1.3 to 1.9 times darker than the PCSX2 frame, scaled 1.0 to 1.2. */
-static void prelit_colour(uint8_t out[4], const uint8_t in[4])
-{
-    int i;
-
-    for (i = 0; i < 3; i++) {
-        unsigned v = ((unsigned)in[i] * 255u + 64u) / 128u;
-
-        out[i] = (uint8_t)(v > 255u ? 255u : v);
-    }
-    out[3] = in[3];
-}
+ * are c / 255, so the colour channels of an unlit prelit geometry that is drawn TEXTURED are scaled by 255 / 128 and clamped; the
+ * vertex shader does it per draw (uPrelitScale), the vertex buffer keeps the bytes as the game wrote them; alpha is kept. An
+ * UNTEXTURED GS draw shows its vertex colour as it is (0xFF is 1.0): the Shuffle Time spotlight pool (two untextured additive
+ * prelit atomics, vertex colours up to 0xFA in the GS dump) came out white and ~18 levels too bright when its bytes were scaled
+ * too. Geometry without prelit colours keeps the white default (the protagonist is unlit and drew washed out when every textured
+ * colour was scaled). The unscaled field came out 1.3 to 1.9 times darker than the PCSX2 frame, scaled 1.0 to 1.2. */
 
 /* A geometry that RenderWare lights (rpGEOMETRYLIGHT with normals): its vertex colours are the prelit colours (black without)
  * and the shader adds the lights; its prelit colours are not scaled (the lighting brings the 255/128 of the GS). */
@@ -673,7 +804,7 @@ static void vertex_colour(uint8_t out[4], const uint8_t *prelit, int32_t i, int 
         if (lit) {
             memcpy(out, prelit + (size_t)i * 4u, 4);
         } else {
-            prelit_colour(out, prelit + (size_t)i * 4u);
+            memcpy(out, prelit + (size_t)i * 4u, 4);
         }
     } else if (lit) {
         out[0] = out[1] = out[2] = 0;
@@ -690,7 +821,7 @@ typedef struct {
 
 /* The triangles of a geometry, each with its material bucket (a matIndex outside the list goes to the trailing bucket, drawn
  * untextured and white). Triangles whose vertex indices fall outside numVertices are dropped. Returns the count, or -1. */
-static int32_t gather_triangles_geometry(const P4GeomView *g, P4Tri **out)
+static inline __attribute__((always_inline)) int32_t gather_triangles_geometry(const P4GeomView *g, P4Tri **out)
 {
     int32_t n = 0;
     int32_t t;
@@ -725,7 +856,7 @@ static int32_t gather_triangles_geometry(const P4GeomView *g, P4Tri **out)
 
 /* The triangles of a sector's meshes: lists, strips (a strip's odd triangles flip their winding; the strippers join strips with
  * repeated indices, so a triangle with two equal indices is dropped) or fans. The bucket is the mesh number. */
-static int32_t gather_triangles_sector(const P4GeomView *g, P4Tri **out)
+static inline __attribute__((always_inline)) int32_t gather_triangles_sector(const P4GeomView *g, P4Tri **out)
 {
     const uint32_t flags = (uint32_t)i32_at(g->mesh, P4_MESHHEADER_FLAGS);
     const uint8_t *meshes = g->matBase;
@@ -791,6 +922,50 @@ static int32_t gather_triangles_sector(const P4GeomView *g, P4Tri **out)
     return n;
 }
 
+/* The vertices of a geometry or sector as the shaders read them (position, normal, UV sets, colour), and the bounds of their positions. */
+static inline __attribute__((always_inline)) void fill_vertices(const P4GeomView *g, P4AtomicVertex *vertices, float bmin[3], float bmax[3])
+{
+    int32_t i;
+    int axis;
+
+    /* Written out, not as a loop: Apple clang turns a loop of constant stores into a call of memset_pattern16, which the CRT guard
+     * (tools/crt_guard.py) rejects in game code (the macOS jobs of the public build failed on it). */
+    bmin[0] = 1e30f;
+    bmin[1] = 1e30f;
+    bmin[2] = 1e30f;
+    bmax[0] = -1e30f;
+    bmax[1] = -1e30f;
+    bmax[2] = -1e30f;
+    for (i = 0; i < g->numVertices; i++) {
+        P4AtomicVertex *v = &vertices[i];
+
+        memcpy(v->pos, (const uint8_t *)g->verts + (size_t)i * 12u, 12);
+        for (axis = 0; axis < 3; axis++) {
+            bmin[axis] = v->pos[axis] < bmin[axis] ? v->pos[axis] : bmin[axis];
+            bmax[axis] = v->pos[axis] > bmax[axis] ? v->pos[axis] : bmax[axis];
+        }
+        if (g->normals && g->mesh != NULL) {
+            /* A world sector's normals are RpVertexNormal: three signed bytes (scale 1/128) and a pad byte, not three floats. */
+            const int8_t *packed = (const int8_t *)g->normals + (size_t)i * 4u;
+
+            v->nrm[0] = (float)packed[0] * (1.0f / 128.0f);
+            v->nrm[1] = (float)packed[1] * (1.0f / 128.0f);
+            v->nrm[2] = (float)packed[2] * (1.0f / 128.0f);
+        } else if (g->normals) {
+            memcpy(v->nrm, (const uint8_t *)g->normals + (size_t)i * 12u, 12);
+        } else {
+            memset(v->nrm, 0, 12);
+        }
+        if (g->uv) {
+            memcpy(v->uv, (const uint8_t *)g->uv + (size_t)i * 8u, 8);
+        } else {
+            memset(v->uv, 0, 8);
+        }
+        memcpy(v->uv2, g->uv2 ? (const uint8_t *)g->uv2 + (size_t)i * 8u : (const uint8_t *)v->uv, 8);
+        vertex_colour(v->rgba, g->prelit, i, geometry_lit(g));
+    }
+}
+
 static int build_entry(P4AtomicCacheEntry *e, const P4GeomView *g)
 {
     const int32_t numVertices = g->numVertices;
@@ -832,23 +1007,7 @@ static int build_entry(P4AtomicCacheEntry *e, const P4GeomView *g)
         alphaRange[2u * b + 1u] = 0;
     }
 
-    for (i = 0; i < numVertices; i++) {
-        P4AtomicVertex *v = &vertices[i];
-
-        memcpy(v->pos, (const uint8_t *)g->verts + (size_t)i * 12u, 12);
-        if (g->normals) {
-            memcpy(v->nrm, (const uint8_t *)g->normals + (size_t)i * 12u, 12);
-        } else {
-            memset(v->nrm, 0, 12);
-        }
-        if (g->uv) {
-            memcpy(v->uv, (const uint8_t *)g->uv + (size_t)i * 8u, 8);
-        } else {
-            memset(v->uv, 0, 8);
-        }
-        memcpy(v->uv2, g->uv2 ? (const uint8_t *)g->uv2 + (size_t)i * 8u : (const uint8_t *)v->uv, 8);
-        vertex_colour(v->rgba, g->prelit, i, geometry_lit(g));
-    }
+    fill_vertices(g, vertices, e->bmin, e->bmax);
 
     for (t = 0; t < numTris; t++) {
         uint8_t *ar = alphaRange + 2u * tris[t].bucket;
@@ -948,6 +1107,242 @@ fail:
     free(cursor);
     free(vertices);
     return 0;
+}
+
+/* The retail pipe clips a triangle with a vertex behind the camera at the near plane before the GS sees it, and gives the new vertices the colour, texture coordinates and fog
+ * byte of the 3D points (the vertex fog byte is linear in the camera depth, so the vertex shader's value at the new vertex, which lies at the near plane, is the same). The
+ * GS's affine interpolation of the colour is then taken between vertices in front of the camera, which is what the clip-w scaling of the vertex shader emulates and is exact
+ * only there: a vertex behind the camera has a negative w, and the scaled values blow up. The rain mist of the morning of 05/07 (a slab from in front of the camera to behind
+ * it, vertex alpha 0xcb to 0, fog byte 0.22 to 1) drew a hard-edged bright band across the stone wall (public issue 19, "the line"). A draw with a vertex closer than the near
+ * plane is therefore drawn from a clipped copy of its triangles (clip_near_prepare). The bounds of the positions (the cache entry's, found at the build) clear the draws that
+ * cannot reach the plane without touching their vertices; a draw whose bounds do reach it is confirmed vertex by vertex (stopping at the first). Skinned meshes (positions in
+ * world space, rebuilt every frame) are left alone. P4PC_NEARPLANE=0 turns the clipping off. */
+static int draw_crosses_camera_plane(const P4AtomicCacheEntry *e, const P4GeomView *gv, const float mvp[16], float nearPlane)
+{
+    static int enabled = -1;
+    const float *positions = (const float *)gv->verts;
+    float minW = 1e30f;
+    int corner;
+    int32_t i;
+
+    if (enabled < 0) {
+        enabled = p4gl_gl_feature("P4PC_NEARPLANE");
+    }
+    if (!enabled || positions == NULL || gv->numVertices <= 0) {
+        return 0;
+    }
+    if (fabsf(mvp[3]) + fabsf(mvp[7]) + fabsf(mvp[11]) < 1e-6f) {
+        return 0; /* a parallel camera (the field's shadow camera): w is 1 everywhere and its near plane is a depth, not a w */
+    }
+    for (corner = 0; corner < 8; corner++) {
+        const float x = (corner & 1) != 0 ? e->bmax[0] : e->bmin[0];
+        const float y = (corner & 2) != 0 ? e->bmax[1] : e->bmin[1];
+        const float z = (corner & 4) != 0 ? e->bmax[2] : e->bmin[2];
+        const float w = mvp[3] * x + mvp[7] * y + mvp[11] * z + mvp[15];
+
+        minW = w < minW ? w : minW;
+    }
+    if (minW >= nearPlane) {
+        return 0;
+    }
+    for (i = 0; i < gv->numVertices; i++) {
+        const float w = mvp[3] * positions[3 * i] + mvp[7] * positions[3 * i + 1] + mvp[11] * positions[3 * i + 2] + mvp[15];
+
+        if (w < nearPlane) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static inline __attribute__((always_inline)) void clip_lerp(P4AtomicVertex *o, const P4AtomicVertex *a, const P4AtomicVertex *b, float t)
+{
+    int k;
+
+    for (k = 0; k < 3; k++) {
+        o->pos[k] = a->pos[k] + (b->pos[k] - a->pos[k]) * t;
+        o->nrm[k] = a->nrm[k] + (b->nrm[k] - a->nrm[k]) * t;
+    }
+    for (k = 0; k < 2; k++) {
+        o->uv[k] = a->uv[k] + (b->uv[k] - a->uv[k]) * t;
+        o->uv2[k] = a->uv2[k] + (b->uv2[k] - a->uv2[k]) * t;
+    }
+    for (k = 0; k < 4; k++) {
+        const float c = (float)a->rgba[k] + ((float)b->rgba[k] - (float)a->rgba[k]) * t + 0.5f;
+
+        o->rgba[k] = (uint8_t)(c < 0.0f ? 0.0f : c > 255.0f ? 255.0f : c);
+    }
+}
+
+/* Scratch of the clipped draw, grown to the largest draw seen and kept. */
+static P4AtomicVertex *sClipVerts;
+static size_t sClipVertCap;
+static P4Tri *sClipOut;
+static size_t sClipOutCap;
+static uint32_t *sClipIndices;
+static size_t sClipIndexCap;
+static uint32_t *sClipRanges;
+static size_t sClipRangeCap;
+static float *sClipW;
+static size_t sClipWCap;
+
+static inline __attribute__((always_inline)) int clip_grow(void **p, size_t *cap, size_t need, size_t unit)
+{
+    if (need > *cap) {
+        void *grown = realloc(*p, need * unit);
+
+        if (grown == NULL) {
+            return 0;
+        }
+        *p = grown;
+        *cap = need;
+    }
+    return 1;
+}
+
+/* Fills *out with a copy of *e whose buffers hold the draw's triangles clipped at the near plane (the triangles in front of it unchanged, the ones behind it dropped, the
+ * ones across it cut, the new vertices appended). Returns 0 when the scratch cannot be had; the draw then goes on unclipped. */
+static inline __attribute__((always_inline)) int clip_near_prepare(P4AtomicCacheEntry *e, const P4GeomView *g, const float mvp[16], float nearPlane, P4AtomicCacheEntry *out)
+{
+    const float wClip = nearPlane * 1.001f + 1e-4f;
+    const uint32_t buckets = (uint32_t)g->numMaterials + 1u;
+    P4Tri *tris = NULL;
+    int32_t numTris;
+    int32_t t;
+    int32_t i;
+    uint32_t nv;
+    uint32_t nOut = 0;
+    uint32_t b;
+    uint32_t total = 0;
+    float bmin[3], bmax[3];
+
+    numTris = g->mesh != NULL ? gather_triangles_sector(g, &tris) : gather_triangles_geometry(g, &tris);
+    if (numTris < 0) {
+        return 0;
+    }
+    if (!clip_grow((void **)&sClipVerts, &sClipVertCap, (size_t)g->numVertices + 2u * (size_t)numTris + 1u, sizeof *sClipVerts) ||
+        !clip_grow((void **)&sClipOut, &sClipOutCap, 2u * (size_t)numTris + 1u, sizeof *sClipOut) ||
+        !clip_grow((void **)&sClipIndices, &sClipIndexCap, 6u * (size_t)numTris + 1u, sizeof *sClipIndices) ||
+        !clip_grow((void **)&sClipRanges, &sClipRangeCap, 2u * (size_t)buckets, sizeof *sClipRanges) ||
+        !clip_grow((void **)&sClipW, &sClipWCap, (size_t)g->numVertices, sizeof *sClipW)) {
+        free(tris);
+        return 0;
+    }
+    if (e->cpuVerts != NULL) {
+        memcpy(sClipVerts, e->cpuVerts, (size_t)g->numVertices * sizeof *sClipVerts);
+    } else {
+        fill_vertices(g, sClipVerts, bmin, bmax);
+        e->cpuVerts = malloc((size_t)g->numVertices * sizeof *sClipVerts); /* the draw does not need them: no memory, filled every time */
+        if (e->cpuVerts != NULL) {
+            memcpy(e->cpuVerts, sClipVerts, (size_t)g->numVertices * sizeof *sClipVerts);
+        }
+    }
+    for (i = 0; i < g->numVertices; i++) {
+        const P4AtomicVertex *v = &sClipVerts[i];
+
+        sClipW[i] = mvp[3] * v->pos[0] + mvp[7] * v->pos[1] + mvp[11] * v->pos[2] + mvp[15];
+    }
+    nv = (uint32_t)g->numVertices;
+    for (t = 0; t < numTris; t++) {
+        const P4Tri *tri = &tris[t];
+        int in[3];
+        int nIn = 0;
+        uint32_t poly[4];
+        int n = 0;
+        int k;
+
+        for (k = 0; k < 3; k++) {
+            in[k] = sClipW[tri->idx[k]] >= wClip;
+            nIn += in[k];
+        }
+        if (nIn == 3) {
+            sClipOut[nOut++] = *tri;
+            continue;
+        }
+        if (nIn == 0) {
+            continue;
+        }
+        for (k = 0; k < 3; k++) {
+            const int k2 = (k + 1) % 3;
+            const uint32_t ia = tri->idx[k];
+            const uint32_t ib = tri->idx[k2];
+
+            if (in[k]) {
+                poly[n++] = ia;
+            }
+            if (in[k] != in[k2]) {
+                const float wa = sClipW[ia];
+                const float wb = sClipW[ib];
+
+                clip_lerp(&sClipVerts[nv], &sClipVerts[ia], &sClipVerts[ib], (wClip - wa) / (wb - wa));
+                poly[n++] = nv++;
+            }
+        }
+        sClipOut[nOut].idx[0] = poly[0];
+        sClipOut[nOut].idx[1] = poly[1];
+        sClipOut[nOut].idx[2] = poly[2];
+        sClipOut[nOut].bucket = tri->bucket;
+        nOut++;
+        if (n == 4) {
+            sClipOut[nOut].idx[0] = poly[0];
+            sClipOut[nOut].idx[1] = poly[2];
+            sClipOut[nOut].idx[2] = poly[3];
+            sClipOut[nOut].bucket = tri->bucket;
+            nOut++;
+        }
+    }
+    free(tris);
+    for (b = 0; b < buckets; b++) {
+        sClipRanges[2u * b + 1u] = 0;
+    }
+    for (t = 0; t < (int32_t)nOut; t++) {
+        sClipRanges[2u * sClipOut[t].bucket + 1u] += 3u;
+    }
+    for (b = 0; b < buckets; b++) {
+        sClipRanges[2u * b] = total;
+        total += sClipRanges[2u * b + 1u];
+        sClipRanges[2u * b + 1u] = 0; /* the fill below counts it up again */
+    }
+    for (t = 0; t < (int32_t)nOut; t++) {
+        const uint32_t bucket = sClipOut[t].bucket;
+        const uint32_t slot = sClipRanges[2u * bucket] + sClipRanges[2u * bucket + 1u];
+
+        sClipIndices[slot] = sClipOut[t].idx[0];
+        sClipIndices[slot + 1u] = sClipOut[t].idx[1];
+        sClipIndices[slot + 2u] = sClipOut[t].idx[2];
+        sClipRanges[2u * bucket + 1u] += 3u;
+    }
+    if (sClipVbo == 0) {
+        GLuint buffers[2];
+
+        if (sVaoOn) {
+            p4gl_glGenVertexArrays(1, &sClipVao);
+        }
+        p4gl_glGenBuffers(2, buffers);
+        sClipVbo = buffers[0];
+        sClipIbo = buffers[1];
+    }
+    if (sClipVao != 0) {
+        p4gl_glBindVertexArray(sClipVao);
+    }
+    p4gl_glBindBuffer(GL_ARRAY_BUFFER, sClipVbo);
+    p4gl_glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)nv * (GLsizeiptr)sizeof *sClipVerts, sClipVerts, GL_STREAM_DRAW);
+    p4gl_glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, sClipIbo);
+    p4gl_glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)total * (GLsizeiptr)sizeof *sClipIndices, sClipIndices, GL_STREAM_DRAW);
+    if (sClipVao != 0) {
+        p4gl_glEnableVertexAttribArray(0);
+        p4gl_glEnableVertexAttribArray(1);
+        p4gl_glEnableVertexAttribArray(2);
+        p4gl_glEnableVertexAttribArray(3);
+        p4gl_glEnableVertexAttribArray(4);
+        entry_attribs(); /* the array buffer bound last is the clipped copy's vertex buffer */
+    }
+    *out = *e;
+    out->vao = sClipVao;
+    out->vbo = sClipVbo;
+    out->ibo = sClipIbo;
+    out->ranges = sClipRanges;
+    return 1;
 }
 
 /* Find the cache entry for this geometry or sector, or build one into the next round-robin slot. The
@@ -1103,6 +1498,7 @@ static inline __attribute__((always_inline)) void skin_static_build(P4AtomicCach
 /* Rebuilds the entry's vertex buffer from the skinned geometry. Returns 1 when the skin applied. */
 static int sSkinFast = -1;
 static int sSkinSimd = -1;
+static int sSkinWantBounds; /* the next skin_upload also finds the bounds of the positions (the caller's draw copies only the rectangle they project to: p4gl_date_rect.h) */
 
 static int skin_upload(P4AtomicCacheEntry *e, const void *geometry, const void *morph, const void *skin,
                        const void *hier)
@@ -1198,8 +1594,315 @@ static int skin_upload(P4AtomicCacheEntry *e, const void *geometry, const void *
     }
     e->skinAlphaLo = aLo;
     e->skinAlphaHi = aHi;
+    e->skinBounds = 0;
+    if (sSkinWantBounds) {
+        float lo[3] = {1e30f, 1e30f, 1e30f}, hi[3] = {-1e30f, -1e30f, -1e30f};
+        int k;
+
+        for (i = 0; i < numVertices; i++) {
+            for (k = 0; k < 3; k++) {
+                const float c = scratch[i].pos[k];
+
+                lo[k] = c < lo[k] ? c : lo[k];
+                hi[k] = c > hi[k] ? c : hi[k];
+            }
+        }
+        for (k = 0; k < 3; k++) {
+            e->skinMin[k] = lo[k];
+            e->skinMax[k] = hi[k];
+        }
+        e->skinBounds = 1;
+    }
     p4gl_glBindBuffer(GL_ARRAY_BUFFER, e->vbo);
     p4gl_glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)numVertices * (GLsizeiptr)sizeof *scratch, scratch, GL_DYNAMIC_DRAW);
+    return 1;
+}
+
+static int sGpuSkin = -1; /* P4PC_GPU_SKIN (on unless "0"): the vertex shader skins (skin_gpu_prepare); 0 keeps skin_upload */
+static unsigned sGpuSkinDraws; /* draws set up by skin_gpu_prepare (tests/render_smoke.c) */
+
+/* A skinning program that does not build (a driver that refuses the uniform block or the shader) switches GPU skinning off for good: the draws after this one take skin_upload's CPU route
+ * (the draw that found it is lost, one frame of one model). */
+static void skin_gpu_program_failed(void)
+{
+    sGpuSkin = 0;
+}
+static int sGpuSkinDiag = -1; /* P4PC_GPU_SKIN_DIAG=1: every bounds is checked against the CPU skinner's positions and the ratio of the boxes counted (printed by p4gl_atomic_draw) */
+static unsigned long long sDiagDraws, sDiagViolations;
+static double sDiagVolumeRatio, sDiagExtentRatio[3];
+
+/* The diagnostic: skins on the CPU as skin_upload does and compares the posed bounds with the exact ones. */
+static __attribute__((noinline)) void skin_bounds_diag(const uint8_t *verts, const uint8_t *normals, const float *weights, const uint32_t *indices, const float (*bones)[16], int32_t usable,
+                             int32_t numVertices, const float lo[3], const float hi[3])
+{
+    static P4AtomicVertex *scratch;
+    static int32_t scratchCap;
+    float xlo[3] = {1e30f, 1e30f, 1e30f}, xhi[3] = {-1e30f, -1e30f, -1e30f};
+    double vol = 1.0, xvol = 1.0;
+    int32_t i;
+    int k, bad = 0;
+
+    if (scratchCap < numVertices) {
+        free(scratch);
+        scratch = malloc((size_t)numVertices * sizeof *scratch);
+        scratchCap = scratch != NULL ? numVertices : 0;
+    }
+    if (scratch == NULL) {
+        return;
+    }
+    p4gl_skin_verts_scalar((uint8_t *)scratch, sizeof *scratch, verts, normals, weights, indices, bones, usable, numVertices, 0);
+    for (i = 0; i < numVertices; i++) {
+        for (k = 0; k < 3; k++) {
+            const float c = scratch[i].pos[k];
+
+            xlo[k] = c < xlo[k] ? c : xlo[k];
+            xhi[k] = c > xhi[k] ? c : xhi[k];
+            bad |= !(c >= lo[k] && c <= hi[k]);
+        }
+    }
+    for (k = 0; k < 3; k++) {
+        vol *= (double)(hi[k] - lo[k]);
+        xvol *= (double)(xhi[k] - xlo[k]) + 1e-9;
+        sDiagExtentRatio[k] += (double)(hi[k] - lo[k]) / ((double)(xhi[k] - xlo[k]) + 1e-6);
+    }
+    sDiagVolumeRatio += vol / xvol;
+    sDiagViolations += (unsigned)bad;
+    sDiagDraws++;
+}
+
+void p4gl_atomic_test_gpu_skin(int on)
+{
+    sGpuSkin = on != 0;
+}
+
+unsigned p4gl_atomic_test_gpu_skin_draws(void)
+{
+    return sGpuSkinDraws;
+}
+
+static void skin_attribs(void)
+{
+    const GLsizei stride = (GLsizei)sizeof(P4SkinVertex);
+
+    p4gl_glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, stride, (const void *)offsetof(P4SkinVertex, v.pos));
+    p4gl_glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, stride, (const void *)offsetof(P4SkinVertex, v.nrm));
+    p4gl_glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, stride, (const void *)offsetof(P4SkinVertex, v.uv));
+    p4gl_glVertexAttribPointer(3, 4, GL_UNSIGNED_BYTE, GL_TRUE, stride, (const void *)offsetof(P4SkinVertex, v.rgba));
+    p4gl_glVertexAttribPointer(4, 2, GL_FLOAT, GL_FALSE, stride, (const void *)offsetof(P4SkinVertex, v.uv2));
+    p4gl_glVertexAttribPointer(5, 4, GL_UNSIGNED_BYTE, GL_FALSE, stride, (const void *)offsetof(P4SkinVertex, bone)); /* the indices as the floats 0..255 */
+    p4gl_glVertexAttribPointer(6, 4, GL_FLOAT, GL_FALSE, stride, (const void *)offsetof(P4SkinVertex, w));
+}
+
+/* Binds the uniform buffer that holds the first `usable` matrices of bones (a block of `size` bytes at least), filling one when none does. */
+static __attribute__((noinline)) void skin_palette_bind(const float (*bones)[16], int32_t usable, uint32_t size)
+{
+    const size_t used = (size_t)usable * 64u;
+    int i, slot = -1, lru = 0;
+
+    for (i = 0; i < P4_PALETTE_SLOTS; i++) {
+        if (sPalette[i].buffer != 0 && sPalette[i].size >= size && bytes_equal(sPalette[i].bytes, (const uint8_t *)bones, used)) {
+            slot = i;
+            break;
+        }
+        if (sPalette[i].buffer == 0 || (sPalette[lru].buffer != 0 && sPalette[i].stamp < sPalette[lru].stamp)) {
+            lru = i;
+        }
+    }
+    if (slot < 0) {
+        slot = lru;
+        if (sPalette[slot].buffer == 0) {
+            GLuint buffer;
+
+            sPalette[slot].bytes = malloc((size_t)P4_MAX_BONES * 64u);
+            if (sPalette[slot].bytes == NULL) {
+                return;
+            }
+            p4gl_glGenBuffers(1, &buffer);
+            sPalette[slot].buffer = buffer;
+        }
+        p4gl_glBindBuffer(GL_UNIFORM_BUFFER, sPalette[slot].buffer);
+        p4gl_glBufferData(GL_UNIFORM_BUFFER, (GLsizeiptr)size, bones, GL_STREAM_DRAW);
+        memcpy(sPalette[slot].bytes, bones, size);
+        sPalette[slot].size = size;
+    }
+    sPalette[slot].stamp = ++sPaletteClock;
+    if (sPaletteBound != slot) {
+        p4gl_glBindBufferBase(GL_UNIFORM_BUFFER, 0, sPalette[slot].buffer);
+        sPaletteBound = slot;
+    }
+}
+
+/* skin_upload with the blend of the vertices left to the vertex shader. What the CPU still does per draw: the bone matrices (skin-to-bone times node, in the thread's EE float mode, the same
+ * bits as before), their upload (a palette of up to 256 bones, 64 bytes each, instead of 44 bytes of every vertex), and a comparison of the guest bytes the vertex buffer was made from. The vertex
+ * buffer (bind-pose position and normal, texture coordinates, colour, bone indices, weights) is made once and again when one of those bytes changes. Returns 1 when the draw is set up (vertex array
+ * bound, bucket and bone count chosen, palette uploaded; e->skinMin/skinMax hold conservative world bounds when sSkinWantBounds), 0 to leave the draw to skin_upload. The shader's float
+ * operations are the GPU's (round to nearest, perhaps fused), so positions can differ from skin_upload's in the last bit or two: P4PC_GPU_SKIN is a divergence from the PS2's rounding. */
+static __attribute__((noinline)) int skin_gpu_prepare(P4AtomicCacheEntry *e, const void *geometry, const void *morph, const void *skin, const void *hier)
+{
+    static float bones[P4_MAX_BONES][16] __attribute__((aligned(16)));
+    const int32_t numVertices = i32_at(geometry, P4_GEOM_NUMVERTICES);
+    const int32_t numBones = i32_at(skin, P4_SKIN_NUMBONES);
+    const int32_t numNodes = i32_at(hier, P4_HANIM_NUMNODES);
+    const float *skinToBone = ptr_at(skin, P4_SKIN_MATRICES);
+    const uint32_t *indices = ptr_at(skin, P4_SKIN_INDICES);
+    const float *weights = ptr_at(skin, P4_SKIN_WEIGHTS);
+    const float *nodes = ptr_at(hier, P4_HANIM_MATRICES);
+    const uint8_t *verts = ptr_at(morph, P4_MORPH_VERTS);
+    const uint8_t *normals = ptr_at(morph, P4_MORPH_NORMALS);
+    const uint8_t *uv = ptr_at(geometry, P4_GEOM_TEXCOORDS);
+    const uint8_t *prelit = ptr_at(geometry, P4_GEOM_PRELIT);
+    const uint8_t *uv2;
+    const size_t nv = numVertices > 0 ? (size_t)numVertices : 0u;
+    const size_t normalBytes = normals != NULL ? nv * 12u : 0u;
+    P4GpuSkin *gs;
+    int32_t usable;
+    int lit, rebuild = 0, bucket;
+    P4GeomView gv;
+
+    if (sGpuSkin < 0) {
+        sGpuSkin = p4gl_gl_feature("P4PC_GPU_SKIN") && p4gl_glBindBufferBase != NULL;
+    }
+    if (!sGpuSkin || !sVaoOn) {
+        return 0;
+    }
+    view_of_geometry(&gv, geometry, morph);
+    uv2 = gv.uv2;
+    if (numBones <= 0 || numNodes <= 0 || skinToBone == NULL || indices == NULL || weights == NULL || nodes == NULL || verts == NULL || numVertices <= 0 ||
+        numVertices != e->numVertices) {
+        return 0;
+    }
+    if (sSkinFast < 0) {
+        sSkinFast = p4gl_gl_feature("P4PC_SKIN_FAST");
+    }
+    if (!sSkinFast) {
+        return 0;
+    }
+    usable = numBones < numNodes ? numBones : numNodes;
+    if (usable > P4_MAX_BONES) {
+        usable = P4_MAX_BONES;
+    }
+    if (sSkinSimd < 0) {
+        sSkinSimd = P4GL_SKIN_SIMD && p4gl_gl_feature("P4PC_SKIN_SIMD");
+    }
+#if P4GL_SKIN_SIMD
+    if (sSkinSimd) {
+        p4gl_skin_bones_simd(skinToBone, nodes, usable, bones);
+    } else
+#endif
+    {
+        p4gl_skin_bones_scalar(skinToBone, nodes, usable, bones);
+    }
+    lit = geometry_lit(&gv);
+    if (!skin_static_current(e, numVertices, uv, uv2, prelit, lit)) {
+        skin_static_build(e, numVertices, uv, uv2, prelit, lit);
+        rebuild = 1;
+    }
+    if (e->skinStatic == NULL) {
+        return 0;
+    }
+    gs = e->gpu;
+    if (gs == NULL) {
+        gs = calloc(1, sizeof *gs);
+        if (gs == NULL) {
+            return 0;
+        }
+        e->gpu = gs;
+    }
+    if (gs->vbo == 0 || gs->src == NULL || gs->numVertices != numVertices || gs->hasNormals != (normals != NULL) || !bytes_equal(gs->src, verts, nv * 12u) ||
+        (normals != NULL && !bytes_equal(gs->src + nv * 12u, normals, normalBytes)) || !bytes_equal(gs->src + nv * 12u + normalBytes, (const uint8_t *)weights, nv * 16u) ||
+        !bytes_equal(gs->src + nv * 28u + normalBytes, (const uint8_t *)indices, nv * 4u)) {
+        rebuild = 1;
+    }
+    if (rebuild) {
+        P4SkinVertex *tmp = malloc(nv * sizeof *tmp);
+        uint8_t *src = malloc(nv * 32u + normalBytes);
+        size_t i;
+        int k;
+
+        if (tmp == NULL || src == NULL) {
+            free(tmp);
+            free(src);
+            return 0;
+        }
+        memcpy(src, verts, nv * 12u);
+        if (normals != NULL) {
+            memcpy(src + nv * 12u, normals, normalBytes);
+        }
+        memcpy(src + nv * 12u + normalBytes, weights, nv * 16u);
+        memcpy(src + nv * 28u + normalBytes, indices, nv * 4u);
+        for (i = 0; i < nv; i++) {
+            P4SkinVertex *o = &tmp[i];
+
+            memcpy(o->v.pos, verts + i * 12u, 12);
+            if (normals != NULL) {
+                memcpy(o->v.nrm, normals + i * 12u, 12);
+            } else {
+                memset(o->v.nrm, 0, 12);
+            }
+            memcpy(o->v.uv, e->skinStatic + i * P4_SKIN_STATIC_BYTES, P4_SKIN_STATIC_BYTES); /* uv, rgba, uv2: the vertex's last 20 bytes */
+            for (k = 0; k < 4; k++) {
+                o->bone[k] = (uint8_t)((indices[i] >> (8 * k)) & 0xFFu);
+                o->w[k] = p4gl_skin_weight_canon(weights[4 * i + (size_t)k]);
+            }
+        }
+        if (gs->vbo == 0) {
+            GLuint buffer;
+
+            p4gl_glGenBuffers(1, &buffer);
+            gs->vbo = buffer;
+            if (sGVaoPoolCount != 0) {
+                gs->vao = sGVaoPool[--sGVaoPoolCount];
+            } else {
+                p4gl_glGenVertexArrays(1, &gs->vao);
+            }
+            p4gl_glBindVertexArray(gs->vao);
+            p4gl_glBindBuffer(GL_ARRAY_BUFFER, gs->vbo);
+            p4gl_glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, e->ibo); /* the array's own */
+            for (k = 0; k < 7; k++) {
+                p4gl_glEnableVertexAttribArray((GLuint)k);
+            }
+            p4gl_glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(nv * sizeof *tmp), tmp, GL_STATIC_DRAW);
+            skin_attribs();
+        } else {
+            p4gl_glBindBuffer(GL_ARRAY_BUFFER, gs->vbo);
+            p4gl_glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(nv * sizeof *tmp), tmp, GL_STATIC_DRAW);
+        }
+        free(tmp);
+        free(gs->src);
+        gs->src = src;
+        gs->numVertices = numVertices;
+        gs->hasNormals = normals != NULL;
+        gs->boxUsable = 0;
+    }
+    e->skinAlphaLo = e->skinStaticLo;
+    e->skinAlphaHi = e->skinStaticHi;
+    e->skinBounds = 0;
+    if (sSkinWantBounds) {
+        float lo[3], hi[3];
+
+        if (gs->boxUsable != usable) {
+            p4gl_skin_bind_boxes(&gs->boxes, verts, weights, indices, usable, numVertices);
+            gs->boxUsable = usable;
+        }
+        if (p4gl_skin_posed_bounds(&gs->boxes, (const float (*)[16])bones, usable, lo, hi)) {
+            memcpy(e->skinMin, lo, sizeof lo);
+            memcpy(e->skinMax, hi, sizeof hi);
+            e->skinBounds = 1;
+            if (sGpuSkinDiag < 0) {
+                sGpuSkinDiag = p4gl_gl_opt_in("P4PC_GPU_SKIN_DIAG");
+            }
+            if (sGpuSkinDiag) {
+                skin_bounds_diag(verts, normals, weights, indices, bones, usable, numVertices, lo, hi);
+            }
+        }
+    }
+    for (bucket = 0; bucket < P4_ATOMIC_SKIN_BUCKETS - 1 && usable > kSkinBucketBones[bucket]; bucket++) {
+    }
+    skin_palette_bind(bones, usable, kSkinBucketBones[bucket] * 64u);
+    p4gl_glBindVertexArray(gs->vao);
+    sSkinBucket = bucket + 1;
+    sD[23][3] = (float)usable;
+    sGpuSkinDraws++;
     return 1;
 }
 
@@ -1372,7 +2075,7 @@ static int model_portrait_uv(P4AtomicCacheEntry *e, const float xy[8],
 }
 
 /* The lights of the scene: the game's ambient light and up to two directional lights (K_Clump_GetLightA/B/C, added to the world
- * by the field loader). RpLight: type 3 at +0, subtype at +1 (1 directional, 2 ambient), flags at +2 (bit 0 lights atomics),
+ * by the field loader). RpLight: type 3 at +0, subtype at +1 (1 directional, 2 ambient), flags at +2 (bit 0 lights atomics, bit 1 lights world sectors),
  * parent frame at +4, colour (r, g, b) floats at +24. A directional light shines along its frame's at vector. */
 extern uint8_t *K_Clump_GetLightA(void);
 extern uint8_t *K_Clump_GetLightB(void);
@@ -1386,8 +2089,9 @@ typedef struct P4Lights {
 } P4Lights;
 
 static P4Lights sLights;
+static int sPrelitUnlit; /* the geometry being drawn has prelit colours and is not RenderWare-lit: a TEXTURED draw of it scales them (uPrelitScale) */
 
-static void gather_lights(void)
+static void gather_lights(int world)
 {
     uint8_t *(*const get[3])(void) = { K_Clump_GetLightA, K_Clump_GetLightB, K_Clump_GetLightC };
     int i;
@@ -1397,7 +2101,7 @@ static void gather_lights(void)
         const uint8_t *light = get[i]();
         float c[3];
 
-        if (light == NULL || light[0] != 3 || (light[2] & 1) == 0) {
+        if (light == NULL || light[0] != 3 || (light[2] & (world ? 2 : 1)) == 0) {
             continue;
         }
         {
@@ -1589,6 +2293,7 @@ static void draw_dual_pass(const void *mat, uint32_t first, uint32_t count, int3
     memcpy(sD[22], dualUv[2], sizeof dualUv[2]);
     sD[12][3] = (float)p4gl_texture_border_mode();
     sD[11][3] = 1.0f;
+    sD[23][2] = (float)sPrelitUnlit;
     sD[15][3] = 0.0f; /* no alpha test */
     sD[14][3] = 0.0f; /* no DATE */
     sD[19][3] = 1.0f; /* the second UV set */
@@ -1661,6 +2366,7 @@ static void draw_env_pass(const void *mat, uint32_t first, uint32_t count, int32
     }
     memcpy(savedFog, sD[17], sizeof savedFog);
     sD[11][3] = 1.0f;
+    sD[23][2] = (float)sPrelitUnlit;
     sD[12][3] = (float)p4gl_texture_border_mode();
     sD[14][3] = 0.0f; /* no DATE */
     sD[15][3] = 0.0f; /* no alpha test */
@@ -1759,6 +2465,7 @@ static void bind_material(const void *mat)
     matfx_uv_columns(mat);
     memcpy(sD[16], color, sizeof color);
     sD[11][3] = (float)textured;
+    sD[23][2] = (float)(sPrelitUnlit && textured);
     sD[12][3] = (float)(textured ? p4gl_texture_border_mode() : 0);
     {
         /* RpMaterial.surfaceProps (ambient, specular, diffuse) at +12 scale the ambient and the directional lights. */
@@ -1870,6 +2577,7 @@ int p4gl_atomic_draw(void *atomic)
     const void *geometry = NULL;
     const void *morph = NULL;
     int sector;
+    P4AtomicCacheEntry clipped;
     float mvp[16], originalXY[8];
     float canvasScale[2] = {1.0f, 1.0f}, canvasShift[2] = {0.0f, 0.0f};
     int savedXY = 0;
@@ -1908,6 +2616,7 @@ int p4gl_atomic_draw(void *atomic)
     if (!p4gl_gl_prepare_draw()) {
         return 1;
     }
+    p4gl_im2d_flush();
     if (p4gl_profile_pass != NULL) p4gl_profile_pass(P4GL_PROFILE_SCENE);
     if (!ensure_ready()) {
         return 0;
@@ -1916,9 +2625,14 @@ int p4gl_atomic_draw(void *atomic)
     if (sVaoOn < 0) {
         sVaoOn = p4gl_gl_feature("P4PC_ATOMIC_VAO");
     }
+    if (sDateRect < 0) {
+        sDateRect = p4gl_gl_feature("P4PC_DATE_RECT");
+    }
     if (!sVaoOn) {
         p4gl_glBindVertexArray(sVao);
     }
+    sSkinBucket = 0;
+    sD[23][3] = 0.0f;
     e = cache_lookup_or_build(&gv);
     if (e == NULL) {
         return 0;
@@ -1934,9 +2648,17 @@ int p4gl_atomic_draw(void *atomic)
         const void *hier = hierarchy_of(atomic);
 
         frame = ptr_at(atomic, P4_ATOMIC_PARENT);
-        if (skin != NULL && hier != NULL && skin_upload(e, geometry, morph, skin, hier)) {
+        sSkinWantBounds = p4gl_sky_date() && sDateRect != 0;
+        if (skin != NULL && hier != NULL && (skin_gpu_prepare(e, geometry, morph, skin, hier) || skin_upload(e, geometry, morph, skin, hier))) {
             frame = NULL; /* skinned vertices are in world space */
             skinned = 1;
+        }
+        if (sGpuSkinDiag > 0 && sDiagDraws >= 500) {
+            fprintf(stderr, "p4diag: gpuskin bounds %llu draws, %llu outside the exact bounds, extent ratio x %.3f y %.3f z %.3f, volume ratio %.3f\n", sDiagDraws, sDiagViolations,
+                    sDiagExtentRatio[0] / (double)sDiagDraws, sDiagExtentRatio[1] / (double)sDiagDraws, sDiagExtentRatio[2] / (double)sDiagDraws,
+                    sDiagVolumeRatio / (double)sDiagDraws);
+            sDiagDraws = sDiagViolations = 0;
+            sDiagVolumeRatio = sDiagExtentRatio[0] = sDiagExtentRatio[1] = sDiagExtentRatio[2] = 0.0;
         }
     }
     p4gl_glUseProgram(sProgram); /* the uniforms below belong to this program, not the previous draw's */
@@ -1944,11 +2666,15 @@ int p4gl_atomic_draw(void *atomic)
         return 0;
     }
 
+    if (!skinned && draw_crosses_camera_plane(e, &gv, mvp, f32_at(camera, P4_CAMERA_NEAR)) && clip_near_prepare(e, &gv, mvp, f32_at(camera, P4_CAMERA_NEAR), &clipped)) {
+        e = &clipped;
+    }
     p4gl_glUseProgram(sProgram);
     memcpy(sD[18], kLightDir, sizeof kLightDir);
     sD[13][3] = (float)(sViewerLight && gv.normals != NULL);
-    gather_lights();
+    gather_lights(sector);
     sD[10][3] = (float)geometry_lit(&gv);
+    sPrelitUnlit = gv.prelit != NULL && !geometry_lit(&gv);
     memcpy(sD[12], sLights.at[0], sizeof sLights.at[0]);
     memcpy(sD[13], sLights.at[1], sizeof sLights.at[1]);
 
@@ -2063,9 +2789,14 @@ int p4gl_atomic_draw(void *atomic)
             }
         }
         if (p4gl_sky_date()) {
-            int width, height;
+            int width, height, vp[4], rect[4];
             if (!p4gl_target_pixel_size(&width, &height)) return 0;
-            p4gl_dest_alpha_snapshot(width, height);
+            if (sDateRect && e != &clipped && (!skinned || e->skinBounds) && p4gl_gl_viewport(vp) &&
+                p4gl_date_rect(&sD[0][0], skinned ? e->skinMin : e->bmin, skinned ? e->skinMax : e->bmax, vp[0], vp[1], vp[2], vp[3], width, height, rect)) {
+                p4gl_dest_alpha_snapshot_rect(width, height, rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1]);
+            } else {
+                p4gl_dest_alpha_snapshot(width, height);
+            }
         }
         const unsigned cull = fbOnly ? fb_pass_cull(e, b, skinned, mat, fbFunc, fbRef) : 0u;
 

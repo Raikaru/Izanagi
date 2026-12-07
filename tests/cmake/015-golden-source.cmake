@@ -33,6 +33,30 @@ target_link_libraries(golden_ps2_packs_test m)
 add_test(NAME golden_ps2_packs COMMAND golden_ps2_packs_test)
 set_tests_properties(golden_ps2_packs PROPERTIES TIMEOUT 60)
 
+add_executable(golden_flags_test golden_flags_test.c
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_flags.c")
+target_compile_definitions(golden_flags_test PRIVATE ${P4_PORT_DEFINES})
+target_link_libraries(golden_flags_test m)
+add_test(NAME golden_flags COMMAND golden_flags_test)
+set_tests_properties(golden_flags PROPERTIES TIMEOUT 60)
+
+# Golden's play-data checkpoint (BF 4149 restores it): the field guard, the section copy, the extension and the sidecars over guest memory at the retail addresses.
+add_executable(golden_checkpoint_test golden_checkpoint_test.c ${P4_GUEST_TEST_SRC}
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_checkpoint.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_flags.c")
+target_compile_definitions(golden_checkpoint_test PRIVATE ${P4_PORT_DEFINES})
+target_link_libraries(golden_checkpoint_test m)
+p4_ps2_exe(golden_checkpoint_test)
+add_test(NAME golden_checkpoint COMMAND golden_checkpoint_test)
+set_tests_properties(golden_checkpoint PROPERTIES SKIP_RETURN_CODE 77 LABELS "host" TIMEOUT 60)
+
+add_executable(golden_night_npc_test golden_night_npc_test.c
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_night_npc.c")
+target_compile_definitions(golden_night_npc_test PRIVATE ${P4_PORT_DEFINES})
+target_link_libraries(golden_night_npc_test m)
+add_test(NAME golden_night_npc COMMAND golden_night_npc_test)
+set_tests_properties(golden_night_npc PROPERTIES TIMEOUT 60)
+
 add_executable(golden_cpk_vfs_test golden_cpk_vfs_test.c
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_cpk_vfs.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_effpack.c"

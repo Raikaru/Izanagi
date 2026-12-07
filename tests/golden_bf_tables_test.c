@@ -22,9 +22,9 @@ int main(void)
     CHECK(p4_golden_bf_tables(P4_GAME_MODE_GOLDEN,&tables,originals)==-1);
     CHECK(!memcmp(&before,&tables,sizeof tables)); originals[2].count=276;
     CHECK(p4_golden_bf_tables(P4_GAME_MODE_GOLDEN,&tables,originals)==1);
-    static const uint32_t commands[]={148,8468,8469,8470,8471,8472,8473,8474,8479,8481,8484,8485};
-    static const uint32_t arities[]={1,2,1,1,2,0,1,0,1,1,1,1};
-    for (unsigned i=0;i<12;++i) {
+    static const uint32_t commands[]={148,8468,8469,8470,8471,8472,8473,8474,8477,8479,8481,8484,8485};
+    static const uint32_t arities[]={1,2,1,1,2,0,1,0,0,1,1,1,1};
+    for (unsigned i=0;i<13;++i) {
         const P4GoldenBfCommand *entry=p4_golden_bf_resolve(&tables,commands[i]);
         CHECK(entry && entry->golden==p4_golden_ai_execute && !entry->native_function && entry->arity==arities[i]);
     }

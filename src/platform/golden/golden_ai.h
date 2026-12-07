@@ -41,6 +41,9 @@ typedef struct P4GoldenAiBattle {
     uint32_t flags;
     int32_t category_guard;
     uint16_t category, assist_choreography;
+    /* The record the camera player of Golden's battle camera keeps for the clip it is playing (the second dword of the head record of the camera list at
+     * i386 0xDDC024); nonzero while a clip plays. The port plays no Golden camera clip, so its native owner always leaves it 0. */
+    uint32_t camera_clip;
 } P4GoldenAiBattle;
 void p4_golden_ai_battle_categories(P4GoldenAiBattle *state, uint32_t flags,
                                    int32_t guard, uint16_t category);
@@ -63,6 +66,7 @@ typedef struct P4GoldenAi {
 typedef struct P4GoldenAiResult {
     int64_t value;
     uint8_t type;
+    uint8_t wait;   /* set by a command that yields: the VM keeps the command pending and runs it again on the next step (BF 8477) */
 } P4GoldenAiResult;
 /* Returns -1 for an unregistered ID. Counts are top-of-stack-first. */
 int p4_golden_ai_arity(P4GameMode mode, uint32_t command);

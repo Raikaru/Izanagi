@@ -127,6 +127,8 @@ void p4pc_pad_build_packet(const P4PadSnapshot *snap, int analog, uint8_t *out);
 
 /* The SDL window created by p4pc_pad_sdl_init, or NULL before it. Rendering may share it. */
 struct SDL_Window *p4pc_pad_sdl_window(void);
+/* The refresh rate in Hz of the display under that window, 0 when there is none or SDL does not know it (the delta-time mode's limit: include/p4pc/dt.h). */
+float p4pc_pad_sdl_display_refresh(void);
 
 /* 1 once after SDL replaced the window's GL context (SDL_EVENT_RENDER_DEVICE_RESET: Android resumed with the old context lost), else 0. */
 int p4pc_pad_sdl_take_device_reset(void);

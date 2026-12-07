@@ -113,6 +113,8 @@ typedef struct kt_thread {
     uint32_t attr;
     uint32_t option;
     int32_t wakeup_count;
+    int32_t dt_queued; /* how many of wakeup_count were queued while the thread sat in the delta-time mode's timed flip wait (<= wakeup_count) */
+    int dt_wait;       /* inside p4pc_dt_wait_until */
     int sleeping;
     int suspended;
     int32_t wait_sema;
@@ -1007,6 +1009,8 @@ int32_t func_00421700(void) {
     t = &kt_threads[kt_cur];
     if (t->wakeup_count > 0) {
         t->wakeup_count--;
+        if (t->dt_queued > t->wakeup_count)
+            t->dt_queued = t->wakeup_count;
         return 0;
     }
     t->state = KT_WAIT;
@@ -1028,8 +1032,13 @@ static int32_t kt_wakeup(int32_t id) {
         kt_wake_ra = __builtin_return_address(0);
         kt_wake_intr = kt_in_intr;
         kt_make_ready(t, 0);
-    } else
+    } else {
         t->wakeup_count++;
+        /* A wakeup that finds the thread in the mode's timed flip wait is one the CRI server passes queue every pass (ADXM_WaitVsync is not armed while the
+         * mode is on): p4pc_dt_drop_main_wakeups drops exactly these, never a wakeup queued while the thread was anywhere else. */
+        if (t->dt_wait)
+            t->dt_queued++;
+    }
     return 0;
 }
 
@@ -1119,6 +1128,7 @@ int32_t func_00421730(int32_t id) {
         return -1;
     n = t->wakeup_count;
     t->wakeup_count = 0;
+    t->dt_queued = 0;
     return n;
 }
 
@@ -1132,6 +1142,7 @@ int32_t func_00421740(int32_t id) {
         return -1;
     n = t->wakeup_count;
     t->wakeup_count = 0;
+    t->dt_queued = 0;
     return n;
 }
 
@@ -1475,11 +1486,29 @@ void p4pc_dt_wait_until(uint64_t due_ns) {
     t->sleeping = 0;
     t->wait_sema = 0;
     t->order = ++kt_order;
+    t->dt_wait = 1;
     kt_switch_away();
+    t->dt_wait = 0;
 }
 
 void p4pc_dt_flip(uint64_t due_ns, int tick) {
     kt_flip(due_ns, tick);
+}
+
+/* Drops the wakeups queued while the game thread sat in the mode's timed flip wait, exactly those: a wakeup queued at any other time (a real pending
+ * SleepThread/WakeupThread pair) stays. Returns 1 when it ran on the game thread. */
+int p4pc_dt_drop_main_wakeups(void) {
+    kt_thread *t;
+
+    kt_init();
+    if (kt_cur != KT_MAIN_ID)
+        return 0;
+    t = &kt_threads[KT_MAIN_ID];
+    if (t->dt_queued > t->wakeup_count)
+        t->dt_queued = t->wakeup_count;
+    t->wakeup_count -= t->dt_queued;
+    t->dt_queued = 0;
+    return 1;
 }
 
 static int32_t kt_set_alarm_at(uint64_t due_ns, uint32_t (*handler)(int32_t, void *), void *arg) {

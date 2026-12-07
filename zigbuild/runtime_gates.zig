@@ -282,6 +282,7 @@ const domain_executables = [_]ExternalExe{
     .{ .name = "rofs_open_test" },
     .{ .name = "save_import_test" },
     .{ .name = "sebank_test" },
+    .{ .name = "hsyn_se_test" },
     .{ .name = "sfmpvp_test" },
     .{ .name = "walk_battle_rules_test" },
     .{ .name = "walk_choice_test" },
@@ -1412,7 +1413,7 @@ fn frag100(r: *Registry) void {
     r.props(&.{ "scene_tv_entrance" }, .{ .skip = 77, .labels = &.{ "gl", "scenes" }, .timeout = 1200 });
     r.add("scene_marukyu_seats", &.{ lit("sh"), src("tests/systems_gate.sh"), tf("p4pc"), lit("seats"), lit("3.0") });
     r.props(&.{ "scene_marukyu_seats" }, .{ .skip = 77, .labels = &.{ "gl", "scenes" }, .timeout = 1200 });
-    r.add("scene_near_fog", &.{ lit("sh"), src("tests/event_scene_gate.sh"), tf("p4pc"), lit("near-fog"), lit("4600"), lit("4.15"), lit("card"), lit("save0411_to_near_fog_scene.walk"), lit("0,0,640,200"), lit("3.35") });
+    r.add("scene_near_fog", &.{ lit("sh"), src("tests/event_scene_gate.sh"), tf("p4pc"), lit("near-fog"), lit("4600"), lit("4.15"), lit("card"), lit("save0411_to_near_fog_scene.walk"), lit("0,0,640,200"), lit("3.43") });
     r.props(&.{ "scene_near_fog" }, .{ .skip = 77, .labels = &.{ "gl", "scenes" }, .timeout = 900, .env = &.{ env("P4PC_EVENT_REF", "p4-near-fog-corpus") } });
     r.add("scene_velvet_windows_blurry", &.{ lit("sh"), src("tests/event_scene_gate.sh"), tf("p4pc"), lit("velvet-windows-blurry"), lit("3630"), lit("1.05"), lit("story0415"), lit("save0415_to_river_scene.walk") });
     r.props(&.{ "scene_velvet_windows_blurry" }, .{ .skip = 77, .labels = &.{ "gl", "scenes" }, .timeout = 900 });
@@ -1571,6 +1572,7 @@ fn frag150(r: *Registry) void {
     r.props(&.{ "mixer_virtual_silent", "mixer_virtual_live", "mixer_virtual_live_no_device" }, .{ .timeout = 90 });
     r.add("sebank", &.{ bare("sebank_test") });
     r.props(&.{ "sebank" }, .{ .skip = 77 });
+    r.add("hsyn_se", &.{ bare("hsyn_se_test") });
     r.add("cri_acs", &.{ bare("cri_acs_test") });
     r.add("adx_wav", &.{ bare("adx_wav_test"), bin("adx_wav_test.wav") });
     r.props(&.{ "adx_wav" }, .{ .skip = 77 });

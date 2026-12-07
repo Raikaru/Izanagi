@@ -2,6 +2,7 @@
 #include "golden_ai_knowledge.h"
 #include "p4pc/mod_save.h"
 #include "p4pc/game_table_sources.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 static P4GoldenAiKnowledge state;
@@ -101,7 +102,13 @@ int p4_golden_ai_native_knowledge_test(uint32_t entry,uint32_t element,uint32_t 
     if(!published) return 0;
     if(!value) abort();
     int known;
-    if(p4_golden_ai_knowledge_test(&state,entry,element,&known)) abort();
+    if(p4_golden_ai_knowledge_test(&state,entry,element,&known)) {
+        /* The PS2 reads a bit beyond its saved knowledge bitmap for such a query (the AI condition check asks with the element -1 of a "no element" candidate) and takes whatever
+         * memory holds there (unmeasured); the port answers "not known" (0) (stage-A deviation, logged a few times). */
+        static unsigned logged;
+        if(logged<4) { ++logged; fprintf(stderr,"Golden AI knowledge: entry %u element %u is outside the %u-bit knowledge bitmap: answered not known%c",(unsigned)(entry&65535u),(unsigned)(element&65535u),(unsigned)(P4_GOLDEN_KNOWLEDGE_WORDS*32u),10); }
+        *value=0; return 1;
+    }
     uint32_t bit=(entry&65535u)*8+(element&65535u);
     *value=known?1u<<(bit&31):0; return 1;
 }

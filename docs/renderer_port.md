@@ -26,6 +26,11 @@ material's own RwBlendFunction pair, no alpha test and no depth write. The secon
 (`texCoords[1]`); the atomic vertex carries both sets. The Dojima living room's walls use it for the shared 128x128 wall-shadow texture: without
 the pass every wall is a few levels too bright, and drawing it with the first UV set instead of the second over-darkens them.
 
+A world whose flags have rpWORLDLIGHT and rpWORLDNORMALS (read from the world the camera update is drawing: `RwEngineInstance.curWorld`, 0x008872E0 + 4) is lit by RenderWare, as a lit
+geometry is: the lights flagged rpLIGHTLIGHTWORLD (bit 1; a light flagged for atomics only, like the game's third light, does not touch the world) add to the sectors' prelit colours. A world
+sector's normals are `RpVertexNormal`, three signed bytes (scale 1/128) and a pad byte, not three floats. Shadow Mitsuo's Void Quest colosseum (field 243 room 2) is such a world with mostly black prelit
+colours; it drew as a black void with only the scaffolding until the sectors were lit. The retail-refs scene `boss-mitsuo-arena` holds its brick walls and floor to the retail frame.
+
 Effects that rewrite a geometry's vertices every frame (RpGeometryLock, new vertices, RpGeometryUnlock: the strike's star and rays, 62 atomics) are drawn from the atomic cache, whose key includes the geometry's `lockedSinceLastInst` word. RenderWare clears that word when it instances a geometry; the port's cache entry is the instance, so the word is cleared when the entry takes the vertices and the next lock changes the key. Left set, the first frame's vertices were drawn for ever and the star was never seen. `render_smoke` locks, moves and relocks a geometry and checks the pixels and the cleared word.
 
 The environment-map effect (kind 2) draws the triangles a second time with the environment texture looked up by the camera-space normal, added to the frame
@@ -33,6 +38,15 @@ The environment-map effect (kind 2) draws the triangles a second time with the e
 coefficient is 0.1); what matters is the depth: a material whose first pass fails its alpha test under AFAIL FB_ONLY or RGB_ONLY writes no depth there, and the
 environment pass, which has no alpha test, writes it over every pixel of the triangles. The vinyl umbrella canopies of the rainy mornings (alpha 0x39 under GEQUAL 0x5f,
 RGB_ONLY) are drawn that way, and without the pass the walls drawn after them painted over the canopies. `render_smoke` draws such an atomic and a farther quad after it.
+
+A draw with a vertex closer than the camera's near plane is drawn from a copy of its triangles clipped at that plane (`draw_crosses_camera_plane`, `clip_near_prepare` in
+`src/render/p4gl_atomic.c`), as the retail pipe clips them before the GS sees them: the new vertices take the colour, UVs and fog of the 3D points. The GS interpolates the Gouraud colour and the
+fog byte affinely in screen space, which the atomic shader emulates by scaling both with the clip w and dividing by the interpolated w; that is exact while every vertex is in front of the
+camera, but a vertex behind it has a negative w and the scaled values blow up. The rain mist of the 05/07 morning (a slab from 3900 units in front of the camera to 3300 behind it, vertex
+alpha 0xcb to 0, fog 0.22 to 1) drew a bright band with a hard lower edge across the stone wall before (public issue 19, "the line"; the wall below the edge carried a darker shifted copy of its
+pattern). The draw's bounds (the cache entry's, found at the build) clear most draws without touching their vertices; skinned meshes are left alone; `P4PC_NEARPLANE=0` turns the clipping off for
+comparisons. Im3D and PTank draws (vertices transformed to clip space on the CPU, `p4gl_im3d.c` `near_cut`) are cut the same way: triangle lists, strips and fans with a vertex outside the near plane become cut triangle lists (a sweep of the retail corpus found game Im3D triangles and PTank sprites with one to three vertices behind the camera in the idle, camp-menu and castle scenes). Only the near plane is clipped: the screen sides are not (the GS rasterises the unclipped triangle and the shader's interpolation is exact there). `render_smoke` draws a floor and a
+ceiling quad from 8 units ahead of the eye to 8 behind it and checks the colour of the 3D point at three depths.
 
 GS behavior that matters to output includes alpha and destination-alpha tests,
 colour and depth write masks, blending, indexed texture and palette handling,
@@ -45,6 +59,23 @@ Cameras have a projection type. Most are perspective; the field's shadow camera 
 its x and y are camera-space coordinates over the view window with no divide by depth, and depth is linear between its near and far planes.
 `p4gl_camera_object_matrix` builds the matrix for both, so a draw into the 128x128 shadow texture stays the size the game placed it.
 A perspective matrix there shrinks the player to one texel and the ground shadow disappears.
+
+The GS blends in whole 8-bit steps, Cd + ((Cs - Cd) * A >> 7), and the shift floors a negative difference too; the GL blend rounds. The TV world's mask-weighted feedback (ALPHA_1 0x54: the
+haze, about eighty halo reads of the previous frame, the noise strips and tiles, each weighted by the destination alpha a colour-masked draw wrote just before it) feeds the frame back into
+itself at weights up to 0.94, so the half level each layer's floor leaves out grows by the loop's gain (up to 1 / (1 - 0.94)) into 7 to 13 levels of brightening over the fog (the dream
+corridor, scene_near_fog: retail difference 4.1040 / 3.3839 percent, full frame / upper region). Those Im2D draws are therefore blended in the fragment shader (`p4gl_gsblend.h`,
+`p4gl_im2d.c` `im2d_gs_blend`): the shader reads the destination pixel from the frame buffer where the context has `GL_EXT_shader_framebuffer_fetch` (the colour output is an inout; Mesa's
+llvmpipe and Adreno), else from a copy of the rectangle the draw covers (`p4gl_dest_alpha_snapshot_rect`; the draws are quads and rings of disjoint triangles, so the copy shows what a later
+triangle needs); the result is 3.3174 / 2.6614. `P4PC_GS_BLEND=0` keeps the GL blend (A/B captures). The blend runs in 16-bit integers on the fetch path (`mediump int`: the products fit, and
+all 8,454,144 colour, destination and weight triples agree with the 32-bit formula on an Adreno 650; mediump float and a mediump colour output are not exact and are not used).
+
+Each of a corridor frame's 88 halos is two draws on the same 180x180 pixels, an alpha-only draw of a mask and the frame blended in under it; drawn one by one with the exact blend each reads
+the frame buffer straight after the mask wrote it, which on an Adreno 650 costs an interlock per halo (19.7 ms a frame at 2x on a Galaxy S20+, against 15.0 ms for the GL blend). `im2d_submit`
+therefore recognises the pair and defers it: the halos of a run go into levels so that a halo comes after every earlier halo it overlaps and the halos of one level are disjoint, and a level
+is one instanced draw of a shader that samples the frame raster and the mask and blends exactly (`kHaloFragFetchSource`, or `kHaloFragCopySource` with one copy of the level's rectangle where
+there is no framebuffer fetch); the disjoint noise strips and tiles that follow are merged into one draw each. 24 levels and 207 draws instead of 381, the same pixels (retail 3.3155 / 2.6649,
+`P4PC_HALO_FUSE=0` and `P4PC_QUAD_MERGE=0` draw them one by one), and 13.2 ms a frame: faster than the GL blend. Everything else waits in the batch only until the next draw of any other kind
+(`p4gl_im2d_flush` runs before atomic, Im3D and PTank draws, camera clears, target changes, readbacks and the present).
 
 ## 10. OpenGL ES 3.0 path (one renderer source for Windows, Linux, macOS, Android and iOS)
 

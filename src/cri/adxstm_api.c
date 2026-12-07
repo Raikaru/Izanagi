@@ -123,7 +123,7 @@ int32_t func_004d2d78(const char *name)
 }
 
 /* 0x004d31e8: the signed byte at +2 of an ADXT handle (the input kind) through 0x004d3220, under the lock. */
-extern int32_t func_004d3220(uint8_t *adxt);
+extern int8_t func_004d3220(uint8_t *adxt);
 
 int32_t func_004d31e8(uint8_t *adxt)
 {

@@ -85,7 +85,7 @@ typedef struct Chunk {
 #define RT_NAMES(X) \
     X(GetString) X(GetStringi) X(GetIntegerv) X(GenTextures) X(DeleteTextures) X(BindTexture) X(TexImage2D) X(CopyTexSubImage2D) X(ActiveTexture) \
     X(TexSubImage2D) X(TexParameteri) X(PixelStorei) X(ClearColor) X(Clear) X(Flush) X(Viewport) X(GetError) X(Enable) X(Disable) X(BlendFunc) \
-    X(GenVertexArrays) X(BindVertexArray) X(GenBuffers) X(BindBuffer) X(BufferData) X(EnableVertexAttribArray) X(VertexAttribPointer) \
+    X(GenVertexArrays) X(BindVertexArray) X(GenBuffers) X(BindBuffer) X(BufferData) X(BindBufferBase) X(EnableVertexAttribArray) X(VertexAttribPointer) \
     X(VertexAttribDivisor) X(CreateShader) X(DeleteShader) X(ShaderSource) X(CompileShader) X(GetShaderiv) X(GetShaderInfoLog) X(CreateProgram) \
     X(DeleteProgram) X(AttachShader) X(LinkProgram) X(GetProgramiv) X(UseProgram) X(GetUniformLocation) X(Uniform2f) X(Uniform1i) X(Uniform1f) \
     X(DrawArrays) X(DrawArraysInstanced) X(DrawElements) X(DeleteBuffers) X(DepthFunc) X(DepthMask) X(CullFace) X(BlitFramebuffer) X(FrontFace) \
@@ -124,6 +124,7 @@ static inline float fw(uint64_t w) { uint32_t b = (uint32_t)w; float v; memcpy(&
     X(BlendFunc, (GLenum a0, GLenum a1), (a0, a1), (W(a0), W(a1)), ((GLenum)w[0], (GLenum)w[1])) \
     X(BindVertexArray, (GLuint a0), (a0), (W(a0)), ((GLuint)w[0])) \
     X(BindBuffer, (GLenum a0, GLuint a1), (a0, a1), (W(a0), W(a1)), ((GLenum)w[0], (GLuint)w[1])) \
+    X(BindBufferBase, (GLenum a0, GLuint a1, GLuint a2), (a0, a1, a2), (W(a0), W(a1), W(a2)), ((GLenum)w[0], (GLuint)w[1], (GLuint)w[2])) \
     X(EnableVertexAttribArray, (GLuint a0), (a0), (W(a0)), ((GLuint)w[0])) \
     X(VertexAttribPointer, (GLuint a0, GLint a1, GLenum a2, GLboolean a3, GLsizei a4, const void *a5), (a0, a1, a2, a3, a4, a5), \
       (W(a0), W(a1), W(a2), W(a3), W(a4), W((uintptr_t)a5)), \
@@ -225,6 +226,7 @@ static struct {
     volatile uint64_t rtCpuNs;         /* the render thread's own CPU time so far (P4PC_RENDER_THREAD_STATS; set after every chunk) */
     uint64_t statGameCpu0, statRtCpu0;
     int merge;                         /* P4PC_RT_MERGE: runs of immediate-mode draws are merged (merge_draw_run) */
+    int mergeInst;                     /* on unless P4PC_RT_MERGE_INST=0: also merge consecutive instanced cell-rect draws (DrawArraysInstanced) */
     unsigned long long mergedCalls, mergedRuns; /* driver calls the merging saved, runs merged, since the last statistics line */
     int runDirty, runCause;
     unsigned long long dumpAt;
@@ -1360,15 +1362,16 @@ static const uint8_t *rec_parse(const uint8_t *p, const uint8_t *end, unsigned *
     return *payload + pay;
 }
 
-/* Runs the merged form of the pairs starting at p when there are enough of them; returns where execution goes on (the start of the run's last pair), or NULL to run p normally. */
+/* Runs the merged form of the pairs starting at p when there are enough of them; returns where execution goes on (the start of the run's last pair), or NULL to run p normally.
+ * Handles both unindexed vertex draws (DrawArrays, stride 64 or 40) and, when S.mergeInst is set, instanced cell-rect draws (DrawArraysInstanced GL_TRIANGLE_STRIP 0 4, stride 148). */
 static RT_NOINLINE const uint8_t *merge_draw_run(const uint8_t *p, const uint8_t *end)
 {
-    unsigned count = 0, usage = 0, mode = 0;
+    unsigned count = 0, usage = 0, mode = 0, instanced = 0;
     size_t stride = 0, bytes = 0, vertices = 0;
     const uint8_t *q = p;
 
     while (count < RT_MERGE_MAX_PAIRS) {
-        unsigned op, nw, op2, nw2;
+        unsigned op, nw, op2, nw2, isInst = 0;
         const uint64_t *w, *w2;
         const uint8_t *pay, *pay2, *next, *after;
         uint64_t size, n;
@@ -1379,31 +1382,47 @@ static RT_NOINLINE const uint8_t *merge_draw_run(const uint8_t *p, const uint8_t
             break;
         }
         after = rec_parse(next, end, &op2, &w2, &nw2, &pay2);
-        if (after == NULL || op2 != OP_DrawArrays || nw2 < 3 || w2[1] != 0) {
+        if (after == NULL) {
             break;
         }
         size = w[1];
-        n = w2[2];
-        if (n == 0 || n > 0xFFFFu || size == 0 || size > RT_MERGE_MAX_BYTES || size % n != 0) {
+        if (op2 == OP_DrawArrays && nw2 >= 3 && w2[1] == 0) {
+            n = w2[2];
+            if (n == 0 || n > 0xFFFFu || size == 0 || size > RT_MERGE_MAX_BYTES || size % n != 0) {
+                break;
+            }
+            st = (size_t)(size / n);
+            if (st != 64u && st != 40u) {
+                break;
+            }
+            if (w2[0] != GL_TRIANGLES && !(w2[0] == GL_TRIANGLE_STRIP && n >= 4u && (n & 1u) == 0)) {
+                break;
+            }
+            if (w2[0] == GL_TRIANGLES && n % 3u != 0) {
+                break;
+            }
+        } else if (S.mergeInst && op2 == OP_DrawArraysInstanced && nw2 >= 4 &&
+                   w2[0] == GL_TRIANGLE_STRIP && w2[1] == 0 && w2[2] == 4) {
+            isInst = 1;
+            n = w2[3];
+            if (n == 0 || n > 0xFFFFu || size == 0 || size > RT_MERGE_MAX_BYTES || size % n != 0) {
+                break;
+            }
+            st = (size_t)(size / n);
+            if (st != 148u) { /* sizeof(CellRect): 37 floats */
+                break;
+            }
+        } else {
             break;
         }
-        st = (size_t)(size / n);
-        if (st != 64u && st != 40u) {
+        if (count != 0 && (isInst != instanced || st != stride || (unsigned)w2[0] != mode || (unsigned)w[2] != usage)) {
             break;
         }
-        if (w2[0] != GL_TRIANGLES && !(w2[0] == GL_TRIANGLE_STRIP && n >= 4u && (n & 1u) == 0)) {
-            break;
-        }
-        if (w2[0] == GL_TRIANGLES && n % 3u != 0) {
-            break;
-        }
-        if (count != 0 && (st != stride || (unsigned)w2[0] != mode || (unsigned)w[2] != usage)) {
-            break;
-        }
-        added = (size_t)size + (w2[0] == GL_TRIANGLE_STRIP && count != 0 ? 2u * st : 0u);
+        added = (size_t)size + (!isInst && w2[0] == GL_TRIANGLE_STRIP && count != 0 ? 2u * st : 0u);
         if (bytes + added > RT_MERGE_MAX_BYTES) {
             break;
         }
+        instanced = isInst;
         stride = st;
         mode = (unsigned)w2[0];
         usage = (unsigned)w[2];
@@ -1412,15 +1431,15 @@ static RT_NOINLINE const uint8_t *merge_draw_run(const uint8_t *p, const uint8_t
         sMergePairs[count].count = (uint32_t)n;
         count++;
         bytes += added;
-        vertices += (size_t)n + (mode == GL_TRIANGLE_STRIP && count > 1 ? 2u : 0u);
+        vertices += (size_t)n + (!isInst && mode == GL_TRIANGLE_STRIP && count > 1 ? 2u : 0u);
         q = after;
     }
     if (count < RT_MERGE_MIN_PAIRS) {
         return NULL;
     }
     count--; /* the last pair runs on its own, so the buffer ends up holding its vertices */
-    bytes -= (size_t)sMergePairs[count].count * stride + (mode == GL_TRIANGLE_STRIP ? 2u * stride : 0u);
-    vertices -= (size_t)sMergePairs[count].count + (mode == GL_TRIANGLE_STRIP ? 2u : 0u);
+    bytes -= (size_t)sMergePairs[count].count * stride + (!instanced && mode == GL_TRIANGLE_STRIP ? 2u * stride : 0u);
+    vertices -= (size_t)sMergePairs[count].count + (!instanced && mode == GL_TRIANGLE_STRIP ? 2u : 0u);
     if (sMergeCap < bytes) {
         uint8_t *grown = (uint8_t *)realloc(sMergeBuf, bytes);
 
@@ -1434,7 +1453,7 @@ static RT_NOINLINE const uint8_t *merge_draw_run(const uint8_t *p, const uint8_t
         uint8_t *dst = sMergeBuf;
 
         for (unsigned i = 0; i < count; i++) {
-            if (mode == GL_TRIANGLE_STRIP && i != 0) {
+            if (!instanced && mode == GL_TRIANGLE_STRIP && i != 0) {
                 memcpy(dst, sMergePairs[i - 1].data + ((size_t)sMergePairs[i - 1].count - 1u) * stride, stride);
                 dst += stride;
                 memcpy(dst, sMergePairs[i].data, stride);
@@ -1448,7 +1467,11 @@ static RT_NOINLINE const uint8_t *merge_draw_run(const uint8_t *p, const uint8_t
         fprintf(stderr, "rtdump Merged %u %x %zx %zx%c", count, mode, vertices, stride, 10);
     }
     R.BufferData(GL_ARRAY_BUFFER, (GLsizeiptr)bytes, sMergeBuf, (GLenum)usage);
-    R.DrawArrays((GLenum)mode, 0, (GLsizei)vertices);
+    if (instanced) {
+        R.DrawArraysInstanced((GLenum)mode, 0, 4, (GLsizei)vertices);
+    } else {
+        R.DrawArrays((GLenum)mode, 0, (GLsizei)vertices);
+    }
     S.mergedCalls += 2u * (count + 1u) - 4u; /* the 2*count calls of the merged pairs became two (the last pair still runs its own two) */
     S.mergedRuns++;
     return sMergePairs[count].start;
@@ -1712,6 +1735,7 @@ static RT_NOINLINE int start_common(void)
     S.depth = depth != NULL && depth[0] >= '1' && depth[0] <= '4' ? (unsigned)(depth[0] - '0') : 1u;
     S.stats = env_is("P4PC_RENDER_THREAD_STATS", '1');
     S.merge = !env_is("P4PC_RT_MERGE", '0');
+    S.mergeInst = !env_is("P4PC_RT_MERGE_INST", '0');
     {
         const char *d = SDL_getenv("P4PC_RT_DUMP_FRAME"); /* the records of that frame, printed as they run (a diagnostic of the stream, not of the game) */
 

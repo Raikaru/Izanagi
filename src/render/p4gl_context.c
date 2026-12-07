@@ -7,6 +7,7 @@
 
 #include <SDL3/SDL.h>
 
+#include "p4pc/dt.h"
 #include "../platform/config/p4cfg.h"
 #include "../platform/pad/pad_sdl.h"
 #include "p4pc/os.h"
@@ -72,6 +73,14 @@ static float displayRefresh(SDL_Window *window)
     return mode != NULL ? mode->refresh_rate : 0.0f;
 }
 
+static int sSwapWaits; /* the last setSwapInterval left the swap waiting for the display's blank */
+
+/* The delta-time mode (include/p4pc/dt.h) needs the rate a swap completes at: the refresh rate while the swap waits for the blank, 0 otherwise. */
+static void publishSwapHz(void)
+{
+    p4_dt_swap_hz = sSwapWaits ? p4pc_pad_sdl_display_refresh() : 0.0f;
+}
+
 static void setSwapInterval(void)
 {
     /* Vsync is best effort: some hosts refuse it, and the game does not depend on it: its 60 Hz tick is the host clock's, not the display's
@@ -99,6 +108,8 @@ static void setSwapInterval(void)
     } else {
         p4gl_win_set_swap_interval(on);
     }
+    sSwapWaits = on;
+    publishSwapHz();
 }
 
 static void fitRect(int ww, int wh, int fit, GLint *dx, GLint *dy, GLint *dw, GLint *dh);
@@ -290,6 +301,36 @@ static void registerMovieFitSetting(void)
         registered = p4_settings_register(&entry) == 0;
 }
 
+/* The Config row HUD filter (video.hud_filter): how the interface is drawn above the native sample grid. It applies at once (the next draw reads the cached policy again). The row is
+ * for a player: a test or harness run has no row (its menu pictures stay as the gates pin them) unless the setting is named, by P4PC_HUD_FILTER or a file. */
+static void hudFilterFormat(char *out, size_t size, void *unused)
+{
+    static const char *const names[] = {"pixel", "smooth", "sharp"};
+    (void)unused;
+    p4pc_ee_snprintf(out, size, "%s", names[p4cfg_video()->hudFilter]);
+}
+
+static void hudFilterAdjust(int direction, void *unused)
+{
+    static const char *const names[] = {"pixel", "smooth", "sharp"};
+    int mode = p4cfg_video()->hudFilter;
+    (void)unused;
+    mode = (mode + (direction < 0 ? 2 : 1)) % 3;
+    if (p4cfg_set_str("video.hud_filter", names[mode]) != 0)
+        p4_settings_message("Could not save HUD filter setting");
+}
+
+static void registerHudFilterSetting(void)
+{
+    static int registered;
+    static const P4SettingsEntry entry = {
+        .label = "HUD filter", .format = hudFilterFormat, .adjust = hudFilterAdjust,
+        .key = "video.hud_filter", .description = "Menus and text above 640x448: pixel, smooth or sharp."
+    };
+    if (!registered && (p4cfg_player_run() || p4cfg_get("video.hud_filter") != NULL))
+        registered = p4_settings_register(&entry) == 0;
+}
+
 extern int p4_battle_sim_renderless;
 extern int p4_battle_sim_graphics_open(void);
 
@@ -388,6 +429,7 @@ int p4gl_context_open(void)
     }
     registerAspectSetting();
     registerMovieFitSetting();
+    registerHudFilterSetting();
     p4gl_frame_rasters_open();
     registerResolutionSetting();
     p4pc_pad_set_settings_hooks(p4_settings_event, p4_settings_model_capturing, p4_settings_active, p4_settings_pad);
@@ -1109,6 +1151,8 @@ int p4gl_context_apply_settings(void)
 
 void p4gl_context_present(void)
 {
+    static unsigned hzTick;
+
     if (p4_battle_sim_renderless) {
         p4_settings_native_frame_end();
         p4pc_fpu_check("the no-device frame boundary");
@@ -1116,6 +1160,8 @@ void p4gl_context_present(void)
     }
     SDL_Window *window = p4pc_pad_sdl_window();
 
+    if ((++hzTick & 63u) == 0 && sSwapWaits)
+        publishSwapHz(); /* the display may have switched its mode (Android: the frame rate hint, the user's motion smoothness) */
     if (sContext != NULL && window != NULL) {
         const uint64_t t0 = p4_os_now_ns();
         static uint64_t swapNs, presentNs;
@@ -1138,6 +1184,7 @@ void p4gl_context_present(void)
         if (p4pc_pad_sdl_take_device_reset()) {
             context_recover(1); /* SDL made a new context for the resumed window */
         }
+        p4gl_im2d_flush();
         p4pc_fpu_check("the frame's game and GL calls");
         p4gl_frame_rasters_present();
         frame = ++sPresented;

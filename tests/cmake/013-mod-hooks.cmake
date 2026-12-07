@@ -54,6 +54,7 @@ set_tests_properties(battle_menu_observers PROPERTIES SKIP_RETURN_CODE 77)
 # authorizers, with hand-built descriptors and the retail DatUnit records.
 add_executable(battle_defeat_test battle_defeat_test.c ${P4_GUEST_TEST_SRC}
   "${CMAKE_SOURCE_DIR}/src/platform/mods/battle_defeat.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_flags.c"
   "${CMAKE_SOURCE_DIR}/src/platform/mods/authorize.c"
   "${CMAKE_SOURCE_DIR}/src/platform/mods/hooks.c"
   "${CMAKE_SOURCE_DIR}/src/platform/mods/events.c"

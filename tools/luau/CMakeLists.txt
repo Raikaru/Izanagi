@@ -211,6 +211,21 @@ function(p4_luau_profile suffix)
       WINEDEBUG=-all "WINEPREFIX=${CMAKE_BINARY_DIR}/tests/wine64prefix")
     p4_wine_scale_timeouts(mod_randomizer_engine${suffix})
   endif()
+  # The QoL mod's expanded skill descriptions: its own generator, cut out of main.luau, in the real VM over
+  # a synthetic skill table; not a gameplay witness.
+  add_test(NAME mod_qol_descriptions${suffix} COMMAND "${Python3_EXECUTABLE}"
+    "${P4_LUAU_ROOT}/tests/mod_qol_descriptions_test.py" -- ${emulator} "$<TARGET_FILE:luau_script_runner${suffix}>")
+  set_tests_properties(mod_qol_descriptions${suffix} PROPERTIES LABELS "host" TIMEOUT 120
+    ENVIRONMENT "P4PC_INPUT=script;P4PC_MODS=0;P4PC_PACKS=0")
+  if(suffix STREQUAL "64")
+    set_property(TEST mod_qol_descriptions${suffix} APPEND PROPERTY LABELS port64)
+  elseif(suffix STREQUAL "64w")
+    set_tests_properties(mod_qol_descriptions${suffix} PROPERTIES LABELS "host;port64win"
+      FIXTURES_REQUIRED wine64_ready)
+    set_property(TEST mod_qol_descriptions${suffix} APPEND PROPERTY ENVIRONMENT
+      WINEDEBUG=-all "WINEPREFIX=${CMAKE_BINARY_DIR}/tests/wine64prefix")
+    p4_wine_scale_timeouts(mod_qol_descriptions${suffix})
+  endif()
   # Hard mode's run lifecycle (save block reset/load, Camp badge), its
   # window-boss weakness rule and its one-way step-down and in-place boss retry
   # (the p4.battle.defeat handler) in the real VM over a synthetic p4 provider;

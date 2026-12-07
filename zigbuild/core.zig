@@ -768,10 +768,8 @@ fn platformFlags(c: *Ctx) void {
                 c.target_flags = &.{ "--target=i386-linux-gnu", "-m32", "-DP4_PC=1", "-mfpmath=sse", "-msse2", "-ffp-contract=off", "-D_FILE_OFFSET_BITS=64" };
                 c.target_link_flags = &.{ "--target=i386-linux-gnu", "-m32", "-no-pie" };
             } else {
-                // an AArch64 build directory builds only the 64-bit targets
-                c.default_triple = "aarch64-linux-gnu";
-                c.target_flags = &.{ "-DP4_PC=1", "-ffp-contract=off", "-D_FILE_OFFSET_BITS=64" };
-                c.target_link_flags = &.{};
+                // Linux AArch64 (glibc) is not a target (owner decision 2026-11-23; cmake/sources/080-port64-profile.cmake refuses it too)
+                fatal("Linux AArch64 (glibc) is not a supported target; build for Android arm64 (-Dplatform=android) or use an x86_64 host", .{});
             }
         },
     }
@@ -922,7 +920,7 @@ const p4port_sources_head = [_][]const u8{
     // 140-sound
     "src/platform/sound/ps2_sndcom.c",             "src/platform/sound/p4snd_mixer.c",           "src/platform/sound/p4snd_reverb.c",
     "src/platform/sound/axrna.c",                  "src/platform/sound/sdr.c",                   "src/platform/sound/sdr_mem.c",
-    "src/platform/sound/spu_pitch.c",              "src/platform/sound/hd_bank.c",               "src/platform/sound/vag.c",
+    "src/platform/sound/spu_pitch.c",              "src/platform/sound/hsyn_se.c",               "src/platform/sound/hd_bank.c",               "src/platform/sound/vag.c",
     "src/platform/sound/movie_audio.c",
 };
 /// 150-renderware (P4_PORT_RW_SRCS): a selected RenderWare clean subsystem retires the ones its port_sources name.
@@ -1087,7 +1085,7 @@ const tables_tools = [_][]const u8{
     "config/port_owned.txt",            "config/native_names.txt",            "config/unbound_natives.txt", "include/p4pc/libc_rename.h",
     "config/call_traps.txt",            "config/retail_fnptr_words.txt",
 };
-const port64_tools = [_][]const u8{ "tools/port64/unit64.py", "tools/port64/gptr_rewrite.py" };
+const port64_tools = [_][]const u8{ "tools/port64/unit64.py", "tools/port64/gptr_rewrite.py", "config/printf_family.txt" };
 
 /// Whether the selected RenderWare clean subsystems retire this port transcription (rw_clean.json port_sources, 150/290).
 fn rwCleanDropped(c: *Ctx, rel: []const u8) bool {
@@ -1529,13 +1527,7 @@ fn p4portModel(c: *Ctx) PortModel {
         m.x64_env = c.a.dupe([2][]const u8, &.{.{ "P4_PORT64_TARGET", joinWords(c, m.x64_target_flags) }}) catch @panic("OOM");
         m.census_baseline = c.src(c.fmt("config/port64macos_{s}_census.txt", .{@tagName(o.arch)}));
     } else if (o.arch == .aarch64) {
-        m.x64_triple = "aarch64-linux-gnu";
-        m.x64_target_flags = &.{ "--target=aarch64-linux-gnu", "-fsigned-char", "-ffp-contract=off" };
-        m.x64_extra = &.{"-mno-outline-atomics"};
-        m.x64_link = &.{ "--target=aarch64-linux-gnu", "-no-pie" };
-        m.x64_gen_tools = c.strs(&.{ "--arm64", "--nm", o.llvm_nm, "--objdump", o.llvm_objdump });
-        m.x64_env = c.a.dupe([2][]const u8, &.{.{ "P4_PORT64_TARGET", joinWords(c, m.x64_target_flags) }}) catch @panic("OOM");
-        m.census_baseline = c.src("config/port64a64_census.txt");
+        fatal("Linux AArch64 (glibc) is not a supported target (its census and qemu lanes are retired); build for Android arm64 or use an x86_64 host", .{});
     } else {
         m.x64_triple = "x86_64-linux-gnu";
         m.x64_target_flags = &.{ "--target=x86_64-linux-gnu", "-m64" };
@@ -2093,7 +2085,7 @@ fn i386Graph(c: *Ctx, m: PortModel, ad: ?Adapters) void {
         .system_includes = c.global_system_includes,
         .flags = c.list(&.{ decomp_flags, u.flags }),
         .launcher = launcher.items,
-        .launcher_inputs = &.{ "tools/ee_float_cc.py", "tools/port64/printf_rewrite.py", "tools/port64/gptr_rewrite.py" },
+        .launcher_inputs = &.{ "tools/ee_float_cc.py", "tools/port64/printf_rewrite.py", "tools/port64/gptr_rewrite.py", "config/printf_family.txt" },
         .after = &.{&c.mirror.step},
     })) catch @panic("OOM");
     const port = portObjects(c, .i386, m, objs);
@@ -2437,7 +2429,7 @@ fn port64Graph(c: *Ctx, m: PortModel, ad64: ?Adapters, ad64w: ?Adapters) void {
     c.useCompiler(merge_run);
     merge_run.step.dependOn(&abi_set.stage.step);
     for (abi_cached.items) |a| merge_run.addFileInput(a);
-    c.inputs(merge_run, &.{ "tools/port64/unit64.py", "tools/port64/gptr_rewrite.py", "tools/mipsdiff/sigs.txt", "tools/gen_port.py", "config/native_names.txt" });
+    c.inputs(merge_run, &.{ "tools/port64/unit64.py", "tools/port64/gptr_rewrite.py", "tools/mipsdiff/sigs.txt", "tools/gen_port.py", "config/native_names.txt", "config/printf_family.txt" });
     c.absInputs(merge_run, &.{ c.join(&.{ c.gen, "units.txt" }), c.join(&.{ g64, "abi-files.txt" }) });
     c.absInputs(merge_run, &.{ c.join(&.{ c.o.decomp, "config/symbol_addrs.txt" }), c.join(&.{ c.o.decomp, "config/symbol_data_addrs.txt" }), c.join(&.{ c.o.decomp, "config/symbols_recovered.txt" }) });
     const merge = generatedFile(c, merge_run, abi_json, merged);
@@ -3360,7 +3352,7 @@ fn compileTarget(c: *Ctx, set: *Set, model: Model, t: CompileTarget) []const Obj
             .launcher_inputs = switch (t.launcher) {
                 .none => &.{},
                 .ee_float => &.{"tools/ee_float_cc.py"},
-                .printf => &.{ "tools/ee_float_cc.py", "tools/port64/printf_rewrite.py", "tools/port64/gptr_rewrite.py" },
+                .printf => &.{ "tools/ee_float_cc.py", "tools/port64/printf_rewrite.py", "tools/port64/gptr_rewrite.py", "config/printf_family.txt" },
             },
             .after = after.items,
             .file_inputs = inputs.items,

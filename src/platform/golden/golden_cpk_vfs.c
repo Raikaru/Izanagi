@@ -356,6 +356,19 @@ static const char *transparent_tmx(const char *key)
     static const char *const names[] = {DEBUG_ATLAS_NAME, "BATTLE/PANEL/CORSOL_08.TMX"};
     for (size_t i = 0; i < sizeof names / sizeof names[0]; ++i)
         if (upper_equals(key, names[i])) return names[i];
+    {   /* the camp menu's and the community events' character and card art: CAMP/BUSTUP/<name>.TMX, CAMP/COMMU/CARD|BUSTUP/<name>.TMX, CARD/ARCANA|MISC|PERSONA/<name>.TMX, BUSTUP/<name>.TMX (Golden's c_cha01a.tmx, commu/card/c_cardNN.tmx ... are other names and sizes); a transparent texture
+         * (labelled stage-A deviation: the portraits and cards draw nothing; a missing file made a community event retry its load every frame) */
+        static const char *const prefixes[] = {"CAMP/BUSTUP/", "CAMP/COMMU/CARD/", "CAMP/COMMU/BUSTUP/", "CARD/ARCANA/", "CARD/MISC/", "CARD/PERSONA/", "BUSTUP/"};
+        size_t n = strlen(key);
+        for (size_t p = 0; p < sizeof prefixes / sizeof prefixes[0]; ++p) {
+            size_t len = strlen(prefixes[p]);
+            if (n > len + 4 && upper_equals(key + n - 4, ".TMX") && !strchr(key + len, '/')) {
+                size_t i = 0;
+                while (i < len && (key[i] >= 'a' && key[i] <= 'z' ? key[i] - 32 : key[i]) == prefixes[p][i]) ++i;
+                if (i == len) return key;
+            }
+        }
+    }
     return NULL;
 }
 static void debug_atlas_bytes(unsigned char *bytes)
@@ -375,7 +388,7 @@ static void debug_atlas_bytes(unsigned char *bytes)
  * the effect init reads (golden_effpack.c, effect-pack-golden-vs-ps2.md); Z0.TMX is the same texture byte for byte. */
 typedef enum { ROUTE_NONE = 0, ROUTE_EFFPACK, ROUTE_AS_IS, ROUTE_CMM, ROUTE_ICON, ROUTE_FNT, ROUTE_DATMSG, ROUTE_PANEL, ROUTE_PANEL_OP,
                 ROUTE_PSMODEL, ROUTE_ITEMTBL, ROUTE_COMMUNITY, ROUTE_FISHING, ROUTE_FILTER, ROUTE_BTLEFF,
-                ROUTE_TITLE, ROUTE_FLD_SMAP, ROUTE_FLD_EFFECT, ROUTE_LMAP, ROUTE_COMUTBL, ROUTE_ENEMY, ROUTE_DUNGEON, ROUTE_SPR_PASS, ROUTE_FIELD_P00, ROUTE_FIELD_P01, ROUTE_PM, ROUTE_MAP_PASS, ROUTE_TRAEST, ROUTE_PAC, ROUTE_SKILL_SE } Route;
+                ROUTE_TITLE, ROUTE_FLD_SMAP, ROUTE_FLD_EFFECT, ROUTE_LMAP, ROUTE_COMUTBL, ROUTE_ENEMY, ROUTE_DUNGEON, ROUTE_SPR_PASS, ROUTE_FIELD_P00, ROUTE_FIELD_P01, ROUTE_PM, ROUTE_MAP_PASS, ROUTE_TRAEST, ROUTE_PAC, ROUTE_SKILL_SE, ROUTE_BR_MSG, ROUTE_RESULT_W, ROUTE_RESULT_S, ROUTE_SHUFFLE, ROUTE_SF_TIME00, ROUTE_PSC_BASIC, ROUTE_CARD } Route;
 /* True when an archive of the install holds `key` (the pack names of the field route). */
 static int arc_exists(const char *key)
 {
@@ -409,6 +422,48 @@ static void field_arc_for_ps2(unsigned major, unsigned minor, char *out, size_t 
 static unsigned route_major, route_minor;
 static int route_pm_kind;
 static char route_name[64];
+static int upper_equals_n(const char *s, const char *upper, size_t n)
+{
+    for (size_t i = 0; i < n; ++i) if ((s[i] >= 'a' && s[i] <= 'z' ? s[i] - 32 : s[i]) != upper[i]) return 0;
+    return 1;
+}
+/* Shuffle Time card faces (route_card_params): source rectangle in the Golden texture, the PS2 canvas and the rectangle the card fills in it. */
+static struct { int src[4]; unsigned dw, dh; int dst[4]; } route_card;
+static char route_card_key[64];
+/* CARD/PERSONA/I_PRCnnn.TMX <- card/persona/i_prcnnn.tmx (512 x 512 RGBA32 -> 256 x 256), CARD/ARCANA/SHA_CARDnn.TMX <- card/arcana/c_cardnn.tmx and CARD/MISC/URA_C00.TMX <- c_card_ura.tmx (the card in 350 x 496 of 512 x 512
+ * -> 127 x 163 of 128 x 256), CARD/MISC/W_C00|W_C01.TMX <- card/misc/w_c00|w_c01.tmx (measured on the silhouettes of the PS2 and Golden files). Returns 0 when `key` is not one of them. */
+static Route card_route(const char *key, const char **golden)
+{
+    static const int arcana[4] = {6, 6, 356, 502}, arcana_dst[4] = {0, 2, 127, 165};
+    char name[24];
+    size_t n = strlen(key);
+    unsigned i = 0;
+    if (n < 16 || n > 40 || !upper_equals(key + n - 4, ".TMX")) return ROUTE_NONE;
+    const char *file = strrchr(key, '/');
+    if (!file) return ROUTE_NONE;
+    ++file;
+    for (; file[i] && i < sizeof name - 1; ++i) name[i] = (char)(file[i] >= 'A' && file[i] <= 'Z' ? file[i] + 32 : file[i]);
+    name[i] = 0;
+    route_card.dw = 128; route_card.dh = 256;
+    memcpy(route_card.src, arcana, sizeof arcana); memcpy(route_card.dst, arcana_dst, sizeof arcana_dst);
+    if (upper_equals_n(key, "CARD/PERSONA/", 13) && !strncmp(name, "i_prc", 5) && strlen(name) == 12) {
+        snprintf(route_card_key, sizeof route_card_key, "card/persona/%s", name);
+        route_card.dw = route_card.dh = 256;
+        route_card.src[0] = route_card.src[1] = 0; route_card.src[2] = route_card.src[3] = 512;
+        route_card.dst[0] = route_card.dst[1] = 0; route_card.dst[2] = route_card.dst[3] = 256;
+    } else if (upper_equals_n(key, "CARD/ARCANA/", 12) && !strncmp(name, "sha_card", 8) && strlen(name) == 12) {
+        /* ids 00..14 and 16 are the same card in both games; the PS2's 0x15 (XXI, the cream oval) is Golden's 0x17 (Golden's 0x15 is the gold-framed XX variant) */
+        if (name[8] == '1' && name[9] == '5') snprintf(route_card_key, sizeof route_card_key, "card/arcana/c_card17.tmx");
+        else snprintf(route_card_key, sizeof route_card_key, "card/arcana/c_card%c%c.tmx", name[8], name[9]);
+    } else if (upper_equals(key, "CARD/MISC/URA_C00.TMX")) {
+        snprintf(route_card_key, sizeof route_card_key, "card/arcana/c_card_ura.tmx");
+    } else if (upper_equals(key, "CARD/MISC/W_C00.TMX") || upper_equals(key, "CARD/MISC/W_C01.TMX")) {
+        snprintf(route_card_key, sizeof route_card_key, "card/misc/%s", name);
+        route_card.src[0] = route_card.src[1] = 2; route_card.src[2] = 510; route_card.src[3] = name[4] == '0' ? 510 : 670;
+    } else return ROUTE_NONE;
+    *golden = route_card_key;
+    return ROUTE_CARD;
+}
 static Route effect_route(const char *key, const char **golden)
 {
     if (upper_equals(key, "EFFECT/EFFPACK.BIN")) { *golden = "init_free.bin/system/effect/effpack.bin"; return ROUTE_EFFPACK; }
@@ -441,6 +496,31 @@ static Route effect_route(const char *key, const char **golden)
     /* FIELD/BASE.RMD: the field base model the field data task builds from memory (k_fldData); Golden's own field/base.AMD is served
      * as is and the memory-pair seam (golden_model_game.c) recognizes the identical bytes and builds the native model. */
     if (upper_equals(key, "FIELD/BASE.RMD")) { *golden = "init_free.bin/field/base.AMD"; return ROUTE_AS_IS; }
+    /* FACILITY/MES/FCL_DIALOG_MSG.BMD (the facility dialog bank the 04/17 event loads, 14 records in the PS2): Golden keeps no such file; its market bank msg_market.bmd (the shop dialogue) is served in its place, as it is
+     * (labelled stage-A deviation: the lines are the market's, not the PS2 dialog bank's; a missing file made the load retry every frame). */
+    if (upper_equals(key, "FACILITY/MES/FCL_DIALOG_MSG.BMD")) { *golden = "facility/market.arc/msg_market.bmd"; return ROUTE_AS_IS; }
+    /* MODEL/WEAPON/WP<hhh>_R.RMD and _L.RMD (the right and left hand weapon models of a dual-wield character such as Yosuke or Chie: the PS2 opens them by these names through its own format strings):
+     * Golden's model/weapon/wp<HHH>_R.AMD and _L.AMD are served as they are (the memory seam builds the native model from the identical bytes). */
+    if (strlen(key) == 24 && upper_equals_n(key, "MODEL/WEAPON/WP", 15) && key[18] == '_' && (key[19] == 'R' || key[19] == 'L' || key[19] == 'r' || key[19] == 'l') && upper_equals(key + 20, ".RMD")) {
+        static char weapon_key[40];
+        int hex = 1;
+        for (int i = 15; i < 18; ++i) if (!((key[i] >= '0' && key[i] <= '9') || (key[i] >= 'A' && key[i] <= 'F') || (key[i] >= 'a' && key[i] <= 'f'))) hex = 0;
+        if (hex) {
+            snprintf(weapon_key, sizeof weapon_key, "model/weapon/wp%c%c%c_%c.AMD", key[15] >= 'a' ? key[15] - 32 : key[15], key[16] >= 'a' ? key[16] - 32 : key[16], key[17] >= 'a' ? key[17] - 32 : key[17], key[19] >= 'a' ? key[19] - 32 : key[19]);
+            *golden = weapon_key; return ROUTE_AS_IS;
+        }
+    }
+    /* MODEL/PERSONA/PS<hhh>.AMD: a persona's battle/summon model, asked for by the Golden model name (golden_model_game.c, PS2 types 3 and 11); Golden's own model/persona/ps<HHH>.AMD is served
+     * as is and the memory-pair seam builds the native model from the identical bytes (the PS2 volume has no \MODEL\PERSONA\ directory: overrides/00455230.c selects it in Golden mode). */
+    if (strlen(key) == 23 && !strncmp(key, "MODEL/PERSONA/PS", 16) && upper_equals(key + 19, ".AMD")) {
+        static char persona_key[40];
+        int hex = 1;
+        for (int i = 16; i < 19; ++i) if (!((key[i] >= '0' && key[i] <= '9') || (key[i] >= 'A' && key[i] <= 'F') || (key[i] >= 'a' && key[i] <= 'f'))) hex = 0;
+        if (hex) {
+            snprintf(persona_key, sizeof persona_key, "model/persona/ps%c%c%c.AMD", key[16] >= 'a' ? key[16] - 32 : key[16], key[17] >= 'a' ? key[17] - 32 : key[17], key[18] >= 'a' ? key[18] - 32 : key[18]);
+            *golden = persona_key; return ROUTE_AS_IS;
+        }
+    }
     /* The third wave (fld-data-task, title-bin, minimap-spr, boot-chain-survey-b10 specs). */
     if (upper_equals(key, "TITLE/TITLE.BIN")) { *golden = "title/title.bin"; return ROUTE_TITLE; }
     if (upper_equals(key, "FIELD/FLD_SMAP.BIN")) { *golden = "init_free.bin/field/fld_smap.bin"; return ROUTE_FLD_SMAP; }
@@ -462,6 +542,13 @@ static Route effect_route(const char *key, const char **golden)
     /* The field and support scripts are init_free.bin members (the field script family; BF compatibility scan applies as for every script). */
     if (upper_equals(key, "FIELD/SCRIPT/FIELD.BF")) { *golden = "init_free.bin/field/script/field.bf"; return ROUTE_AS_IS; }
     if (upper_equals(key, "FIELD/SCRIPT/SUPPORT.BF")) { *golden = "init_free.bin/field/script/support.bf"; return ROUTE_AS_IS; }
+    if (upper_equals(key, "BATTLE/RESULT/BR_MSG.BIN")) { *golden = "battle/result/simple_w.arc"; return ROUTE_BR_MSG; }
+    if (upper_equals(key, "BATTLE/RESULT/SIMPLE_W.BIN")) { *golden = "battle/result/simple_w.arc"; return ROUTE_RESULT_W; }
+    if (upper_equals(key, "BATTLE/RESULT/SIMPLE_S.BIN")) { *golden = "battle/result/simple_s.arc"; return ROUTE_RESULT_S; }
+    /* Shuffle Time (shuffle-time-golden-vs-ps2.md): Golden has one battle/result/shuffle.arc for both seasons; the title sprite pack is generated; the card table is Golden's card/psc_basic.bin. */
+    if (upper_equals(key, "BATTLE/RESULT/SHUFFLE_W.BIN") || upper_equals(key, "BATTLE/RESULT/SHUFFLE_S.BIN")) { *golden = "battle/result/shuffle.arc"; return ROUTE_SHUFFLE; }
+    if (upper_equals(key, "BATTLE/RESULT/SF_TIME00.SPR")) { *golden = "battle/result/shuffle.arc"; return ROUTE_SF_TIME00; }
+    if (upper_equals(key, "CARD/PSC_BASIC.BIN")) { *golden = "card/psc_basic.bin"; return ROUTE_PSC_BASIC; }
     if (upper_equals(key, "FIELD/FILTER.FLD")) { *golden = "init_free.bin/field/FILTER.FLD"; return ROUTE_FILTER; }
     /* The PS2 movie table names movies Golden does not have (movies-golden-vs-ps2.md): the PS2's second opening P4CTOP2 plays Golden's only other opening P4CTOP3, and the
      * staff roll P4SR plays Golden's P4CT042; the English variants follow. Same-name movies (P4CTOP1, P4CT0nn) need no route: the movie player asks by name. */
@@ -728,6 +815,33 @@ static int route_convert(GoldenVfs *vfs, Route route, OpenFile *file)
         pack = calloc(1, 768); pack_size = 768;
         if (!pack) return -1;
         break; }
+    case ROUTE_BR_MSG: what = "result message banks"; refused = p4_golden_br_msg_to_ps2(file->data, file->size, &pack, &pack_size, reason, sizeof reason); break;
+    case ROUTE_RESULT_W:
+    case ROUTE_RESULT_S:
+        what = "victory result sprites";
+        refused = p4_golden_result_simple_to_ps2(file->data, file->size, route == ROUTE_RESULT_S, &pack, &pack_size, reason, sizeof reason);
+        if (!refused) fprintf(stderr, "Golden VFS: %s: Golden result art resampled into the PS2 sprite packs (labelled stage-A deviation: the PENALTY text halves and the fill quads are not Golden's)%c", route == ROUTE_RESULT_S ? "SIMPLE_S.BIN" : "SIMPLE_W.BIN", 10);
+        break;
+    case ROUTE_SHUFFLE: {
+        unsigned empty = 0;
+        what = "Shuffle Time archive";
+        refused = p4_golden_shuffle_to_ps2(file->data, file->size, &pack, &pack_size, &empty, reason, sizeof reason);
+        if (!refused) fprintf(stderr, "Golden VFS: BATTLE/RESULT/SHUFFLE_[WS].BIN: Golden's shuffle.arc in the PS2 archive shape (%u effect(s) empty; labelled stage-A deviation: the sprite packs carry the PS2 tables on transparent textures)%c", empty, 10);
+        break; }
+    case ROUTE_SF_TIME00:
+        what = "Shuffle Time title sprite";
+        refused = p4_golden_sf_time00_to_ps2(&pack, &pack_size);
+        if (refused) snprintf(reason, sizeof reason, "out of memory");
+        else fprintf(stderr, "Golden VFS: BATTLE/RESULT/SF_TIME00.SPR: generated transparent title sprite pack (labelled stage-A deviation: Golden has no counterpart)%c", 10);
+        break;
+    case ROUTE_CARD:
+        what = "card face";
+        refused = p4_golden_card_to_ps2(file->data, file->size, route_card.src, route_card.dw, route_card.dh, route_card.dst, &pack, &pack_size, reason, sizeof reason);
+        break;
+    case ROUTE_PSC_BASIC:
+        what = "card table";
+        refused = p4_golden_psc_basic_to_ps2(file->data, file->size, &pack, &pack_size, reason, sizeof reason);
+        break;
     case ROUTE_PAC: what = "model pack"; refused = p4_golden_pac_to_ps2(file->data, file->size, &pack, &pack_size, reason, sizeof reason); break;
     case ROUTE_FLD_EFFECT: what = "field effect archive"; refused = p4_golden_fld_effect_to_ps2(file->data, file->size, &pack, &pack_size, reason, sizeof reason); break;
     case ROUTE_LMAP: what = "area map sprites"; refused = p4_golden_lmap_area_to_ps2(file->data, file->size, &pack, &pack_size, reason, sizeof reason); break;
@@ -799,7 +913,10 @@ static const AfsPartition afs_partitions[] = {
     {"SOUND/BTLMEM.AFS", "btlmem.awb", 1372}, {"SOUND/BTLHLP_R.AFS", "btlhlp_r.awb", 644}, {"SOUND/BTLHLP_K.AFS", "btlhlp_k.awb", 445},
     /* the field voice bank: the first 374 waves (wave id == member index, English bank); the field task hands ADXF an area for 381 members, so the member
      * count is mandatory (v490001-afs-golden-vs-ps2.md) */
-    {"SOUND/V490001.AFS", "v490001.awb", 374}};
+    {"SOUND/V490001.AFS", "v490001.awb", 374},
+    /* SOUND/COMMU.AFS (the community / Social Link voices): Golden has no such bank (its community voices are cue-sheet waves of other names); a partition of 1024 members that are all the silent ADX
+     * (labelled stage-A deviation: community voice lines are silent). The member count is a bound, not the PS2's (not measured). */
+    {"SOUND/COMMU.AFS", "", 1024}};
 /* The field/event voice partitions DATA/SOUND/Vnnnnnn.AFS (357 on the PS2 volume, nnnnnn = event number and part) are served the same way from
  * sound/adx2/[en/]vnnnnnn.awb: measured on the PS2 volume and the installed Golden data, member i is wave i (the same lines in the same order; Golden's
  * re-recorded takes differ in length only) and the Golden bank has at least as many waves as the PS2 file has members. Each row is {nnnnnn, the PS2 member
@@ -986,23 +1103,24 @@ static int open_afs(GoldenVfs *vfs, void *user, const AfsPartition *partition, c
     unsigned char *awb = NULL, *afs = NULL;
     size_t awb_size = 0, afs_size = 0;
     snprintf(path, sizeof path, "sound/adx2/%s%s", voice_japanese() ? "" : "en/", partition->awb);
-    int found = read_awb(vfs, path, &awb, &awb_size);
-    if (found == 1 && partition->members == 1) {
+    int found = partition->awb[0] ? read_awb(vfs, path, &awb, &awb_size) : 1;
+    if (found == 1 && (partition->members == 1 || !partition->awb[0])) {
         /* The PS2 partition V220001 has ONE member and Golden has no bank for it (field-object-metadata-golden-vs-ps2.md section 5): a one-member partition whose
          * member is the silent ADX (labelled stage-A deviation: that event's single voice line is silent). The other absent banks are never requested. */
         size_t adx_size = 0;
         uint8_t *adx = p4_golden_silent_adx(&adx_size);
         if (!adx) return -1;
-        size_t first = AFS_SECTOR, total = first + (adx_size + AFS_SECTOR - 1) / AFS_SECTOR * AFS_SECTOR;
+        size_t first = (8 + 8 * (size_t)partition->members + AFS_SECTOR - 1) / AFS_SECTOR * AFS_SECTOR, total = first + (adx_size + AFS_SECTOR - 1) / AFS_SECTOR * AFS_SECTOR;
         unsigned char *silent = calloc(1, total);
         if (!silent) { free(adx); return -1; }
-        memcpy(silent, "AFS", 3); put32(silent + 4, 1); put32(silent + 8, (uint32_t)first); put32(silent + 12, (uint32_t)adx_size);
+        memcpy(silent, "AFS", 3); put32(silent + 4, partition->members);
+        for (uint32_t m = 0; m < partition->members; ++m) { put32(silent + 8 + 8 * m, (uint32_t)first); put32(silent + 12 + 8 * m, (uint32_t)adx_size); }
         memcpy(silent + first, adx, adx_size); free(adx);
         OpenFile *file = calloc(1, sizeof *file);
         if (!file) { free(silent); return -1; }
         file->archive = &vfs->archives[0]; file->owned = silent; file->data = silent; file->size = total;
         if (digest_file(file, sha256) || snprintf(chain, chain_capacity, "golden-generated::silent-afs::%s", partition->key) >= (int)chain_capacity) { release_file(user, file); return -1; }
-        fprintf(stderr, "Golden VFS: %s -> generated silent one-member partition (labelled stage-A deviation: Golden has no %s)%c", key, path, 10);
+        fprintf(stderr, "Golden VFS: %s -> generated silent partition of %u member(s) (labelled stage-A deviation: Golden has no %s)%c", key, (unsigned)partition->members, path, 10);
         *size = total; *handle = file;
         return 0;
     }
@@ -1024,14 +1142,13 @@ static int open_afs(GoldenVfs *vfs, void *user, const AfsPartition *partition, c
  * the installed Golden data; the PS2 loader copies them into buffers sized for the PS2 file). Serving the Golden bytes as is
  * would overrun those buffers (a hidden boot of TITLE/TITLE.BIN as is crashed the title task), so each is refused by name until
  * its converter exists (TITLE.BIN and FLD_EFFECT.BIN have theirs now). Every row is a pending item, not a deviation. */
-static const struct { const char *key, *reason; } pending_converters[] = {
-    {"CARD/PSC_BASIC.BIN", "card table: PS2 242456 bytes vs Golden 235008 bytes, no converter yet (pending:golden-converter-psc-basic-bin)"}};
+static const struct { const char *key, *reason; } pending_converters[] = {{"", NULL}};   /* no pending converter now (CARD/PSC_BASIC.BIN has its own) */
 static int open_file(void *user, const char *key, size_t *size, void **handle,
                      char *chain, size_t chain_capacity, char sha256[65])
 {
     GoldenVfs *vfs = user;
     for (size_t i = 0; i < sizeof pending_converters / sizeof pending_converters[0]; ++i)
-        if (upper_equals(strip_label(key), pending_converters[i].key)) {
+        if (pending_converters[i].reason && upper_equals(strip_label(key), pending_converters[i].key)) {
             p4_golden_gate_log(P4_GOLDEN_GATE_ASSET, key, pending_converters[i].reason);
             return 1;
         }
@@ -1080,7 +1197,8 @@ static int open_file(void *user, const char *key, size_t *size, void **handle,
             return 0;
         }
     }
-    const char *transparent = transparent_tmx(strip_label(key));
+    const char *card_golden = NULL;
+    const char *transparent = card_route(strip_label(key), &card_golden) == ROUTE_CARD && arc_exists(card_golden) ? NULL : transparent_tmx(strip_label(key));   /* a card face Golden has is converted below; one it has not stays a transparent shell */
     if (transparent) {
         OpenFile *file = calloc(1, sizeof *file);
         unsigned char *bytes = malloc(DEBUG_ATLAS_SIZE);
@@ -1106,7 +1224,18 @@ static int open_file(void *user, const char *key, size_t *size, void **handle,
         int generated = -2;
         const char *event_name = !strncmp(strip_label(key), "SOUND/EVENT/EVE_", 16) ? strip_label(key) + 16 : NULL;
         const char *env_name = !strncmp(key, "ENV/ENV_", 8) ? key + 8 : NULL;   /* ENV_301..366: the cue of the same number (bgm-content-fingerprint section 7) */
-        if (bgm_builder && (event_name || env_name || !strncmp(key, "BGM/", 4))) {
+        /* SOUND/BATTLE/*.ADX (the boss skill and encounter streams): the Golden cue of the same name, cues 1900..1917 of snd00_bgm.acb (bgm-content-fingerprint-golden-vs-ps2.md section 7:
+         * same name and the same length to 0.01 s). BOKO.ADX and EM109_END.ADX have no cue and stay silent stand-ins. */
+        unsigned battle_cue = 0;
+        {
+            static const struct { const char *name; unsigned cue; } battle_cues[] = {
+                {"SK_100.ADX", 1900}, {"SK_101.ADX", 1901}, {"SK_102.ADX", 1902}, {"EM10E_ST.ADX", 1915}, {"EM10F_END.ADX", 1917}};
+            const char *plain = strip_label(key);
+            if (!strncmp(plain, "SOUND/BATTLE/", 13))
+                for (size_t b = 0; b < sizeof battle_cues / sizeof battle_cues[0]; ++b)
+                    if (upper_equals(plain + 13, battle_cues[b].name)) battle_cue = battle_cues[b].cue;
+        }
+        if (bgm_builder && (event_name || env_name || battle_cue || !strncmp(key, "BGM/", 4))) {
             /* real music: BGM/NN.ADX -> the cue of the track (bgm-golden-vs-ps2.md), HCA decoded and re-encoded as the PS2 ADX the guest streams.
              * SOUND/EVENT/EVE_nnn.ADX (event music and jingles) -> the cue 1000 + nnn of the same cue sheet (305 of the 307 PS2 files have the Golden cue of the same
              * name, bgm-content-fingerprint-golden-vs-ps2.md section 7); a track number of 1000 or more is that cue id */
@@ -1116,6 +1245,7 @@ static int open_file(void *user, const char *key, size_t *size, void **handle,
             if ((digits == 2 || digits == 3) && !upper_equals(name + digits, ".ADX")) digits = 0;
             if (event_name) { if (digits == 3) track += 1000; else digits = 0; }
             if (env_name && digits != 3) digits = 0;
+            if (battle_cue) { track = battle_cue; digits = 3; }
             if (digits == 2 || digits == 3) {
                 BgmContext context;
                 P4GoldenBgmSource bgm;
@@ -1174,6 +1304,7 @@ static int open_file(void *user, const char *key, size_t *size, void **handle,
     }
     const char *golden_key = NULL;
     Route route = effect_route(strip_label(key), &golden_key);
+    if (!route) route = card_route(strip_label(key), &golden_key);
     const char *keys[2] = {key, strip_label(key)};
     if (route) keys[0] = keys[1] = golden_key;
     for (size_t k = 0; k < 2; ++k) {
@@ -1191,7 +1322,7 @@ static int open_file(void *user, const char *key, size_t *size, void **handle,
                 release_file(user, file); return -1;
             }
             if (route && route_convert(vfs, route, file)) { release_file(user, file); return -1; }
-            if (route != ROUTE_FILTER && route != ROUTE_SPR_PASS && route != ROUTE_PM && route != ROUTE_MAP_PASS && gate_refuses(file, key)) { release_file(user, file); return 1; }
+            if (route != ROUTE_FILTER && route != ROUTE_SPR_PASS && route != ROUTE_SF_TIME00 && route != ROUTE_PM && route != ROUTE_MAP_PASS && gate_refuses(file, key)) { release_file(user, file); return 1; }
             if (digest_file(file, sha256) || snprintf(chain, chain_capacity, "%s::%s", archive->name, keys[k]) >= (int)chain_capacity) {
                 release_file(user, file); return -1;
             }

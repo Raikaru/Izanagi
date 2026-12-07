@@ -22,6 +22,10 @@ static uint32_t cmd_done(void) { ++calls; return 1; }
 #include "../src/platform/golden/golden_bf_field.c"
 
 P4GameMode p4_game_mode(void) { return test_mode; }
+/* the play-data checkpoint (golden_checkpoint.c has its own test): 4149 asks for the restore and always continues */
+static int checkpoint_calls, checkpoint_answer;
+int p4_golden_checkpoint_restore(void) { ++checkpoint_calls; return checkpoint_answer; }
+uint64_t p4_golden_checkpoint_live_digest(void) { return 0x1234u; }
 void p4_package_boot_runtime_failed(const char *reason)
 {
     snprintf(stop_reason, sizeof stop_reason, "%s", reason);
@@ -89,6 +93,11 @@ int main(void)
             CHECK(returns == absent[i].answers && (!absent[i].answers || returned == 0) && slot_reads == 0);
         }
     }
+    /* 4149 runs the checkpoint restore once per call (restored, none taken, native state changed) and in every case continues with no result */
+    for (int answer = 1; answer >= -1; --answer) {
+        checkpoint_answer = answer; checkpoint_calls = 0; result = 7; params = -5; returns = 0;
+        CHECK(p4_golden_bf_field_call(4149, &result, &params) && result == 1 && params == 0 && returns == 0 && checkpoint_calls == 1);
+    }
     /* The scheduler / dungeon.bf / event-script commands (bf-scheduler-golden-only-commands-table.md section 6): argument counts, results, none yields. */
     {
         static const struct { uint32_t id; int32_t params; int answers; } sched[] = {
@@ -101,7 +110,7 @@ int main(void)
         }
         /* the first-days commands (bf-first-days-golden-only-commands.md): argument counts and the absent-object answers; none yields */
         static const struct { uint32_t id; int32_t params; int answers; int32_t value; } first[] = {
-            {125, 0, 0, 0}, {126, 0, 0, 0}, {127, 0, 0, 0}, {128, 1, 0, 0}, {130, 0, 0, 0}, {138, 0, 1, 2}, {140, 2, 0, 0}, {176, 0, 1, 0}, {189, 0, 0, 0}, {190, 0, 0, 0}, {191, 2, 0, 0},
+            {125, 0, 0, 0}, {126, 0, 0, 0}, {127, 0, 0, 0}, {128, 1, 0, 0}, {130, 0, 0, 0}, {138, 0, 1, 2}, {140, 2, 0, 0}, {176, 0, 1, 0}, {189, 0, 0, 0}, {190, 0, 0, 0}, {191, 2, 0, 0}, {8477, 0, 0, 0},
             {4156, 0, 0, 0}, {4158, 0, 0, 0}, {4159, 0, 0, 0}, {4160, 2, 0, 0}, {4161, 1, 0, 0}, {4164, 2, 0, 0}, {4165, 1, 0, 0}, {4175, 0, 1, 0}, {12364, 3, 1, 0}};
         for (unsigned i = 0; i < sizeof first / sizeof first[0]; ++i) {
             result = 7; params = -5; returns = 0; returned = -1; slot_reads = 0;

@@ -55,7 +55,7 @@ checksum-verified archive for reproducible installs.
 The pinned nightly was published **2026-11-07**. Its x86_64 Linux archive SHA-256 is
 `76258449f1088b6f80359944f9735a4c96e94246e553111155f0af6457ff8de4`;
 `cmake/zig/pin.cmake` records the other host archives, including native GitHub ARM.
-`ci/Dockerfile.arm64`, the desktop image and the Android image install that same nightly.
+the desktop image and the Android image install that same nightly.
 Provision candidate images under distinct tags; accepted host image pins change only with
 the milestone, never by retagging an image under running checks.
 

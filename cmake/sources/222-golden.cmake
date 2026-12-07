@@ -20,6 +20,7 @@ target_sources(p4port PRIVATE src/platform/golden/golden_formats.c src/platform/
   src/platform/golden/golden_usm.c src/platform/golden/golden_movie.c src/platform/golden/golden_hwvideo.c src/platform/golden/golden_vp9.c
   src/platform/sound/p4snd_golden.c
   src/platform/golden/golden_model_game.c src/platform/golden/golden_field_objects.c
+  src/platform/golden/golden_flags.c src/platform/golden/golden_checkpoint.c src/platform/golden/golden_night_npc.c
   src/platform/golden/golden_message_runtime.c src/platform/golden/golden_message_native.c
   src/platform/golden/golden_domains.c src/platform/golden/golden_exp.c src/platform/golden/golden_mode_declarations.c
   src/platform/golden/golden_mode_projection.c src/platform/golden/golden_mode_identity.c

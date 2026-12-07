@@ -106,7 +106,11 @@ void p4_golden_ai_native_continuous_entry(void)
 static int unit_view(LiveActor *a,int maximums)
 {
     uint32_t visual=P4_G32(a->guest+0x30), calc=visual?P4_G32(visual+0xa64):0;
-    if(!calc) return -1;
+    /* An action of the battle list (btlActionCreate links every action, +0x174 / +0x450) that carries no unit: its visual (+0x30) or the visual's
+     * DatUnit (+0xa64) is 0. The PS2 walks of the list (btlCond_*, 001d9xxx) only look at an entry whose flags (+0x1a) have bits 1 and 8 (a live
+     * unit's action) and never reach such an entry; the caller skips it (castle 7F: em047 + 2 x em04F, an enemy action found one and the whole
+     * refresh failed, which aborted the game through require()). */
+    if(!calc) return 1;
     P4GoldenAiUnit *u=&a->unit;
     u->flags=P4_G16(calc); u->id=P4_G16(calc+2); u->affinity_id=P4_G16(calc+4);
     u->hp=P4_G16(calc+8); u->sp=P4_G16(calc+10); u->status=P4_G32(calc+12);
@@ -153,6 +157,13 @@ static int unit_view(LiveActor *a,int maximums)
     a->entity.action_kind=P4_G16(a->guest+0x6c);
     return 0;
 }
+P4GoldenAi *p4_golden_ai_native_camera_view(void)
+{
+    require(active!=NULL);
+    battle.camera_clip=0;   /* the port plays no Golden camera clip: the slot of i386 0xDDC024 is empty (registered deviation) */
+    ai.battle=&battle;
+    return &ai;
+}
 int p4_golden_ai_native_refresh(uint32_t actor,uint32_t command,P4GoldenAi **out)
 {
     if(!active || !battle_guest || !out) return -1;
@@ -163,7 +174,10 @@ int p4_golden_ai_native_refresh(uint32_t actor,uint32_t command,P4GoldenAi **out
     ai.head=NULL;
     while(next) {
         LiveActor *a=at(next);
-        if(!a || ++visited>total || unit_view(a,command==8471 || command==8473)) return -1;
+        if(!a || ++visited>total) return -1;
+        int view=unit_view(a,command==8471 || command==8473);
+        if(view<0 || (view>0 && a==current)) return -1;   /* the acting action must carry its unit */
+        if(view>0) { next=P4_G32(next+0x450); continue; } /* no unit: not part of the AI's roster */
         if(previous) previous->entity.next=&a->entity; else ai.head=&a->entity;
         previous=a; next=P4_G32(next+0x450);
     }

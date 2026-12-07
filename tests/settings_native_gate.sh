@@ -5,7 +5,7 @@
 . "$(dirname "$0")/input_guard.sh"
 # This witness edits its private INI; inherited video overrides must not mask it.
 unset P4PC_RESOLUTION P4PC_SCALE P4PC_WINDOW_W P4PC_WINDOW_H P4PC_FULLSCREEN
-unset P4PC_PRESENT_FIT P4PC_ASPECT P4PC_MOVIE_FIT P4PC_PRESENT P4PC_VSYNC P4PC_SETTINGS_RETAIL_ONLY
+unset P4PC_HUD_FILTER P4PC_PRESENT_FIT P4PC_ASPECT P4PC_MOVIE_FIT P4PC_PRESENT P4PC_VSYNC P4PC_SETTINGS_RETAIL_ONLY
 if [ -z "$P4PC_ISO" ] || [ -z "$P4PC_ELF" ]; then
   echo "settings_native: P4PC_ISO or P4PC_ELF unset, skipped"
   exit 77
@@ -25,6 +25,7 @@ present = blit
 fit = 4:3
 aspect = 4:3
 movie_fit = bars
+hud_filter = pixel
 width = 1280
 height = 960
 resolution = scale:1 ; keep inline
@@ -43,6 +44,7 @@ script="$script,right,wait20,settings-check:aspectauto,right,wait20,settings-che
 script="$script,settings-row:Movie fit,settings-check:movie-bars,shot:settings_movie_bars"
 script="$script,right,wait20,settings-check:movie-zoom,shot:settings_movie_zoom"
 script="$script,right,wait20,settings-check:movie-stretch,shot:settings_movie_stretch"
+script="$script,settings-row:HUD filter,settings-check:hud-pixel,right,wait20,settings-check:hud-smooth,shot:settings_hud_smooth,right,wait20,settings-check:hud-sharp"
 script="$script,settings-key:Escape,wait90,settings-check:closed,settings-check:movie-persisted,shot:settings_closed"
 script="$script,settings-check:persisted,totitle,settings-title-ready,settings-open,wait240,settings-check:title,shot:settings_title,settings-key:Escape,wait90,settings-check:closed"
 env SDL_VIDEODRIVER="${SDL_VIDEODRIVER:-offscreen}" SDL_AUDIODRIVER=dummy \
@@ -71,7 +73,7 @@ then
   echo "settings_native: native capture comparison failed"
   exit 1
 fi
-for check in open platform save-count:1 draw-skipped scale1 scale2 binding aspect169 aspectauto aspect43 movie-bars movie-zoom movie-stretch movie-persisted persisted title closed; do
+for check in open platform save-count:1 draw-skipped scale1 scale2 binding aspect169 aspectauto aspect43 movie-bars movie-zoom movie-stretch hud-pixel hud-smooth hud-sharp movie-persisted persisted title closed; do
   if ! grep -Fq "native settings check $check: PASS" boot.log; then
     echo "settings_native: missing live $check witness"
     exit 1
@@ -80,6 +82,7 @@ done
 if ! grep -Eq '^[[:space:]]*resolution[[:space:]]*=[[:space:]]*scale:2[[:space:]]*; keep inline' settings.ini ||
    ! grep -Eq '^[[:space:]]*aspect[[:space:]]*=[[:space:]]*4:3' settings.ini ||
    ! grep -Eq '^[[:space:]]*movie_fit[[:space:]]*=[[:space:]]*stretch' settings.ini ||
+   ! grep -Eq '^[[:space:]]*hud_filter[[:space:]]*=[[:space:]]*sharp' settings.ini ||
    ! grep -Eq '^[[:space:]]*kb\.cross[[:space:]]*=[[:space:]]*K, none' settings.ini ||
    ! grep -Fq '# Keep this comment' settings.ini ||
    ! grep -Fq 'unknown = untouched' settings.ini ||
@@ -91,4 +94,4 @@ fi
 if [ -n "${2:-}" ]; then
   mkdir -p "$2" && cp menu_settings_*.png settings.ini boot.log "$2/" || exit 1
 fi
-echo "settings_native: PASS native task, live scale:2 1280x896, live K binding, conflict cancel, restart-only aspect, live/persisted Movie fit bars/zoom/stretch, rejected shortcut, atomic INI"
+echo "settings_native: PASS native task, live scale:2 1280x896, live K binding, conflict cancel, restart-only aspect, live/persisted Movie fit bars/zoom/stretch, live/persisted HUD filter pixel/smooth/sharp, rejected shortcut, atomic INI"

@@ -22,6 +22,7 @@
  *                      (every event scene, "Help" boxes, NPC talk), 0 in free roam.
  *   skipmsg            press Cross every 24 frames (a message, an event, a prompt's default answer) until the event flag is clear and
  *                      the player is under control for 12 frames in a row.
+ *   skipevent          like skipmsg, but Cross only while an event, a message or a load holds the player: a player under control is never pressed (an exit trigger or the map would fire)
  *   skip:N             press Cross every 24 frames for N frames whether or not the player is free (to stop at a story point by time).
  *   skipfield:F:R      press Cross every 24 frames (events, messages, a shop's first screen) until the field root's ids are major F, minor R.
  *   skipevtmsg:ID:ROW  Cross every 24 frames only through the active EVT's non-choice text until its zero-based message ID and row match.

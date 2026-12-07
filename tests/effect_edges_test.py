@@ -57,6 +57,26 @@ class EffectEdges(unittest.TestCase):
         self.assertFalse(effect_edges.card_screen([self.png("b.png", clipped)])[0])
         self.assertFalse(effect_edges.card_screen([self.png("c.png", decorated), self.png("d.png", clipped)])[0])
 
+    def test_card_screen_refuses_blocks_where_circles_belong(self):
+        margin = effect_edges.margin(WIDTH, HEIGHT)
+
+        def circle(x, y):          # a disc (radius 50) just inside the left edge of the 4:3 canvas, over a clean margin
+            return (255, 174, 32) if (x - margin - 60) ** 2 + (y - 90) ** 2 < 50 ** 2 else (255, 231, 45)
+
+        def block(x, y):           # the same disc with a rectangle in the margin (the stale stencil of the rows drawn before)
+            return (255, 174, 32) if (x - margin - 60) ** 2 + (y - 90) ** 2 < 50 ** 2 or (10 <= x < margin and 0 <= y < 150) else (255, 231, 45)
+
+        def straddling(x, y):      # a disc across the edge of the canvas: its edge in the margin is curved
+            return (255, 174, 32) if (x - margin) ** 2 + (y - 90) ** 2 < 50 ** 2 else (255, 231, 45)
+
+        self.assertLess(effect_edges.straight_edge(*self.pixels(self.png("c.png", circle)), 3, margin - 2), effect_edges.STRAIGHT_EDGE_LIMIT)
+        self.assertLess(effect_edges.straight_edge(*self.pixels(self.png("s.png", straddling)), 3, margin - 2), effect_edges.STRAIGHT_EDGE_LIMIT)
+        self.assertGreaterEqual(effect_edges.straight_edge(*self.pixels(self.png("b.png", block)), 3, margin - 2), effect_edges.STRAIGHT_EDGE_LIMIT)
+
+    def pixels(self, path):
+        width, height, channels, pixels = effect_edges.read_png(path)
+        return pixels, channels, width, height
+
     def test_tunnel_counts_flat_margins_that_differ_from_the_picture(self):
         def fill(side):
             margin = effect_edges.margin(WIDTH, HEIGHT)

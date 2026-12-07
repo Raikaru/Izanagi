@@ -11,6 +11,8 @@ int p4_golden_ai_native_stage(const P4GoldenAiProduct *product);
 void p4_golden_ai_native_activate(const P4GoldenAiProduct *product);
 const P4GoldenAiProduct *p4_golden_ai_native_product(void);
 int p4_golden_ai_native_refresh(uint32_t actor,uint32_t command,P4GoldenAi **out);
+/* The battle state alone (no roster, no actor): what a command that only asks about the presentation (BF 8477) reads. */
+P4GoldenAi *p4_golden_ai_native_camera_view(void);
 void p4_golden_ai_native_commit(uint32_t actor,uint32_t command,int64_t result);
 int p4_golden_vm_native_prepare(void);
 int p4_golden_vm_native_quiescent(void);

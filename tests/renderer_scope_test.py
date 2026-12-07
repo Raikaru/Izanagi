@@ -5,12 +5,13 @@ import subprocess
 import sys
 
 
-# The gates the Colab L4 is not qualified for (the L4 frame is not byte-identical to the RTX 4080's; docs/private/renderer_gates.md).
+# The gates the Colab L4 and T4 are not qualified for (their frame is not byte-identical to the RTX 4080's; docs/private/renderer_gates.md).
 FRAMES_ONLY_4080 = [
     "scene_port_fog_battle_nvidia64", "scene_port_near_fog_nvidia64", "widescreen_battle_16_9_nvidia64",
     "widescreen_field_16_9_nvidia64", "widescreen_dialogue_16_9_nvidia64", "scene_port_tv_entrance_nvidia64", "scene_port_riverbank_vignette_nvidia64",
     "scene_port_rain_nvidia64", "scene_port_arcana_rankup_sparkles_nvidia64", "scene_port_shadow_haze_nvidia64", "scene_port_field_nvidia64",
     "scene_port_field_ctxloss_nvidia64", "scene_port_sky_black_tint_nvidia64", "scene_port_save_butterfly_glow_nvidia64",
+    "widescreen_cast_eyes_16_9_nvidia64", "widescreen_cast_eyes_21_9_nvidia64",
 ]
 
 
@@ -31,7 +32,7 @@ def registration_is_listed():
     text = open(host, encoding="utf-8").read()
     wanted = {
         "p4Renderer4080": "NVIDIA GeForce RTX 4080 Laptop GPU/PCIe/SSE2",
-        "p4QualifiedRenderers": "${p4Renderer4080}|NVIDIA L4/PCIe/SSE2",
+        "p4QualifiedRenderers": "${p4Renderer4080}|NVIDIA L4/PCIe/SSE2|Tesla T4/PCIe/SSE2",
     }
     for name, value in wanted.items():
         definition = re.search(r'^set\(' + name + r' "([^"]*)"\)', text, re.M)

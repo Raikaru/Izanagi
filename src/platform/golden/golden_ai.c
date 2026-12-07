@@ -160,7 +160,7 @@ int p4_golden_ai_arity(P4GameMode mode, uint32_t command)
     if (mode != P4_GAME_MODE_GOLDEN) return -1;
     switch (command) {
     case 8468: case 8471: return 2;
-    case 8472: case 8474: return 0;
+    case 8472: case 8474: case 8477: return 0;
     case 148: case 8469: case 8470: case 8473: case 8479:
     case 8481: case 8484: case 8485: return 1;
     default: return -1;
@@ -293,6 +293,11 @@ int p4_golden_ai_execute(P4GameMode mode, P4GoldenAi *ai, uint32_t command,
     }
     case 8479:
         p4_golden_ai_battle_assist(ai->battle, (uint16_t)args[0]);
+        return 1;
+    case 8477:
+        /* Boss scripts: i386 0x43bdb0 continues when the camera clip slot is empty and yields while a clip plays; no BF result is written. */
+        require(ai->battle != NULL);
+        result->wait = ai->battle->camera_clip != 0;
         return 1;
     case 8484: case 8485: {
         P4GoldenAiEntity *candidates[12] = {0}, *survivors[12];

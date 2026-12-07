@@ -37,7 +37,7 @@ static const struct {
     {"video.cutscene_fov", "P4PC_CUTSCENE_FOV"},
     {"input.deadzone", "P4PC_STICK_DEADZONE"},
     {"video.aspect", "P4PC_ASPECT"},
-    {"video.movie_fit", "P4PC_MOVIE_FIT"}, {"video.dynamic", "P4PC_DYNRES"}, {"video.feedback", "P4PC_FEEDBACK"}, {"video.framerate", "P4PC_FRAMERATE"},
+    {"video.movie_fit", "P4PC_MOVIE_FIT"}, {"video.dynamic", "P4PC_DYNRES"}, {"video.feedback", "P4PC_FEEDBACK"}, {"video.hud_filter", "P4PC_HUD_FILTER"}, {"video.framerate", "P4PC_FRAMERATE"},
     {"lockstep.directory", "P4PC_LOCKSTEP_DIR"}, {"lockstep.hotkey", "P4PC_LOCKSTEP_HOTKEY"}, {"lockstep.interval", "P4PC_LOCKSTEP_INTERVAL"},
     {"game.mode", "P4PC_MODE"},
     {"movie.hwdecode", "P4PC_MOVIE_HWDECODE"}, {"movie.hwverify", "P4PC_MOVIE_HWVERIFY"}, {"movie.gpuscale", "P4PC_MOVIE_GPUSCALE"},
@@ -66,11 +66,14 @@ const char *p4cfg_template(void)
            "# auto: wait for the display's vertical blank when it runs at 60 Hz, else pace by the clock; on: always wait for the display; off: never.\n"
            "vsync = auto\n"
            "# Game updates per second, 30 to 144 (delta time: docs/platform/delta_time.md). 30 is the original PS2 update everywhere. Above 30 the parts of the game that run on\n"
-           "# delta time (the field so far) update at this rate and the rest stays at 30. Left out (the default): 30.\n"
-           "# framerate = 30\n"
+           "# delta time (the field so far) update at this rate and the rest stays at 30. Left out (the default): 60.\n"
+           "# framerate = 60\n"
            "# Internal rendering resolution: native (fitted output pixels), native:N (native, at most N times the original), WxH, or scale:N (1 to 8 times the original).\n"
            "# Left out (the default): native:3 on a computer, native:2 on a phone. Test and harness runs always draw at scale:1.\n"
            "# resolution = native:3\n"
+           "# How the interface (menus, text, icons) is drawn when the picture is larger than the original 640x448: pixel (each original pixel a hard block, as a PS2 picture scaled up),\n"
+           "# smooth (continuous at the output resolution: no stair-steps) or sharp (smooth with crisp texel edges). Left out (the default): sharp. No effect at the original size.\n"
+           "# hud_filter = sharp\n"
            "# 4:3: original picture; 16:9: wider horizontal view; auto: match the window without stretching the interface.\n"
            "aspect = 4:3\n"
            "# Movies only: bars keeps the original picture; zoom fills uniformly and crops centrally; stretch fills non-uniformly.\n"
@@ -565,6 +568,12 @@ const char *p4cfg_default_resolution(int player, int device)
     return device ? "native:" P4CFG_PHONE_RESOLUTION_CAP_STR : "native:" P4CFG_DESKTOP_RESOLUTION_CAP_STR;
 }
 
+/* The HUD filter of a run that names none: only a player gets the smoothed interface; a test or harness run keeps the GS-cell transport, which the gates measure. */
+const char *p4cfg_default_hud_filter(int player)
+{
+    return player ? "sharp" : "pixel";
+}
+
 void p4cfg_cap_native(int cap, unsigned baseWidth, unsigned *w, unsigned *h)
 {
     if (cap <= 0) return;
@@ -692,6 +701,18 @@ static void readVideo(P4CfgVideo *video, const char *resolution)
     video->cutsceneFov = v == NULL || strcmp(v, "wide") != 0;
     v = p4cfg_get("video.vsync");
     video->vsync = v == NULL || SDL_strcasecmp(v, "auto") == 0 ? 2 : boolValue(v, 2);
+    v = p4cfg_get("video.hud_filter");
+    if (v == NULL || v[0] == '\0') v = p4cfg_default_hud_filter(p4cfg_player_run());
+    video->hudFilter = P4CFG_HUD_PIXEL;
+    if (SDL_strcasecmp(v, "sharp") == 0) video->hudFilter = P4CFG_HUD_SHARP;
+    else if (SDL_strcasecmp(v, "smooth") == 0) video->hudFilter = P4CFG_HUD_SMOOTH;
+    else if (SDL_strcasecmp(v, "pixel") != 0) {
+        static char warned[32];
+        if (strncmp(warned, v, sizeof warned) != 0) {
+            snprintf(warned, sizeof warned, "%s", v);
+            fprintf(stderr, "p4pc: invalid video.hud_filter '%s': expected pixel, smooth or sharp; using pixel\n", v);
+        }
+    }
     v = p4cfg_get("video.feedback");
     video->feedbackNative = v == NULL || SDL_strcasecmp(v, "full") != 0;
     video->dynamic = boolValue(p4cfg_get("video.dynamic"), 0) && video->resolution == P4CFG_RESOLUTION_SCALE && video->scale >= 2;

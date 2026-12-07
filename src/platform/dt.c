@@ -20,6 +20,7 @@
 float p4_dt = 1.0f;
 int32_t p4_dt_ticks = 1;
 int32_t p4_dt_active = 0;
+volatile float p4_dt_swap_hz = 0.0f;
 
 extern int32_t p4pc_pad_peek_packet(uint8_t *out) __attribute__((weak));
 
@@ -68,14 +69,19 @@ uint32_t p4dt_rate(void)
         const char *v = p4cfg_get("video.framerate");
 
         sRateInit = 1;
-        /* Opt-in: with no setting every run (player, tests, gates, captures, the lockstep) gets the PS2's 30. */
-        sRate = p4dt_parse_rate(v, P4DT_RATE_PLAYER_DEFAULT);
+        /* A player run takes the default, every other run (tests, gates, captures, the lockstep) the PS2's 30: they name a rate explicitly. */
+        sRate = p4dt_parse_rate(v, p4cfg_player_run() ? P4DT_RATE_DEFAULT : P4DT_RATE_MIN);
         if (sRate > P4DT_RATE_MIN)
             fprintf(stderr, "p4pc dt: delta-time mode, %u updates/s where the roster allows (video.framerate)\n", (unsigned)sRate);
         if (p4cfg_player_run())
             p4_settings_register(&row);
     }
     return sRate;
+}
+
+uint32_t p4dt_effective_rate(void)
+{
+    return p4dt_limit_rate(p4dt_rate(), p4_dt_swap_hz);
 }
 
 /* ---- the roster ----
@@ -93,11 +99,17 @@ static const char *const kCont[] = {
     "field filter", "field 2d panel", "player icon draw", "DayMonDraw", "fadeDraw", "CalcMsgMng", "itfMsgEff", "bustup",
     /* the NPCs of the field: path walks and turns (slice 1b) */
     "npc control",
+    /* the TV dungeon floors (slice 2): the party HP/SP panel, the L1/R1 camera turn, the static of the TV world (the CHECK icon is converted too: it no longer has an idle predicate) */
+    "cmpPartyPanelDraw", "field camera rotation", "field noise",
+    /* Inaba (8:2): the event markers' debug draws, stateless (they queue a node only while their work flag is set) */
+    "draw spline", "draw point",
     NULL,
 };
 static const char *const kOk[] = {
     "fontMan", "MsgAssist", "sequence observer", "loadingProc", "fadeCalc", "effect_crossfade", "effect_epl", "nLine", "fclBank", "DayMonMain",
     "field root", "draw cylinder", "epl(kosaka)",
+    /* the dungeon floor's loader: a state machine (file copies, the field root), no drawing, no clock */
+    "automatic dungeon ", /* the task name ends in a space */
     NULL,
 };
 
@@ -135,20 +147,13 @@ static uint32_t g32(uint32_t guest, uint32_t off)
     return P4_G32(guest + off);
 }
 
-/* A task on the roster that is only idle part of the time: the mode is on only while it is idle (the fade is not fading, no icon, no effect plays). */
+/* A task on the roster that is only idle part of the time: the mode is on only while it is idle (the fade is not fading, no effect plays). */
 static int idleFade(uint32_t node)
 {
     uint32_t work = P4_GPDATA(uint32_t, 0xB1CC);
 
     (void)node;
     return work == 0 || P4_G32(work) == 0;
-}
-
-static int idleIcon(uint32_t node)
-{
-    uint32_t work = g32(node, 0x38);
-
-    return work == 0 || P4_G32(work + 4) == 0;
 }
 
 static int idleEpl(uint32_t node)
@@ -163,7 +168,6 @@ static const struct {
     int (*idle)(uint32_t node);
 } kIdle[] = {
     {"fadeCalc", idleFade},
-    {"player icon draw", idleIcon},
     {"epl(kosaka)", idleEpl},
 };
 
@@ -251,11 +255,13 @@ static int rosterAllows(void)
 static P4DtClock sMeasure; /* the step of each update, on p4pc_dt_clock_ns */
 static P4DtClock sGrid;    /* the deadlines of the flips, on the scheduler's time */
 static int sOn;
+static uint32_t sOnRate; /* the rate the clocks were reset for */
 static uint64_t sUpdates, sSubs, sTicks, sOffUpdates;
+static int sStaleWakeups; /* the mode has run since the CRI handshake last slept */
 
 void p4dt_begin_update(void)
 {
-    const uint32_t rate = p4dt_rate();
+    const uint32_t rate = p4dt_effective_rate();
 
     if (rate <= P4DT_RATE_MIN || !rosterAllows()) {
         if (sOn) {
@@ -271,8 +277,11 @@ void p4dt_begin_update(void)
         sOffUpdates++;
         return;
     }
+    if (sOn && rate != sOnRate)
+        sOn = 0; /* the display changed its refresh rate (or the setting did): the clocks start over at the new rate */
     if (!sOn) {
         sOn = 1;
+        sOnRate = rate;
         p4dtc_reset(&sMeasure, rate);
         p4dtc_reset(&sGrid, rate);
         {
@@ -286,6 +295,7 @@ void p4dt_begin_update(void)
     }
     p4dtc_begin(&sMeasure, p4pc_dt_clock_ns() * P4DT_NS_UNITS, &p4_dt, &p4_dt_ticks);
     p4_dt_active = 1;
+    sStaleWakeups = 1;
     sUpdates++;
     sTicks += (uint64_t)p4_dt_ticks;
     if (p4_dt_ticks == 0)
@@ -294,6 +304,16 @@ void p4dt_begin_update(void)
 
 void p4dt_end_update(void)
 {
+}
+
+int p4dt_stale_wakeups(void)
+{
+    return sStaleWakeups;
+}
+
+void p4dt_stale_wakeups_done(void)
+{
+    sStaleWakeups = 0;
 }
 
 int p4dt_sub_update(void)

@@ -7,3 +7,12 @@ target_link_libraries(golden_bustup_native_cli m)
 p4_target_command(golden_bustup_native_command golden_bustup_native_cli)
 add_test(NAME golden_bustup_native COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/golden_bustup_native_test.py" ${golden_bustup_native_command})
 set_tests_properties(golden_bustup_native PROPERTIES TIMEOUT 300)
+
+# Shuffle Time card faces (the same file: p4_golden_card_to_ps2): synthetic rectangle resampling.
+add_executable(golden_card_test golden_card_test.c
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_bustup.c")
+set_target_properties(golden_card_test PROPERTIES P4PC_HEADLESS_NO_GUEST_INJECTION TRUE)
+target_include_directories(golden_card_test PRIVATE "${CMAKE_SOURCE_DIR}/include" "${CMAKE_SOURCE_DIR}/src/platform/golden")
+target_link_libraries(golden_card_test m)
+add_test(NAME golden_card COMMAND golden_card_test)
+set_tests_properties(golden_card PROPERTIES TIMEOUT 60)

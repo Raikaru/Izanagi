@@ -4,14 +4,13 @@
  * The colour module keeps no globals; opening and closing only count instances (retail 0x0076484C). */
 #include "rwc.h"
 
-extern RwInt32 D_0076484C;
 
 // FUN_003DF440
 void *_rwColorOpen(void *instance, RwInt32 offset, RwInt32 size)
 {
     (void)offset;
     (void)size;
-    D_0076484C++;
+    RWC_COLOR_INSTANCES++;
     return instance;
 }
 
@@ -20,6 +19,6 @@ void *_rwColorClose(void *instance, RwInt32 offset, RwInt32 size)
 {
     (void)offset;
     (void)size;
-    D_0076484C--;
+    RWC_COLOR_INSTANCES--;
     return instance;
 }

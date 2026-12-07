@@ -27,7 +27,7 @@ Release packages are attached to the [GitHub releases](https://github.com/Raikar
   choose **Open** (or run `xattr -dr com.apple.quarantine "Persona 4 PC.app"`); the package's
   README has the details. Built and tested only on GitHub's macOS machines so far
   ([docs/platform/macos.md](docs/platform/macos.md)).
-- **Android (arm64) and Linux aarch64:** build from source ([BUILDING.md](BUILDING.md)).
+- **Android (arm64):** build from source ([BUILDING.md](BUILDING.md)). Linux aarch64 (glibc) is not supported.
 
 On first launch the port asks for your `.iso`, checks it is the USA disc and remembers it.
 Keep the ISO where it is; the port reads game files from it on every run.

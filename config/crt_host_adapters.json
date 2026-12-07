@@ -570,7 +570,8 @@
           "p4gl_atomic_draw"
         ],
         "calloc": [
-          "p4gl_atomic_draw"
+          "p4gl_atomic_draw",
+          "skin_gpu_prepare"
         ],
         "fprintf": [
           "p4gl_atomic_draw"
@@ -578,23 +579,36 @@
         "free": [
           "p4gl_atomic_context_lost",
           "p4gl_atomic_draw",
-          "skin_upload"
+          "skin_upload",
+          "skin_gpu_prepare",
+          "skin_bounds_diag"
         ],
         "fwrite": [
           "p4gl_atomic_draw"
         ],
         "malloc": [
           "p4gl_atomic_draw",
-          "skin_upload"
+          "skin_upload",
+          "skin_gpu_prepare",
+          "skin_bounds_diag",
+          "skin_palette_bind"
         ],
         "memcpy": [
           "p4gl_atomic_draw",
           "skin_upload",
-          "d_flush"
+          "d_flush",
+          "skin_gpu_prepare",
+          "p4gl_skin_bind_boxes",
+          "skin_palette_bind"
         ],
         "memset": [
           "bind_material",
           "p4gl_atomic_context_lost",
+          "p4gl_atomic_draw",
+          "skin_gpu_prepare",
+          "p4gl_skin_bind_boxes"
+        ],
+        "realloc": [
           "p4gl_atomic_draw"
         ],
         "snprintf": [
@@ -1251,8 +1265,12 @@
           "draw_common",
           "p4gl_im3d_transform"
         ],
+        "memcpy": [
+          "draw_cut_common"
+        ],
         "realloc": [
           "draw_common",
+          "draw_cut_common",
           "p4gl_im3d_transform"
         ],
         "stderr": [

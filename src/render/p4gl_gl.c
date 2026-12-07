@@ -41,6 +41,7 @@ void (P4GL_APIENTRY *p4gl_glBindVertexArray)(GLuint array);
 void (P4GL_APIENTRY *p4gl_glGenBuffers)(GLsizei n, GLuint *buffers);
 void (P4GL_APIENTRY *p4gl_glBindBuffer)(GLenum target, GLuint buffer);
 void (P4GL_APIENTRY *p4gl_glBufferData)(GLenum target, GLsizeiptr size, const void *data, GLenum usage);
+void (P4GL_APIENTRY *p4gl_glBindBufferBase)(GLenum target, GLuint index, GLuint buffer);
 void (P4GL_APIENTRY *p4gl_glEnableVertexAttribArray)(GLuint index);
 void (P4GL_APIENTRY *p4gl_glVertexAttribPointer)(GLuint index, GLint size, GLenum type,
                                    GLboolean normalized, GLsizei stride,
@@ -107,6 +108,7 @@ void (P4GL_APIENTRY *p4gl_glGetIntegerv)(GLenum pname, GLint *data);
 
 static int sIsEs;
 static char sRenderer[200];   /* GL_RENDERER of the loaded context (context_probe) */
+static char sVendor[100];     /* GL_VENDOR of the loaded context (context_probe): p4gl_gate_limit rows match it too */
 static char sDriverId[400];  /* GL_VERSION | GL_RENDERER | GL_VENDOR of the loaded context (context_probe), the program cache's driver identity */
 static int sProgCache = -1;   /* -1 not decided yet, 0 off, 1 on (progcache_usable) */
 static int sBorderNative = 1;
@@ -127,8 +129,8 @@ int p4gl_gl_border_native(void)
  * 2 clamp to edge, 3 transparent-black border), bit 4 linear filtering. It fetches texels itself and weights the border ones as zero, which
  * is what the hardware's border does. Unused when the uniform that feeds it is 0, so draws that do not use a border never run it. */
 static const char kGlslHeaderGl[] = "#version 330 core\n";
-static const char kGlslHeaderEs[] =
-    "#version 300 es\n"
+static const char kGlslVersionEs[] = "#version 300 es\n";
+static const char kGlslPrecisionEs[] =
     "precision highp float;\n"
     "precision highp int;\n"
     "precision highp sampler2D;\n";
@@ -189,19 +191,43 @@ int p4gl_gl_round_bias(void)
     return sRoundBias;
 }
 
+/* The exact blend reads the frame buffer from the fragment shader (GL_EXT_shader_framebuffer_fetch, an inout colour output) instead of from a copy of the pixels a draw covers
+ * (p4gl_dest_alpha_snapshot_rect): sBuildFetch is set around the build of a program that does (the extension line and P4_FETCH come with its source). */
+static int sFetchExt;   /* the context is ES and has the extension */
+static int sFetchOff;   /* P4PC_BLEND_FETCH=0 (read by context_probe), or a fetch program failed to build */
+static int sBuildFetch;
+
 /* The pieces of text a stage's source is made of (the shared header, the probe defines, the body): what the compiler gets, and what the program cache keys on. */
 static const char *const *sStagePieces; /* extra pieces of fragment source (defines) for the program being built: p4gl_gl_build_program_defs */
 static int sStagePieceCount;
+static const char *const *sStageVertexPieces; /* the same for the vertex stage (p4gl_gl_build_program_vdefs) */
+static int sStageVertexPieceCount;
 
 static GLint stage_sources(GLenum stage, const char *body, const GLchar *sources[16])
 {
     GLint count = 0;
 
-    sources[count++] = sIsEs ? kGlslHeaderEs : kGlslHeaderGl;
+    if (sIsEs) {
+        sources[count++] = kGlslVersionEs;
+        if (stage == GL_FRAGMENT_SHADER && sBuildFetch) {
+            sources[count++] = "#extension GL_EXT_shader_framebuffer_fetch : require\n"; /* before any other token of the source */
+        }
+        sources[count++] = kGlslPrecisionEs;
+    } else {
+        sources[count++] = kGlslHeaderGl;
+    }
     if (sTieBias) {
         sources[count++] = "#define P4_TIE_BIAS 1\n";
     }
+    if (stage == GL_VERTEX_SHADER) {
+        for (int i = 0; i < sStageVertexPieceCount && count < 15; i++) {
+            sources[count++] = sStageVertexPieces[i];
+        }
+    }
     if (stage == GL_FRAGMENT_SHADER) {
+        if (sBuildFetch) {
+            sources[count++] = "#define P4_FETCH 1\n";
+        }
         if (sRoundBias) {
             sources[count++] = kGlslRoundBias;
         }
@@ -269,6 +295,7 @@ static void caps_scan(int es, int major, int minor)
     unsigned k;
 
     sCaps = 0;
+    sFetchExt = 0;
     if (es) {
         sCaps |= P4GL_CAP_PROGRAM_BINARY | P4GL_CAP_INVALIDATE | P4GL_CAP_ETC2; /* core in OpenGL ES 3.0 */
         if (major > 3 || (major == 3 && minor >= 2)) {
@@ -303,6 +330,9 @@ static void caps_scan(int es, int major, int minor)
                 sCaps |= kExt[k].bit;
             }
         }
+        if (es && e != NULL && strcmp(e, "GL_EXT_shader_framebuffer_fetch") == 0) {
+            sFetchExt = 1;
+        }
     }
 }
 
@@ -313,6 +343,7 @@ static void context_probe(void)
     const char *renderer = (const char *)p4gl_glGetString(GL_RENDERER);
     const char *vendor = (const char *)p4gl_glGetString(GL_VENDOR);
     const char *force = getenv("P4PC_GLES_BORDER");
+    const char *fetchEnv = getenv("P4PC_BLEND_FETCH");
     int major = 0, minor = 0;
     int n = 0, i;
 
@@ -320,8 +351,10 @@ static void context_probe(void)
         version = "";
     }
     snprintf(sRenderer, sizeof sRenderer, "%s", renderer != NULL ? renderer : "");
+    snprintf(sVendor, sizeof sVendor, "%s", vendor != NULL ? vendor : "");
     snprintf(sDriverId, sizeof sDriverId, "%s|%s|%s", version, renderer != NULL ? renderer : "", vendor != NULL ? vendor : "");
     sProgCache = -1;
+    sFetchOff = fetchEnv != NULL && fetchEnv[0] == '0';
     sIsEs = strncmp(version, "OpenGL ES", 9) == 0;
     sscanf(version + (sIsEs ? 10 : 0), "%d.%d", &major, &minor);
     sBorderNative = 1;
@@ -443,8 +476,8 @@ static int contains_nocase(const char *hay, const char *needle)
 
 /* The limit (percent, as text) a gate judges a frame by. envName (P4PC_REF_MAX, P4PC_CAPTURE_REF_MAX) holds the CTest limit.
  * tests/gate_limits.txt (P4PC_GATE_LIMITS) lists limits for specific renderers, one row per gate (P4PC_GATE_NAME)
- * and renderer: `<gate> <substring of GL_RENDERER, any case> <limit>`. The first matching row wins; no row,
- * no file or no context: the CTest limit. */
+ * and renderer: `<gate> <substring of GL_RENDERER or GL_VENDOR, any case> <limit>` (the Colab T4 is 'Tesla T4/PCIe/SSE2' by 'NVIDIA Corporation': the NVIDIA rows are
+ * its rows too). The first matching row wins; no row, no file or no context: the CTest limit. */
 const char *p4gl_gate_limit(const char *envName)
 {
     static char text[40];
@@ -464,7 +497,8 @@ const char *p4gl_gate_limit(const char *envName)
         if (hash != NULL) {
             *hash = '\0';
         }
-        if (sscanf(line, "%95s %95s %39s", name, pat, lim) == 3 && strcmp(name, gate) == 0 && contains_nocase(sRenderer, pat)) {
+        if (sscanf(line, "%95s %95s %39s", name, pat, lim) == 3 && strcmp(name, gate) == 0 &&
+            (contains_nocase(sRenderer, pat) || contains_nocase(sVendor, pat))) {
             snprintf(text, sizeof text, "%s", lim);
             fclose(f);
             fprintf(stderr, "p4gl: gate %s: limit %s for a renderer matching '%s' (the ctest limit is %s)\n", gate, text, pat, base);
@@ -810,7 +844,7 @@ static void errcheck_install(void)
 }
 
 /* A diagnostic's switch: off unless the environment variable of that name is "1". Callers read it once. */
-int p4gl_gl_opt_in(const char *name)
+__attribute__((noinline)) int p4gl_gl_opt_in(const char *name)
 {
     const char *v = getenv(name);
 
@@ -818,11 +852,29 @@ int p4gl_gl_opt_in(const char *name)
 }
 
 /* A renderer optimisation's switch: on unless the environment variable of that name is "0" (for A/B captures and for diagnosing a driver). Callers read it once. */
-int p4gl_gl_feature(const char *name)
+__attribute__((noinline)) int p4gl_gl_feature(const char *name)
 {
     const char *v = getenv(name);
 
     return v == NULL || v[0] != '0';
+}
+
+/* Whether the exact blend (exact_blend_on in p4gl_im2d.c) may read the frame buffer in its fragment shader instead of a copy of the pixels a draw covers: an ES context with
+ * GL_EXT_shader_framebuffer_fetch, unless P4PC_BLEND_FETCH=0 (read once with the context's identity, context_probe) or a fetch program failed to build (then every
+ * later one is the copy's). */
+int p4gl_gl_blend_fetch(void)
+{
+    return sFetchExt && !sFetchOff;
+}
+
+void p4gl_gl_blend_fetch_disable(void)
+{
+    sFetchOff = 1;
+}
+
+void p4gl_gl_fetch_build(int on)
+{
+    sBuildFetch = on != 0;
 }
 
 /* ---- program binary cache (P4PC_PROGCACHE=0 turns it off; p4gl_progcache.h has the key and the file format) ----
@@ -1031,11 +1083,21 @@ __attribute__((noinline)) GLuint p4gl_gl_build_program(const char *vertexBody, c
 /* p4gl_gl_build_program with extra pieces of source in front of the fragment body (the program cache keys on them too): one shader text, many programs, no text joined. */
 GLuint p4gl_gl_build_program_defs(const char *vertexBody, const char *fragmentBody, const char *what, const char *const *fragmentPieces, int pieceCount)
 {
+    return p4gl_gl_build_program_vdefs(vertexBody, fragmentBody, what, NULL, 0, fragmentPieces, pieceCount);
+}
+
+GLuint p4gl_gl_build_program_vdefs(const char *vertexBody, const char *fragmentBody, const char *what, const char *const *vertexPieces, int vertexPieceCount,
+                                   const char *const *fragmentPieces, int fragmentPieceCount)
+{
     GLuint program;
 
+    sStageVertexPieces = vertexPieces;
+    sStageVertexPieceCount = vertexPieceCount;
     sStagePieces = fragmentPieces;
-    sStagePieceCount = pieceCount;
+    sStagePieceCount = fragmentPieceCount;
     program = p4gl_gl_build_program(vertexBody, fragmentBody, what);
+    sStageVertexPieces = NULL;
+    sStageVertexPieceCount = 0;
     sStagePieces = NULL;
     sStagePieceCount = 0;
     return program;
@@ -1084,6 +1146,7 @@ static struct { uint32_t v[4]; unsigned char kind, valid; } sU[C_PROGS][C_LOCS];
 static GLuint sProg = 0xFFFFFFFFu, sBoundVao = 0xFFFFFFFFu, sBoundArray = 0xFFFFFFFFu;
 static GLuint sTexBound[C_UNITS] = {0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu};
 static unsigned sUnit;
+static int sUnitSet;
 static struct { GLint s, t, min, mag; } sTexParams[C_TEXS];
 static GLenum sCapName[8];
 static GLint sViewport[4];
@@ -1119,7 +1182,20 @@ static int uniform_same(GLint loc, int kind, const void *words, int n)
     return 0;
 }
 static void P4GL_APIENTRY wUseProgram(GLuint p) { if (p != sProg) { sProg = p; kUseProgram(p); } }
-static void P4GL_APIENTRY wActiveTexture(GLenum u) { if (u >= GL_TEXTURE0 && u < GL_TEXTURE0 + C_UNITS) { sUnit = u - GL_TEXTURE0; } kActiveTexture(u); }
+static void P4GL_APIENTRY wActiveTexture(GLenum u)
+{
+    if (u >= GL_TEXTURE0 && u < GL_TEXTURE0 + C_UNITS) {
+        const unsigned idx = (unsigned)(u - GL_TEXTURE0);
+        if (sUnitSet && sUnit == idx) {
+            return;
+        }
+        sUnit = idx;
+        sUnitSet = 1;
+    } else {
+        sUnitSet = 0;
+    }
+    kActiveTexture(u);
+}
 static void P4GL_APIENTRY wBindTexture(GLenum target, GLuint tex)
 {
     if (target == GL_TEXTURE_2D && sUnit < C_UNITS) {
@@ -1312,6 +1388,15 @@ static void P4GL_APIENTRY wViewport(GLint x, GLint y, GLsizei w, GLsizei h)
     kViewport(x, y, w, h);
 }
 
+int p4gl_gl_viewport(int v[4])
+{
+    int i;
+
+    if (!sViewportSet) return 0;
+    for (i = 0; i < 4; i++) v[i] = (int)sViewport[i];
+    return 1;
+}
+
 /* Draws, clears and copies read the fixed-function state, so they apply the recorded state first. */
 static void (P4GL_APIENTRY *kDrawArrays)(GLenum, GLint, GLsizei);
 static void (P4GL_APIENTRY *kDrawArraysInstanced)(GLenum, GLint, GLsizei, GLsizei);
@@ -1334,6 +1419,7 @@ static inline __attribute__((always_inline)) void cache_install(void)
 {
     memset(sTexParams, 0xFF, sizeof sTexParams);
     sUnit = 0;
+    sUnitSet = 0;
 #define WRAP(name) k##name = p4gl_gl##name; p4gl_gl##name = w##name
     WRAP(UseProgram); WRAP(ActiveTexture); WRAP(BindTexture); WRAP(DeleteTextures); WRAP(TexParameteri);
     WRAP(Uniform1i); WRAP(Uniform1f); WRAP(Uniform2f); WRAP(Uniform3f); WRAP(Uniform4f); WRAP(LinkProgram);
@@ -1438,6 +1524,7 @@ void p4gl_gl_context_reset(void)
     }
     memset(sTexParams, 0xFF, sizeof sTexParams);
     sUnit = 0;
+    sUnitSet = 0;
     sViewportSet = 0;
     /* the recorded (D) fixed-function state is what the game asked for and stays; what the new context holds (A) is unknown */
     sStateDirty = 1;
@@ -1939,6 +2026,123 @@ int p4gl_gl_present_decoded(unsigned texture, int fw, int fh, int dx, int dy, in
     return 1;
 }
 
+/* Widescreen void fill (docs/platform/video_presentation.md "Void fill"): after the world pass of a widened camera, the pixels in the two margins that lie outside the
+ * 4:3 picture and that no draw wrote (depth still cleared, colour still the camera's clear colour) take the colour of the nearest written pixel towards the middle of
+ * the same row, blurred vertically, when that pixel lies inside the margin: the 4:3 game never showed what lies past the end of a level's geometry, the wide picture shows
+ * it as a block of the clear colour. Nothing else is written: the picture of a 4:3 target, and every pixel the world covers, are untouched. The target's colour and depth
+ * are copied first (the pass reads them while it writes the target). */
+static const char kVoidFragment[] =
+    "uniform sampler2D uColor;\n"
+    "uniform sampler2D uDepth;\n"
+    "uniform vec4 uClear;\n"
+    "uniform vec4 uSideF;\n" /* x: width, y: left margin, z: right margin, w: height */
+    "out vec4 o;\n"
+    "bool written(ivec2 q) {\n"
+    "    if (texelFetch(uDepth, q, 0).r < 0.99999) return true;\n"
+    "    vec3 d = abs(texelFetch(uColor, q, 0).rgb - uClear.rgb);\n"
+    "    return d.r > 0.6 / 255.0 || d.g > 0.6 / 255.0 || d.b > 0.6 / 255.0;\n"
+    "}\n"
+    "void main() {\n"
+    "    ivec4 uSide = ivec4(uSideF + vec4(0.5));\n"
+    "    ivec2 p = ivec2(gl_FragCoord.xy);\n"
+    "    bool left = p.x < uSide.y;\n"
+    "    bool right = p.x >= uSide.x - uSide.z;\n"
+    "    if (!(left || right) || written(p)) discard;\n"
+    "    int dir = left ? 1 : -1;\n"
+    "    int span = left ? uSide.y - p.x : p.x - (uSide.x - uSide.z) + 1;\n"
+    "    int stride = max(1, span / 64);\n"
+    "    int hit = -1;\n"
+    "    for (int i = 1; i <= 64; i++) {\n"
+    "        int x = p.x + dir * i * stride;\n"
+    "        if (x < 0 || x >= uSide.x || (left ? x >= uSide.y : x < uSide.x - uSide.z)) break;\n"
+    "        if (written(ivec2(x, p.y))) { hit = x; break; }\n"
+    "    }\n"
+    "    if (hit < 0) discard;\n"
+    "    for (int j = 1; j < 64 && j < stride + 1; j++) {\n" /* back to the nearest written pixel of that stride */
+    "        int x = hit - dir * j;\n"
+    "        if (written(ivec2(x, p.y)) && ((x - p.x) * dir > 0)) hit = x; else break;\n"
+    "    }\n"
+    "    vec3 sum = vec3(0.0);\n"
+    "    float n = 0.0;\n"
+    "    for (int k = -8; k <= 8; k++) {\n"
+    "        ivec2 q = ivec2(hit, clamp(p.y + k * 2, 0, uSide.w - 1));\n"
+    "        if (written(q)) { sum += texelFetch(uColor, q, 0).rgb; n += 1.0; }\n"
+    "    }\n"
+    "    o = vec4(n > 0.0 ? sum / n : texelFetch(uColor, ivec2(hit, p.y), 0).rgb, texelFetch(uColor, p, 0).a);\n"
+    "}\n";
+
+static GLuint sVoidProgram, sVoidVao, sVoidColor, sVoidDepth, sVoidFbo;
+static GLint sVoidLoc[4];
+static int sVoidW, sVoidH;
+
+int p4gl_gl_void_fill(unsigned framebuffer, int w, int h, const float clear[4], int leftMargin, int rightMargin)
+{
+    if (framebuffer == 0 || w <= 0 || h <= 0 || (leftMargin <= 0 && rightMargin <= 0) || !p4gl_gl_pass_begin()) {
+        return 0;
+    }
+    if (sVoidProgram == 0) {
+        const GLuint program = p4gl_gl_build_program(kPresentVertex, kVoidFragment, "void fill");
+
+        if (program == 0) {
+            p4gl_gl_pass_end();
+            return 0;
+        }
+        sVoidProgram = program;
+        sVoidLoc[0] = p4gl_glGetUniformLocation(program, "uColor");
+        sVoidLoc[1] = p4gl_glGetUniformLocation(program, "uDepth");
+        sVoidLoc[2] = p4gl_glGetUniformLocation(program, "uClear");
+        sVoidLoc[3] = p4gl_glGetUniformLocation(program, "uSideF");
+        p4gl_glGenVertexArrays(1, &sVoidVao);
+    }
+    if (sVoidFbo == 0 || sVoidW != w || sVoidH != h) {
+        if (sVoidFbo != 0) {
+            p4gl_glDeleteFramebuffers(1, &sVoidFbo);
+            p4gl_glDeleteTextures(1, &sVoidColor);
+            p4gl_glDeleteTextures(1, &sVoidDepth);
+        }
+        p4gl_glGenTextures(1, &sVoidColor);
+        p4gl_glBindTexture(GL_TEXTURE_2D, sVoidColor);
+        p4gl_glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei)w, (GLsizei)h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        p4gl_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        p4gl_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        p4gl_glGenTextures(1, &sVoidDepth);
+        p4gl_glBindTexture(GL_TEXTURE_2D, sVoidDepth);
+        p4gl_glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, (GLsizei)w, (GLsizei)h, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, NULL);
+        p4gl_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        p4gl_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        p4gl_glGenFramebuffers(1, &sVoidFbo);
+        p4gl_glBindFramebuffer(GL_FRAMEBUFFER, sVoidFbo);
+        p4gl_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sVoidColor, 0);
+        p4gl_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, sVoidDepth, 0);
+        sVoidW = w;
+        sVoidH = h;
+    }
+    p4gl_glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
+    p4gl_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sVoidFbo);
+    p4gl_glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+    p4gl_glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+    p4gl_glUseProgram(sVoidProgram);
+    p4gl_glActiveTexture(GL_TEXTURE0);
+    p4gl_glBindTexture(GL_TEXTURE_2D, sVoidColor);
+    p4gl_glActiveTexture(GL_TEXTURE1);
+    p4gl_glBindTexture(GL_TEXTURE_2D, sVoidDepth);
+    p4gl_glUniform1i(sVoidLoc[0], 0);
+    p4gl_glUniform1i(sVoidLoc[1], 1);
+    p4gl_glUniform4f(sVoidLoc[2], clear[0], clear[1], clear[2], clear[3]);
+    p4gl_glUniform4f(sVoidLoc[3], (float)w, (float)leftMargin, (float)rightMargin, (float)h);
+    p4gl_glBindVertexArray(sVoidVao);
+    if (leftMargin > 0) {
+        p4gl_glViewport(0, 0, leftMargin, h);
+        p4gl_glDrawArrays(GL_TRIANGLES, 0, 6);
+    }
+    if (rightMargin > 0) {
+        p4gl_glViewport(w - rightMargin, 0, rightMargin, h);
+        p4gl_glDrawArrays(GL_TRIANGLES, 0, 6);
+    }
+    p4gl_gl_pass_end();
+    return 1;
+}
+
 int p4gl_gl_load(void)
 {
     int missing = 0;
@@ -1968,6 +2172,7 @@ int p4gl_gl_load(void)
     missing |= p4gl_resolve((void **)&p4gl_glGenBuffers, "glGenBuffers");
     missing |= p4gl_resolve((void **)&p4gl_glBindBuffer, "glBindBuffer");
     missing |= p4gl_resolve((void **)&p4gl_glBufferData, "glBufferData");
+    missing |= p4gl_resolve((void **)&p4gl_glBindBufferBase, "glBindBufferBase");
     missing |= p4gl_resolve((void **)&p4gl_glEnableVertexAttribArray, "glEnableVertexAttribArray");
     missing |= p4gl_resolve((void **)&p4gl_glVertexAttribPointer, "glVertexAttribPointer");
     missing |= p4gl_resolve((void **)&p4gl_glVertexAttribDivisor, "glVertexAttribDivisor");

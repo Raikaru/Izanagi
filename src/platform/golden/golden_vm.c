@@ -195,8 +195,9 @@ int p4_golden_vm_run(P4GoldenVm *vm, size_t steps)
                 int64_t args[47];
                 for (uint32_t i = 0; i < entry->arity; ++i)
                     if (!p4_golden_vm_integer(vm, (int)i, &args[i])) return -1;
-                P4GoldenAiResult result = {signed64(vm->stack[47].bits), vm->stack[47].tag};
+                P4GoldenAiResult result = {signed64(vm->stack[47].bits), vm->stack[47].tag, 0};
                 success = entry->golden(P4_GAME_MODE_GOLDEN, vm->ai, command, args, &result);
+                if (result.wait) success = 0;   /* a waiting command stays pending (the PS2 native convention: 0 = yield) */
                 vm->stack[47] = (P4GoldenVmValue){(uint64_t)result.value, (uint8_t)result.type};
             } else {
                 if (!vm->native || !entry->native_function) return -1;

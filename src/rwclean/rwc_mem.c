@@ -14,6 +14,8 @@
 
 /* The retail memset (include/p4pc/libc_rename.h binds the name to it: 0x0043F9C8). */
 void *memset(void *dst, int value, size_t count);
+/* The retail memcpy (the same header: 0x0043F810). */
+void *memcpy(void *dst, const void *src, size_t count);
 /* The retail C library's allocator (the same header binds these names to 0x0043ECE8, 0x0043ED08, 0x00441558 and 0x0043C710). */
 void *malloc(size_t size);
 void free(void *block);
@@ -96,8 +98,8 @@ static RwcLink *rwcAddBlock(RwcFreeList *list, RwUInt32 hint)
  * alignment (a mask, so an alignment that is not a power of two rounds the way a mask does), an alignment of 0 is 16, the bitmap has a
  * bit per entry rounded up to bytes, and `blocks` empty blocks are allocated at once. */
 // FUN_003E1030
-RwcFreeList *rwcFreeListCreate(RwInt32 entrySize, RwInt32 entriesPerBlock, RwInt32 alignment, RwInt32 blocks, RwcFreeList *descriptor,
-                               RwUInt32 hint)
+RwcFreeList *RwFreeListCreateAndPreallocateSpace(RwInt32 entrySize, RwInt32 entriesPerBlock, RwInt32 alignment, RwInt32 blocks, RwcFreeList *descriptor,
+                                                 RwUInt32 hint)
 {
     RwcFreeList *list = descriptor;
     RwUInt32 mask;
@@ -131,14 +133,14 @@ RwcFreeList *rwcFreeListCreate(RwInt32 entrySize, RwInt32 entriesPerBlock, RwInt
 // FUN_003E1210
 RwcFreeList *RwFreeListCreate(RwInt32 entrySize, RwInt32 entriesPerBlock, RwInt32 alignment, RwUInt32 hint)
 {
-    return rwcFreeListCreate(entrySize, entriesPerBlock, alignment, 1, 0, hint);
+    return RwFreeListCreateAndPreallocateSpace(entrySize, entriesPerBlock, alignment, 1, 0, hint);
 }
 
+/* The same call through the 16-byte entry the port's own code calls by its address (src/platform/rw_plugin_constructors.c declares it as returning the list's guest address as an integer). */
 // FUN_003E1220
-RwcFreeList *RwFreeListCreateAndPreallocateSpace(RwInt32 entrySize, RwInt32 entriesPerBlock, RwInt32 alignment, RwInt32 blocks,
-                                                 RwcFreeList *descriptor, RwUInt32 hint)
+RwUInt32 func_003e1220(RwInt32 entrySize, RwInt32 entriesPerBlock, RwInt32 alignment, RwInt32 blocks, RwcFreeList *descriptor, RwUInt32 hint)
 {
-    return rwcFreeListCreate(entrySize, entriesPerBlock, alignment, blocks, descriptor, hint);
+    return (RwUInt32)RwFreeListCreateAndPreallocateSpace(entrySize, entriesPerBlock, alignment, blocks, descriptor, hint);
 }
 
 // FUN_003E12F0
@@ -255,6 +257,29 @@ void rwcFreeListPurge(RwcFreeList *list)
     }
 }
 
+/* Calls back for every entry in use, block by block from the head, entries in ascending order. Each block's bitmap is copied first (the callback may free entries,
+ * and a block left empty goes back to the allocator: the copy, from the allocator with the hint 0x10000, is what is walked and is freed after the block). */
+#define RWC_FORALL_HINT 0x00010000u
+// FUN_003E18C0
+RwcFreeList *RwFreeListForAllUsed(RwcFreeList *list, void (*callBack)(void *entry, void *data), void *data)
+{
+    RwcLink *block;
+
+    for (block = list->blocks.next; block != &list->blocks; block = block->next) {
+        RwUInt8 *copy = (RwUInt8 *)RWC_ALLOC_MALLOC((RwUInt32)list->bitmapBytes, RWC_FORALL_HINT);
+        RwUInt8 *entry = rwcBlockEntries(list, block);
+        RwInt32 i;
+
+        memcpy(copy, rwcBlockBitmap(block), (size_t)list->bitmapBytes);
+        for (i = 0; i < list->entriesPerBlock; i++) {
+            if (copy[i >> 3] & (0x80u >> (i & 7)))
+                callBack(entry + i * list->entrySize, data);
+        }
+        RWC_ALLOC_FREE(copy);
+    }
+    return list;
+}
+
 // FUN_003E1A70
 void RwFreeListPurgeAllFreeLists(void)
 {
@@ -314,7 +339,7 @@ RwBool _rwMemoryOpen(void *instance, RwInt32 offset, RwInt32 size)
      * zeros or whatever the area held: retail never follows the words that were there); the descriptors' own list then leaves it again. */
     head->next = head;
     head->prev = head;
-    rwcFreeListCreate(0x24, 16, 16, 0, RWC_DESCRIPTORS, 0);
+    RwFreeListCreateAndPreallocateSpace(0x24, 16, 16, 0, RWC_DESCRIPTORS, 0);
     head->next = head;
     head->prev = head;
     RWC_MEMORY_OPEN = 1;

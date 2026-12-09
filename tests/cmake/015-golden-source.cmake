@@ -40,6 +40,53 @@ target_link_libraries(golden_flags_test m)
 add_test(NAME golden_flags COMMAND golden_flags_test)
 set_tests_properties(golden_flags PROPERTIES TIMEOUT 60)
 
+# Golden's difficulty: the pure tables/factors (and the real modeTable.bin when P4PC_GOLDEN_MODETABLE names it), then the guest-bound state.
+add_executable(golden_difficulty_test golden_difficulty_test.c
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_difficulty.c")
+target_compile_definitions(golden_difficulty_test PRIVATE ${P4_PORT_DEFINES})
+target_link_libraries(golden_difficulty_test m)
+add_test(NAME golden_difficulty COMMAND golden_difficulty_test)
+set_tests_properties(golden_difficulty PROPERTIES TIMEOUT 60)
+
+add_executable(golden_difficulty_flow_test golden_difficulty_flow_test.c
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_difficulty_flow.c")
+target_compile_definitions(golden_difficulty_flow_test PRIVATE ${P4_PORT_DEFINES})
+add_test(NAME golden_difficulty_flow COMMAND golden_difficulty_flow_test)
+set_tests_properties(golden_difficulty_flow PROPERTIES TIMEOUT 60)
+
+add_executable(golden_difficulty_text_test golden_difficulty_text_test.c
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_difficulty_text.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_message.c")
+target_compile_definitions(golden_difficulty_text_test PRIVATE ${P4_PORT_DEFINES})
+add_test(NAME golden_difficulty_text COMMAND golden_difficulty_text_test)
+set_tests_properties(golden_difficulty_text PROPERTIES TIMEOUT 60)
+
+add_executable(golden_battle_text_test golden_battle_text_test.c
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_battle_text.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_difficulty_text.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_message.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/content_digest.c")
+target_compile_definitions(golden_battle_text_test PRIVATE ${P4_PORT_DEFINES})
+target_include_directories(golden_battle_text_test PRIVATE "${CMAKE_SOURCE_DIR}/src/platform")
+add_test(NAME golden_battle_text COMMAND golden_battle_text_test)
+set_tests_properties(golden_battle_text PROPERTIES TIMEOUT 60)
+
+add_executable(golden_difficulty_rows_test golden_difficulty_rows_test.c
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_difficulty_rows.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_difficulty.c")
+target_compile_definitions(golden_difficulty_rows_test PRIVATE ${P4_PORT_DEFINES})
+add_test(NAME golden_difficulty_rows COMMAND golden_difficulty_rows_test)
+set_tests_properties(golden_difficulty_rows PROPERTIES TIMEOUT 60)
+
+add_executable(golden_difficulty_native_test golden_difficulty_native_test.c ${P4_GUEST_TEST_SRC}
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_difficulty_native.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_difficulty.c")
+target_compile_definitions(golden_difficulty_native_test PRIVATE ${P4_PORT_DEFINES})
+target_link_libraries(golden_difficulty_native_test m)
+p4_ps2_exe(golden_difficulty_native_test)
+add_test(NAME golden_difficulty_native COMMAND golden_difficulty_native_test)
+set_tests_properties(golden_difficulty_native PROPERTIES SKIP_RETURN_CODE 77 LABELS "host" TIMEOUT 60)
+
 # Golden's play-data checkpoint (BF 4149 restores it): the field guard, the section copy, the extension and the sidecars over guest memory at the retail addresses.
 add_executable(golden_checkpoint_test golden_checkpoint_test.c ${P4_GUEST_TEST_SRC}
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_checkpoint.c"
@@ -49,6 +96,20 @@ target_link_libraries(golden_checkpoint_test m)
 p4_ps2_exe(golden_checkpoint_test)
 add_test(NAME golden_checkpoint COMMAND golden_checkpoint_test)
 set_tests_properties(golden_checkpoint PROPERTIES SKIP_RETURN_CODE 77 LABELS "host" TIMEOUT 60)
+
+# Golden's dungeon return handshake (Goho-M, Traesto, Sacred Branch): the flags around the camp trigger, the refund, the extra boundary step.
+add_executable(golden_return_test golden_return_test.c
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_return.c")
+target_compile_definitions(golden_return_test PRIVATE ${P4_PORT_DEFINES})
+add_test(NAME golden_return COMMAND golden_return_test)
+set_tests_properties(golden_return PROPERTIES TIMEOUT 60)
+
+# Golden's town map list (CALL_LMAP's area argument -> list slot, list slot -> lmap.bf procedure): the pure tables.
+add_executable(golden_lmap_test golden_lmap_test.c
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_lmap.c")
+target_compile_definitions(golden_lmap_test PRIVATE ${P4_PORT_DEFINES})
+add_test(NAME golden_lmap COMMAND golden_lmap_test)
+set_tests_properties(golden_lmap PROPERTIES TIMEOUT 60)
 
 add_executable(golden_night_npc_test golden_night_npc_test.c
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_night_npc.c")

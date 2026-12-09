@@ -1,0 +1,5 @@
+# RenderWare clean rasters (src/rwclean/rwc_raster.c, docs/rw_clean.md, core-raster): the module's open and close, raster creation and destruction, subrasters, locks and unlocks, palette locks, the
+# number of levels and the plugin registration (ctest rwclean_ovdiff_core-raster). The device's functions the raster calls (create, destroy, lock, unlock) are the program's own, run on both sides; its
+# DMA sync wrapper (0x004220D8, which executes COP0) is the harness's logged stub on both sides. The display function is the harness stand-in too.
+S:raster:1500:40
+S:coldboot-raster:300:40

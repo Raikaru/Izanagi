@@ -130,9 +130,45 @@ def check(root):
                 for cm in FNCAST.finditer(body):
                     if cm.group(1) in scalars:
                         problems.append(f"{os.path.relpath(path, root)}: {m.group(2)} casts its `{scalars[cm.group(1)]} {cm.group(1)}` parameter to a function pointer")
-    return problems
+    return problems + clean_override_check(root)
 
 MARKER = re.compile(r"//[ \t]*FUN_([0-9A-Fa-f]{8})")
+
+
+def clean_override_check(root):
+    """The RenderWare clean layer owns a retail address through its `// FUN_<ADDR>` marker; the override at overrides/<addr>.c is then not compiled, but
+    its definition is still what tools/mipsdiff/sigs.py writes into sigs.txt (overrides come first), and the rewriter adapts every call of the
+    address to that row: a clean function that takes a pointer where the override took an integer (or the reverse) was called with a guest
+    address and read through it as a host pointer (the plcore-stream flip: RwStreamReadChunkHeader, every game boot died in a texture
+    dictionary read). Both definitions must agree on pointer versus integer for every parameter and the result."""
+    problems = []
+    clean_dir = os.path.join(root, "src", "rwclean")
+    if not os.path.isdir(clean_dir):
+        return problems
+    for fn in sorted(os.listdir(clean_dir)):
+        if not fn.endswith(".c"):
+            continue
+        text = open(os.path.join(clean_dir, fn), encoding="utf-8", errors="replace").read()
+        marks = [(m.group(1).lower(), m.end()) for m in MARKER.finditer(text)]
+        for k, (addr, end) in enumerate(marks):
+            ov = os.path.join(root, "overrides", addr + ".c")
+            if not os.path.isfile(ov):
+                continue
+            chunk = sigs.strip_comments(text[end:marks[k + 1][1] - 20 if k + 1 < len(marks) else len(text)])
+            clean_def = None
+            for m in sigs.DEF.finditer(chunk):
+                clean_def = sigs.parse_def(m)
+                if clean_def:
+                    break
+            defs = sigs.definitions(ov, knr=True)
+            pick = [d for d in defs if d[0] == "func_" + addr] or defs[:1]
+            if clean_def and pick:
+                _n, oret, oargs = pick[0]
+                if "?" in clean_def[2] + oargs:
+                    continue
+                if not same_args(cls(clean_def[2]), cls(oargs)) or cls(clean_def[1]) != cls(oret):
+                    problems.append(f"src/rwclean/{fn}: {clean_def[0]} (FUN_{addr.upper()}) is `{clean_def[1]} {clean_def[2]}` but overrides/{addr}.c defines `{oret} {oargs}`: the sigs.txt row is the override's")
+    return problems
 ABI_CLS = {"ptr": "p", "int": "i", "float": "f", None: "v", "other": "?"}
 
 

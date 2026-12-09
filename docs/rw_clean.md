@@ -9,7 +9,7 @@ with original code (MIT) that keeps the API, the retail data layout and the reta
 ## Switch
 
 CMake `P4_RW_CLEAN` lists the subsystems to compile from `src/rwclean` (comma-separated ids of `config/rw_clean.json`).
-Empty (the cache default) means the policy's `default` list (today `math`); `none` selects nothing. A lane check
+Empty (the cache default) means the policy's `default` list (today `math` and the plcore subsystems except `math-stream`, which holds only a function Persona 4's program does not link); `none` selects nothing. A lane check
 selects with `P4PC_CHECK_ENV="P4PC_RW_CLEAN=<ids>"` (or `=none`); the environment variable wins over the cache at every
 configure.
 
@@ -63,6 +63,18 @@ clean code runs inside the real start-up in the order and state a game meets, an
 call made before its module is open, a slot an open must fill) is found here, not by the next game that binds the layer (Orpheus' three cold-boot findings of 2026-12-06:
 the list of lists, the allocator slots, the arena size before the open). The program links no RwEngineStop, RwEngineClose or RwEngineTerminate (nothing in either game ends the engine), so the modules' close functions are exercised only by the warm scenarios' close and reopen steps.
 
+## Seam rule (found by the first game boot with the plcore default on, 2026-12-07)
+
+ovdiff proves a clean function against the retail code with the arguments the harness builds, so it cannot see how the port's own callers pass them. In the 64-bit build the rewriter adapts every
+direct call of a retail address to the signature row of `tools/mipsdiff/sigs.txt`, and `tools/mipsdiff/sigs.py` writes that row from the override at `overrides/<addr>.c` first, from the
+clean definition only when there is none. A clean function at an address that has an override is not compiled with it, but if the two disagree on pointer versus integer for a
+parameter (`RwStreamReadChunkHeader`: the override took the stream as an integer, the clean code as `void *`), the callers pass a guest address where the clean code reads a host
+pointer: the read fails quietly (the stream is read through an unmapped address; P4PC_TRAP_CONTINUE turns the fault into a zero) and the first model load of every scene hands a NULL
+texture dictionary to `RwTexDictionaryForAllTextures`. The unit tests, the census and the ovdiff scenarios were green; every scenes64/logic64-init test died with SIGSEGV. The
+override and the sigs row now say pointer, and `tools/port64/seam_abi.py --check` (the `seam_abi` test) compares every clean function that has an override with that override
+(`clean_override_check`). A clean function that replaces a port native instead (`RwFreeListForAllUsed`, whose retail address is the guest-ABI thunk in `src/platform/rw_freelist_thunks.c`)
+keeps the thunk's row on purpose. A subsystem that turns on by default needs a game boot in its receipts (the title load, `scenes64`), not the CPU scopes alone.
+
 ## Gates per subsystem (switch on)
 
 1. ovdiff exact on every clean function with a retail address; recorded-behaviour tests for internals without one.
@@ -83,18 +95,23 @@ boot and field need first and what ovdiff can check. Address ranges are the reta
 | 2c | `plcore-stream`, `plcore-bastream` | chunk headers, versions (0x3ded20..0x3df3c0); stream core: file/memory/custom streams (0x3e2570..0x3e2f60) | needs the engine harness (allocation) |
 | 2d | `plcore-registry` | plugin registry and toolkit registry/binary (0x3e3020..0x3e3c90, 0x3e8790..0x3e8b10) | RwEngineInit/Open/Start |
 | 2e | `plcore-res` | resource arena (0x3e1cb0..0x3e23e0, 0x3e4420..0x3e45f0) | |
-| 3 | `core` | frame, camera, raster, image, texture/dictionary, device, sync (0x3e5250..0x3efda0) | raster/device bodies stay p4gl's |
+| 3a | `core-frame` | frame, frame sync, frame-list stream, object-has-frame (0x3e5510.., 0x3e8dc0.., 0x3e8ed0..0x3e9df0, 0x3ed450..0x3ed960, 0x3efd20) | 41 functions |
+| 3b | `core-texture`, `core-raster` | texture, texture dictionary, their streams (0x3e6210..0x3e6a90, 0x3eda60..0x3efac0); raster (0x3e9eb0, 0x3ec2a0..0x3ec840) | raster calls go through the device record into the driver |
+| 3c | `core-image` | image, image/raster conversion, resample (0x3e9ee0..0x3ed450) | |
+| 3d | `core-camera` | camera, camera stream (0x3e5250..0x3e5290, 0x3e6db0..0x3e84a0) | needs frame and raster |
+| 3e | `core-engine` | RwEngine*, device system request, core plugin attach (0x3e85a0..0x3e8e60) | completes a clean start-up |
 | 4 | `world` | clump, atomic, geometry, material, matlist, mesh/meshop, sector, world, light, worobj, binary world (0x3bd4f0..0x3cbe80) | collision queries used by the field |
-| 5 | `anim` | rtanim, HAnim (0x3d5830..0x3d6790, 0x397460) | |
+| 5 | `anim` | rtanim, HAnim (0x3d5830..0x3d6790, 0x397460, the compressed key frames after the pipeline block) | |
 | 6 | `plugins` | skin, user data, UV anim, MatFX, PTank, rprandom (0x3b7a80.., 0x3bcfa0.., 0x3d68b0..0x3d7b30) | |
-| 7 | `pipe` | Im2D/Im3D shims, pipeline definitions, sky2 driver glue (0x3efde0..0x4125d0) | p4gl replaces the drawing; the clean part is the data model |
+| 7 | `pipe` | Im3D shims, pipeline definitions (rxPipeline core), palette quantiser (0x3efde0..0x3f2760, 0x410420..0x4125d0) | the data model; drawing is p4gl's |
 | 8 | `rt2d` | Rt2d (Persona 3 only: sprites, Rt2dMaestro animations) | contributed by the Orpheus side, clean-room |
+| - | `sky2-driver`, `ps2sdk` | OUT OF SCOPE (owner ruling 2026-12-07): the sky2 driver glue (DMA, sky render state, blits, image conversion, instancing, texture cache, VU0 providers: 0x3f2760..0x410420, 149 functions) is replaced by p4gl; the Sony SDK range after the RenderWare block (libgs, libdma, libmpeg/ipu, kernel stubs, deci2, sif, printf: 0x417510..0x424d30, 216 functions) is not RenderWare | not counted in the coverage below |
 
 Counts (`src/rwclean/facts/rw_inventory.tsv`, regenerated by `tools/rw_clean_inventory.py` from the twin map and the
 Persona 3 census; functions / bytes / byte-identical Persona 3 twins): math 49/11.7K/48, plcore-leaf 35/5.0K/34,
-plcore-mem 15/3.2K/11, plcore-stream 58/11.2K/49, plcore-registry 19/3.3K/15, plcore-res 16/3.2K/16, core 385/81K/367
-(192 of them linked after the RenderWare block), world 314/98K/241, anim 21/4.2K/21, plugins 394/192K/295, pipe 247/162K/182,
-unassigned 28/19K/27. Persona 3 has 452 RenderWare functions (218 KB) with no Persona 4 twin: 108 are Rt2d (26 KB), the
+plcore-mem 15/3.2K/11, plcore-stream 58/11.2K/49, plcore-registry 19/3.3K/15, plcore-res 16/3.2K/16, core 165/43K/147
+(frame 41, texture 43, raster 14, image 27, camera 26, engine 14), world 314/96K/241, anim 21/4.1K/21, plugins 395/188K/296, pipe 98/39K/87 (44 of them,
+0x4125e0..0x417470, are HAnim compressed key frames that belong to `anim`), unassigned 32/18K/31; out of scope: sky2-driver 149/119K/95 and ps2sdk 216/37K/216. Persona 3 has 452 RenderWare functions (218 KB) with no Persona 4 twin: 108 are Rt2d (26 KB), the
 rest `rpworld`, `rwcore`, `rtanim` and extension variants the Persona 4 program does not link.
 
 A subsystem ships default-off, is verified (ovdiff on every retail-addressed function, recorded-behaviour tests for the
@@ -197,7 +214,7 @@ port's PCSX2-exact libm, so RwMatrixRotate and RtQuatRotate are checked through 
 interpreter's sine and cosine and must pass them the same argument). The interpreter's VU0 sums are exact since this
 subsystem's check found them rounding operands far apart in exponent (docs/override_diff.md, "VU0 sums").
 
-### plcore-mem (phase 2b, default off)
+### plcore-mem (phase 2b, default on)
 
 Replaces `bamemory.c`. Sources: `rwc_mem.c`. Proven exact on seeded call sequences from the started engine (`S:freelist`, docs/override_diff.md:
 creations in place and not, with entry sizes that round to 0 and to values near 2^31, alignments 0/3/22, 0 and 17..24 entries per block, blocks the
@@ -244,7 +261,7 @@ flags = type & 3 written after the rows, `RwMatrixOrthoNormalize(m, m)` for type
 bytes (retail would overrun its stack buffer). `RwMatrixStreamWrite` and `RwMatrixStreamGetSize` are in neither program: nothing to record. Checked by
 `tests/rwc_matrix_stream_test.c` against fake stream entry points; the Persona 3 ovdiff proof needs the P3 engine-started harness.
 
-### plcore-error corrections and plcore-stream (default off)
+### plcore-error corrections and plcore-stream (default on)
 
 The stream scenarios found that the first plcore-error was wrong in state-dependent cases (a single call from the cleared state cannot tell, so the
 random-argument tests passed): `RwErrorSet` keeps the first error: it records only while the module holds "no error" (plugin 0, code 0x80000000), and
@@ -264,7 +281,7 @@ data and write streams; header reads, searches, value reads and writes, skips, c
   gives no bytes (a size of 0 included), else return the stream; the writers return the stream, NULL when the write fails; `RwStreamWriteReal` with
   size 0 writes nothing and a size up to 256 goes through a local copy.
 
-### plcore-bastream: the stream core (default off)
+### plcore-bastream: the stream core (default on)
 
 `rwc_bastream.c` replaces `bastream.c`: the stream module's open and close (0x003E2570, 0x003E25F0), `StreamFileNameInitialize`, `StreamMemoryInitialize`,
 `_rwStreamInitialize` and `RwStreamOpen`, `Read`, `Write`, `Skip` and `Close`. Exact on `S:bastream` on the started engine (3000 seeds, every result, every
@@ -290,7 +307,54 @@ file skip asks the file to seek relative. A custom read returns the callback's r
 refuses. A skip of 0 does nothing on any kind. Close of a write memory stream with a record reports the block and the position; a custom close calls
 the callback; every kind gives the entry back and returns 1.
 
-### plcore-res: the resource arena (default off)
+### plcore-registry: the plugin registry (default on)
+
+`rwc_registry.c` replaces `batkreg.c` and `batkbin.c`: the module's open and close, the registration, lookup and attach functions, the object construct/destruct/copy walks, the size, rights and
+extension-chunk read/skip/write functions, the entry teardown and the three default callbacks (19 retail addresses, 0x003E3020..0x003E3C90 and 0x003E3800..0x003E3820). Exact on `S:registry`
+(three registries in compared memory, plugins added with host callbacks of every arity and result, stream callbacks, offsets, object walks, sizes, rights, extension chunks read, skipped
+and written on memory streams, the module closed and opened again, 3000 seeds, every result, every logged callback call and all of memory) and on `S:coldboot-registry` (the program's own
+start-up registers every engine plugin through the clean registry; plugins are added between its init and its open, then the scenario; 600 seeds). Recorded behaviour:
+
+- A registry is six words (size now, size before any plugin, maximum, a static flag, first and last entry); an entry is 0x3c bytes from the module's free list (`0x00764888` holds the list, descriptor
+  `0x00887250`, 60-byte entries, 4-aligned, hint 0x40000): offset, size, plugin id, read, write, get-size, always and rights callbacks, construct, destruct and copy callbacks, a spare word (zero),
+  next, previous, registry (+0x38). Every word of an entry is written at the add (a recycled entry's old contents do not show).
+- The module's open creates the entries' list in place with the entries per block and blocks to preallocate held in two data words (`0x00763C68`: 0x40 and 1 in the program's data; another game binds its
+  own words: `RWC_PLUGIN_LIST_PARAMS`); the close
+  walks every entry in use (`RwFreeListForAllUsed`) giving each back (`rwDestroyEntry`: its registry forgets all its plugins: size back to the original, no entries), destroys the list and clears the word.
+- `_rwPluginRegistryAddPlugin`: refused with core error 0x80000017 and -1 once the engine's open word (`0x007648A8`, set by `RwEngineOpen`) is not 0; a plugin id that is already registered reports the same
+  error and returns the existing entry's offset (nothing added); the registry grows by the size rounded up to a word (`(size + 3) & ~3`) and the entry's offset is the size before; a maximum other than 0 refuses
+  (-1, nothing reported) a growth past it, compared signed; the entry is appended (the first entry, not the last word, decides whether there is a last to link: an empty registry's stale last word is never
+  followed); a NULL construct, destruct or copy callback is replaced by the program's defaults (0x003E3800, 0x003E3810, 0x003E3820: each returns its first argument). The static flag is not read.
+- `AddPluginStream`, `AddPlgnStrmAlwaysCB` and `AddPlgnStrmRightsCB` set the first entry with the id and return its offset, -1 when there is none (nothing reported); `GetPluginOffset` is the same lookup.
+- `InitObject` calls the constructors in registry order and, when one returns NULL, calls the destructors of the entries before it (last first) and returns NULL; `DeInitObject` calls every destructor from the last
+  entry back; `CopyObject` calls every copy callback in order (their results are not read); both return the registry. `GetSize` adds the size callback's result plus a 12-byte chunk header for each entry with a size
+  callback whose result is positive (no extension header).
+- `InvokeRights` calls the rights callback of the entry with the id (object, offset, size, extra data) and returns the registry only when there is such a callback and it returned non-zero, else NULL.
+- Data chunks: `WriteDataChunks` writes the extension chunk header (type 3, the total of `GetSize`, library version 0x37002, build 0x37) and, for each entry with both a size and a write callback whose size is positive,
+  a chunk header (plugin id, size) and the write callback (stream, size, object, offset, size); a failing write or callback returns NULL. `ReadDataChunks` finds the extension chunk, then reads chunk headers while the
+  extension's remaining length (unsigned: chunks that claim more than it holds make it wrap and the walk goes on until the stream ends) is not 0, calls the read callback of the entry with the chunk's type (stream,
+  chunk length, object, offset, size; NULL result returns NULL) or skips the chunk, then calls every always callback in order (a callback returning 0 ends the walk and returns NULL) and returns the registry.
+  `SkipDataChunks` is the same walk skipping every chunk.
+- Persona 3 (recorded by running its program, `ovdiff --probe` with `P4_ENGINE_P3=1`; every twin of the 15 inventory rows is byte-identical after address masking, entry layout and
+  behaviour checked by calls): entries' list word `D_00764888` is 0x007CE908 and its descriptor `D_00887250` 0x0095FFE0 (Persona 4 + 0x6A080 and + 0xD8D90, as the other engine statics); the engine's open word
+  `D_007648A8` (what 0x004CA500 returns) is 0x007CE928; the list parameters `RWC_PLUGIN_LIST_PARAMS` are 0x007CDD50 (entries per block) and 0x007CDD54 (blocks to preallocate), and the retail file holds
+  0x40 and 1 there as loaded, like Persona 4's data (read gp-relative by the same open code). CORRECTION (Orpheus, 12-07): an earlier version of this paragraph said Persona 3 held these words ZERO, that no
+  instruction stored them and that its device record (0x0077F0F0) was zero too. That was the harness, not the program: `p4pc_kernel_pre_init` (src/crt.c) clears Persona 4's bss range
+  (0x00764280 up to the image's end, `BSS_LO`/`IMAGE_HI`) and in Persona 3's image that range is initialised data (.sdata/.data: these two words, the device record with its function pointers, ...); the
+  Persona 3 file has no bss beyond its file bytes (memory size = file size = 0x8ACC80), so a Persona 3 loader must not clear anything after the load. The ovdiff P3 mode now reads the segments
+  back from the file after the pre-init (`p3_reload_image`, tools/mipsdiff/ovdiff.c) and the harness no longer stores 0x40 and 1 itself. The three default callbacks are 0x004C6140, 0x004C6150,
+  0x004C6160 (no inventory row) and `RwFreeListForAllUsed` 0x004C4200; the module close is 0x004C6000 (368 bytes against 320: norm-prefix, not bound), which neither program calls. With the data
+  as loaded the Persona 3 program runs `RwEngineInit` (5031 steps; Persona 4: 4960), `RwEngineOpen` (816 steps, the same as Persona 4's) and `RwEngineStart` (74645; 72414) in the harness.
+  Persona 3 scenario runs (`P4_ENGINE_P3=1`, twins of every step's address and of the program's functions used as data; `P4_SCEN_DUMP=<file>` records the steps with results, the allocator's calls and,
+  with `P4_SCEN_DUMPMEM=1`, every word the scenario changed; a Persona 3 run has no native side) are compared with a Persona 4 run of the same seeds by `tools/mipsdiff/p3_ab.py`: the records and the changed
+  words must agree, except program addresses (statics, callbacks), which must map one to one over the run (the pair table is printed). Where the inventory has no twin (norm-exact-ambiguous), a function
+  right after a function with a twin takes the twin right after it when the next row agrees (stream 0x003DF240 -> 0x004C17F0, 0x003DF270 -> 0x004C1820).
+- Not in either program, written from the documented API and not verified: `_rwPluginRegistrySetStaticPluginsSize` (the decomp's `_rwFrameSetStaticPluginsSize` references it) and
+  `RwPluginRegistrySetFreeListCreateParams` (the two words above).
+- plcore-mem gained `RwFreeListForAllUsed` (0x003E18C0, its fifteenth retail address), which the registry's close needs: a block at a time from the head, the block's bitmap copied first (allocator, hint
+  0x10000; freed after the block), the callback called for every entry in use in ascending order (entry, data), the list returned; exact in `S:freelist`.
+
+### plcore-res: the resource arena (default on)
 
 `rwc_resmem.c` replaces `resmem.c`, exact on `S:resheap` (heaps at every 4-byte alignment, allocations around the boundaries, frees that merge, 3000 seeds).
 Recorded behaviour: a heap is two words (the first block and the lowest free block) and blocks of a 0x20-byte header (heap, next, previous, data size, in-use
@@ -318,3 +382,137 @@ the allocator refuses reports 0x80000013 and leaves the arena size and the heap 
 leaves the size in place and the heap pointer dangling (the block is freed): the size is set before the heap is made.
 `RwResourcesUseResEntry` and `RwResourcesGetArenaSize` have no counterpart in the Persona 4 program: written from the documented API, not verified.
 
+### core-frame: frames, synchronisation, the frame list (phase 3a, default off)
+
+Replaces `baframe.c`, `basync.c`, `batypehf.c` and `babinfrm.c`. Sources: `rwc_frame.c`, `rwc_framelist.c`, the layouts in `rwc_frame.h`. Proven exact on `S:frame`
+(frames made by the program's own `RwFrameCreate`, joined, taken apart, changed, synchronised, cloned, counted, walked and destroyed, with fake objects put on and off frames;
+1500 seeds of 40 steps) and `S:framelist` (hierarchies, frame lists made from a root, written to a memory stream and read back, and struct chunks the generator wrote itself with
+matrices around the orthonormality thresholds), warm and from a cold engine with plugins added to the frame plugin registry (`S:coldboot-frame`, `S:coldboot-framelist`): every result, every
+logged call and all of memory. The harness (`tools/mipsdiff/engine.c`) also has `S:script`: a hand-written step list (`P4_SCEN_SCRIPT`) whose retail side is printed (`P4_SCEN_PRINT`),
+which is how the behaviours below were recorded. Recorded behaviour:
+
+- A frame is 0xb0 bytes: the object header (type, sub-type, flags, private flags, parent) at 0, the dirty-list link at 8, the modelling matrix at 0x10, the LTM at 0x50, the object list at 0x90,
+  the first child at 0x98, the next sibling at 0x9c and the root at 0xa0. The frames come from a free list of the frame module (the module record is at 0x007648B0: the offset 0x164 of its one
+  word of globals in the engine block, the pointer to the free list, and the open count); the list is created in place at 0x0088B2E0 by the module's open (0x003E8DC0) with the frame plugin
+  registry's size (the first word of the registry at 0x0070B7A0, read at the open) as the entry size, 50 entries to a block, 16-aligned, one block preallocated, hint 0x0004000E; a frame is
+  allocated with the hint 0x0003000E. The open also empties the engine's list of dirty frames (a link at 0x0088739C) and counts the open; the close destroys the list.
+- `rwFrameInit` (0x003E9250, what `RwFrameCreate` calls): the first word and the parent are zeroed, both matrices are the identity with the flags 0x20003 (their padding words, and the dirty
+  link, are left as they were: a recycled entry shows its old words), the object list is empty, the child and the sibling are 0, the root is the frame; it ends by calling the plugin registry's
+  `InitObject`. `RwFrameDirty` (0x003E9240) is the root's private flags masked with 3.
+- Private flags: 1 and 2 on a root say its hierarchy's LTMs and objects need bringing up to date, 4 and 8 on a frame say the same of its subtree. Changing a frame (a matrix operation, a new
+  child, an object put on it, `RwFrameUpdateObjects`) sets 0xc on it and 3 on its root; a root that was not marked (private flags & 3 = 0) joins the head of the dirty list. The matrix operations
+  (translate, transform, identity (the flags only gain the identity bit), rotate) call the clean matrix functions on the modelling matrix.
+- `RwFrameRemoveChild` takes the frame out of its parent's list, makes it the root of its subtree (every frame below gets it as root) and marks it. `RwFrameAddChildNoUpdate` removes a child that has a
+  parent first (with that mark), puts it at the head of the parent's children and gives its subtree the parent's root. `RwFrameAddChild` then takes a child that is on the dirty list off it, clears its
+  hierarchy flags (a frame that was a root with flags 0xf is left with 0xc) and marks it. `RwFrameDestroy` removes the frame from its parent, sets the parent of its children to 0 (they keep the
+  freed frame as their root) and takes it off the dirty list when its hierarchy flags are set. `RwFrameDestroyHierarchy` (0x003E95C0, with the recursion at 0x003E9460) destroys the children first,
+  each told to the plugin registry's `DeInitObject`, takes every destroyed frame that is on the dirty list off it and touches no parent: the parent's child list keeps pointing at the freed frames.
+- Clone (`_rwFrameCloneAndLinkClones` 0x003E90F0 with `rwFrameCloneRecurse` 0x003E8F80): every frame is copied depth first in child order (the first word, flags included, and the modelling
+  matrix whole; the LTM and the dirty link are not), each copy is joined to its parent's copy without a mark, the plugin registry's `CopyObject` runs, and each original's root word is borrowed to
+  point at its copy; the clone's root gets all four flags and always joins the dirty list. `_rwFramePurgeClone` (0x003E9140) gives the originals their root back (the hierarchy's root).
+- Synchronisation. The program's `_rwFrameSyncDirty` (0x003ED7E0) walks the dirty list from its head (newest first), syncs each root (0x003ED650) and finally makes the list empty: the links are not
+  touched, and a frame that was a root but has since become a child stays on the list until then. A root whose hierarchy flag 1 is set takes the LTM walk: its LTM becomes a copy of its modelling
+  matrix (all sixteen words) when its flag 4 is set, and each child is walked with the flags it and its ancestors carry (0x003ED450): a frame whose own or inherited flag has 4 gets
+  `RwMatrixMultiply(LTM, modelling, parent LTM)`, then the bits 4 and 8 of the frame are cleared. A root without flag 1 takes the objects-only walk (0x003ED540), which clears only the bit 8.
+  Both walks, and the root itself, tell every object of every frame they visit (the objects' sync callbacks, called with the object, on the object list from its head), changed frame or not:
+  a child that moved makes the root's objects hear it. The root's flags end as 0. `RwFrameGetLTM` (0x003E9700) runs the LTM-only walk (0x003ED960, with 0x003ED850 for the children) when the root's
+  flag 1 is set, which clears the LTM bits (1 and 4 of the root, 4 of the frames) and leaves the object bits, and returns the frame's LTM.
+- `_rwObjectHasFrameSetFrame` (0x003EFD20) takes the object off its old frame's list when it has a frame, stores the new frame as the owner and, when it is not NULL, puts the object's link at the head
+  of the frame's object list and marks the frame. `_rwObjectHasFrameReleaseFrame` (0x003EFDA0) takes the link out of the list when the object has an owner and leaves the owner word alone.
+- Counting and walking: `RwFrameCount` counts the frame and everything below it, `RwFrameForAllChildren` calls back for each child in list order until a callback returns 0 (and returns the frame),
+  `RwFrameGetRoot` is the root word. `RwFrameRegisterPluginStream` (0x003E5520) is the registry's `AddPluginStream` on the frame registry; 0x003E5510 stores its argument in the word at 0x00763C78.
+- Frame list (`babinfrm.c`): two words, an array of frame pointers and its length. `_rwFrameListInitialize` (0x003E5830) allocates the array (frames counted by `RwFrameCount`, hint 0x0004000E), puts the root
+  first, then lists a frame's children in list order right after the frames already listed and walks into the last child first (so a parent always comes before its children). The stream form is a frame-list
+  chunk (type 0x0e, written by `_rwFrameListStreamWrite` 0x003E5AE0; its size is `_rwFrameListStreamGetSize` 0x003E5A30: 16 + 56 per frame, plus 12 and the registry's size per frame) that holds a
+  struct chunk (type 1: the number of frames, then per frame its modelling matrix's twelve reals, the index of its parent in the list or -1 (also for a parent that is not in the list) and the matrix flags)
+  and one extension chunk per frame (the registry's data chunks). The reader (`_rwFrameListStreamRead` 0x003E5DF0, positioned at the struct chunk: the caller has read the frame-list header) finds the struct
+  chunk, reads the count (the struct chunk's own length is not used), allocates the array (hint 0x0003000E), reads 56 bytes per frame, makes the frame, takes the twelve reals and recomputes the matrix flags
+  (3 when the normal error is below 0.01, the orthogonal error below 0.01 and the determinant at least 0.99, else 0; the stored flags are ignored and the engine's matrix tolerances are not used) and adds the
+  frame to the frame its entry names; then it reads the extension chunk of every frame in order and calls `RwFrameUpdateObjects` for each frame that is its own root. A stream that ends inside the entries gives
+  the array back and returns NULL, the frames made so far stay; an extension chunk that cannot be read destroys the hierarchy of the first frame, gives the array back and returns NULL (another tree of the list
+  stays). `_rwFrameListFindFrame` (0x003E5990) returns 0 for a NULL frame and a frame that is not in the list; the retail code stops (a fault) when the frame is in the list, so its result for a listed frame is
+  not a recorded behaviour. `_rwFrameListDeinitialize` (0x003E59E0) gives the array back unless the list has no frames.
+- Not verified against retail: the paths that need the allocator to refuse (`RwFrameCreate`, the list's array), `rwcFrameRotate` through scenarios (a step cannot pass the float; the random-argument list covers it),
+  and the frame-list functions called with a parent index that is not smaller than the entry's own (retail walks without end).
+
+### plcore-string and plcore-group (phase 2f, default off)
+
+`plcore-string` (`rwc_string.c`, retail 0x003E47C0..0x003E4F60, replaces no whole unit: the markers strip `rwstring.c`'s definitions) is the engine's string helpers: `StrICmp` folds A-Z and a-z and
+nothing else (a difference of the folded bytes), `StrUpr`/`StrLwr` map letters in place and return the string, `StrChr`/`StrRChr` find a character (the terminator is found too), `_rwStringOpen` (0x003E49A0) fills the
+engine's table of seventeen string functions at 0x008873A4 (sprintf, vsprintf, strcpy, strncpy, strcat, strncat, StrRChr, StrChr, strstr, strcmp, strncmp, StrICmp, strlen, StrUpr, StrLwr, strtok, sscanf), and the
+string chunk functions: `_rwStringStreamGetSize` is the length plus one rounded up to 4, `_rwStringStreamWrite` writes a type 2 chunk with the string and the bytes up to the padding (from past the terminator),
+`_rwStringStreamFindAndRead` finds the next chunk (a library version outside 0x35000..0x37002 is error 0x80000004 and NULL), reads a type 2 (narrow: blocks of 0x40 bytes) or a type 0x13 chunk (wide:
+blocks of 0x80 bytes, each character's low byte kept), skips other chunks, and returns NULL when a block cannot be read (what was read stays in the string). The port has no implementation of the program's strcpy and
+strcat (0x00442830, 0x00442428: crt_guard), so the table the port fills holds its own adapters at those two words; the cold-start harness keeps `_rwStringOpen` retail (`g_hyb_retail`).
+Exact on `S:string` (strings with high bytes and what follows their terminators, written and read back through memory streams, and chunk sequences with every kind of chunk and version) and
+`S:coldboot-string`; P3 A/B identical.
+
+`plcore-group` (`rwc_group.c`) is the chunk group module's open and close (0x003E46E0, 0x003E4760): a free list of 0x24-byte entries (16 to a block, 4-aligned, one block, hint 0x00040412, created in place at
+0x00887280), one word of globals (module record 0x00764898, offset 0x488). Exact on `S:group` and `S:coldboot-group`.
+
+### core-texture: textures and texture dictionaries (phase 3b, part 1, default off)
+
+`rwc_texture.c` (no whole unit replaced yet: `batextur.c` stays until its image-reading functions are done). A texture is 0x58 bytes: the raster, the dictionary, the link in the dictionary's list (8), the name
+at 0x10 and the mask name at 0x30 (32 bytes each), the filter and addressing word (0x1101 at creation) at 0x50 and the reference count at 0x54. A dictionary is 0x18 bytes: the object header (type 6), the
+list of its textures at 8 and the link in the module's list of dictionaries at 0x10. The module (record 0x007648D0: offset 0x3F4 and open count; the default dictionary is kept in the word 0x007648C8)
+owns the free lists (a texture's: 0x58, 0x80 to a block, 4-aligned, hint 0x00040006, in place at 0x0088B3D0, an entry allocated with 0x00030006; a dictionary's: 0x18, 5, 4, hint 0x00040408, at 0x0088B3A0,
+entry 0x00030016) and its globals: the list of dictionaries, the two free lists, the current dictionary, the read and find callbacks (`TextureDefaultRead` 0x003EEA90 and `TextureDefaultFind` 0x003EEF60 as opened),
+the mipmapping and auto-mipmapping flags (stored as given; the setters return 1), two reserved words, the mipmap builder (0x003EEAE0) and the mipmap name callback (0x003EDA60). The open makes the default
+dictionary the current one; the close destroys it (its textures through `RwTextureDestroy`).
+
+- `RwTextureCreate` sets the raster, no dictionary, empty names, filter 0x1101, count 1 (the link is left as it was) and runs the registry's `InitObject`. `RwTextureDestroy` lowers the count and at 0 or less
+  runs `DeInitObject`, destroys the raster when there is one, takes the link out of its dictionary's list (the dictionary word is not cleared) and frees the entry; it returns 1.
+- Names: `strncpy` of 32 bytes; a name of 32 characters or more is error 0x8000001E and the last byte is zeroed. `RwTextureSetRaster` stores the raster and, when it is not NULL, calls the engine's device entry
+  at 0x00887348 (the driver) with the texture, the raster and 0.
+- `RwTexDictionaryAddTexture` removes the texture from its dictionary first; the texture goes to the head of the list. `RwTexDictionaryRemoveTexture` does nothing for a texture without a dictionary (its
+  dictionary word is the test), otherwise unlinks it and clears the word. `RwTexDictionaryDestroy` destroys the textures (each once, the next taken before the call), runs `DeInitObject`, takes the
+  dictionary off the module's list, clears the current-dictionary word when it was that one and frees the entry. `RwTexDictionaryForAllTextures` stops at the first callback result of 0.
+- Lookups: `StringCompare` is equality with A-Z and a-z folded and nothing else. `RwTexDictionaryFindNamedTexture` walks the list from its head (the newest texture) and returns the first match.
+  `TextureDefaultFind` searches the current dictionary, or, with none, every dictionary of the module in turn from the head of the list. `RwTextureRead` calls the find callback and raises the count of
+  what it finds; otherwise it calls the read callback and puts what that returns in the current dictionary (when there is one). `TextureDefaultRead` calls the mipmap read when the mipmapping flag is set and
+  the normal read otherwise.
+- The default mipmap name (0x003EDA60) appends "m" and the level as one lower-case hexadecimal digit to the name, and to the mask name when it is not empty, for levels 1 to 15 (nothing for 0 or above 15); the format
+  argument does not matter; it returns 1.
+- Not in this part: the functions that read images from files (the normal and mipmap reads, the image reader and sizer, the palettizers, the mipmap builder) and the texture and dictionary stream functions
+  (`babintex.c`). The harness cannot test the file reads: they reach the program's table of string functions through its retail words (strcpy, 0x00442830), which the native side cannot call.
+  Rasters cannot be made in the harness either (the driver's raster creation stops at the DMA traps), so the raster-owning paths of `RwTextureDestroy` and `RwTextureSetRaster` are covered by the game boot only.
+  Proven exact on `S:texture` (1500 seeds of 40 steps, no rasters) and `S:coldboot-texture`; P3 A/B identical.
+
+### Harness: what the started-engine scenarios can now run (2026-12-07)
+
+- The string table: the engine's table of string functions holds the program's own strcpy and strcat addresses (0x00442830, 0x00442428), for which the port has no function (crt_guard). The native side of
+  a scenario could not call through those words (the first file read crashed it). `tools/mipsdiff/engine.c` now registers harness stand-ins for the two addresses (copy and append, the destination returned) in
+  the function table before every scenario, so a call through the table behaves alike on both sides. `RwTextureRead` of a name that is not found now runs the whole file-read path on both sides
+  (no image file type is registered in the engine the scenarios boot: the reads fail), and the failure's error report (code 0x16 with the name and the mask name) is the clean code's.
+- Rasters: the device's create reaches the SDK's DMA sync wrapper (0x004220D8, which executes COP0). Both sides now treat that address as the logged stub (`interp_hook`: the retail side, the trap stub of the table:
+  the native side), so a raster is created, locked, unlocked and destroyed by the program's own device functions on both sides. Anything that reaches the GS itself (the show function, 0x003F79B0 and below) is not run.
+
+### core-raster: rasters (phase 3b, part 2, default off)
+
+`rwc_raster.c` (no whole unit replaced: `baraster.c`'s image conversion functions at 0x003EC840.. stay). A raster is 0x34 bytes: the parent (itself unless it is a subraster), the pixels, the palette, width,
+height, depth, stride, the offsets (two shorts), the type, flags, private flags and format (four bytes), and the original pixels, width, height and stride; the registry (0x0070B7E0, entries of 0x90: the device's extension at
+0x34) follows. The module (record 0x007648C0: offset 0x390, open count) keeps the raster free list at G+0x60 (0x90 bytes, 0x80 to a block, 4-aligned, hint 0x00040407, in place at 0x0088B370, an entry allocated with
+0x00030407); the open clears the 0x34 bytes at G+0x2c, sets the word at G+0x4c to 0x8000 and points the first word of the globals at the cleared area. The device's standard functions (engine block, called with an output, an input and a number): create 0x00887338, destroy 0x0088733C, lock 0x00887364,
+unlock 0x00887368, lock palette 0x00887384, unlock palette 0x00887388, show 0x00887378.
+
+- `RwRasterCreate(width, height, depth, flags)`: the entry, the fields it owns (the parent is the raster, no pixels, no palette, the width, height and depth as given, no offsets, no flags and private flags; the type, the stride, the format and the originals are the device's and are left as the entry was: found by creating in an entry full of 0xff words with a device that refuses), the device's create (NULL, raster, flags; a refusal frees the entry and returns NULL), the registry's `InitObject`.
+  `RwRasterDestroy`: `DeInitObject`, the device's destroy (NULL, raster, 0), the entry back; it returns 1 and does not tell a subraster apart.
+- `RwRasterSubRaster(sub, raster, rect)` returns NULL unless the subraster's flags have the do-not-allocate bit (0x80, set by creating it with that flag); there is no bounds test on the rectangle. Otherwise the subraster's parent is the raster's
+  parent, its pixels the root's pixels moved by (the raster's offset + y) rows of the root's stride and (its offset + x) * the root's depth / 8 bytes (the offsets of a subraster of a subraster add up: the subraster's own offsets are the sums), its width and height the rectangle's, its depth and stride the raster's, its
+  offsets the raster's plus the corner, its type and format the raster's (its flags and private flags are not written) and its original pixels, width, height and stride its own.
+- `RwRasterLock(raster, level, mode)` calls the device's lock with an output word, the raster and (level << 8 | mode) and returns the word (NULL when the device refuses); the device keeps the locked flags in the private flags (the raster module does not touch them). `RwRasterUnlock` calls the device's unlock (NULL, raster, 0) and returns the raster. The palette locks call the device with (output, raster, mode) and (NULL, raster, 0). `RwRasterGetNumLevels` returns 1
+  for every raster the scenarios could make. `RwRasterShowRaster(raster, device, flags)` purges the resource arena and calls the device's show with the same three arguments: not run by the harness (the GS), so its result handling is not proven.
+  `RwRasterRegisterPlugin` (0x003EC3A0) is the registry's `AddPlugin` on the raster registry.
+
+### What is implemented but not proven by ovdiff (default-off until it is; 2026-12-07)
+
+The rule (owner, via Main): a path ovdiff cannot compare is kept implemented but default-OFF and listed here; it is never flipped default-on without ovdiff proof (the game boot alone is not proof).
+
+- `RwRasterShowRaster` (0x003EC480): runs, but only against the harness's stand-in for the device's show function; the arguments it passes (the raster, the device word, the flags) and the NULL-or-raster result are recorded, the real
+  show (the GS) is not run.
+- The device functions themselves (the sky driver's raster create/destroy/lock/unlock and the port's p4gl replacements) are out of RWClean's scope: the raster and texture modules are compared against a recording stand-in with the same
+  contract on both sides, not against the real device.
+- `RwTextureSetRaster` with a raster and `RwTextureDestroy` of a texture that owns one: the raster paths call the device entry 0x00887348 and `RwRasterDestroy`; the scenarios have no rasters in textures (the texture scenario creates them without),
+  so these two paths are proven only by reading the clean code against the recorded trace.
+- Not yet implemented (still the decomp's code): the texture file reads (`TextureDefaultNormalRead`, `TextureDefaultMipmapRead`, `TextureImageReadAndSize`, `TextureRasterDefaultBuildMipmaps`, the palettizers), the texture and
+  dictionary stream functions of `babintex.c`, the image group (0x003E9EE0..0x003ED450) and the raster's image conversion (0x003EC840): the harness can now run their failure paths (no image file type is registered), but not a successful read.

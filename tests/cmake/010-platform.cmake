@@ -423,6 +423,18 @@ add_executable(support_page_test support_page_test.c "${CMAKE_SOURCE_DIR}/src/pl
 target_link_libraries(support_page_test m ${P4_SDL3_LIB})
 target_compile_definitions(support_page_test PRIVATE ${P4_PORT_DEFINES})
 add_test(NAME support_page COMMAND support_page_test)
+# RetroAchievements, Casual mode (docs/platform/retroachievements.md): the whole client against a fake server and a synthetic PS2 disc, with the real rcheevos and
+# the real guest block; no network, no window, no game file.
+set(_p4_ra_test_rc ${P4_RCHEEVOS_SRC})
+list(TRANSFORM _p4_ra_test_rc PREPEND "${CMAKE_SOURCE_DIR}/")
+add_executable(ra_test ra_test.c "${CMAKE_SOURCE_DIR}/src/platform/ra/p4ra_core.c" "${CMAKE_SOURCE_DIR}/src/platform/ra/p4ra_gate.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/ra/p4ra_ui.c" ${_p4_ra_test_rc} ${P4_GUEST_TEST_SRC})
+target_include_directories(ra_test PRIVATE "${CMAKE_SOURCE_DIR}/include" "${CMAKE_SOURCE_DIR}/third_party/rcheevos/include")
+target_compile_definitions(ra_test PRIVATE ${P4_PORT_DEFINES} ${P4_RCHEEVOS_DEFINES})
+p4_ps2_exe(ra_test)
+target_link_libraries(ra_test m)
+add_test(NAME ra COMMAND ra_test)
+set_tests_properties(ra PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
 # The game's own --help: usage on stdout, before any disc, window or settings file is opened.
 if(NOT P4_WIN32)
   # This is a startup-only host test, not a GL/game gate. Register its 64-bit

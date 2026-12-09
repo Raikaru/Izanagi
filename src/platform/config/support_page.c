@@ -192,7 +192,9 @@ static int row(void *userdata, int index, P4SettingsPageRow *out)
     case ROW_UPDATE:
         out->kind = P4_SETTINGS_PAGE_INFO;
         out->label = "Updates";
-        if (!S.update.enabled) {
+        if (p4update_managed()) {
+            snprintf(value, sizeof value, "RecompLauncher keeps this up to date");
+        } else if (!S.update.enabled) {
             snprintf(value, sizeof value, "Check is off");
         } else if (S.update.checking) {
             snprintf(value, sizeof value, "Checking");
@@ -203,7 +205,8 @@ static int row(void *userdata, int index, P4SettingsPageRow *out)
         } else {
             snprintf(value, sizeof value, "%s", S.update.failed ? "Could not check" : "Not checked yet");
         }
-        out->help = "The game looks once a day for a newer release on GitHub. One request; nothing about you is sent.";
+        out->help = p4update_managed() ? "RecompLauncher installs every new release, so the game never looks for one itself."
+                                       : "The game looks once a day for a newer release on GitHub. One request; nothing about you is sent.";
         break;
     case ROW_UPDATE_OPEN:
         out->kind = P4_SETTINGS_PAGE_ACTION;
@@ -214,13 +217,14 @@ static int row(void *userdata, int index, P4SettingsPageRow *out)
     case ROW_UPDATE_CHECK:
         out->kind = P4_SETTINGS_PAGE_ACTION;
         out->label = "Check for updates now";
-        out->flags = S.update.checking ? P4_SETTINGS_PAGE_DISABLED : 0;
+        out->flags = S.update.checking || p4update_managed() ? P4_SETTINGS_PAGE_DISABLED : 0;
         out->help = "Asks GitHub now. Works only with a network connection.";
         break;
     case ROW_UPDATE_ON:
         out->kind = P4_SETTINGS_PAGE_TOGGLE;
         out->label = "Check for updates";
         out->checked = S.update.enabled;
+        out->flags = p4update_managed() ? P4_SETTINGS_PAGE_DISABLED : 0;
         out->help = "On: at most one request a day to api.github.com, with no identifier of you or your machine. Off: the game never connects.";
         break;
     default:
@@ -307,10 +311,17 @@ static int adjust(void *userdata, const char *key, int direction)
         }
         break;
     case ROW_UPDATE_CHECK:
+        if (p4update_managed()) {
+            break;
+        }
         p4_settings_message(p4update_check_now() == 0 ? "Checking for a newer release." : "Cannot check now.");
         break;
     case ROW_UPDATE_ON: {
         const int on = !p4update_enabled();
+
+        if (p4update_managed()) {
+            break;
+        }
 
         if (p4update_set_enabled(on) != 0) {
             p4_settings_message("Could not save the setting.");

@@ -12,6 +12,7 @@
 #include "../config/p4cfg.h"
 #include "p4pc/hostpath.h"
 #include "p4pc/os.h"
+#include "p4pc/prefpath.h"
 
 /* ---- versions ---- */
 
@@ -277,9 +278,14 @@ int p4update_cancelled(void)
     return SDL_GetAtomicInt(&U.cancel) != 0;
 }
 
+int p4update_managed(void)
+{
+    return p4_launcher_managed();
+}
+
 int p4update_enabled(void)
 {
-    return p4cfg_int("updates.check", 1) != 0;
+    return !p4update_managed() && p4cfg_int("updates.check", 1) != 0;
 }
 
 int p4update_set_enabled(int on)
@@ -353,8 +359,8 @@ static int start_locked(void)
 {
     SDL_Thread *thread;
 
-    if (U.checking || !U.version_ok || U.dir[0] == '\0') {
-        return -1;
+    if (U.checking || !U.version_ok || U.dir[0] == '\0' || p4update_managed()) {
+        return -1; /* under a launcher nothing here connects: the launcher installs the releases */
     }
     SDL_SetAtomicInt(&U.cancel, 0);
     U.checking = 1;

@@ -8,6 +8,7 @@
 #include <SDL3/SDL.h>
 
 #include "p4gl_gl.h"
+#include "p4gl_gsblend.h"
 #include "p4gl_progcache.h"
 #include "p4gl_win.h"
 #include "p4gl_profile.h"
@@ -135,7 +136,7 @@ static const char kGlslPrecisionEs[] =
     "precision highp int;\n"
     "precision highp sampler2D;\n";
 static const char kGlslBorder[] =
-    "int p4Mod(int i, int n) { return i - n * int(floor(float(i) / float(n))); }\n"
+    "int p4Mod(int i, int n) { int a = i < 0 ? -i : i; int r = a % n; return (i < 0 && r != 0) ? n - r : r; }\n"
     "int p4Wrap(int i, int n, int mode, out bool zero) {\n"
     "    zero = false;\n"
     "    if (mode == 3) { zero = i < 0 || i >= n; return clamp(i, 0, n - 1); }\n"
@@ -166,6 +167,8 @@ static const char kGlslBorder[] =
  * thread whose MXCSR is the EE's round toward zero). The GS truncates its colour, so on a rounding context every fragment shader truncates the colour
  * itself (P4_ROUND_BIAS, kGlslRoundBias): every scene gate's MAD is 0.2 to 0.3 points lower on NVIDIA hardware, as on llvmpipe. Probed once per context. */
 static int sRoundBias;
+static int sZfSub;         /* the zero-fetch SUB colour (probe_zf_blend): 0 (t + 1/4) / 255, 1 t / 255, 2 max(t - 1/4, 0) / 255 */
+static int sZfUsable = 1;  /* the zero-fetch ADD/SUB is exact on this context */
 /* The GS's truncation on a rounding context. floor(255 c + 1/512) is the GS's 8-bit colour: the 1/512 step takes in the float error of a colour that is
  * a whole step, and every fraction the GS truncates (multiples of 1/256) stays below the next step. The shader writes that step less 3/8. Rounding drivers
  * do not split a step at its half: NVIDIA 610.88 turns n - 1/2 + d into n - 1 for d up to 1/16 of a step (measured for every n, renderer_port.md 10.6a),
@@ -177,9 +180,15 @@ static const char kGlslRoundBias[] =
     "vec3 p4GsTruncate(vec3 c) { return max(floor(c * 255.0 + 1.0 / 512.0) - 0.375, 0.0) / 255.0; }\n";
 /* A colour's alpha on the GS's scale (0x80 is 1.0) for the alpha test and AA1. An alpha within 1/256 of a whole GS value is that value: the GS compares
  * integers, and a vertex alpha interpolated across a primitive is not exact on every GPU (on AMD's radeonsi a constant 1.0 reads a hair below 128, which
- * failed GEQUAL 0x80 and dropped AA1's coverage). Other fractions compare as they are. */
+ * failed GEQUAL 0x80 and dropped AA1's coverage). The GS's alpha is the whole value (texel alpha * vertex alpha >> 7 floors), so the result is the floor of that, 1/256
+ * up: a CLUT alpha p is stored as 2p / 255 of the 8-bit scale, which is p + p/255 on the GS's, more than 1/256 above p for every p from 1 to 127 (127 of the 129 values),
+ * and the old snap left it a fraction above p: EQUAL, LEQUAL and NOTEQUAL against p, and GREATER than p, then compared the wrong way. (p4gl_passcull.h bounds the floor.)
+ * p4GsAlphaOut: the alpha a fragment writes. A vertex alpha of 1.0 can interpolate to 1.0 less one ulp (AMD's radeonsi): a converter that rounds stores 255 and one that
+ * truncates stores 254, which is above the DATE threshold (254.5 / 255) on one and below it on the other. Within 1/1024 of 1.0 the alpha is 1.0; every other value is
+ * unchanged (the byte it makes is read through (a8 + 1) >> 1, which a step either way does not move). */
 static const char kGlslGsAlpha[] =
-    "float p4GsAlpha(float a) { float t = a * 128.0, n = floor(t + 0.5); return abs(t - n) < 1.0 / 256.0 ? n : t; }\n";
+    "float p4GsAlpha(float a) { return floor(a * 128.0 + 1.0 / 256.0); }\n"
+    "float p4GsAlphaOut(float a) { return a >= 1.0 - 1.0 / 1024.0 ? 1.0 : a; }\n";
 /* 1 when a pixel centre exactly on the edge of a quad falls on another side than the GS's top-left rule puts it: the Im2D vertex shader then moves its
  * vertices a little up and left and the fragment shader takes that off the texture coordinates again (P4_TIE_BIAS). llvmpipe and an Adreno 650 include the
  * bottom edge of the picture and leave out the top one, so every sprite and letterbox bar was a row low at integer coordinates. Probed once per context
@@ -220,6 +229,10 @@ static GLint stage_sources(GLenum stage, const char *body, const GLchar *sources
         sources[count++] = "#define P4_TIE_BIAS 1\n";
     }
     if (stage == GL_VERTEX_SHADER) {
+        /* Every vertex shader computes gl_Position the same way for the same inputs, whatever else its variant adds (a skin, a fetch, a line): the passes of a
+         * coplanar surface (the dual and env passes, an alpha-fail pass) are different programs, and without this a compiler may contract a multiply-add in one
+         * and not in the other (an Adreno or Mali does) and land the two passes' depths a step apart. */
+        sources[count++] = "invariant gl_Position;\n";
         for (int i = 0; i < sStageVertexPieceCount && count < 15; i++) {
             sources[count++] = sStageVertexPieces[i];
         }
@@ -231,6 +244,7 @@ static GLint stage_sources(GLenum stage, const char *body, const GLchar *sources
         if (sRoundBias) {
             sources[count++] = kGlslRoundBias;
         }
+        sources[count++] = sZfSub == 1 ? "#define P4_ZF_SUB_FORM 1\n" : sZfSub == 2 ? "#define P4_ZF_SUB_FORM 2\n" : "#define P4_ZF_SUB_FORM 0\n";
         sources[count++] = kGlslGsAlpha;
         sources[count++] = kGlslBorder;
         for (int i = 0; i < sStagePieceCount && count < 15; i++) {
@@ -239,6 +253,24 @@ static GLint stage_sources(GLenum stage, const char *body, const GLchar *sources
     }
     sources[count++] = body;
     return count;
+}
+
+/* The pixel state the GL leaves to the driver, fixed once per context (before any probe renders): GL_DITHER is ON by default in GL 3.3 and ES 3.0, and
+ * the spec lets a driver dither any colour buffer it likes (an RGB565/RGBA4 surface, ANGLE's, the default framebuffer), so one GPU adds a pattern the
+ * GS never had; GL_MULTISAMPLE (desktop only: ES 3.0 has no such switch) is off so that a driver control panel's forced MSAA cannot resolve edges of
+ * the default framebuffer; GL_PACK_ALIGNMENT is 1 so that a readback of any width is tight (RGBA8 rows are 4-byte aligned either way). */
+#define P4GL_DITHER 0x0BD0u
+#define P4GL_MULTISAMPLE 0x809Du
+#define P4GL_PACK_ALIGNMENT 0x0D05u
+static void context_fixed_state(void)
+{
+    p4gl_glGetError();
+    p4gl_glDisable(P4GL_DITHER);
+    if (!sIsEs) {
+        p4gl_glDisable(P4GL_MULTISAMPLE);
+    }
+    p4gl_glPixelStorei(P4GL_PACK_ALIGNMENT, 1);
+    p4gl_glGetError();
 }
 
 /* Not inlined: the CRT guard names a host call (this function's fprintf) after the function that holds it, and the reviewed caller list (config/crt_host_adapters.json) must not depend on a compiler's inlining. */
@@ -910,21 +942,47 @@ static void progcache_driver_prefix(char out[9])
     out[8] = '\0';
 }
 
+/* The folder the shader cache and the probe cache live in: RecompLauncher's data folder when it hands one over (RECOMPLAUNCHER_DATA, the same rule as
+ * include/p4pc/prefpath.h, which this file cannot include: its host-adapter list in config/crt_host_adapters.json names every host call, and the GL
+ * tests that build this file have no -I include), else SDL's per-user folder. It ends in a separator. 0, or -1 when there is none. A data folder with
+ * non-ASCII characters on Windows reads through the ANSI getenv as a path that does not exist: the cache is then off, nothing else. */
+static int progcache_root(char *out, size_t cap)
+{
+    const char *data = getenv("RECOMPLAUNCHER_DATA");
+    int n;
+
+    if (data != NULL && data[0] != '\0') {
+        n = snprintf(out, cap, "%s%s", data, data[strlen(data) - 1] == '/' || data[strlen(data) - 1] == '\\' ? "" : "/");
+        if (n < 0 || (size_t)n >= cap) {
+            return -1;
+        }
+        SDL_CreateDirectory(out);
+        return 0;
+    } else {
+        char *pref = SDL_GetPrefPath("p4pc", "Persona4");
+
+        if (pref == NULL) {
+            return -1;
+        }
+        n = snprintf(out, cap, "%s", pref);
+        SDL_free(pref);
+        return n < 0 || (size_t)n >= cap ? -1 : 0;
+    }
+}
+
 static int progcache_usable(void)
 {
     if (sProgCache < 0) {
-        char *pref;
+        char root[560];
         GLint formats = 0;
 
         sProgCache = 0;
         if (p4gl_gl_feature("P4PC_PROGCACHE") && sBinaryFns && (sCaps & P4GL_CAP_PROGRAM_BINARY) != 0) {
             p4gl_glGetIntegerv(GL_NUM_PROGRAM_BINARY_FORMATS, &formats);
-            pref = formats > 0 ? SDL_GetPrefPath("p4pc", "Persona4") : NULL;
-            if (pref != NULL) {
+            if (formats > 0 && progcache_root(root, sizeof root) == 0) {
                 unsigned own = 0;
 
-                snprintf(sProgDir, sizeof sProgDir, "%sshadercache/", pref);
-                SDL_free(pref);
+                snprintf(sProgDir, sizeof sProgDir, "%sshadercache/", root);
                 progcache_driver_prefix(sProgPrefix);
                 SDL_CreateDirectory(sProgDir);
                 SDL_EnumerateDirectory(sProgDir, progcache_prune_entry, &own);
@@ -1582,8 +1640,36 @@ static const char kEdgeFs[] =
     "    o = vec4(1.0);\n"
     "}\n";
 
-enum { P4_PROBE_WINDOW = 1, P4_PROBE_ROUND = 2, P4_PROBE_EDGE = 4, P4_PROBE_ALL = 7, P4_PROBE_WORDS = 8, P4_PROBE_FORMAT = 0x50524231u };
-/* round, tie, window encoded before the switch, window encodes now, the two first readings, GL_FRAMEBUFFER_SRGB switchable, bits of the probes that completed */
+static const char kZfProbeVs[] =
+    "void main() {\n"
+    "    int q = gl_VertexID / 6;\n"
+    "    int k = gl_VertexID - q * 6;\n"
+    "    vec2 corner = vec2((k == 1 || k == 3 || k == 4) ? 1.0 : 0.0, (k == 2 || k == 4 || k == 5) ? 1.0 : 0.0);\n"
+    "    vec2 p = (vec2(float(q & 7), float(q >> 3)) + corner) * vec2(80.0, 64.0);\n"
+    "    gl_Position = vec4(p / vec2(640.0, 448.0) * 2.0 - 1.0, 0.0, 1.0);\n"
+    "}\n";
+static const char kZfProbeFs[] =
+    "uniform int uGsZf;\n"
+    "uniform int uGsFix;\n"
+    "uniform int uPass;\n"
+    "out vec4 fragColor;\n"
+    "void main() {\n"
+    "    ivec2 p = ivec2(gl_FragCoord.xy);\n"
+    "    int n = p.y * 640 + p.x;\n"
+    "    if (uPass == 0) {\n"
+    "        fragColor = vec4(vec3((float((n >> 8) & 255) + 0.25) / 255.0), 1.0);\n"
+    "        return;\n"
+    "    }\n"
+    "    ivec2 tile = p / ivec2(80, 64);\n"
+    "    uint h = uint(n) * 2654435761u;\n"
+    "    bool hashed = ((tile.x + tile.y) & 1) != 0;\n"
+    "    int cb = hashed ? int((h >> 8) & 255u) : (n & 255);\n"
+    "    int wb = hashed ? 1 + int((h >> 20) & 127u) : 128;\n"
+    "    vec4 c = vec4(vec3(float(cb) / 255.0), float(wb) / 128.0);\n"
+    P4GL_GSBLEND_ZF_STMT
+    "}\n";
+enum { P4_PROBE_WINDOW = 1, P4_PROBE_ROUND = 2, P4_PROBE_EDGE = 4, P4_PROBE_ZF = 8, P4_PROBE_ALL = 15, P4_PROBE_WORDS = 9, P4_PROBE_FORMAT = 0x50524232u };
+/* round, tie, window encoded before the switch, window encodes now, the two first readings, GL_FRAMEBUFFER_SRGB switchable, the zero-fetch SUB colour (bits 0-1) and usable (bit 2), bits of the probes that completed */
 static int32_t sProbe[P4_PROBE_WORDS];
 static int sProbeUse;                  /* the cache may be read and written for this context */
 static int sProbeHit;                  /* the results came from the cache */
@@ -1600,10 +1686,10 @@ __attribute__((noinline)) static uint64_t probe_now(void)
 /* Decides whether the cache applies to this context and reads it. */
 __attribute__((noinline)) static void probe_cache_begin(void)
 {
-    static const char *const kForced[] = {"P4PC_CI_GL_MODE", "P4PC_CI_HARDWARE_GL", "P4PC_CI_GL_RENDERER", "P4PC_GATE_RENDERER", "P4PC_OUTPUT_ROUNDING", "P4PC_WINDOW_SRGB"};
+    static const char *const kForced[] = {"P4PC_CI_GL_MODE", "P4PC_CI_HARDWARE_GL", "P4PC_CI_GL_RENDERER", "P4PC_GATE_RENDERER", "P4PC_OUTPUT_ROUNDING", "P4PC_WINDOW_SRGB", "P4PC_ZF_SUB"};
     static const char *const kSoftware[] = {"llvmpipe", "softpipe", "swiftshader", "warp", "software", "basic render", "gdi generic"};
     char dir[700], prefix[9];
-    char *pref;
+    char root[560];
     size_t i, size = 0, length = 0;
     uint32_t format = 0;
     const uint8_t *binary = NULL;
@@ -1625,12 +1711,10 @@ __attribute__((noinline)) static void probe_cache_begin(void)
             return;
         }
     }
-    pref = SDL_GetPrefPath("p4pc", "Persona4");
-    if (pref == NULL) {
+    if (progcache_root(root, sizeof root) != 0) {
         return;
     }
-    snprintf(dir, sizeof dir, "%sshadercache/", pref);
-    SDL_free(pref);
+    snprintf(dir, sizeof dir, "%sshadercache/", root);
     SDL_CreateDirectory(dir);
     progcache_driver_prefix(prefix);
     snprintf(sProbePath, sizeof sProbePath, "%s%s-probes.bin", dir, prefix);
@@ -1641,6 +1725,8 @@ __attribute__((noinline)) static void probe_cache_begin(void)
     p4gl_progkey_add(&sProbeKey, kRoundFs, sizeof kRoundFs);
     p4gl_progkey_add(&sProbeKey, kEdgeVs, sizeof kEdgeVs);
     p4gl_progkey_add(&sProbeKey, kEdgeFs, sizeof kEdgeFs);
+    p4gl_progkey_add(&sProbeKey, kZfProbeVs, sizeof kZfProbeVs);
+    p4gl_progkey_add(&sProbeKey, kZfProbeFs, sizeof kZfProbeFs);
     sProbeUse = 1;
     file = SDL_LoadFile(sProbePath, &size);
     if (file == NULL) {
@@ -1665,8 +1751,8 @@ __attribute__((noinline)) static void probe_cache_end(void)
     char tmp[920];
     SDL_IOStream *out;
 
-    fprintf(stderr, "p4gl: startup probes %s in %u us (round %d, edge %d, window %d)\n", sProbeHit ? "from the cache" : "measured", (unsigned)(sProbeNs / 1000u), sProbe[0],
-            sProbe[1], sProbe[3]);
+    fprintf(stderr, "p4gl: startup probes %s in %u us (round %d, edge %d, window %d, zero-fetch %s)\n", sProbeHit ? "from the cache" : "measured", (unsigned)(sProbeNs / 1000u), sProbe[0],
+            sProbe[1], sProbe[3], !sZfUsable ? "off (GL blend)" : sZfSub == 0 ? "SUB (t+1/4)/255" : sZfSub == 1 ? "SUB t/255" : "SUB max(t-1/4,0)/255");
     if (!sProbeUse || sProbeHit || sProbe[P4_PROBE_WORDS - 1] != P4_PROBE_ALL) {
         return;
     }
@@ -1770,6 +1856,144 @@ static void probe_output_rounding(void)
     p4gl_glViewport(vp[0], vp[1], vp[2], vp[3]);
     sProbeNs += probe_now() - t0;
     fprintf(stderr, "p4gl: colour output %s (127.6/255 reads back as %u)\n", sRoundBias ? "rounds, shaders truncate as the GS does" : "truncates", (unsigned)px[0]);
+}
+
+/* Which way the zero-fetch ADD/SUB shader (P4GL_GSBLEND_ZF_STMT) writes its integer product so that the blend lands on the GS's integer result on this driver. The shader writes a colour t
+ * (0..255) and fixed-function GL_ONE, GL_ONE adds it to, or reverse-subtracts it from, the destination Cd. Drivers differ in how they turn that colour and the sum into 8 bits: one that rounds
+ * the sum is exact with (t + 1/4) / 255 or t / 255; one that quantises the source to 8 bits by flooring first (Mesa's llvmpipe on the EE's MXCSR) is exact with (t + 1/4) / 255 and a
+ * step low with t / 255 (the division is a hair under t); one that floors the blended sum is exact for SUB only with (t - 1/4) / 255 (gs_exact_proof.py, proof 3; the output rounding
+ * probe cannot tell these models apart: llvmpipe and a flooring blend both truncate). So the probe measures it, with the production statement itself (P4GL_GSBLEND_ZF_STMT, compiled once
+ * per SUB colour): the case of public issue 38, an 8 x 7 grid of 80 x 64 quads in a 640 x 448 target, drawn as one batch, over a destination that holds every Cd for every t (65,536 pairs,
+ * 4.4 times over); the even tiles take the colour byte and the weight 128 (t = the byte, all pairs), the odd tiles a hashed colour and weight (the integer product, and so the colours and
+ * alphas the game draws with). ADD and each SUB colour are blended and compared with the integer result of every pixel; the first SUB colour that is exact everywhere is kept (0 as
+ * shipped, 1 t / 255, 2 max(t - 1/4, 0) / 255), and the zero-fetch path is switched off (the GL blend draws the layers) when ADD or every SUB colour is not exact (sZfUsable = 0).
+ * P4PC_ZF_SUB=old|round|floor|off forces it. The result is cached with the other probes (per driver identity, the shader text in the key) and logged in the startup probes line. */
+enum { P4_ZF_W = 640, P4_ZF_H = 448 };
+
+static void probe_zf_blend(void)
+{
+    const char *force = getenv("P4PC_ZF_SUB");
+    const uint64_t t0 = probe_now();
+    GLuint vs, tex = 0, fbo = 0, vao = 0;
+    GLint vp[4] = {0, 0, 0, 0};
+    static unsigned char px[P4_ZF_W * P4_ZF_H * 4];
+    unsigned bad[4] = {1, 1, 1, 1}; /* ADD, then SUB with each colour */
+    int done = 0;
+
+    sZfSub = 0;
+    sZfUsable = 1;
+    if (force != NULL && force[0] != '\0') {
+        sZfSub = strcmp(force, "round") == 0 ? 1 : strcmp(force, "floor") == 0 ? 2 : 0;
+        sZfUsable = strcmp(force, "off") != 0;
+        return;
+    }
+    if (sProbeHit) {
+        sZfSub = sProbe[7] & 3;
+        sZfUsable = (sProbe[7] & 4) != 0;
+        return;
+    }
+    vs = p4gl_gl_compile_shader(GL_VERTEX_SHADER, kZfProbeVs, "zero-fetch blend probe");
+    if (vs == 0) {
+        return;
+    }
+    p4gl_glGetIntegerv(0x0BA2u /* GL_VIEWPORT */, vp);
+    p4gl_glGenTextures(1, &tex);
+    p4gl_glBindTexture(GL_TEXTURE_2D, tex);
+    p4gl_glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, P4_ZF_W, P4_ZF_H, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    p4gl_glGenFramebuffers(1, &fbo);
+    p4gl_glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    p4gl_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+    if (p4gl_glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) {
+        /* the recording draw (not kDrawArrays, which skips the lazy fixed-function state): the blend this probe sets must reach the driver; the state it leaves is the context default */
+        void (P4GL_APIENTRY *draw)(GLenum, GLint, GLsizei) = p4gl_glDrawArrays;
+
+        done = 1;
+        p4gl_glGenVertexArrays(1, &vao);
+        p4gl_glBindVertexArray(vao);
+        p4gl_glViewport(0, 0, P4_ZF_W, P4_ZF_H);
+        for (int form = 0; form < 3 && done; form++) { /* the SUB colour of the program: P4_ZF_SUB_FORM is read from sZfSub when its source is assembled */
+            GLuint fs, prog;
+            GLint ok = GL_FALSE, locZf, locPass, locFix;
+
+            sZfSub = form;
+            fs = p4gl_gl_compile_shader(GL_FRAGMENT_SHADER, kZfProbeFs, "zero-fetch blend probe");
+            if (fs == 0) {
+                done = 0;
+                break;
+            }
+            prog = p4gl_glCreateProgram();
+            p4gl_glAttachShader(prog, vs);
+            p4gl_glAttachShader(prog, fs);
+            p4gl_glLinkProgram(prog);
+            p4gl_glGetProgramiv(prog, 0x8B82u /* GL_LINK_STATUS */, &ok);
+            if (ok != GL_TRUE) {
+                probe_free(0, fs, prog, 0, 0, 0);
+                done = 0;
+                break;
+            }
+            p4gl_glUseProgram(prog);
+            locZf = p4gl_glGetUniformLocation(prog, "uGsZf");
+            locPass = p4gl_glGetUniformLocation(prog, "uPass");
+            locFix = p4gl_glGetUniformLocation(prog, "uGsFix");
+            p4gl_glUniform1i(locFix, 0);
+            for (int op = form == 0 ? 0 : 1; op < 2; op++) { /* 0: ADD (once: the SUB colour does not touch it), 1: SUB */
+                unsigned wrong = 0;
+
+                p4gl_glDisable(0x0BE2u /* GL_BLEND */);
+                p4gl_glUniform1i(locPass, 0);
+                p4gl_glUniform1i(locZf, 0);
+                draw(GL_TRIANGLES, 0, 336);
+                p4gl_glEnable(0x0BE2u);
+                p4gl_glBlendFunc(1 /* GL_ONE */, 1);
+                p4gl_glBlendEquation(op ? 0x800Bu /* GL_FUNC_REVERSE_SUBTRACT */ : 0x8006u /* GL_FUNC_ADD */);
+                p4gl_glUniform1i(locPass, 1);
+                p4gl_glUniform1i(locZf, op ? 2 : 1); /* 1 ADD(As), 2 SUB(As) */
+                draw(GL_TRIANGLES, 0, 336);
+                p4gl_glReadPixels(0, 0, P4_ZF_W, P4_ZF_H, GL_RGBA, GL_UNSIGNED_BYTE, px);
+                for (int y = 0; y < P4_ZF_H; y++) {
+                    for (int x = 0; x < P4_ZF_W; x++) {
+                        const unsigned n = (unsigned)(y * P4_ZF_W + x);
+                        const unsigned h = n * 2654435761u;
+                        const int hashed = (((x / 80) + (y / 64)) & 1) != 0;
+                        const int cb = hashed ? (int)((h >> 8) & 255u) : (int)(n & 255u);
+                        const int wb = hashed ? 1 + (int)((h >> 20) & 127u) : 128;
+                        const int cd = (int)((n >> 8) & 255u);
+                        int t = op ? (cb * wb + 127) >> 7 : (cb * wb) >> 7;
+                        int want;
+
+                        t = t > 255 ? 255 : t;
+                        want = op ? (cd - t < 0 ? 0 : cd - t) : (cd + t > 255 ? 255 : cd + t);
+                        wrong += px[(y * P4_ZF_W + x) * 4] != want;
+                    }
+                }
+                bad[op ? 1 + form : 0] = wrong;
+            }
+            probe_free(0, fs, prog, 0, 0, 0);
+        }
+        p4gl_glDisable(0x0BE2u);
+        p4gl_glBlendEquation(0x8006u);
+        p4gl_glBlendFunc(1, 0 /* GL_ZERO */);
+    }
+    probe_free(vs, 0, 0, tex, fbo, vao);
+    p4gl_glViewport(vp[0], vp[1], vp[2], vp[3]);
+    sProbeNs += probe_now() - t0;
+    sZfSub = 0;
+    sZfUsable = 1;
+    if (!done) {
+        return;
+    }
+    sZfUsable = bad[0] == 0 && (bad[1] == 0 || bad[2] == 0 || bad[3] == 0);
+    sZfSub = bad[1] == 0 ? 0 : bad[2] == 0 ? 1 : 2;
+    sProbe[7] = sZfSub | (sZfUsable ? 4 : 0);
+    sProbe[P4_PROBE_WORDS - 1] |= P4_PROBE_ZF;
+    fprintf(stderr, "p4gl: zero-fetch blend probe (8 x 7 tiles of 80 x 64, 65,536 pairs): wrong pixels of 286720: ADD %u, SUB (t+1/4)/255 %u, t/255 %u, (t-1/4)/255 %u -> %s\n", bad[0], bad[1], bad[2],
+            bad[3], sZfUsable ? (sZfSub == 0 ? "SUB writes (t+1/4)/255" : sZfSub == 1 ? "SUB writes t/255" : "SUB writes max(t-1/4,0)/255") : "no exact form, the GL blend draws ADD/SUB layers");
+}
+
+/* 1 when the zero-fetch ADD/SUB is exact on this context (probe_zf_blend), 0 when the layers must use the GL blend. */
+int p4gl_gl_zf_usable(void)
+{
+    return sZfUsable;
 }
 
 /* Which side of an edge a pixel centre exactly on it falls on. A quad from (1, 1) to (3, 3) in a 4 x 4 target, mapped as the Im2D shader maps (a vertex at an
@@ -2068,7 +2292,9 @@ static const char kVoidFragment[] =
     "        ivec2 q = ivec2(hit, clamp(p.y + k * 2, 0, uSide.w - 1));\n"
     "        if (written(q)) { sum += texelFetch(uColor, q, 0).rgb; n += 1.0; }\n"
     "    }\n"
-    "    o = vec4(n > 0.0 ? sum / n : texelFetch(uColor, ivec2(hit, p.y), 0).rgb, texelFetch(uColor, p, 0).a);\n"
+    "    vec3 avg = n > 0.0 ? sum / n : texelFetch(uColor, ivec2(hit, p.y), 0).rgb;\n"
+    "    /* the average as a whole 8-bit step (rounded half up) and written a quarter step above it: round to nearest and round toward zero (llvmpipe on the EE's MXCSR) both store that step, where avg / 255 itself is a hair under it on one and a hair over on the other */\n"
+    "    o = vec4((floor(avg * 255.0 + 0.5) + 0.25) / 255.0, texelFetch(uColor, p, 0).a);\n"
     "}\n";
 
 static GLuint sVoidProgram, sVoidVao, sVoidColor, sVoidDepth, sVoidFbo;
@@ -2279,6 +2505,7 @@ int p4gl_gl_load(void)
         }
     }
     if (!missing) {
+        context_fixed_state();
         probe_cache_begin();
         probe_window_srgb();
         if (sWindowSrgbWas || sWindowSrgb) {
@@ -2300,6 +2527,7 @@ int p4gl_gl_load(void)
     if (!missing) {
         probe_output_rounding();
         probe_edge_rule();
+        probe_zf_blend();
         probe_cache_end();
     }
     if (!missing && getenv("P4PC_GLERR") != NULL) {

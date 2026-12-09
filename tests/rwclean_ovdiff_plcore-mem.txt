@@ -6,6 +6,7 @@
 # program's own creation functions), allocations, frees of live, freed and released entries, destroys; the result of every call, every allocator
 # call and all of memory must be identical.
 S:freelist:400:80
+# (the same sequences call RwFreeListForAllUsed, 0x003e18c0, with logging callbacks: the entries in use of every block in order.)
 # The allocator the engine stores when the application gives none (0x003e1ae0 malloc, 0x003e1af0 realloc, 0x003e1b00 calloc; the free slot is the C library's).
 003e1ae0
 003e1af0

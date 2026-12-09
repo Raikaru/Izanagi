@@ -10,8 +10,9 @@ extern "C" {
 #endif
 typedef struct P4ModDataEdits {
     /* What the records use, for the capabilities they need: item renames
-     * (data.item_names), item shop fields (data.shop), dungeon rows (data.dungeons). */
-    int item_names, shop, dungeons;
+     * (data.item_names), item shop fields (data.shop), dungeon rows (data.dungeons), weapon element and boost
+     * (data.weapon_element). */
+    int item_names, shop, dungeons, weapon_element, item_users, item_property;
     /* Writes the layer's cross-field rules (game_data_edit.c invariants) depend on: skill
      * hits.min/hits.max (min <= max) and enemy drop chances (at most 100% in all). The game
      * checks them on the final rows, after this mod's data.luau has also run, against the

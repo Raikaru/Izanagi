@@ -100,7 +100,9 @@ static const Field skill_fields[] = {
     {"ag", "stats.ag"}, {"lu", "stats.lu"},
 }, item_fields[] = {
     {"rename", "name"}, {"price", "price"}, {"attack", "attack"}, {"hit", "hit"}, {"defense", "defense"},
-    {"evasion", "evasion"}, {"skill", "skill"}, {"sold", "shop.sold"}, {"unlock", "shop.unlock"},
+    {"evasion", "evasion"}, {"skill", "skill"}, {"element", "element"}, {"boost", "boost"}, {"property", "property"}, {"protagonist", "users.protagonist"}, {"yosuke", "users.yosuke"},
+    {"chie", "users.chie"}, {"yukiko", "users.yukiko"}, {"rise", "users.rise"}, {"kanji", "users.kanji"}, {"naoto", "users.naoto"},
+    {"teddie", "users.teddie"}, {"sold", "shop.sold"}, {"unlock", "shop.unlock"},
 }, floor_fields[] = {
     {"spawn", "spawn"}, {"refill", "refill"}, {"chests", "chests"}, {"encounters", "encounters"}, {"treasure", "treasure"},
 }, encounters_fields[] = {
@@ -122,7 +124,7 @@ static const struct {
         "rename, level, st, ma, en, ag, lu, and an element or ailment name for each affinity"},
     {"enemy", P4_DATA_ENEMY, FIELDS(enemy_fields),
         "rename, level, hp, sp, st, ma, en, ag, lu, exp, yen, and an element or ailment name for each affinity"},
-    {"item", P4_DATA_ITEM, FIELDS(item_fields), "rename, price, attack, hit, defense, evasion, skill, sold, from, unlock"},
+    {"item", P4_DATA_ITEM, FIELDS(item_fields), "rename, price, attack, hit, defense, evasion, skill, element, boost, property, protagonist..teddie (true/false: who can equip it), sold, from, unlock"},
     {"floor", P4_DATA_FLOOR, FIELDS(floor_fields), "spawn, refill, chests, encounters, treasure"},
     {"formation", P4_DATA_FORMATION, NULL, 0, "none; it holds <enemy slot= name=/>"},
     {"encounters", P4_DATA_ENCOUNTERS, FIELDS(encounters_fields),

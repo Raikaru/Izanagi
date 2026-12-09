@@ -221,7 +221,6 @@ int main(int argc, char **argv)
         {"R2 EFFECT0 packet timing", convert}, {"M8f-res:battle-common-14A8-1490", convert},
         {"image supplier ledger", convert},
         {"R7a-dep:M11-skill-card-UI-U1-U4", convert},
-        {"R7a-dep:M11-return-field-flow", convert},
         {"R7a-dep:shop-permissions-context-flags-U2-U3-U5", convert},
         {"P10-dep:E2-forced-retry-liveness", convert},
         {"Golden BF command compatibility", convert},

@@ -38,6 +38,10 @@ const char *p4cfg_str(const char *key, const char *def);
  * string. Generic getters return "[redacted]" for a nonempty private key. */
 int p4cfg_hca_key(uint64_t *key);
 
+/* The RetroAchievements connect token (`[retroachievements] token`), the only reader: the generic getters return "[redacted]" for it. 1 and the token in out,
+ * 0 when there is none (or it does not fit cap), -1 on bad arguments. Never log it. */
+int p4cfg_ra_token(char *out, size_t cap);
+
 /* The file in use, or NULL (none found, or P4PC_CONFIG=none). */
 const char *p4cfg_path(void);
 
@@ -79,7 +83,6 @@ typedef struct {
     int blit;
     int feedbackNative; /* video.feedback: 1 (native, the default) keeps the frame-feedback copy (the afterimage) at the native sample grid at an enhanced resolution; 0 (full): the target's size */
     int hudFilter;     /* video.hud_filter: P4CFG_HUD_*, how the 640x448 interface is drawn when the target is larger than the native sample grid; a no-op at native:1 / scale:1 */
-    int dynamic;       /* video.dynamic: 1 lets the render scale move between 1 and `scale` with the GPU's load (only with scale:2..8; p4gl_dynres.h) */
 } P4CfgVideo;
 
 enum { P4CFG_FIT_STRETCH = 0, P4CFG_FIT_4_3 = 1, P4CFG_FIT_INTEGER = 2 };

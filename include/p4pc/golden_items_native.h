@@ -13,6 +13,5 @@ int32_t p4_golden_item_native_route(uint32_t item);
 uint16_t p4_golden_item_native_inventory(void *rows, uint32_t capacity);
 int p4_golden_item_native_teach(uint32_t item, uint16_t *persona_slots,
     int complete, int success, uint16_t old_skill);
-_Noreturn void p4_golden_item_native_return_pending(void);
 void p4_golden_items_reset(void);
 #endif

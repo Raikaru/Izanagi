@@ -226,6 +226,36 @@ function(p4_luau_profile suffix)
       WINEDEBUG=-all "WINEPREFIX=${CMAKE_BINARY_DIR}/tests/wine64prefix")
     p4_wine_scale_timeouts(mod_qol_descriptions${suffix})
   endif()
+  # The QoL mod's dialogue backlog capture (public issue 37): cut out of main.luau, in the real VM over
+  # synthetic message windows and an allowlist-enforcing memory; not a gameplay witness.
+  add_test(NAME mod_qol_backlog${suffix} COMMAND "${Python3_EXECUTABLE}"
+    "${P4_LUAU_ROOT}/tests/mod_qol_backlog_test.py" -- ${emulator} "$<TARGET_FILE:luau_script_runner${suffix}>")
+  set_tests_properties(mod_qol_backlog${suffix} PROPERTIES LABELS "host" TIMEOUT 120
+    ENVIRONMENT "P4PC_INPUT=script;P4PC_MODS=0;P4PC_PACKS=0")
+  if(suffix STREQUAL "64")
+    set_property(TEST mod_qol_backlog${suffix} APPEND PROPERTY LABELS port64)
+  elseif(suffix STREQUAL "64w")
+    set_tests_properties(mod_qol_backlog${suffix} PROPERTIES LABELS "host;port64win"
+      FIXTURES_REQUIRED wine64_ready)
+    set_property(TEST mod_qol_backlog${suffix} APPEND PROPERTY ENVIRONMENT
+      WINEDEBUG=-all "WINEPREFIX=${CMAKE_BINARY_DIR}/tests/wine64prefix")
+    p4_wine_scale_timeouts(mod_qol_backlog${suffix})
+  endif()
+  # The QoL mod's WALL TURN setting (public issue 41): the real FldCameraTaskUpdate hook and apply_wall_turn
+  # cut out of main.luau, in the real VM over a synthetic camera task; not a gameplay witness.
+  add_test(NAME mod_qol_wallturn${suffix} COMMAND "${Python3_EXECUTABLE}"
+    "${P4_LUAU_ROOT}/tests/mod_qol_wallturn_test.py" -- ${emulator} "$<TARGET_FILE:luau_script_runner${suffix}>")
+  set_tests_properties(mod_qol_wallturn${suffix} PROPERTIES LABELS "host" TIMEOUT 120
+    ENVIRONMENT "P4PC_INPUT=script;P4PC_MODS=0;P4PC_PACKS=0")
+  if(suffix STREQUAL "64")
+    set_property(TEST mod_qol_wallturn${suffix} APPEND PROPERTY LABELS port64)
+  elseif(suffix STREQUAL "64w")
+    set_tests_properties(mod_qol_wallturn${suffix} PROPERTIES LABELS "host;port64win"
+      FIXTURES_REQUIRED wine64_ready)
+    set_property(TEST mod_qol_wallturn${suffix} APPEND PROPERTY ENVIRONMENT
+      WINEDEBUG=-all "WINEPREFIX=${CMAKE_BINARY_DIR}/tests/wine64prefix")
+    p4_wine_scale_timeouts(mod_qol_wallturn${suffix})
+  endif()
   # Hard mode's run lifecycle (save block reset/load, Camp badge), its
   # window-boss weakness rule and its one-way step-down and in-place boss retry
   # (the p4.battle.defeat handler) in the real VM over a synthetic p4 provider;

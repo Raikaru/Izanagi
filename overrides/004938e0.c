@@ -17,6 +17,10 @@ void TrackUpdateSlots(u8 *arg0)
     s32 count;
     s32 mode;
 
+    extern int32_t p4_dt_ticks;
+    if (p4_dt_ticks == 0) {
+        return; /* the polygon track's time step (ribbons, emitter): ticks only */
+    }
     if (*(s32 *)arg0 == 0) {
         return;
     }

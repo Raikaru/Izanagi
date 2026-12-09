@@ -1902,11 +1902,12 @@ late failure before Lua still uses post-exposure recovery, not early rollback.
 
 **After exposure**, init/callback errors and budget failures cannot invent a
 game return value or pretend queued work was rolled back. The native recovery
-owner shows `Mod X failed: … The game must restart`, with `Restart without X`
-and `Quit`. One atomic INI write removes X from `mods.enabled` and records
+owner shows `Mod X failed: … The game must restart`, with `Restart`
+(restart without X) and `Quit`. The button labels stay short because the Windows
+message box clips a long one; the text names the package. One atomic INI write removes X from `mods.enabled` and records
 `mods.recovery_mod`/`mods.recovery_choice`, preserving other keys/comments.
-Unattributed failures never guess a package/native owner: **Restart with all mods
-disabled / Quit** explicitly offers safe mode. Safe mode atomically clears BOTH
+Unattributed failures never guess a package/native owner: **Safe restart / Quit**
+explicitly offers safe mode (every mod and content pack off). Safe mode atomically clears BOTH
 mod and pack selectors and records its cause/next-boot notice; Quit leaves those
 selections unchanged. Two unclean pre-stable startups offer the same recovery.
 An actual other settings-directory owner offers explicit instance-only mods-off

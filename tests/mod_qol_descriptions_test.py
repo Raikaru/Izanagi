@@ -86,14 +86,16 @@ SKILLS = {
     51: (17, record(target=ONE_ALLY, buff=0x155)),
 }
 SIMPLE = {
-    10: ["77% Phys dmg, 5% Crit.", "1 foe, 1 hit.", "90% Acc, 20% Confusion."],
-    11: ["95% Phys dmg, 5% Crit.", "All foes, 1 hit.", "80% Acc, 15% Confusion."],
-    12: ["89% Phys dmg, 5% Crit.", "1 foe, 1-3 hits.", "90% Acc, 10% Exhaustion."],
-    13: ["71% Phys dmg, 5% Crit.", "All foes, 1-2 hits.", "90% Acc, 10% Fear."],
-    14: ["71% Phys dmg, 5% Crit.", "1 foe, 2 hits.", "90% Acc, 15% Rage."],
-    15: ["332% Phys dmg, 5% Crit.", "All foes, 1 hit.", "80% Acc, 50% KO."],
+    # Crit is always the last item of the last line, as on a plain physical skill (16); accuracy
+    # moves up to the target line, else to the power line, to make room for the ailment.
+    10: ["77% Phys dmg.", "1 foe, 1 hit, 90% Acc.", "20% Confusion, 5% Crit."],
+    11: ["95% Phys dmg, 80% Acc.", "All foes, 1 hit.", "15% Confusion, 5% Crit."],
+    12: ["89% Phys dmg, 90% Acc.", "1 foe, 1-3 hits.", "10% Exhaustion, 5% Crit."],
+    13: ["71% Phys dmg, 90% Acc.", "All foes, 1-2 hits.", "10% Fear, 5% Crit."],
+    14: ["71% Phys dmg.", "1 foe, 2 hits, 90% Acc.", "15% Rage, 5% Crit."],
+    15: ["332% Phys dmg, 80% Acc.", "All foes, 1 hit.", "50% KO, 5% Crit."],
     16: ["77% Phys dmg.", "1 foe, 1 hit.", "90% Acc, 5% Crit."],
-    17: ["110% Phys dmg, 80% Acc.", "1 foe, 1 hit, 5% Crit.", "Dmg x2 vs Down foes."],
+    17: ["110% Phys dmg.", "1 foe, 1 hit, 80% Acc.", "Dmg x2 vs Down, 5% Crit."],
     20: ["63% Fire dmg.", "1 foe, 1 hit.", "98% Acc, 20% Confusion."],
     22: ["100% Almighty dmg.", "1 foe, 1 hit, 80% Acc.", "100% Exhaustion."],
     30: ["Restores 100% max HP.", "Cures all ailments.", "All allies."],
@@ -104,15 +106,27 @@ SIMPLE = {
     50: ["Dmg dealt x1.50.", "1 ally, 3 turns."],
 }
 EXACT = {
-    10: ["60 power Phys dmg.", "1 foe, 1 hit, 5% Crit.", "90% Acc, 20% Confusion."],
+    10: ["60 power Phys dmg.", "1 foe, 1 hit, 90% Acc.", "20% Confusion, 5% Crit."],
     12: ["80 power Phys dmg.", "1 foe, 1-3 hits.", "90% Acc, 10% Exhaustion."],
     13: ["50 power Phys dmg.", "All foes, 1-2 hits.", "90% Acc, 10% Fear."],
     15: ["1100 power Phys dmg.", "All foes, 1 hit.", "80% Acc, 50% KO."],
-    17: ["120 power Phys dmg.", "1 foe, 1 hit.", "80% Acc. Dmg x2 vs Down."],
+    17: ["120 power Phys dmg.", "1 foe, 1 hit, 80% Acc.", "Dmg x2 vs Down, 5% Crit."],
     22: ["100 power Almighty dmg.", "1 foe, 1 hit, 80% Acc.", "100% Exhaustion."],
 }
 # Kept as the game's own text: a special code, a Down bonus mixed with an ailment, a multi-part buff.
 KEPT = (18, 21, 40, 41, 51)
+
+
+def crit_last(label, got):
+    """Crit chance, wherever a layout shows it, is the last item of the last line (public issue 33):
+    never on the power or target line, whatever else the skill has to say."""
+    for key, lines in got.items():
+        if key >= 0x1B8:  # passives ("Crit chance against / you x0.5.") say something else
+            continue
+        if lines and any("Crit" in line for line in lines[:-1]):
+            raise AssertionError((label, key, "crit is not on the last line", lines))
+        if lines and "Crit" in lines[-1]:
+            assert lines[-1].endswith("Crit."), (label, key, lines)
 
 
 def image(skills):
@@ -168,6 +182,7 @@ def main(argv):
                 assert got.get(skill) == lines, (style, skill, got.get(skill), lines)
             for skill in KEPT:
                 assert got.get(skill) is None, (style, skill, "must keep the game's text", got.get(skill))
+            crit_last(style, got)
             if style == "Simple":
                 assert got.get(51) is None, "a three-part buff must keep the game's text"
         # Every ailment x target x hits x crit x power x style (216 skills): each generated line fits the window.
@@ -185,7 +200,13 @@ def main(argv):
                 assert len(lines) <= 3 and all(0 < len(text) <= LINE_LIMIT for text in lines), (style, lines)
             for key, lines in got.items():
                 if 100 <= key < 0x1B8 and lines and "KO" not in lines[-1]:
-                    assert re.fullmatch(r"\d+% Acc, 25% [A-Za-z]+\.", lines[-1]), (style, lines)
+                    assert re.fullmatch(r"\d+% Acc, 25% [A-Za-z]+\.|25% [A-Za-z]+, \d+% Crit\.", lines[-1]), (style, lines)
+            crit_last(style, got)
+            shown = [lines for key, lines in got.items() if 100 <= key < 0x1B8 and lines]
+            with_crit = [lines for lines in shown if "Crit" in lines[-1]]
+            if style == "Simple":  # Exact's longer power text leaves room for crit on a single foe only
+                assert len(with_crit) * 2 > len(shown), (style, "crit should fit on most layouts", len(with_crit), len(shown))
+            print(f"mod_qol_descriptions: {style}: crit shown on {len(with_crit)} of {len(shown)} grid layouts")
     print("mod_qol_descriptions: physical ailment/KO, Down bonus, heal+cure and wrapped cure texts, special-code "
           "skills kept, every combination within 24 characters")
     return 0

@@ -202,7 +202,13 @@ static void push_item(lua_State *L, size_t index, const P4DataItem *it)
     push_head(L, P4_DATA_ITEM, index, 12);
     set_string(L, "kind", p4_data_item_kind(it));
     set_number(L, "price", it->price);
-    if (it->kind == 0) { set_number(L, "attack", it->attack); set_number(L, "hit", it->hit); }
+    if (it->kind == 0) {
+        set_number(L, "attack", it->attack); set_number(L, "hit", it->hit);
+        if (it->element < P4_DATA_ELEMENTS) set_string(L, "element", p4_data_element_name(it->element));
+        set_number(L, "property", it->property);
+        if (p4_data_boost_element(it->property) != P4_DATA_ELEMENT_NONE)
+            set_string(L, "boost", p4_data_element_name(p4_data_boost_element(it->property)));
+    }
     if (it->kind == 1) { set_number(L, "defense", it->defense); set_number(L, "evasion", it->evasion); }
     if (it->skill) set_ref(L, "skill", P4_DATA_SKILL, it->skill);
     const char *store = p4_data_item_store(it);

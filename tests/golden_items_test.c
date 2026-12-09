@@ -5,20 +5,12 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-#include <setjmp.h>
 static uint32_t words[2560], counts[2560], emitted[2560], used;
 static P4GameMode mode=P4_GAME_MODE_PS2;
 static P4GameTableCompletePrepareFn prepared;
 static P4GameTableCompleteCommitFn committed;
 static unsigned registrations, unregistrations, quantity_writes;
 static P4ItemRow native_rows[2560];
-static jmp_buf return_refusal;
-static unsigned return_refusals;
-_Noreturn void p4_package_boot_runtime_failed(const char *reason)
-{
-    assert(!strcmp(reason,"R7a-dep:M11-return-field-flow"));
-    ++return_refusals; longjmp(return_refusal,1);
-}
 P4GameMode p4_game_mode(void) { return mode; }
 int p4_game_tables_battle_complete_register(const char *key,P4GameTableCompletePrepareFn p,
     P4GameTableCompleteCommitFn c,void *user)
@@ -105,8 +97,6 @@ static void stem_grammar(void)
     assert(p4_golden_item_native_teach(0x600,full,1,0,4)==-1 && quantity_writes==1 && full[3]==4);
     assert(p4_golden_item_native_teach(0x600,full,1,1,4)==3 && quantity_writes==2 && counts[0x600]==0);
     assert(full[3]==skill);
-    if (!setjmp(return_refusal)) p4_golden_item_native_return_pending();
-    assert(return_refusals==1);
     p4_golden_items_reset(); prepared=NULL; committed=NULL; mode=P4_GAME_MODE_PS2;
     memset(words,0,sizeof words); memset(counts,0,sizeof counts);
 }

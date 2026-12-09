@@ -12,6 +12,8 @@
 - macOS: `~/Library/Application Support/p4pc/Persona4/`;
 - Android/iOS: the app's files directory.
 
+Under [RecompLauncher](packaging.md#recomplauncher) (`RECOMPLAUNCHER_DATA=<folder>`) the settings file and everything else
+that is "beside" it live in that folder instead.
 `P4PC_CONFIG=<path>` selects another file; `P4PC_CONFIG=none` disables file access and
 refuses writes. Precedence is **built-in default < INI < environment**. Sections and key
 names together identify a setting. A player first run writes the commented template
@@ -47,8 +49,10 @@ mapping. Other player keys are:
   `movie.gpuscale` / `P4PC_MOVIE_GPUSCALE`: `auto` (on for Android), `on`, `off`; `movie.gpu` / `P4PC_MOVIE_GPU=0`: no GPU movie path at all.
   See [movie player](../movie_player.md#7-goldens-movies-on-android-hardware-decode-and-gpu-scaling).
 - `[updates] check` / `P4PC_UPDATE_CHECK`: `1` (default) lets the game look on GitHub at most once a day for a newer release and say so in **Config > SUPPORT**;
-  `0` never connects. One request, no identifier, no telemetry: see [diagnostics](diagnostics.md#update-check) and its [privacy note](diagnostics.md#privacy). The
+  `0` never connects; it is always off when `RECOMPLAUNCHER=1` (the launcher installs the releases). One request, no identifier, no telemetry: see [diagnostics](diagnostics.md#update-check) and its [privacy note](diagnostics.md#privacy). The
   **SUPPORT** page (player runs only) also saves a crash report and has this setting as a toggle ([crash reports](diagnostics.md#crash-reports)).
+- `[retroachievements] enabled` / `P4PC_RA`, `user`, `token`: RetroAchievements in Casual mode, off by default; `p4pc --ra-login` stores the user and the connect token (never the password). The token is private: the generic
+  getters and the logs show `[redacted]`. It runs only in plain PS2 mode with no mod or pack. See [RetroAchievements](retroachievements.md).
 - `audio.volume` / `P4PC_VOLUME`: 0..100, default 100, applied to the device stream via
   `p4snd_set_user_volume`. Offline test renders do not observe device volume.
 - `audio.latency` / `P4PC_AUDIO_LATENCY`: `normal` (default), `low` or `safe`; read when the output device opens. `normal` is the ordinary output path with the system's own buffer
@@ -61,6 +65,7 @@ mapping. Other player keys are:
   of device buffer and 30 ms of mixed sound ready in `normal`, and it grows by a burst for every underrun the device reports. Where AAudio is not there (below Android 8) or does not
   open, SDL's output is used. In the game's own Config the row **Audio latency** (Normal / Low / Safe) writes this setting; it applies at the next start.
 - `input.deadzone` / `P4PC_STICK_DEADZONE`: 0..50 percent, default 0.
+- `input.axis_scale` / `P4PC_AXIS_SCALE`: stick sensitivity, 0.5..2.0, default 1.33 (PCSX2's `AxisScale`, the full stick range at 75 percent of the physical travel). 1.0 is a DualShock 2's linear range: the game's |48| camera threshold is then crossed at 37.5 percent of the travel (29 percent at 1.33).
 - `input.kb.<button>`: two SDL key-name slots, comma separated, or `none`.
 - `input.pad.<button>`: one SDL gamepad button name, or `none`.
 - `input.touch_scroll`: mobile menu swiping, 0/1, default 1.
@@ -77,10 +82,10 @@ Manifest/API/conflict, script-compilation and mandatory CPU decoding failures
 refuse the affected package before any replacement files or mod code are exposed.
 The native message explains the refusal; startup continues without that package.
 Failures after exposure never pretend to roll back game state or unload native
-work. An attested package gets **Restart without X / Quit**; its actual selector
+work. An attested package gets **Restart / Quit** (Restart starts the game again without X; the text names X); its actual selector
 entry and choice are saved atomically. No owner-string guess identifies a mod.
 
-An unattributed failure instead offers **Restart with all mods disabled / Quit**.
+An unattributed failure instead offers **Safe restart / Quit** (every mod and content pack off).
 Safe mode atomically empties both `mods.enabled` and `packs.enabled`, records the
 cause/choice and a next-boot notice, then requests a genuine fresh process. That
 boot explains why all package selectors were disabled. Quit without an attested
@@ -107,7 +112,7 @@ exit (process death releases it). Native aliases share the actual directory
 identity; no lock file is created. After acquiring it, startup refreshes the same
 existing INI before reading crash metadata, so a cached pending value cannot
 mislabel the previous owner's healthy exit. A concurrent owner receives an
-explicit **Continue with mods off / Quit** message. Continuing disables optional
+explicit **Continue / Quit** message (Continue runs this instance with mods off). Continuing disables optional
 preparation for that instance only: stored selectors and the other startup's
 history remain unchanged. Selecting a different INI alone does not suppress
 native error/recovery UI; the shared actual-automation fence controls that.

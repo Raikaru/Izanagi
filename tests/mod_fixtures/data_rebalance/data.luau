@@ -24,6 +24,11 @@ p4.data.edit(function(d: P4DataEdit)
     item.shop.from = { month = 4, day = 20 }
     d.item("Example Gear").shop.unlock = { { material = "Example Material", count = 3 } }
 
+    -- A fictional weapon deals Fire damage and boosts Fire (capability data.weapon_element).
+    local blade = d.item("Example Blade")
+    blade.element = "fire"
+    blade.boost = "fire"
+
     -- Rare shadows show up more often on the third floor.
     d.floor("Example Floor 3F").encounters.rates.rare = 5
 end)

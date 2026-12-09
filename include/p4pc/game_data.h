@@ -176,12 +176,22 @@ typedef struct P4DataItem {
     uint16_t defense, evasion; /* armor: +0x10, +0x12 */
     int16_t stats[P4_DATA_STATS]; /* +0x14, reordered to strength, magic, endurance, agility, luck */
     uint32_t skill;          /* +0x24: used (items) or granted (gear) */
+    uint16_t property;       /* +0x28: the equipment property word (weapons and armor; 0x44..0x47 are the Fire, Ice, Electric and Wind Boosts) */
+    uint16_t element;        /* +0x2C: a weapon's attack element (0 physical, 1 fire, ...) */
     uint16_t users;          /* +0x30 bits 5..12, as 1 << (character - 1) */
     uint32_t price;          /* +0x34 */
     int8_t month, day;       /* +0x38, +0x39: a consumable's first day in the item store */
     P4DataUnlock unlock[P4_DATA_ITEM_UNLOCKS]; /* +0x3C, +0x40: gear's weapon-store gates */
 } P4DataItem;
 void p4_data_item_decode(uint32_t id, const uint8_t row[68], P4DataItem *out);
+/* The equipment property words that are an element's Boost (datCalcCountEquipmentProperty 0x44..0x47 in the
+ * damage function's element switch): 0x44 Fire, 0x45 Ice, 0x46 Electric, 0x47 Wind. */
+#define P4_DATA_BOOST_PROPERTY_FIRST 0x44u
+#define P4_DATA_BOOST_PROPERTIES 4u
+/* The element (1..4) a property word boosts, or P4_DATA_ELEMENT_NONE. */
+uint32_t p4_data_boost_element(uint32_t property);
+/* The property word that boosts element 1..4, or 0. */
+uint32_t p4_data_boost_property(uint32_t element);
 /* "weapon", "armor", "accessory", "consumable", "key", "material" or "other". */
 const char *p4_data_item_kind(const P4DataItem *item);
 /* The store that lists the item: "weapon" (gear), "item" (consumables) or

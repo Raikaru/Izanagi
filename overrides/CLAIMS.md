@@ -1758,7 +1758,7 @@ Some source files are shared by multiple overrides:
 001f7d90  port  btlSoundSkillSEInit: an added skill's sound bank (skill/%03X.se) is its effect source's (mirror_fixes)
 001f7e30  port  btlSoundSkillSEUpdate: the same sound-bank name on a deferred load (mirror_fixes)
 002e7ac0  port  Velvet Room menu dispatcher: a p4.authorize "fusion" denial of kind 6 (roster pair fusion, flag 0x1305) returns its entry to the root menu; exact retail dispatch otherwise. + port: a p4.velvet.command (mask test) draws its hint at the idle three-row root (f1 0x18) and opens its page on Square in the Velvet task's own Config child (f0 0x40, unused by retail) until that page closes
-0047b0c0  port  mdlReadAuxChunks: unchanged retail RMD chunk reader plus the [resource-model] glTF override seam (overrides/0047b0c0.c, src/platform/models/p4model_build.c); an empty override table takes the retail path
+0047b0c0  port  mdlReadAuxChunks: unchanged retail RMD chunk reader plus the [resource-model] glTF override seam (overrides/0047b0c0.c, src/platform/models/p4model_build.c) and the [resource-effect] model-effect seam (src/platform/mods/mod_effects_boot.c); an empty override or effect table takes the retail path
 001747d0  port  FldEvent_TriggerUpdate: a port field host slot after the eleven retail trigger pairs (the give.skill choice panel); exact retail controller with no host request
 002eb270  port  fclCombineLayoutTransition: the entry lets the native-rows service add or drop a mod card; a list with one is laid out for any count up to ten (p4VelvetLayout); exact retail otherwise
 002e90d0  port  fclCombineMenuRoot: card-list rows (0x1A, 0x1C) read through the native-rows side row, the mod card hosts its page in sub-state 0xF1; exact retail rows otherwise

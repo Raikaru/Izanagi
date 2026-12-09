@@ -656,6 +656,7 @@ static int item_shop(uint32_t id, uint8_t *m, uint32_t kind, const char *path, c
     return refuse(error, capacity, "%s: no item field \"%s\" (shop.sold, shop.from.month, shop.from.day, "
         "shop.unlock[1..2].material, .count)", row, path);
 }
+static int truth(const P4DataEditValue *value, const char *path, const char *row, int *out, char *error, size_t capacity);
 static int item_set(uint32_t id, const char *path, const P4DataEditValue *value, char *error, size_t capacity)
 {
     char row[LABEL_SIZE];
@@ -706,6 +707,51 @@ static int item_set(uint32_t id, const char *path, const P4DataEditValue *value,
         if (whole(value, path, row, 0, 9999, &v, error, capacity)) return -1;
         return commit(P4_DATA_ITEM, id, path, P4_TABLE_INPUT_ITEM, m + gear[i].offset, 2, v, error, capacity);
     }
+    if (!strncmp(path, "users.", 6)) {
+        /* Who can equip the gear (capability data.item_users@1): the character bits of the category mask (+0x30, bit 5 + character - 1),
+         * which the Camp's equipment list, the weapon store and the party's gear checks read. */
+        uint32_t character;
+        if (p4_data_character_parse(path + 6, &character) || character > 8)
+            return refuse(error, capacity, "%s: no character \"%s\" (protagonist, yosuke, chie, yukiko, rise, kanji, naoto, teddie)", row, path + 6);
+        int allowed;
+        if (truth(value, path, row, &allowed, error, capacity)) return -1;
+        if (CHECKING) unchecked("the item is gear");
+        else if (kind != 0 && kind != 1 && kind != 3)
+            return refuse(error, capacity, "%s %s: only weapons, armor and accessories have users", row, path);
+        const uint32_t bit = 0x20u << (character - 1u), word = get(m + 0x30, 4);
+        return commit(P4_DATA_ITEM, id, path, P4_TABLE_INPUT_ITEM, m + 0x30, 4, allowed ? word | bit : word & ~bit, error, capacity);
+    }
+    if (!strcmp(path, "property")) {
+        /* The equipment property word (+0x28, capability data.item_property@1): which retail effect a weapon or armor
+         * has (stat bonuses, on-hit ailments, crit rate, counter chance, resists, Boosts); see systems/data-and-edits.md. */
+        if (whole(value, path, row, 0, 255, &v, error, capacity)) return -1;
+        if (CHECKING) unchecked("the item is gear");
+        else if (kind != 0 && kind != 1)
+            return refuse(error, capacity, "%s property: only weapons and armor have a property word", row);
+        return commit(P4_DATA_ITEM, id, path, P4_TABLE_INPUT_ITEM, m + 0x28, 2, v, error, capacity);
+    }
+    if (!strcmp(path, "element") || !strcmp(path, "boost")) {
+        /* Weapons only (capability data.weapon_element@1): element is the +0x2C word the damage function reads for a
+         * weapon-using skill (datCalcSkillElement); boost is the +0x28 equipment property word, where 0x44..0x47 count as
+         * the element's Boost. A weapon holds one property word, so boost replaces whatever property the row had. */
+        const int boost = path[0] == 'b';
+        const char *name;
+        uint32_t wanted;
+        if (text(value, path, row, &name, error, capacity)) return -1;
+        if (boost && !strcmp(name, "none")) {
+            wanted = 0;
+        } else if (p4_data_element_parse(name, &wanted) || (boost ? (wanted < 1 || wanted > 4) : wanted > 7)) {
+            return refuse(error, capacity, boost ? "%s boost: \"%s\" is not fire, ice, electric, wind or none"
+                : "%s element: \"%s\" is not an attack element (physical, fire, ice, electric, wind, almighty, light or dark)",
+                row, name);
+        } else if (boost) {
+            wanted = p4_data_boost_property(wanted);
+        }
+        if (CHECKING) unchecked("the item is a weapon");
+        else if (kind != 0)
+            return refuse(error, capacity, "%s %s: only weapons have %s", row, path, path);
+        return commit(P4_DATA_ITEM, id, path, P4_TABLE_INPUT_ITEM, m + (boost ? 0x28 : 0x2C), 2, wanted, error, capacity);
+    }
     if (!strcmp(path, "skill")) {
         if (CHECKING) unchecked("the item is a consumable or accessory");
         else if (kind != 2 && kind != 3)
@@ -715,7 +761,7 @@ static int item_set(uint32_t id, const char *path, const P4DataEditValue *value,
         return commit(P4_DATA_ITEM, id, path, P4_TABLE_INPUT_ITEM, m + 0x24, 4, v, error, capacity);
     }
     if (!strncmp(path, "shop.", 5)) return item_shop(id, m, kind, path, value, row, error, capacity);
-    return refuse(error, capacity, "%s: no item field \"%s\" (name, price, attack, hit, defense, evasion, skill, shop)", row,
+    return refuse(error, capacity, "%s: no item field \"%s\" (name, price, attack, hit, defense, evasion, skill, element, boost, property, users, shop)", row,
         path);
 }
 /* ---- dungeons ---- */

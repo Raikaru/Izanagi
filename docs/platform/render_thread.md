@@ -57,8 +57,6 @@ game thread does, because the driver's rounding and the scene gates' pixels foll
   from a buffer).
 - `P4PC_RT_DUMP_FRAME=<n>` prints every record of the n-th finished frame
   (`rtdump <call> <first four argument words>`), for finding which calls a scene makes.
-- The optional GPU frame timer (`p4gl_rt_gpu_timer_enable`, used by the dynamic resolution of `video_presentation.md`) stamps a GPU timestamp when the thread starts the first
-  chunk of a frame and one before the swap, and publishes the difference of the oldest pair that has come back (results are polled, never waited for; six frames in flight).
 - `P4PC_RT_MERGE=0` turns off the merging of immediate-mode draw runs (below); `P4PC_RT_MERGE_INST=0` leaves the runs of instanced cell-rect draws (the Im2D cell path, 4 vertices times
   N instances, 148-byte records) alone.
 - The diagnostics that call the driver from the game thread (`P4PC_GPU_TRACE`,

@@ -1,5 +1,6 @@
 #include "golden_image_spans_boot.h"
 #include "p4pc/golden_source.h"
+#include "p4pc/prefpath.h"
 #include "../config/p4cfg.h"
 #include <SDL3/SDL.h>
 #include <stdio.h>
@@ -18,7 +19,7 @@ int p4_golden_image_spans_boot(P4GoldenImageSpanCache *cache, const P4GoldenImag
     }
     /* The existing cache atomically prunes obsolete cohorts within its root.
      * Isolate this image family from the independently published M6 table set. */
-    char *preference = SDL_GetPrefPath("p4pc", "Persona4Image");
+    char *preference = p4_pref_path("Persona4Image");
     const char *program = SDL_GetBasePath();
     if (!preference || !program) {
         SDL_free(preference);

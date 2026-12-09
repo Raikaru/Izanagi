@@ -705,8 +705,8 @@ static void print_system(void)
 
 static void print_settings(void)
 {
-    static const char *const keys[] = {"video.fullscreen", "video.width", "video.height", "video.resolution", "video.fit", "video.aspect", "video.movie_fit", "video.feedback", "video.hud_filter", "video.dynamic",
-                                       "video.present", "video.vsync", "audio.volume", "audio.latency", "input.deadzone", "input.touch_scroll", "game.mode"};
+    static const char *const keys[] = {"video.fullscreen", "video.width", "video.height", "video.resolution", "video.fit", "video.aspect", "video.movie_fit", "video.feedback", "video.hud_filter",
+                                       "video.present", "video.vsync", "audio.volume", "audio.latency", "input.deadzone", "input.axis_scale", "input.touch_scroll", "game.mode"};
     char line[600], value[160];
     size_t o = 0, i;
     const P4CfgVideo *video;

@@ -93,6 +93,19 @@ int main(int argc, char **argv)
     CHECK(fd >= 0 && vfs_read(fd, bytes, sizeof bytes) == 0x8080 && !memcmp(bytes + 8, "TMX0", 4) && bytes[0x16] == 0x14);
     for (int i = 0x40; i < 0x8080; ++i) CHECK(bytes[i] == 0);
     CHECK(!vfs_close(fd));
+    /* A battle sound bank no route serves is the silent PS2-shape bank, never a refusal (the retry hung the Avenger Knight fight on MODEL_BTL/ENEMY/EM03A.SE, a name the disc never had):
+     * a per-enemy bank, a skill bank without a Golden pack, any other MODEL_BTL bank; other BTL names stay refused. */
+    {
+        static const char *const banks[] = {"BTL/MODEL_BTL/ENEMY/EM03A.SE", "BTL/MODEL_BTL/PERSONA/PS0C0.SE", "BTL/SKILL/1CF.SE", "BTL/model_btl/enemy/em10e.se"};
+        for (size_t b = 0; b < sizeof banks / sizeof banks[0]; ++b) {
+            fd = vfs_open(banks[b], 0);
+            CHECK(fd >= 0 && vfs_read(fd, bytes, sizeof bytes) == 768);
+            for (int i = 0; i < 768; ++i) CHECK(bytes[i] == 0);
+            CHECK(!vfs_origin(fd, &origin) && origin.chain && strstr(origin.chain, "golden-generated::"));
+            CHECK(!vfs_close(fd));
+        }
+        CHECK(vfs_open("BTL/MODEL_BTL/ENEMY/EM03A.XYZ", 0) < 0 && vfs_open("BTL/BATTLE/NOPE.SE", 0) < 0 && vfs_open("DATA/MODEL_BTL/ENEMY/EM03A.SE", 0) < 0);
+    }
     fd = vfs_open("DATA/EVENT/CMM.BIN", 0);
     CHECK(fd >= 0 && vfs_read(fd, bytes, sizeof bytes) > 28 * 0x100);
     CHECK(!strcmp(bytes, "cmmFormat.dat") && !strcmp(bytes + 0x100 + 0x40, "cmmName.dat"));

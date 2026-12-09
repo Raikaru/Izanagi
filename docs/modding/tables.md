@@ -2073,7 +2073,8 @@ sections that are gated on `split` being on. Physical Split itself declares no
   every enemy's basic attack: its P3 FES counterpart's attack type where the
   shadow is the same, Strike otherwise. Attack and the follow-ups
   0x104..0x10A stay weapon-derived, so they take the actor's weapon or enemy
-  attack type; non-Phys skills and weapons keep their element.
+  attack type; non-Phys skills and weapons keep their element. A retail weapon whose row has been given an attack element
+  (`data.weapon_element@1`) is not a Phys weapon: the binding is skipped for it and its element stands.
 - Aliases: every retail enemy (initial id2 = id), Margaret's eight AI-scripted
   phases (id2 320..327, the only literal `AI_FUNCTION_0091` arguments in the
   enemy script), and every persona 1..255.

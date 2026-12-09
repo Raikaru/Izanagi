@@ -90,6 +90,9 @@ void p4pc_pad_autopress_apply(const P4PadAutoPress *list, int count, double now,
  * per-axis sensitivity and half-axis quantization; optional round dead zone. */
 void p4pc_pad_stick(int x, int y, int dead, uint8_t *ox, uint8_t *oy);
 
+/* input.axis_scale (0.5 to 2.0, anything else is the default 1.33): the per-axis sensitivity of p4pc_pad_stick. */
+void p4pc_pad_set_axis_scale(float scale);
+
 /* The Android touch pad's left stick (src/platform/android/android_main.c, from PadOverlay). x and y are the
  * thumb's offset in units of the stick's travel, y positive down; its own 15 percent dead zone is rescaled away
  * and the offset clamped to the unit circle. Thread-safe; (0, 0) releases. */

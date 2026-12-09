@@ -11,6 +11,7 @@
 #include <SDL3/SDL.h>
 #endif
 #include "p4pc/hostpath.h"
+#include "p4pc/prefpath.h"
 
 #define MAX_ENTRIES 96
 #define KEY_LEN 40
@@ -35,14 +36,15 @@ static const struct {
     {"video.resolution", "P4PC_RESOLUTION"}, {"video.fit", "P4PC_PRESENT_FIT"}, {"video.present", "P4PC_PRESENT"}, {"audio.volume", "P4PC_VOLUME"},
     {"audio.latency", "P4PC_AUDIO_LATENCY"},
     {"video.cutscene_fov", "P4PC_CUTSCENE_FOV"},
-    {"input.deadzone", "P4PC_STICK_DEADZONE"},
+    {"input.deadzone", "P4PC_STICK_DEADZONE"}, {"input.axis_scale", "P4PC_AXIS_SCALE"},
     {"video.aspect", "P4PC_ASPECT"},
-    {"video.movie_fit", "P4PC_MOVIE_FIT"}, {"video.dynamic", "P4PC_DYNRES"}, {"video.feedback", "P4PC_FEEDBACK"}, {"video.hud_filter", "P4PC_HUD_FILTER"}, {"video.framerate", "P4PC_FRAMERATE"},
+    {"video.movie_fit", "P4PC_MOVIE_FIT"}, {"video.feedback", "P4PC_FEEDBACK"}, {"video.hud_filter", "P4PC_HUD_FILTER"}, {"video.framerate", "P4PC_FRAMERATE"},
     {"lockstep.directory", "P4PC_LOCKSTEP_DIR"}, {"lockstep.hotkey", "P4PC_LOCKSTEP_HOTKEY"}, {"lockstep.interval", "P4PC_LOCKSTEP_INTERVAL"},
     {"game.mode", "P4PC_MODE"},
     {"movie.hwdecode", "P4PC_MOVIE_HWDECODE"}, {"movie.hwverify", "P4PC_MOVIE_HWVERIFY"}, {"movie.gpuscale", "P4PC_MOVIE_GPUSCALE"},
     {"movie.gpu", "P4PC_MOVIE_GPU"},
     {"updates.check", "P4PC_UPDATE_CHECK"},
+    {"retroachievements.enabled", "P4PC_RA"},
 };
 
 #ifndef P4CFG_CONSOLE
@@ -56,6 +58,14 @@ const char *p4cfg_template(void)
            "[golden]\n"
            "# Private HCA audio key supplied by you, in hexadecimal (up to 16 digits). Empty refuses keyed audio. Do not share this file.\n"
            "hca_key =\n"
+           "\n"
+           "[retroachievements]\n"
+           "# RetroAchievements (Casual mode only, the original game's set; docs/platform/retroachievements.md). 1 turns it on. It runs only in plain PS2 mode with no mod\n"
+           "# or pack enabled. Log in once with: p4pc --ra-login (it asks for your RetroAchievements user name and password and stores the user and a token here).\n"
+           "# Do not share this file: the token acts as your login.\n"
+           "enabled = 0\n"
+           "user =\n"
+           "token =\n"
            "\n"
            "[video]\n"
            "# 1: borderless fullscreen on the desktop. F11 or Alt+Enter switch it while playing.\n"
@@ -95,6 +105,9 @@ const char *p4cfg_template(void)
            "[input]\n"
            "# Optional extra stick dead zone (0 to 50 percent); the game already has its own.\n"
            "deadzone = 0\n"
+           "# Stick sensitivity (0.5 to 2.0): 1.33 is PCSX2's default, the full stick range at 75 percent of the physical travel; 1.0 is a DualShock 2's linear range, where the game's\n"
+           "# own camera and walking thresholds sit further out.\n"
+           "axis_scale = 1.33\n"
            "# Keyboard: up to two keys per button (SDL key names: https://wiki.libsdl.org/SDL3/SDL_Scancode), comma separated. Defaults shown.\n"
            "kb.up = Up, W\n"
            "kb.down = Down, S\n"
@@ -370,7 +383,7 @@ void p4cfg_load(void)
         snprintf(sPath, sizeof sPath, "%s", over);
     } else {
 #ifndef P4CFG_CONSOLE
-        char *pref = SDL_GetPrefPath("p4pc", "Persona4");
+        char *pref = p4_pref_path("Persona4");
 
         if (pref == NULL) {
             return;
@@ -454,12 +467,28 @@ const char *p4cfg_get(const char *key)
     }
     for (k = 0; k < sCount; k++) {
         if (strcmp(sEntries[k].key, key) == 0) {
-            if (!strcmp(key, "golden.hca_key") && sEntries[k].val[0])
+            if ((!strcmp(key, "golden.hca_key") || !strcmp(key, "retroachievements.token")) && sEntries[k].val[0])
                 return "[redacted]";
             return sEntries[k].val;
         }
     }
     return NULL;
+}
+
+int p4cfg_ra_token(char *out, size_t cap)
+{
+    if (!out || cap == 0) return -1;
+    out[0] = 0;
+    p4cfg_load();
+    for (int i = 0; i < sCount; ++i) {
+        if (!strcmp(sEntries[i].key, "retroachievements.token")) {
+            size_t n = strlen(sEntries[i].val);
+            if (n == 0 || n >= cap) return 0;
+            memcpy(out, sEntries[i].val, n + 1);
+            return 1;
+        }
+    }
+    return 0;
 }
 
 int p4cfg_hca_key(uint64_t *key)
@@ -715,7 +744,6 @@ static void readVideo(P4CfgVideo *video, const char *resolution)
     }
     v = p4cfg_get("video.feedback");
     video->feedbackNative = v == NULL || SDL_strcasecmp(v, "full") != 0;
-    video->dynamic = boolValue(p4cfg_get("video.dynamic"), 0) && video->resolution == P4CFG_RESOLUTION_SCALE && video->scale >= 2;
     v = p4cfg_get("video.fit");
     video->fit = device ? P4CFG_FIT_4_3 : P4CFG_FIT_STRETCH;
     if (v != NULL) {
@@ -753,7 +781,6 @@ static void readVideo(P4CfgVideo *video, const char *resolution)
         video->height = 448;
         video->fullscreen = 0;
         video->scale = 1;
-        video->dynamic = 0;
     }
 }
 

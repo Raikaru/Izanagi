@@ -1,0 +1,193 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Izanagi",
+  "repo": "Raikaru/Izanagi",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your disc image (.iso) of Shin Megami Tensei: Persona 4, USA (NTSC-U), serial SLUS-21782.",
+      "help": "A plain .iso (2048-byte sectors) made from your own disc. The Japanese and European discs are not supported.",
+      "formats": [{ "type": "file", "extensions": ["iso"] }],
+      "check": { "iso9660": "SLUS_217.82", "ids": ["SLUS-21782"] },
+      "dumps": [{ "name": "USA", "size": 4405952512, "crc32": "66e20de9" }]
+    }
+  ],
+  "start": {
+    "program": ["p4pc64w.exe", "p4pc-linux64.AppImage", "Persona 4 PC.app"],
+    "env": { "P4PC_ISO": "{input:game}" }
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "ini",
+      "file": [{ "path": "{data}/p4pc.ini" }],
+      "new": {
+        "video/fullscreen": "0",
+        "video/width": "1280",
+        "video/height": "960",
+        "video/vsync": "auto",
+        "video/aspect": "4:3",
+        "video/movie_fit": "bars",
+        "video/feedback": "native",
+        "video/fit": "4:3",
+        "video/present": "blit"
+      }
+    }
+  ],
+  "saves": ["{data}/save"],
+  "folders": {
+    "data": [{ "path": "{data}" }],
+    "saves": [{ "path": "{data}/save" }],
+    "logs": [{ "path": "{data}" }],
+    "reports": [{ "path": "{data}/crash-reports" }],
+    "mods": [{ "path": "{data}/mods" }]
+  },
+  "groups": [{ "id": "Advanced", "advanced": true }],
+  "settings": [
+    {
+      "id": "fullscreen", "label": "Window", "group": "Display",
+      "help": "Fullscreen is borderless. F11 or Alt+Enter switch while you play.",
+      "choices": [
+        { "label": "Windowed", "set": { "video/fullscreen": "0" } },
+        { "label": "Fullscreen", "set": { "video/fullscreen": "1" } }
+      ],
+      "defaults": { "video/fullscreen": "0" }
+    },
+    {
+      "id": "window_size", "label": "Window size", "group": "Display",
+      "help": "The window's size in Windowed mode. You can also drag it to any size.",
+      "choices": [
+        { "label": "1280 x 720", "set": { "video/width": "1280", "video/height": "720" } },
+        { "label": "1280 x 960", "set": { "video/width": "1280", "video/height": "960" } },
+        { "label": "1600 x 900", "set": { "video/width": "1600", "video/height": "900" } },
+        { "label": "1920 x 1080", "set": { "video/width": "1920", "video/height": "1080" } },
+        { "label": "2560 x 1440", "set": { "video/width": "2560", "video/height": "1440" } }
+      ],
+      "defaults": { "video/width": "1280", "video/height": "960" },
+      "when": { "video/fullscreen": "0" }
+    },
+    {
+      "id": "aspect", "label": "Picture shape", "group": "Display",
+      "help": "4:3 is the PlayStation 2 picture. 16:9 and Match window show more of the world at the sides, with the menus left unstretched.",
+      "choices": [
+        { "label": "4:3 (original)", "set": { "video/aspect": "4:3" } },
+        { "label": "16:9", "set": { "video/aspect": "16:9" } },
+        { "label": "Match window", "set": { "video/aspect": "auto" } }
+      ],
+      "defaults": { "video/aspect": "4:3" }
+    },
+    {
+      "id": "resolution", "label": "Resolution", "group": "Display",
+      "help": "What the game draws at. Original is the PS2's 640x448. Higher is sharper and needs a faster graphics card.",
+      "choices": [
+        { "label": "Original", "set": { "video/resolution": "scale:1" } },
+        { "label": "2x", "set": { "video/resolution": "scale:2" } },
+        { "label": "3x", "set": { "video/resolution": "scale:3" } },
+        { "label": "Window size, up to 3x", "set": { "video/resolution": "native:3" } },
+        { "label": "Window size", "set": { "video/resolution": "native" } }
+      ],
+      "defaults": { "video/resolution": "native:3" }
+    },
+    {
+      "id": "fit", "label": "Picture fit", "group": "Display",
+      "help": "How the picture fills the window: 4:3 keeps the shape with bars, Whole pixels keeps whole multiples of 640x480, Stretch fills the window.",
+      "choices": [
+        { "label": "4:3 with bars", "set": { "video/fit": "4:3" } },
+        { "label": "Whole pixels", "set": { "video/fit": "integer" } },
+        { "label": "Stretch", "set": { "video/fit": "stretch" } }
+      ],
+      "defaults": { "video/fit": "4:3" }
+    },
+    {
+      "id": "framerate", "label": "Frame rate", "group": "Display",
+      "help": "Updates per second. Above 30, walking around the field is smoother; fights, menus and cutscenes stay at the PS2's 30.",
+      "choices": [
+        { "label": "30 (as on the PS2)", "set": { "video/framerate": "30" } },
+        { "label": "60", "set": { "video/framerate": "60" } },
+        { "label": "90", "set": { "video/framerate": "90" } },
+        { "label": "120", "set": { "video/framerate": "120" } },
+        { "label": "144", "set": { "video/framerate": "144" } }
+      ],
+      "defaults": { "video/framerate": "60" }
+    },
+    {
+      "id": "vsync", "label": "V-Sync", "group": "Display",
+      "help": "Auto waits for the screen's refresh when it runs at 60 Hz or more.",
+      "choices": [
+        { "label": "Auto", "set": { "video/vsync": "auto" } },
+        { "label": "On", "set": { "video/vsync": "on" } },
+        { "label": "Off", "set": { "video/vsync": "off" } }
+      ],
+      "defaults": { "video/vsync": "auto" }
+    },
+    {
+      "id": "hud_filter", "label": "Menu and text sharpness", "group": "Display",
+      "help": "How the interface is drawn above the original size. Pixel keeps hard PS2 pixels, Smooth removes the stair-steps, Sharp is smooth with crisp edges.",
+      "choices": [
+        { "label": "Sharp", "set": { "video/hud_filter": "sharp" } },
+        { "label": "Smooth", "set": { "video/hud_filter": "smooth" } },
+        { "label": "Pixel", "set": { "video/hud_filter": "pixel" } }
+      ],
+      "defaults": { "video/hud_filter": "sharp" }
+    },
+    {
+      "id": "movie_fit", "label": "Movies", "group": "Display",
+      "help": "How the opening and cutscene movies fill a wide picture: Bars keeps the whole movie, Zoom crops it to fill, Stretch distorts it to fill.",
+      "choices": [
+        { "label": "Bars", "set": { "video/movie_fit": "bars" } },
+        { "label": "Zoom", "set": { "video/movie_fit": "zoom" } },
+        { "label": "Stretch", "set": { "video/movie_fit": "stretch" } }
+      ],
+      "defaults": { "video/movie_fit": "bars" }
+    },
+    {
+      "id": "volume", "label": "Volume", "group": "Audio",
+      "help": "The game's output volume.",
+      "slider": { "key": "audio/volume", "min": 0, "max": 100, "step": 5, "format": "%d" },
+      "defaults": { "audio/volume": "100" }
+    },
+    {
+      "id": "axis_scale", "label": "Stick sensitivity", "group": "Controls",
+      "help": "1.33 matches PCSX2's default, 1.00 is a DualShock 2's own range.",
+      "slider": { "key": "input/axis_scale", "min": 0.5, "max": 2, "step": 0.05, "format": "%.2f" },
+      "defaults": { "input/axis_scale": "1.33" }
+    },
+    {
+      "id": "deadzone", "label": "Extra stick dead zone", "group": "Controls", "advanced": true,
+      "help": "Percent of the stick's travel to ignore on top of the game's own dead zone.",
+      "slider": { "key": "input/deadzone", "min": 0, "max": 50, "step": 1, "format": "%d" },
+      "defaults": { "input/deadzone": "0" }
+    },
+    {
+      "id": "cutscene_fov", "label": "Cutscenes in widescreen", "group": "Advanced", "advanced": true,
+      "help": "Only with a wide picture. Matched frames cutscenes as PCSX2's widescreen patch does; Wide shows the full width, with characters walking in from off screen.",
+      "choices": [
+        { "label": "Matched", "set": { "video/cutscene_fov": "matched" } },
+        { "label": "Wide", "set": { "video/cutscene_fov": "wide" } }
+      ],
+      "defaults": { "video/cutscene_fov": "matched" }
+    },
+    {
+      "id": "feedback", "label": "Haze and afterimage quality", "group": "Advanced", "advanced": true,
+      "help": "Above the original resolution: Original keeps the effect copy at 640x448 as the PS2 did, which is cheaper; Full keeps it at the render resolution.",
+      "choices": [
+        { "label": "Original", "set": { "video/feedback": "native" } },
+        { "label": "Full", "set": { "video/feedback": "full" } }
+      ],
+      "defaults": { "video/feedback": "native" }
+    }
+  ],
+  "actions": [
+    { "id": "saves", "label": "Saves", "help": "The game's memory card folder. Import a PS2 save from the game's Config screen or with --import-save.", "open": "saves" },
+    { "id": "mods", "label": "Open Mods Folder", "help": "Put mods here, then switch them on in the game's Config > MODS.", "open": "mods" },
+    { "id": "logs", "label": "Logs", "help": "p4pc.log and the run before it. Attach them to a bug report.", "open": "logs" },
+    { "id": "reports", "label": "Crash reports", "help": "The zips the game's Config > SUPPORT saves after a crash.", "open": "reports" },
+    { "id": "shaders", "label": "Clear shader cache", "help": "Only helps if graphics look wrong after a driver update. The game builds it again.", "clear": "data/shadercache" }
+  ],
+  "system": {
+    "windows": { "graphics": { "opengl": "3.3" } },
+    "linux": { "glibc": "2.41", "graphics": { "opengl": "3.3" } },
+    "macos": { "version": "12" }
+  }
+}

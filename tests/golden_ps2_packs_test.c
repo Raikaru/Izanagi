@@ -7,6 +7,7 @@
 
 static void w16(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
 static void w32(uint8_t *p, uint32_t v) { w16(p, v); w16(p + 2, v >> 16); }
+static unsigned rd16_(const uint8_t *p) { return (unsigned)(p[0] | p[1] << 8); }
 static uint32_t r32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 typedef struct Mem { const char *name; const uint8_t *bytes; size_t size; } Mem;
 static size_t pak2(uint8_t *out, const Mem *m, unsigned n)
@@ -333,23 +334,17 @@ static int test_generated(void)
     unsigned n = walk(out, out_size, names, payload, sizes, &end);
     CHECK(n == 1 && !strcmp(names[0], "icon.ico") && sizes[0] == 136 && r32(payload[0]) == 0x10000 && end == out_size);
     free(out);
-    CHECK(!p4_golden_generated_boot_file("INIT/CAMP.BIN", &out, &out_size, reason, sizeof reason));
-    n = walk(out, out_size, names, payload, sizes, &end);
-    CHECK(n == 6 && !strcmp(names[0], "c_equip_01.spr") && !strcmp(names[5], "noiz.spr") && payload[1][0x14] == 21 && payload[1][0x16] == 208 && end == out_size);
-    free(out);
-    CHECK(!p4_golden_generated_boot_file("FIELD/FLD_LMAP.BIN", &out, &out_size, reason, sizeof reason));
-    n = walk(out, out_size, names, payload, sizes, &end);
-    CHECK(n == 5 && !strcmp(names[0], "l_map_color.spr") && !strcmp(names[4], "l_map_telop.spr") && payload[1][0x14] == 1 && payload[1][0x16] == 13 && payload[3][0x14] == 2 && end == out_size);
-    free(out);
+    CHECK(p4_golden_generated_boot_file("INIT/CAMP.BIN", &out, &out_size, reason, sizeof reason) == 1);   /* not generated: filled from Golden's camp sheet (test_init_camp) */
+    n = 0;
     out = NULL;
     CHECK(!p4_golden_generated_boot_file("TITLE/LOGO.BIN", &out, &out_size, reason, sizeof reason));
     n = walk(out, out_size, names, payload, sizes, &end);
     CHECK(out_size == 295936 && n == 2 && !strcmp(names[0], "atlus_logo01.tmx") && !strcmp(names[1], "cri_logo01.tmx") && sizes[0] == 32896 && sizes[1] == 262272);
     CHECK(payload[1][0] == 2 && !memcmp(payload[1] + 8, "TMX0", 4) && payload[1][0x12] == 0 && payload[1][0x13] == 4 && payload[1][0x14] == 0 && payload[1][0x15] == 2 && payload[1][0x16] == 0x14);
     free(out);
-    {   /* the facility / party sprite shells: the PS2 texture and sprite counts of the owner's disc */
+    {   /* the facility / party sprite shells: the PS2 texture and sprite counts of the owner's disc (METAL_001 and 46SHOP_SPR01 are filled from Golden's shop sheets, test_shop_sheets) */
         static const struct { const char *key; unsigned tex, sprites; } shells[] = {
-            {"FACILITY/METAL_001.SPR", 14, 144}, {"FACILITY/VELVET01.SPR", 26, 489}, {"CAMP/PARTY/FLD_KAO03.SPR", 1, 1}, {"FACILITY/I_JMES_B07.SPR", 1, 2}, {"FONT/WEATHER_NEWS.SPR", 4, 23}};
+            {"CAMP/PARTY/FLD_KAO03.SPR", 1, 1}, {"FACILITY/I_JMES_B07.SPR", 1, 2}, {"FONT/WEATHER_NEWS.SPR", 4, 23}};
         for (unsigned i = 0; i < sizeof shells / sizeof shells[0]; ++i) {
             CHECK(!p4_golden_generated_boot_file(shells[i].key, &out, &out_size, reason, sizeof reason) && !memcmp(out + 8, "SPR0", 4) && out[0x14] == shells[i].tex && out[0x16] == (shells[i].sprites & 255u) && out[0x17] == (shells[i].sprites >> 8));
             free(out);
@@ -934,9 +929,280 @@ static int test_shuffle(void)
     free(out);
     return 0;
 }
+/* Velvet Room: the community request bank rebuilt from a synthetic Golden bank, and the generated stand-in textures. */
+static size_t synth_bank(uint8_t *b, const char *const *labels, unsigned count)
+{
+    /* disc form: header, directory, speaker header (no speakers), records {label[24], pages = 1, speaker, one page pointer, buffer length, text}, relocation stream */
+    size_t at = 32 + 8 * (size_t)count + 16;
+    memset(b, 0, 4096);
+    w32(b, 7); memcpy(b + 8, "MSG1", 4); w32(b + 24, count); w16(b + 30, 2);
+    for (unsigned i = 0; i < count; ++i) {
+        uint8_t *r = b + at;
+        w32(b + 32 + 8 * i, 0); w32(b + 32 + 8 * i + 4, (uint32_t)(at - 32));
+        strcpy((char *)r, labels[i]);
+        w16(r + 24, 1); w16(r + 26, 1);
+        w32(r + 28, (uint32_t)(at + 36 - 32));               /* the page starts after the pointer table (1 word) and the buffer length word */
+        w32(r + 32, 4);
+        memcpy(r + 36, "AB\xF1\x21", 4);
+        at += 40;
+    }
+    w32(b + 4, (uint32_t)at);
+    return at;
+}
+static int test_velvet(void)
+{
+    static const char *const labels[9] = {"cmb_cmm_quest02", "cmb_cmm_quest03", "cmb_cmm_quest04", "cmb_cmm_quest05", "cmb_cmm_quest06", "cmb_cmm_quest07", "cmb_cmm_quest08", "cmb_cmm_quest09", "cmb_cmm_quest10"};
+    static uint8_t src[4096];
+    size_t n = synth_bank(src, labels, 9), out_size = 0;
+    uint8_t *out = NULL;
+    char reason[200];
+    unsigned subs = 9;
+    CHECK(!p4_golden_combine_msg_to_ps2(1, src, n, NULL, 0, &out, &out_size, &subs, reason, sizeof reason) && out && subs == 0);
+    CHECK(r32(out) == 7 && !memcmp(out + 8, "MSG1", 4) && r32(out + 4) == out_size && r32(out + 24) == 9 && out[28] == 0 && out[30] == 2);
+    /* the relocation stream names exactly the directory pointers, the speaker header pointer, the nine page pointers and the one speaker table entry */
+    {
+        uint32_t at = r32(out + 16), size = r32(out + 20), word = 0, pointers[64], found = 0;
+        for (uint32_t i = 0; i < size;) {
+            uint8_t code = out[at + i++];
+            CHECK(!(code & 1));
+            word += code >> 1;
+            pointers[found++] = word;
+        }
+        CHECK(found == 9 + 1 + 9 + 1);
+        for (unsigned i = 0; i < 9; ++i) CHECK(pointers[i] == 2 * i + 1);
+        CHECK(pointers[9] == 18);
+        for (unsigned i = 0; i < 9; ++i) {
+            uint32_t record = r32(out + 32 + 8 * i + 4);
+            CHECK(!strcmp((const char *)out + 32 + record, labels[i]) && r32(out + 32 + record + 24) == 1);     /* pages = 1, speaker 0 (the PS2 index of Margaret in this bank) */
+            CHECK(pointers[10 + i] == (record + 28) / 4);
+            CHECK(!memcmp(out + 32 + r32(out + 32 + record + 28), "AB\xF1\x21", 4));
+        }
+        CHECK(r32(out + 32 + 8 * 9 + 4) == 1 && !strcmp((const char *)out + 32 + r32(out + 32 + r32(out + 32 + 8 * 9)), "Margaret"));
+    }
+    free(out);
+    /* a label Golden lacks refuses by name */
+    CHECK(p4_golden_combine_msg_to_ps2(1, src, 40, NULL, 0, &out, &out_size, NULL, reason, sizeof reason) && !out && strstr(reason, "cmb_cmm_quest02"));
+    {
+        size_t sz = 0;
+        uint8_t *dot = p4_golden_combine_standin_tmx("facility/dot.tmx", &sz);
+        CHECK(dot && sz == 640 && !memcmp(dot + 8, "TMX0", 4) && dot[0x16] == 0x14 && rd16_(dot + 0x12) == 32 && dot[0x40 + 3] == 0 && dot[0x40 + 4 * 15 + 3] == 0x80);
+        CHECK(dot[0x80 + (16 * 32 + 16) / 2] != 0);              /* the middle of the dot is opaque, the corner is not */
+        CHECK(dot[0x80] == 0);
+        free(dot);
+        uint8_t *num = p4_golden_combine_standin_tmx("FACILITY/NUM01.TMX", &sz);
+        CHECK(num && sz == 4224);
+        free(num);
+        CHECK(!p4_golden_combine_standin_tmx("FACILITY/OTHER.TMX", &sz));
+    }
+    return 0;
+}
+/* The shops: the four PS2 banks rebuilt by label in the PS2 record order from synthetic Golden banks (the real labels of msg_item.bmd and msg_weapon.bmd), with the PS2 speaker tables. */
+static int test_shop(void)
+{
+    static const char *const item_labels[] = {"ISHOP_MSG_EITHER", "ISHOP_BUY_MSG2", "ISHOP_SELL_MSG", "ISHOP_ADDNEW", "ISHOP_HELLO", "SPECIAL_SELL", "ISHOP_TALK001", "ISHOP_TALK002", "ISHOP_TALK034"};
+    static const char *const weapon_labels[] = {"Y_FCL_DIALOG_MSG_EITHER", "Y_FCLSHOP_BUY_MSG", "Y_FCLSHOP_SELL_MSG", "Y_FCLSHOP_ADD_LIST", "Y_FCLSHOP_EQUIP", "Y_FCLSHOP_TRADE", "Y_FCLSHOP_ALLSELL",
+                                                "Y_FCLSHOP_ADD_MES", "Y_FCLSHOP_ADD_MES_RARE", "Y_FCLSHOP_ADD_MES2", "Y_FCLSHOP_ADD_MES3", "Y_FCLSHOP_HELP", "WSHOP_HELLO", "WSHOP_HELLO_RAIN"};
+    static uint8_t item[4096], weapon[4096];
+    size_t item_size = synth_bank(item, item_labels, 9), weapon_size = synth_bank(weapon, weapon_labels, 14), out_size = 0;
+    uint8_t *out = NULL;
+    char reason[200];
+    /* ISHOP_MESSAGE.BMD: five records in the PS2 order, the PS2 ISHOP_BUY_MSG is Golden's ISHOP_BUY_MSG2, the speaker is the PS2 index (65535 for the buy line), one speaker name */
+    CHECK(!p4_golden_shop_msg_to_ps2(P4_GOLDEN_SHOP_MSG, item, item_size, &out, &out_size, reason, sizeof reason) && out && r32(out + 24) == 5 && r32(out + 4) == out_size);
+    {
+        const char *want[5] = {"ISHOP_MSG_EITHER", "ISHOP_BUY_MSG2", "ISHOP_ADDNEW", "SPECIAL_SELL", "ISHOP_HELLO"};
+        unsigned spk[5] = {0, 0xFFFF, 0, 0, 0};
+        for (unsigned i = 0; i < 5; ++i) {
+            uint32_t record = r32(out + 32 + 8 * i + 4);
+            CHECK(!strcmp((const char *)out + 32 + record, want[i]));
+            if (i) CHECK(rd16_(out + 32 + record + 24) == 1 && rd16_(out + 32 + record + 26) == spk[i]);
+        }
+        CHECK(r32(out + 32 + 8 * 5 + 4) == 1 && !strcmp((const char *)out + 32 + r32(out + 32 + r32(out + 32 + 8 * 5)), "Old Lady Shiroku"));
+    }
+    free(out);
+    /* FCL_DIALOG_MSG.BMD: fourteen records, two speaker names (Daidara and a blank) */
+    CHECK(!p4_golden_shop_msg_to_ps2(P4_GOLDEN_SHOP_DIALOG, weapon, weapon_size, &out, &out_size, reason, sizeof reason) && out && r32(out + 24) == 14);
+    CHECK(r32(out + 32 + 8 * 14 + 4) == 2 && !strcmp((const char *)out + 32 + r32(out + 32 + r32(out + 32 + 8 * 14)), "Old Man Daidara"));
+    CHECK(!strcmp((const char *)out + 32 + r32(out + 32 + 8 * 13 + 4), "WSHOP_HELLO_RAIN"));
+    free(out);
+    /* a label Golden lacks refuses by name (the talks need msg_item's ISHOP_TALK003.. which the synthetic bank lacks) */
+    CHECK(p4_golden_shop_msg_to_ps2(P4_GOLDEN_SHOP_ITALK, item, item_size, &out, &out_size, reason, sizeof reason) && !out && strstr(reason, "ISHOP_TALK003"));
+    CHECK(p4_golden_shop_msg_to_ps2(9, item, item_size, &out, &out_size, reason, sizeof reason) && !out);
+    return 0;
+}
+/* A Golden-style SPR0 sheet (as the x2 sheets are): textures {w, h, kind (0 RGBA32, 0x13, 0x14), doubled}, sprites {texture, rectangle in the units of its texture}. The textures are filled by `pixel`. */
+typedef struct GTex { unsigned w, h, kind, doubled; } GTex;
+typedef struct GSpr { int tex; int rect[4]; } GSpr;
+static size_t gold_sheet_spr(uint8_t *out, const GTex *tex, unsigned nt, const GSpr *spr, unsigned ns, uint32_t (*pixel)(unsigned t, unsigned x, unsigned y))
+{
+    size_t table = 0x20 + 8 * (size_t)(nt + ns), at = table + 0x80 * (size_t)ns;
+    memset(out, 0, 1 << 22);
+    w32(out, 1); memcpy(out + 8, "SPR0", 4); w16(out + 0x14, nt); w16(out + 0x16, ns);
+    for (unsigned i = 0; i < ns; ++i) {
+        uint8_t *r = out + table + 0x80 * (size_t)i;
+        w32(out + 0x20 + 8 * (size_t)(nt + i) + 4, (uint32_t)(table + 0x80 * (size_t)i));
+        w32(r + 0x14, (uint32_t)spr[i].tex); w32(r + 0x18, 4);
+        for (unsigned k = 0; k < 4; ++k) w32(r + 0x54 + 4 * k, (uint32_t)spr[i].rect[k]);
+    }
+    at = (at + 15) / 16 * 16;
+    for (unsigned t = 0; t < nt; ++t) {
+        uint8_t *x = out + at;
+        size_t pal = tex[t].kind == 0 ? 0 : tex[t].kind == 0x13 ? 1024 : 64, pix = tex[t].kind == 0 ? (size_t)tex[t].w * tex[t].h * 4 : tex[t].kind == 0x13 ? (size_t)tex[t].w * tex[t].h : (size_t)tex[t].w * tex[t].h / 2;
+        w32(out + 0x20 + 8 * (size_t)t + 4, (uint32_t)at);
+        x[0] = 2; w16(x + 2, tex[t].doubled); w32(x + 4, (uint32_t)(0x40 + pal + pix)); memcpy(x + 8, "TMX0", 4);
+        x[0x10] = tex[t].kind == 0 ? 0 : 1; w16(x + 0x12, tex[t].w); w16(x + 0x14, tex[t].h); x[0x16] = (uint8_t)tex[t].kind;
+        if (tex[t].kind == 0) {
+            for (unsigned y = 0; y < tex[t].h; ++y) for (unsigned xx = 0; xx < tex[t].w; ++xx) w32(x + 0x40 + 4 * ((size_t)y * tex[t].w + xx), pixel(t, xx, y));
+        } else if (tex[t].kind == 0x14) {
+            for (unsigned i = 0; i < 16; ++i) w32(x + 0x40 + 4 * i, 0x00FFFFFFu | ((uint32_t)(i * 8) << 24));
+            for (size_t i = 0; i < pix; ++i) x[0x80 + i] = 0xFF;
+        }
+        at += (0x40 + pal + pix + 15) / 16 * 16;
+    }
+    return at;
+}
+static uint32_t px_red(unsigned t, unsigned x, unsigned y) { (void)t; (void)x; (void)y; return 0x800000FFu; }        /* opaque red (alpha 0x80) */
+static uint32_t px_half(unsigned t, unsigned x, unsigned y) { (void)t; (void)y; return x < 512 ? 0x800000FFu : 0x00000000u; }
+static int test_velvet_art(void)
+{
+    static uint8_t sheet[1 << 22];
+    uint8_t *out = NULL;
+    size_t out_size = 0;
+    char reason[200];
+    {   /* Margaret's portrait: the bounding box of Golden's picture fills the PS2 portrait's, in an 8-bit 256 x 512 texture */
+        static const GTex tex[1] = {{1024, 1024, 0, 1}};
+        static const GSpr spr[2] = {{-1, {0, 0, 0, 0}}, {0, {2, 2, 510, 510}}};
+        size_t n = gold_sheet_spr(sheet, tex, 1, spr, 2, px_half);
+        CHECK(!p4_golden_gattai_to_ps2(sheet, n, &out, &out_size, reason, sizeof reason) && out);
+        CHECK(!memcmp(out + 8, "SPR0", 4) && rd16_(out + 0x14) == 1 && rd16_(out + 0x16) == 2);
+        uint32_t t = r32(out + 0x24), s1 = r32(out + 0x34), s1r = s1 + 0x54;
+        CHECK(!memcmp(out + t + 8, "TMX0", 4) && rd16_(out + t + 0x12) == 256 && rd16_(out + t + 0x14) == 512 && out[t + 0x16] == 0x13);
+        CHECK(r32(out + s1r) == 1 && r32(out + s1r + 4) == 1 && r32(out + s1r + 8) == 255 && r32(out + s1r + 12) == 511);
+        free(out); out = NULL;
+        CHECK(p4_golden_gattai_to_ps2(sheet, 16, &out, &out_size, reason, sizeof reason) && !out);                         /* not an SPR0 */
+    }
+    {   /* the town map: three textures, 21 sprites; the five common files come out with the PS2 table shapes */
+        static const GTex tex[3] = {{256, 512, 0x14, 0}, {256, 512, 0x14, 0}, {1024, 256, 0, 1}};
+        GSpr spr[21];
+        for (unsigned i = 0; i < 21; ++i) spr[i] = (GSpr){i < 3 ? 0 : i < 8 ? 1 : 2, {2, 2, 90, 30}};
+        size_t n = gold_sheet_spr(sheet, tex, 3, spr, 21, px_red);
+        unsigned filled = 0;
+        CHECK(!p4_golden_lmap_common_to_ps2(sheet, n, &out, &out_size, &filled, reason, sizeof reason) && out && filled == 22);   /* 17 resampled rectangles + the five generated boards */
+        const char *names[5]; const uint8_t *payload[5]; uint32_t sizes[5]; size_t end;
+        CHECK(walk(out, out_size, names, payload, sizes, &end) == 5 && !strcmp(names[1], "l_map_font.spr") && !strcmp(names[4], "l_map_telop.spr") && end == out_size);
+        CHECK(payload[1][0x14] == 1 && payload[1][0x16] == 13 && payload[4][0x16] == 9 && payload[3][0x14] == 2);
+        {   /* the first place name fills its PS2 rectangle: the middle pixel of l_map_font sprite 7 is opaque in the alpha ramp */
+            const uint8_t *spr7 = payload[1] + r32(payload[1] + 0x20 + 8 * (1 + 7) + 4);
+            uint32_t x0 = r32(spr7 + 0x54), y0 = r32(spr7 + 0x58), x1 = r32(spr7 + 0x5C), y1 = r32(spr7 + 0x60);
+            CHECK(x0 == 1 && y0 == 1 && x1 == 207 && y1 == 24);
+            const uint8_t *tmx = payload[1] + r32(payload[1] + 0x24);
+            unsigned mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+            uint8_t cell = tmx[0x80 + ((size_t)my * 256 + mx) / 2];
+            CHECK(((mx & 1) ? cell >> 4 : cell & 15) == 15);
+        }
+        free(out); out = NULL;
+    }
+    return 0;
+}
+static int test_velvet_sheet(void)
+{
+    /* every Golden sprite the Velvet table names exists in one synthetic sheet (900 sprites of one 256 x 256 doubled RGBA texture, opaque red); the font is the synthetic 64 x 64 font */
+    static uint8_t sheet[1 << 22], font[16u << 20];
+    static GSpr spr[900];
+    static const GTex tex[1] = {{256, 256, 0, 1}};
+    uint8_t *out = NULL;
+    size_t out_size = 0, n, font_size = golden_font(font);
+    char reason[200];
+    unsigned filled = 0;
+    for (unsigned i = 0; i < 900; ++i) spr[i] = (GSpr){0, {2, 2, 30, 30}};
+    n = gold_sheet_spr(sheet, tex, 1, spr, 900, px_red);
+    const uint8_t *sheets[6] = {sheet, sheet, sheet, sheet, sheet, sheet};
+    const size_t sizes[6] = {n, n, n, n, n, n};
+    CHECK(!p4_golden_velvet_spr_to_ps2(sheets, sizes, font, font_size, &out, &out_size, &filled, reason, sizeof reason) && out);
+    CHECK(!memcmp(out + 8, "SPR0", 4) && rd16_(out + 0x14) == 26 && rd16_(out + 0x16) == 489 && filled > 300);
+    {   /* sprite 28 (Fool, texture 6, an alpha-ramp 4-bit texture) is filled: its rectangle holds opaque pixels; sprite 146 ("Main Menu", a caption of the font) is filled too */
+        uint32_t t6 = r32(out + 0x20 + 8 * 6 + 4), s28 = r32(out + 0x20 + 8 * (26 + 28) + 4);
+        uint32_t x0 = r32(out + s28 + 0x54), y0 = r32(out + s28 + 0x58), x1 = r32(out + s28 + 0x5C), y1 = r32(out + s28 + 0x60);
+        unsigned opaque = 0;
+        CHECK(out[t6 + 0x16] == 0x14);
+        for (uint32_t y = y0; y < y1; ++y) for (uint32_t x = x0; x < x1; ++x) {
+            uint8_t cell = out[t6 + 0x80 + ((size_t)y * rd16_(out + t6 + 0x12) + x) / 2];
+            if (((x & 1) ? cell >> 4 : cell & 15) == 15) ++opaque;
+        }
+        CHECK(opaque > 100);
+    }
+    free(out); out = NULL;
+    CHECK(p4_golden_velvet_spr_to_ps2(sheets, sizes, font, 50, &out, &out_size, &filled, reason, sizeof reason) && !out && strstr(reason, "font"));          /* no usable font */
+    {   const uint8_t *bad[6] = {sheet, sheet, sheet, sheet, sheet, font};
+        CHECK(p4_golden_velvet_spr_to_ps2(bad, sizes, font, font_size, &out, &out_size, &filled, reason, sizeof reason) && !out && strstr(reason, "SPR0")); }   /* a sheet that is not an SPR0 */
+    return 0;
+}
+static int test_shop_sheets(void)
+{
+    /* the Shiroku and Daidara sprite files from synthetic Golden sheets (every named sprite exists: 900 sprites of one 256 x 256 doubled RGBA texture, opaque red) and the synthetic font */
+    static uint8_t sheet[1 << 22], font[16u << 20];
+    static GSpr spr[900];
+    static const GTex tex[1] = {{256, 256, 0, 1}};
+    uint8_t *out = NULL;
+    size_t out_size = 0, n, font_size = golden_font(font);
+    char reason[200];
+    unsigned filled = 0;
+    for (unsigned i = 0; i < 900; ++i) spr[i] = (GSpr){0, {2, 2, 30, 30}};
+    n = gold_sheet_spr(sheet, tex, 1, spr, 900, px_red);
+    const uint8_t *sheets[3] = {sheet, sheet, sheet};
+    const size_t sizes[3] = {n, n, n};
+    CHECK(!p4_golden_shop46_spr_to_ps2(sheets, sizes, font, font_size, &out, &out_size, &filled, reason, sizeof reason) && out);
+    CHECK(!memcmp(out + 8, "SPR0", 4) && rd16_(out + 0x14) == 20 && rd16_(out + 0x16) == 90 && filled == 102);
+    {   /* the PS2 table shapes are kept: sprite 0 (the logo) is texture 0, rectangle (1, 1, 179, 178); sprite 37 (the first rainbow quarter) is drawn geometry: opaque pale yellow at its rectangle's bottom right */
+        uint32_t s0 = r32(out + 0x20 + 8 * (20 + 0) + 4), s37 = r32(out + 0x20 + 8 * (20 + 37) + 4);
+        CHECK(r32(out + s0 + 0x14) == 0 && r32(out + s0 + 0x54) == 1 && r32(out + s0 + 0x5C) == 179 && r32(out + s0 + 0x60) == 178);
+        CHECK(r32(out + s37 + 0x14) == 4 && r32(out + s37 + 0x5C) == 230 && r32(out + s37 + 0x60) == 230);
+        uint32_t t4 = r32(out + 0x20 + 8 * 4 + 4);
+        CHECK(out[t4 + 0x16] == 0x14);
+        uint8_t cell = out[t4 + 0x80 + ((size_t)229 * 256 + 229) / 2];
+        CHECK((((229 & 1) ? cell >> 4 : cell & 15)) != 0);
+    }
+    free(out); out = NULL;
+    CHECK(p4_golden_shop46_spr_to_ps2(sheets, sizes, font, 50, &out, &out_size, &filled, reason, sizeof reason) && !out && strstr(reason, "font"));
+    CHECK(!p4_golden_metal_spr_to_ps2(sheets, sizes, font, font_size, &out, &out_size, &filled, reason, sizeof reason) && out);
+    CHECK(!memcmp(out + 8, "SPR0", 4) && rd16_(out + 0x14) == 14 && rd16_(out + 0x16) == 144 && filled == 128);
+    free(out); out = NULL;
+    {   const uint8_t *bad[3] = {sheet, font, sheet};
+        CHECK(p4_golden_metal_spr_to_ps2(bad, sizes, font, font_size, &out, &out_size, &filled, reason, sizeof reason) && !out && strstr(reason, "SPR0")); }
+    return 0;
+}
+static int test_init_camp(void)
+{
+    /* INIT/CAMP.BIN: the six members in PS2 order; c_top_01 (4 textures, 76 sprites) has its money glyphs (yen 25, digits 14..23, separator 24) filled from one synthetic camp sheet (900 sprites, opaque red) */
+    static uint8_t sheet[1 << 22];
+    static GSpr spr[900];
+    static const GTex tex[1] = {{256, 256, 0, 1}};
+    uint8_t *out = NULL;
+    size_t out_size = 0, n;
+    char reason[200];
+    const char *names[6]; const uint8_t *payload[6]; uint32_t sizes[6]; size_t end;
+    for (unsigned i = 0; i < 900; ++i) spr[i] = (GSpr){0, {2, 2, 30, 30}};
+    n = gold_sheet_spr(sheet, tex, 1, spr, 900, px_red);
+    CHECK(!p4_golden_init_camp_to_ps2(sheet, n, &out, &out_size, reason, sizeof reason) && out);
+    CHECK(walk(out, out_size, names, payload, sizes, &end) == 6 && !strcmp(names[3], "c_top_01.spr") && !strcmp(names[5], "noiz.spr") && end == out_size);
+    CHECK(rd16_(payload[3] + 0x14) == 4 && rd16_(payload[3] + 0x16) == 76 && rd16_(payload[0] + 0x16) == 98);
+    for (unsigned k = 14; k <= 25; ++k) {   /* every glyph rectangle holds ink in its texture */
+        const uint8_t *sp = payload[3] + r32(payload[3] + 0x20 + 8 * (4 + k) + 4);
+        uint32_t t = r32(sp + 0x14), x0 = r32(sp + 0x54), y0 = r32(sp + 0x58), x1 = r32(sp + 0x5C), y1 = r32(sp + 0x60);
+        const uint8_t *tx = payload[3] + r32(payload[3] + 0x20 + 8 * t + 4);
+        unsigned w = rd16_(tx + 0x12), ink = 0;
+        for (uint32_t y = y0; y < y1; ++y) for (uint32_t x = x0; x < x1; ++x) {
+            uint8_t cell = tx[0x80 + ((size_t)y * w + x) / 2];
+            if (((x & 1) ? cell >> 4 : cell & 15) != 0) ++ink;
+        }
+        CHECK(ink > 20);
+    }
+    free(out); out = NULL;
+    CHECK(p4_golden_init_camp_to_ps2(NULL, 0, &out, &out_size, reason, sizeof reason) && !out && strstr(reason, "SPR0"));
+    return 0;
+}
 int main(void)
 {
-    if (test_result_simple() || test_icon() || test_datmsg() || test_panel() || test_font() || test_ps_model() || test_itemtbl() || test_community_fishing() || test_generated() || test_btleff() || test_title() || test_field_data() || test_maps() || test_adx() || test_field() || test_env_state() || test_pac() || test_shuffle()) return 1;
+    if (test_result_simple() || test_icon() || test_datmsg() || test_panel() || test_font() || test_ps_model() || test_itemtbl() || test_community_fishing() || test_generated() || test_btleff() || test_title() || test_field_data() || test_maps() || test_adx() || test_field() || test_env_state() || test_pac() || test_shuffle() || test_velvet() || test_shop() || test_velvet_art() || test_velvet_sheet() || test_shop_sheets() || test_init_camp()) return 1;
     puts("golden_ps2_packs: ok");
     return 0;
 }

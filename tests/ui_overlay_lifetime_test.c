@@ -8,6 +8,9 @@
 #include <stdio.h>
 #include <string.h>
 
+/* the delta-time mode is off in this fixture (src/platform/dt.c is not linked): the overlay fade counts a tick per draw */
+int32_t p4_dt_ticks = 1;
+
 static P4ResourceImage image = {.token = 1, .raster = 0x12345678, .width = 8, .height = 8,
     .texture_width = 8, .texture_height = 8};
 static unsigned pins;

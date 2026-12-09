@@ -29,9 +29,7 @@ Environment overrides take precedence over the INI file.
   and bottom are cropped). The factor is derived from the aspect so the width shown stays that of the 16:9 patch: the vertical
   view is `tan(fov/2 / 1.2578125) * (16/9) / aspect` (never wider than the scene's own), so 16:10 crops less, 21:9 and 32:9 crop
   more. `wide` keeps the full wide view for event scenes too. Field and battle cameras are never affected.
-- `video.dynamic` / `P4PC_DYNRES`: default `off`. With `on` and `resolution = scale:2..8` the render scale moves between 1 and N
-  (steps of 1/8) so that the GPU's time per frame stays under a budget of 22 ms (`P4PC_DYNRES_MS` changes it; the game ticks every 33 ms); see
-  [Dynamic resolution](#dynamic-resolution). Ignored at `scale:1`, `native` and `WxH`.
+- `video.dynamic` / `P4PC_DYNRES` (dynamic resolution) no longer exist: the render scale is always the one `video.resolution` names. A `dynamic` line left in an older `p4pc.ini` is ignored.
 - `video.feedback` / `P4PC_FEEDBACK`: default `native`. At an enhanced resolution (anything above the native sample grid: `scale:2` and up, `native:N`) the
   previous-frame copy that the afterimage and haze effects blend in, and that the blur effects read, is kept at the native sample grid (640x448, 853x448 at 16:9) by a LINEAR
   reduction, and the draws that read it sample it stretched, as the PS2 did with its 640x448 frame; `full` keeps the copy at the render resolution. The picture is the same
@@ -193,6 +191,8 @@ native sample grid there are two ways to put it on the target, chosen by `video.
 | `smooth` | continuous 2D at the output resolution: coverage and sampling at the physical pixel, with the game's own NEAREST/LINEAR sampler | no stair-steps and even spacing; a LINEAR-filtered glyph or icon is bilinearly enlarged (soft) |
 | `sharp` (a player's default) | `smooth` plus sharp-bilinear sampling of the textures the game filters LINEAR: a texel's interior keeps its colour and the blend with its neighbour is one output pixel wide (`fwidth` of the texel coordinate, capped at 1 so a texel smaller than a pixel is plain bilinear) | `smooth` without the softness of a magnified texel; NEAREST textures are drawn as in `smooth` |
 
+A cell is the canvas region [i, i + 1) and a GS vertex at an integer coordinate is the centre of cell i, so the continuous path takes every vertex half a unit up and left (and the texture coordinates by the draw's own gradient over the same half unit): a rectangle with integer edges, the letterbox bars among them, covers exactly the pixels `pixel` covers at every target size (`render_smoke` pins it at four), and a continuous draw never leaves the first row and column of the picture uncovered (public issue 40).
+
 Only draws of the 640x448 interface canvas take the continuous path. Frame and camera copies (the afterimage, haze and blur effects), movies, 3D, line draws and every offscreen
 target keep their paths, so the filter cannot change what the game reads back or the scene behind the interface. Draw order, the alpha/depth/DATE tests and the guest's state are
 the same in all three modes: it is presentation only. At the native size (`native:1`, `scale:1`, a target equal to the native grid) there is nothing to filter and all three are
@@ -206,22 +206,6 @@ Measured on the battle command screen: RTX 4080 Laptop at 1920x1080 (`native:3`)
 bounds it): `pixel` 181 to 192 flips/s, `sharp` 181 to 187, `smooth` 182 to 202, all inside the run-to-run spread. The 26 pinned `*_nvidia64` gates run by hand on the 4080 give the same MADs as the
 build without the setting (they run `pixel`; 11 of them are over their pinned limit on this laptop GPU with or without it, the L4 and the land check judge them). `tests/render_smoke.c` (`hud_filter_frame`) pins the cell edges of `pixel`, the own-coverage edges of `smooth` and `sharp`, the sharp texel interiors,
 that sharp leaves a NEAREST texture alone and that the native size is not affected.
-
-## Dynamic resolution
-
-Optional and off by default (the gates and every default run keep the fixed size). At `scale:N` the picture costs the GPU about N times N times the 640x448 one, which a phone
-or an iGPU may not afford in every scene. With `video.dynamic = on` the render thread brackets each frame with two GPU timestamps (`P4GL_CAP_TIMER_QUERY`: desktop GL 3.3,
-ES with `EXT_disjoint_timer_query`; results are read back later without waiting, and a disjoint timer drops the sample). Every 24 frames the controller
-(`src/render/p4gl_dynres.h`, tested by `dynamic_resolution`) compares the mean GPU time with the budget: over it, the scale falls at once to what a cost proportional to the
-pixels says gives 90% of the budget (at least one step of 1/8); under 65% of it for three windows in a row, the scale rises towards 85%, by at most a quarter. In between the
-size does not change, so a scene near the limit does not flip between two sizes. The target is resized at a frame boundary as the window of `native` is, the picture
-carried over by a blit; the log prints `p4gl: dynamic resolution WxH (scale s, was t): GPU x ms` for each change. The setting needs the render thread (it is the one that
-times the GPU: not with `P4PC_GPU_TRACE` or the other game-thread diagnostics, not on macOS and iOS by default) and a context with timer queries; without them
-it logs why and the scale stays at N. The timestamps measure from the start of the frame's first chunk to the swap, so a frame whose commands arrive slowly reads as at
-least that long; below the budget this only means the scale stays higher than strictly necessary. Flat out (`P4PC_VIRTUAL_CLOCK=1`) only a few frames in a hundred are
-timed because the GPU's results arrive after the CPU has gone on; at the game's own pace almost every frame is. `P4PC_DYNRES_LOG=1` prints each window's mean GPU time and the
-timer's counters. Measured on the Radeon Vega iGPU of the a second PC (Mesa radeonsi, ES 3.2), North Shopping District at `scale:4` with a 14 ms budget: 27.9 ms at 4.0,
-then 2.625, 2.125 and back up to 3.0 where it held at 10.4 ms.
 
 ## Present and window
 
@@ -271,6 +255,23 @@ and fills, in the two margins that lie outside the centred 4:3 picture, every pi
 clear) with the colour of the nearest written pixel towards the middle of the same row, averaged over 17 rows. A row whose written pixels all lie in the 4:3 picture is left as
 it is (the void is the game's own there too). Nothing else is written, so a 4:3 picture, the 4:3 picture's own area of a wide one and every pixel the world covers are untouched.
 A screen-model cut-in (`P4GL_LAYOUT` model scopes) keeps its black margins. `P4PC_VOID_FILL=0` turns the pass off.
+
+### Wall patches
+
+<!-- divergence: DIV-RENDER-WIDE-WALL-PATCH -->
+Some 4:3 cameras stand almost against a wall, and the retail near plane (100 units) cuts the surfaces on it outside the 4:3 picture. Two surfaces a few units apart are cut at the same
+depth but, seen from beside, at different columns: the sliver between the cuts shows one without the other. The Dojima living room (field 7 room 2) is the case found: its west wall
+has the dark curtain (atomic `f007_002_cartain`, 131 vertices, the plane x = -385) and, 2.4 units in front of it, a translucent shade (172 vertices, 113 triangles, a projected texture
+that multiplies the colour by 0.49, the plane x = -382.56). The camera is about 35 units from the wall: at 32:9 the curtain is cut at x = 632 and the shade at x = 676 (the shade's left
+edge is the same vertical line on every row), and the 44 pixels between them (the leftmost 36 of the 16:9 picture) show the curtain without its shade, 42,45,42 against the shaded
+36,36,24 beside it. Measured negative results: extending the curtain's end, taking the texture coordinates, colours and normals of the column behind for its end columns, and
+lowering the camera's near plane for the whole room (which reveals walls the game hides and changes 43 percent of the frame) do not give this.
+
+`kWidePatches` (`p4gl_atomic.c`) lists atomics by room (field, room), vertex and triangle counts and world position (RwFrame ltm row 3), each with a near-plane fraction. Only at a
+wider aspect (the camera is widened, `p4gl_camera_wide_scale` above 1) an atomic in the table is cut at that fraction of the camera's near plane (`atomic_clip_near`, the software clip
+of `clip_near_prepare`); the shade is cut at 0.9325, the depth at which its plane reaches the column where the curtain is cut. The widened camera of such a room is drawn with the smallest
+fraction of its entries as its near plane (`p4gl_wide_near`, the projection of `p4gl_camera.c`), so that the graphics API does not cut the shade earlier; every other draw keeps the
+retail cut by the software clip. A 4:3 picture, a room without an entry and a camera that is not widened are untouched. `P4PC_WIDE_WALL_PATCH=0` turns the table off.
 
 ## Pacing
 

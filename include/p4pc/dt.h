@@ -24,6 +24,10 @@ extern "C" {
 extern float p4_dt;
 extern int32_t p4_dt_ticks;
 extern int32_t p4_dt_active;
+/* p4_dt_phase: how far into the current 30 Hz tick this update is, 0 <= phase < 1: 0 on a tick update and whenever the mode is off, else the time
+ * the sub-tick updates since the last tick have accumulated (0.5 at 60, 0.25/0.5/0.75 at 120). A converted tween that keeps an integer tick
+ * counter shows its value at (counter + phase) on a sub-tick update, so it moves smoothly while the counter, and everything that reads it, stays on the tick. */
+extern float p4_dt_phase;
 
 #define P4DT_RATE_MIN 30
 #define P4DT_RATE_MAX 144
@@ -56,6 +60,9 @@ uint32_t p4dt_parse_rate(const char *text, uint32_t fallback);
  * p4dt_phase_step advances a looping `phase` by dt and wraps it at `period`. */
 float p4dt_clock_step(float time, float dt, float duration);
 float p4dt_phase_step(float phase, float dt, float period);
+
+/* How far into the current tick the clock is after p4dtc_begin: acc / tick, 0 <= phase < 1. */
+float p4dtc_phase(const P4DtClock *c);
 
 void p4dtc_reset(P4DtClock *c, uint32_t rate);
 /* One update begins at `now_units` (a monotonic time): sets *dt (ticks, 0 < dt <= 1.0f) and *ticks (0 or 1). The first update after a reset
@@ -96,6 +103,11 @@ int p4dt_sub_update(void);
 void p4dt_pad_live(uint8_t *out94);
 /* Whether the task named `name` runs on a sub-tick update (the converted ones); every other task runs on ticks only. */
 int p4dt_task_runs_sub(const char *name);
+/* Game ticks since the start (every update that crosses a tick, mode on or off): the timestamp of P4PC_DT_BFLOG lines. */
+uint64_t p4dt_game_ticks(void);
+/* P4PC_DT_BFLOG=1: after each update of a task, logs the BF script tasks whose program counter moved: `p4pc bf: t=<tick> <procedure> pc a->b`. The
+ * lines of two runs of one walk are identical at every rate (the event timeline is on the tick). No-op unless the variable is set. */
+void p4dt_bf_log(const void *task);
 /* P4PC_DT_PROBE: per-task bookkeeping around one task update (kwlnTaskRunUpdate); both are no-ops unless the probe is on. */
 void p4dt_probe_task_begin(const void *task);
 void p4dt_probe_task_end(const void *task);

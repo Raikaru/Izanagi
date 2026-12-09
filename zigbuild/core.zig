@@ -949,6 +949,22 @@ const p4port_sources_tail = [_][]const u8{
     "src/platform/config/p4settings.c",            "src/platform/config/p4settings_native.c",    "src/platform/config/mod_status_native.c",
     "src/platform/config/ui_overlay_native.c",     "src/platform/config/native_rows_native.c",   "src/platform/mods/mod_settings.c",
     "src/platform/config/support_page.c",
+    // 191-retroachievements
+    "src/platform/ra/p4ra.c",                      "src/platform/ra/p4ra_core.c",                "src/platform/ra/p4ra_gate.c",
+    "src/platform/ra/p4ra_net.c",                  "src/platform/ra/p4ra_ui.c",
+    "third_party/rcheevos/src/api/rc_api_common.c", "third_party/rcheevos/src/api/rc_api_editor.c", "third_party/rcheevos/src/api/rc_api_info.c",
+    "third_party/rcheevos/src/api/rc_api_runtime.c", "third_party/rcheevos/src/api/rc_api_user.c", "third_party/rcheevos/src/client/rc_client.c",
+    "third_party/rcheevos/src/client/rc_client_async.c", "third_party/rcheevos/src/client/rc_client_do_frame.c", "third_party/rcheevos/src/client/rc_client_external.c",
+    "third_party/rcheevos/src/client/rc_client_game.c", "third_party/rcheevos/src/client/rc_client_info.c", "third_party/rcheevos/src/client/rc_client_load.c",
+    "third_party/rcheevos/src/client/rc_client_server.c", "third_party/rcheevos/src/client/rc_client_user.c", "third_party/rcheevos/src/hash/rc_cdreader.c",
+    "third_party/rcheevos/src/hash/rc_hash.c", "third_party/rcheevos/src/hash/rc_hash_disc.c", "third_party/rcheevos/src/hash/rc_hash_rom.c",
+    "third_party/rcheevos/src/hash/rc_hash_zip.c", "third_party/rcheevos/src/runtime/rc_alloc.c", "third_party/rcheevos/src/runtime/rc_condition.c",
+    "third_party/rcheevos/src/runtime/rc_condset.c", "third_party/rcheevos/src/runtime/rc_consoleinfo.c", "third_party/rcheevos/src/runtime/rc_format.c",
+    "third_party/rcheevos/src/runtime/rc_lboard.c", "third_party/rcheevos/src/runtime/rc_memref.c", "third_party/rcheevos/src/runtime/rc_operand.c",
+    "third_party/rcheevos/src/runtime/rc_richpresence.c", "third_party/rcheevos/src/runtime/rc_runtime.c", "third_party/rcheevos/src/runtime/rc_runtime_progress.c",
+    "third_party/rcheevos/src/runtime/rc_trigger.c", "third_party/rcheevos/src/runtime/rc_typed_value.c", "third_party/rcheevos/src/runtime/rc_validate.c",
+    "third_party/rcheevos/src/runtime/rc_value.c", "third_party/rcheevos/src/util/md5.c", "third_party/rcheevos/src/util/rc_compat.c",
+    "third_party/rcheevos/src/util/rc_util.c", "third_party/rcheevos/src/util/rc_version.c",
     // 200-soft-double
     "src/platform/ee_heap.c",                      "src/platform/ee_dfloat.c",                   "src/platform/ee_dlibm.c",
     "src/platform/ee_decimal.c",                   "src/platform/ee_dtoa.c",                     "src/platform/ee_printf.c",
@@ -1045,6 +1061,8 @@ const model_sources = [_][]const u8{
     "src/platform/models/p4model_stream.c", "src/platform/models/p4model_build.c", "src/platform/mods/mod_models_boot.c",
 };
 const package_boot_sources = [_][]const u8{ "src/platform/mods/package_boot.c", "src/platform/mods/failure_native.c", "src/platform/mods/failure_config.c", "src/platform/mods/boot_health.c" };
+/// 191-retroachievements P4_RCHEEVOS_DEFINES: one thread calls rc_client; only the PS2 disc hash is compiled.
+const rcheevos_defines = [_][]const u8{ "RC_NO_THREADS=1", "RC_CLIENT_SUPPORTS_HASH=1", "RC_HASH_NO_ROM=1", "RC_HASH_NO_ZIP=1", "RC_HASH_NO_ENCRYPTED=1" };
 const lodepng_defines = [_][]const u8{ "LODEPNG_NO_COMPILE_DISK", "LODEPNG_NO_COMPILE_ENCODER", "LODEPNG_NO_COMPILE_ANCILLARY_CHUNKS", "LODEPNG_NO_COMPILE_ALLOCATORS" };
 /// 290-cri-ee: the hand-written natives with EE float arithmetic.
 const p4portee_sources = [_][]const u8{
@@ -1127,6 +1145,7 @@ fn p4porteeSources(c: *Ctx) []const []const u8 {
 fn p4portDefines(c: *Ctx) []const []const u8 {
     var d: std.ArrayList([]const u8) = .empty;
     d.appendSlice(c.a, c.port_defines) catch @panic("OOM");
+    d.appendSlice(c.a, &rcheevos_defines) catch @panic("OOM"); // 191-retroachievements
     d.append(c.a, "P4_MOD_GAME_BINDINGS=1") catch @panic("OOM");
     if (c.o.mod_support) d.append(c.a, "P4_MOD_GUARDS=1") catch @panic("OOM");
     if (c.o.mod_support and c.o.luau) d.append(c.a, "P4_MOD_LUAU=1") catch @panic("OOM");
@@ -1135,7 +1154,7 @@ fn p4portDefines(c: *Ctx) []const []const u8 {
 
 /// INCLUDE_DIRECTORIES of p4port / p4portee: the directory's (include/, the prefix's SYSTEM include) then the target's.
 fn p4portIncludes(c: *Ctx) []const []const u8 {
-    return c.list(&.{ c.global_includes, &.{ c.src("src/movie"), c.src("src/render"), c.src("src/platform/files"), c.ffmpeg_inc, c.src("third_party") } });
+    return c.list(&.{ c.global_includes, &.{ c.src("third_party/rcheevos/include"), c.src("src/movie"), c.src("src/render"), c.src("src/platform/files"), c.ffmpeg_inc, c.src("third_party") } });
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

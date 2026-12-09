@@ -1,0 +1,11 @@
+# RenderWare clean string functions (src/rwclean/rwc_string.c, docs/rw_clean.md): the engine's case-insensitive comparison, case mapping and character search, the table of string
+# functions the engine's start-up fills, and the string chunk's size, write and find-and-read (ctest rwclean_ovdiff_plcore-string).
+# The stream functions need real streams (memory streams the retail program opens) and strings with whatever follows their terminator, so they run on seeded sequences on the started
+# engine (`S:`, tools/mipsdiff/engine.c): every result, every logged call and all of memory must match. _rwStringOpen (the table fill) is not compared: the port's table holds adapters for
+# the program's strcpy and strcat, so two of its words differ from retail's by design (docs/rw_clean.md); cold starts keep it retail (engine.c, g_hyb_retail).
+S:string:1500:40
+S:coldboot-string:300:40
+# The search functions on random words (a random pointer is never followed to a fault the harness cannot reproduce: the others, which follow their string pointers, are compared on the seeded
+# sequences above, where the harness gives them strings it can read on both sides).
+X:003e4920  # StrChr
+X:003e4960  # StrRChr

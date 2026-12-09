@@ -44,6 +44,10 @@ export type P4Item = P4Row & {
     kind: "weapon" | "armor" | "accessory" | "consumable" | "key" | "material" | "other",
     price: number,
     attack: number?, hit: number?, defense: number?, evasion: number?,
+    -- Weapons (capability data.weapon_element): the attack element of a weapon-using skill, and the element whose Boost the weapon grants.
+    element: string?, boost: string?,
+    -- Weapons (capability data.item_property): the equipment property word, 0 for none.
+    property: number?,
     skill: P4Ref?,
     stats: P4Stats?,
     users: { string }?,

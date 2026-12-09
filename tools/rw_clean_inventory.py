@@ -24,15 +24,18 @@ RANGES = [
     (0x3D7B40, "unassigned"), (0x3DC490, "math"), (0x3DD000, "plcore-stream"), (0x3DF480, "plcore-leaf"),
     (0x3DF5D0, "plcore-leaf"), (0x3DF8C0, "math"), (0x3E1030, "plcore-mem"), (0x3E1CB0, "plcore-res"),
     (0x3E2650, "plcore-stream"), (0x3E3020, "plcore-registry"), (0x3E3D00, "math"), (0x3E4420, "plcore-res"),
-    (0x3E46E0, "plcore-leaf"), (0x3E5110, "math"), (0x3E5250, "core"), (0x3EFDE0, "pipe"), (0x417510, "unassigned"),
+    (0x3E46E0, "plcore-leaf"), (0x3E5110, "math"), (0x3E5250, "core"), (0x3EFDE0, "pipe"), (0x3F2760, "sky2-driver"),
+    (0x410420, "pipe"), (0x417510, "ps2sdk"),
 ]
+# Out of scope for the clean layer (owner ruling 2026-12-07): the Sony SDK range after the RenderWare block (libgs, libdma, libmpeg/ipu, kernel stubs, deci2,
+# sif, printf) and the sky2 driver glue (DMA, sky state, blits, image conversion, instancing, texture cache, the VU0 providers), which the port's p4gl replaces.
 MARKER = re.compile(r"^[ \t]*//[ \t]*FUN_([0-9A-Fa-f]{8})\b", re.M)
 UNIT_DIRS = ("src/renderware", "src/rw/", "src/promoted/code1_003", "src/promoted/code1_004")
 
 
 def plan_id(addr, unit):
     if addr >= P4_RW[1]:
-        return "core"
+        return "ps2sdk" if addr < 0x430000 else "unassigned"      # the four words at 0x511128.. are neither
     if unit.startswith("src/renderware/plcore/bamatrix") or unit.startswith("src/renderware/plcore/bavector") \
             or unit.startswith("src/renderware/plcore/bacolor") or unit.endswith("babbox.c"):
         return "math"

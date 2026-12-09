@@ -5,6 +5,8 @@
 # ziglang.org/builds keeps only recent nightlies: keep the archive in $P4PC_DL_CACHE (fetch_zig.sh checks it against the SHA-256 here).
 set(P4_ZIG_VERSION "0.18.0-dev.935+ead8f5a7a")
 set(P4_ZIG_URL_BASE "https://ziglang.org/builds")
+# Fallback mirrors (space separated), tried in order when the official URL fails (ziglang.org/builds dropped this nightly on 2026-12-08: HTTP 404). Same file names; every archive is checked against the SHA-256 below, so a mirror is not trusted. Not every host archive is on a mirror (x86_64-macos was not found).
+set(P4_ZIG_URL_MIRRORS "https://zig.squirl.dev")
 set(P4_ZIG_SHA256_x86_64-linux   "76258449f1088b6f80359944f9735a4c96e94246e553111155f0af6457ff8de4")
 set(P4_ZIG_SHA256_aarch64-linux  "37902e91ffbdbaf3e62bf94ba3c7721da13a7d0dbf89a3378d30f5100d3ac0b2")
 set(P4_ZIG_SHA256_x86_64-macos   "95f4939ba491970a74001c291b7e88e73ff3505f5a9115e4e9b9af6eb9fec660")

@@ -16,6 +16,19 @@ local function u16(b: buffer, o: number): number return buffer.readu16(b, o) end
 local function i16(b: buffer, o: number): number return buffer.readi16(b, o) end
 local function u32(b: buffer, o: number): number return buffer.readu32(b, o) end
 
+-- Bytes at a pointer the game handed over (a speaker's name, a stream or movie path): copied only
+-- where the memory allowlist admits them, nil otherwise, so a stale, unset or out-of-window pointer
+-- never raises and never stops the mod (public issue 37). Each size is tried in turn: the text is
+-- cut at its first NUL, so a shorter copy is enough for one that sits at the very end of RAM.
+local function guest_bytes(address: number, sizes: {number}): buffer?
+    if address == 0 then return nil end
+    for _, size in sizes do
+        local ok, bytes = pcall(p4.mem.read_bytes, address, size)
+        if ok then return bytes :: buffer end
+    end
+    return nil
+end
+
 -- Features record that they actually ran this session; saves written
 -- afterwards carry that list (see the save block at the end).
 local touched: {[string]: boolean} = {}
@@ -203,16 +216,20 @@ end
 
 local KO_MASK = 0x80000 -- the status mask bit of an instant KO
 
--- A physical skill with an ailment has five facts (power, target and hits, accuracy, crit, the
--- ailment and its chance) for three 24-character lines. Crit rides on the power line, else on the
--- target line, else is left out (the "Exact" style's longer power text, or all foes with several hits).
-local function physical_ailment_lines(s: Skill, first: string, second: string, ailment: string): {string}?
-    local crit = string.format("%d%% Crit", s.crit)
-    local third = string.format("%d%% Acc, %d%% %s.", s.hit, s.statusChance, ailment)
+-- A physical skill with a fifth fact (an ailment and its chance, or the Down bonus) has more than
+-- the three 24-character lines of the usual power / target and hits / accuracy and crit layout can
+-- hold. The facts keep that reading order (power, target and hits, accuracy, the extra, crit), so
+-- crit is always the last thing on the last line, where the plain physical skills have it. Accuracy
+-- rides on the target line, else on the power line; when crit does not fit there either it is left
+-- out (the "Exact" style's longer power text, all foes with several hits) and the final line is
+-- accuracy and the extra, as in the game's own order of facts.
+local function extra_fact_lines(s: Skill, first: string, second: string, extra: string, bare: string): {string}?
+    local acc = string.format("%d%% Acc", s.hit)
+    local last = extra .. ", " .. string.format("%d%% Crit", s.crit) .. "."
     local layouts = {
-        {string.sub(first, 1, -2) .. ", " .. crit .. ".", second, third},
-        {first, string.sub(second, 1, -2) .. ", " .. crit .. ".", third},
-        {first, second, third},
+        {first, string.sub(second, 1, -2) .. ", " .. acc .. ".", last},
+        {string.sub(first, 1, -2) .. ", " .. acc .. ".", second, last},
+        {first, second, bare},
     }
     for _, lines in layouts do
         if fits(lines) then return lines end
@@ -220,21 +237,17 @@ local function physical_ailment_lines(s: Skill, first: string, second: string, a
     return nil
 end
 
+local function physical_ailment_lines(s: Skill, first: string, second: string, ailment: string): {string}?
+    local chance = string.format("%d%% %s", s.statusChance, ailment)
+    return extra_fact_lines(s, first, second, chance, string.format("%d%% Acc, %s.", s.hit, chance))
+end
+
 -- Skill special 3: datCalcSkillAmount (0x00235520) doubles the damage against a target whose status
 -- flags hold Down (0x100000), the "knocked down" bonus of Cruel Attack and Vile Assault.
 local DOWN_BONUS = 3
 
 local function down_bonus_lines(s: Skill, first: string, second: string): {string}?
-    local acc, crit = string.format("%d%% Acc", s.hit), string.format("%d%% Crit", s.crit)
-    local layouts = {
-        {string.sub(first, 1, -2) .. ", " .. acc .. ".", string.sub(second, 1, -2) .. ", " .. crit .. ".",
-         "Dmg x2 vs Down foes."},
-        {first, second, acc .. ". Dmg x2 vs Down."},
-    }
-    for _, lines in layouts do
-        if fits(lines) then return lines end
-    end
-    return nil
+    return extra_fact_lines(s, first, second, "Dmg x2 vs Down", string.format("%d%% Acc. Dmg x2 vs Down.", s.hit))
 end
 
 local function damage_lines(s: Skill, style: string, reference: number): {string}?
@@ -679,13 +692,32 @@ local backlog = {
     revision = 0,
 }
 
-local function speaker_bytes(record: number, count: number, dialog: number): buffer?
+-- A dialog's u16 speaker is 0xFFFF (none), an index into the bank's name table, or
+-- 0x8000 | n: string slot n of the window object (itfMesWindowSetSelectionText,
+-- 00279e90, reads the pointer at object + 0x94 + n * 4). The Velvet Room's fusion
+-- scene speaks through slot 1, so a slot is never an index into the name table.
+local SLOT_STRINGS = 0x94
+local SLOT_COUNT = 0x20
+local NAME_BYTES = 48
+
+-- A pointer into a stale or unset slot, or a name at the very end of retail RAM,
+-- gives no speaker (or a shorter copy) instead of stopping the mod.
+local function name_bytes(address: number): buffer?
+    return guest_bytes(address, {NAME_BYTES, 16})
+end
+
+local function speaker_bytes(window: number, record: number, count: number, dialog: number): buffer?
     local speaker = read("u16", dialog + 0x1A)
     if speaker == 0xFFFF then return nil end
+    if speaker >= 0x8000 then
+        local slot = speaker - 0x8000
+        if slot >= SLOT_COUNT then return nil end
+        return name_bytes(read("u32", window + SLOT_STRINGS + slot * 4))
+    end
+    -- The table pointer and the name count follow the record's directory.
     local names = read("u32", record + 0x20 + count * 8)
-    if names == 0 then return nil end
-    local name = read("u32", names + speaker * 4)
-    return name ~= 0 and p4.mem.read_bytes(name, 48) or nil
+    if names == 0 or speaker >= read("u32", record + 0x24 + count * 8) then return nil end
+    return name_bytes(read("u32", names + speaker * 4))
 end
 
 -- The hook only copies the message's bytes (its pages may be unloaded soon
@@ -711,7 +743,7 @@ local function decode_pending(): boolean
     return #pending == 0
 end
 
-local function backlog_hook(context: P4HookContext)
+local function backlog_capture(context: P4HookContext)
     local handle, index = context.args[1] :: number, context.args[2] :: number
     if handle < 0 or handle >= 0x40 then return end
     local window = read("u32", WINDOW_OBJECTS + handle * 0x20)
@@ -728,9 +760,24 @@ local function backlog_hook(context: P4HookContext)
         table.insert(copies, p4.mem.read_bytes(read("u32", dialog + 0x1C + page * 4), 512))
     end
     if #pending == 0 then schedule(decode_pending) end
-    table.insert(pending, {speaker = speaker_bytes(record, count, dialog), pages = copies, parts = {} :: {string}})
+    table.insert(pending, {speaker = speaker_bytes(window, record, count, dialog), pages = copies, parts = {} :: {string}})
     if #pending > BACKLOG_LIMIT then table.remove(pending, 1) end
     touched.backlog = true
+end
+
+-- The backlog only copies text for a page of the package menu: a message it
+-- cannot read (a pointer the memory allowlist refuses) is left out, never a
+-- reason to stop the mod mid-game (public issue 37).
+local backlogSkips = 0
+local function backlog_hook(context: P4HookContext)
+    local ok, why = pcall(backlog_capture, context)
+    if not ok then
+        backlogSkips += 1
+        if backlogSkips <= 3 then
+            p4.log(string.format("QOL_BACKLOG_SKIPPED window=%s index=%s why=%s", tostring(context.args[1]),
+                tostring(context.args[2]), tostring(why)))
+        end
+    end
 end
 
 -- Q6 INHERITANCE's page, registered first for the same reason as PARTY HEAL's;
@@ -1751,6 +1798,68 @@ local function apply_camera(on: boolean, choice: string)
 end
 
 --------------------------------------------------------------------------
+-- CAMERA WALL TURN (public issue 41): the free field camera, pushed against a
+-- wall while the player walks (after a 45-degree L1/R1 turn), does two things:
+-- it moves in (the clearance, which the collision code computes on its own) and
+-- it turns toward the wall's parallel. FldCameraTaskUpdate stores the yaw it
+-- still owes in remainingYaw (FldCameraData + 0x2AC), then turns the camera by
+-- up to 3 degrees an update through FldCameraSetDistance(task, degrees) and
+-- subtracts that turn from remainingYaw. A call of the turn setter that comes
+-- neither from player control (the held L1/R1 and stick turns, flagged by the
+-- FldEvent_StepMoveToward hooks) nor with a zero angle (the camera's own
+-- reset) while yaw is owed is that wall turn. PUSH IN ONLY turns the camera by
+-- nothing and sets what is owed to the angle the game is about to subtract, so
+-- the owed yaw ends at zero and the wall never turns the camera; the move closer
+-- is untouched. Retail (the default) registers nothing. The closure keeps this
+-- block's names out of the file's 200 top-level locals.
+--------------------------------------------------------------------------
+
+local apply_wall_turn: (string) -> () = (function(): (string) -> ()
+    local TASK_DATA = 0x38 -- camera task -> FldCameraData
+    local OWED_YAW = 0x2AC -- FldCameraData.remainingYaw (f32, degrees)
+    local state = {on = false, inStep = false, cleared = 0, degrees = 0}
+    local hooks: {P4Subscription}? = nil
+    local function wall_turn_hook(c: P4HookContext)
+        if state.inStep then return end
+        local angle = c.args[2] :: number
+        local task = c.args[1] :: number
+        if angle == 0 or task == 0 then return end
+        local data = read("u32", task + TASK_DATA) :: number
+        if data == 0 or read("f32", data + OWED_YAW) == 0 then return end
+        p4.mem.write("f32", data + OWED_YAW, angle)
+        c.args[2] = 0
+        touched.camera_wall_turn = true
+        state.cleared += 1
+        state.degrees += math.abs(angle)
+        -- Witness line for the first and every 30th suppressed wall turn step.
+        if state.cleared % 30 == 1 then
+            p4.log(string.format("QOL_CAMERA_WALL push_only held_back=%d degrees=%d", state.cleared, state.degrees // 1))
+        end
+    end
+    -- The setter and the player step are mirrored decomp functions; a build whose catalog cannot hook
+    -- them refuses the registration, and WALL TURN then stays at the game's own behaviour.
+    local ok, refusal = pcall(function()
+        hooks = {
+            p4.hook(STEP_MOVE, "ip", "before", function(_c: P4HookContext) state.inStep = true end),
+            p4.hook(STEP_MOVE, "ip", "after", function(_c: P4HookContext) state.inStep = false end),
+            p4.hook(CAMERA_TURN, "vpf", "before", wall_turn_hook),
+        }
+    end)
+    if not ok then p4.log("QOL_CAMERA_WALL unavailable: " .. tostring(refusal)) end
+    if hooks then for _, hook in hooks do hook:disable() end end
+    return function(choice: string)
+        local on = choice == "Push in only"
+        local registered = hooks
+        if on == state.on or not registered then return end
+        state.on = on
+        state.inStep = false
+        for _, hook in registered do
+            if on then hook:enable() else hook:disable() end
+        end
+    end
+end)()
+
+--------------------------------------------------------------------------
 -- N33 AUDIO VOLUMES: music, effects, voice and movie volume through p4.audio.
 -- The game streams ADX on four handles and every start names its file:
 -- BGM: (BGM.CVM) is music, .AFS archives are spoken lines, and the other
@@ -1772,9 +1881,9 @@ local function stream_category(name: string): string
     return "effects"
 end
 local function stream_name(address: number): string
-    if address == 0 then return "" end
-    local text = buffer.tostring(p4.mem.read_bytes(address, 48))
-    return string.match(text, "^[^%z]*") :: string
+    local bytes = guest_bytes(address, {48, 16})
+    if not bytes then return "" end
+    return string.match(buffer.tostring(bytes), "^[^%z]*") :: string
 end
 local audioHook: P4Subscription? = nil
 if mixer ~= nil then
@@ -1955,8 +2064,9 @@ local movies = {on = false}
 local movieWorks: {[number]: {state: number, frames: number, pressed: boolean, skipped: boolean}} = {}
 local function movie_path(index: number): string
     local address = read("u32", MOVIE_PATHS + index * 0x28)
-    if address == 0 then return "" end
-    return string.match(buffer.tostring(p4.mem.read_bytes(address, 40)), "^[^%z]*") :: string
+    local bytes = guest_bytes(address, {40, 16})
+    if not bytes then return "" end
+    return string.match(buffer.tostring(bytes), "^[^%z]*") :: string
 end
 local function movie_key(index: number): string
     return "movie." .. tostring(index)
@@ -3106,6 +3216,7 @@ local function refresh(closing: boolean?)
     apply_backlog(setting("backlog"))
     apply_hints(setting("affinity_hints"))
     apply_camera(setting("camera_speed"), p4.settings.get("camera_speed_percent") :: string)
+    apply_wall_turn(p4.settings.get("camera_wall_turn") :: string)
     apply_audio(setting("audio_volumes"))
     apply_text(setting("fast_text"), setting("auto_dialogue"), p4.settings.get("auto_dialogue_delay") :: string)
     apply_movies(setting("skip_seen_movies"))

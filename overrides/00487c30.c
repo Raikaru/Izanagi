@@ -18,6 +18,9 @@ void ParticleUpdateScaled(u8* particle, f32 scale)
     s32 emitterAddress;
     ParticleUpdateRecord* record;
 
+    extern int32_t p4_dt_ticks;
+    if (p4_dt_ticks == 0)
+        return; /* the particle children's time step: ticks only */
     emitterAddress = *(s32*)(particle + 0x4C);
     subtype = *(u16*)(particle + 0xC);
     switch (subtype)

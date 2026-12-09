@@ -143,6 +143,8 @@ The game can tell you when a newer release is out; there is no store that would.
   preferences), and with no network nothing is shown and nothing is reported.
 - **Turn it off:** the **Check for updates** toggle in either place, or `[updates] check = 0` in `p4pc.ini`, or `P4PC_UPDATE_CHECK=0`. Off, the game never connects.
   **Check for updates now** is still yours to press; it is the only request an opted-out player's game makes.
+- **Under RecompLauncher:** with `RECOMPLAUNCHER=1` set (the launcher sets it) the check is off whatever the setting says, **Check for updates now** does nothing, and the SUPPORT page
+  reads "RecompLauncher keeps this up to date": the launcher installs every release, and the game replaces nothing itself.
 - **How:** it never blocks the game or the launcher: a background thread, cancelled when the game exits. Windows asks through WinHTTP (loaded from the system folder when the
   check runs, so the program links no network library); Linux and macOS start the system `curl` (a fixed command line, no shell, the loader's environment removed so an
   AppImage's own libraries cannot break it; with no `curl` the check is silently skipped); Android uses `HttpURLConnection` in `UpdateCheck.java`. Only a player run of the
@@ -152,7 +154,8 @@ The game can tell you when a newer release is out; there is no store that would.
 
 - **No telemetry.** The game and the launcher send nothing about you, your machine, your settings, your saves or how you play, ever. A crash report is a file you save and
   you decide whether to attach it to an issue.
-- **The only network request** is the update check above: a `GET` to `api.github.com` carrying a fixed `User-Agent` (`Izanagi-update-check`), the GitHub API's version and
+- **RetroAchievements** (off by default, [retroachievements.md](retroachievements.md#privacy)) is the one other thing that connects, and only when you turn it on and log in.
+- **The only network request** (with RetroAchievements off) is the update check above: a `GET` to `api.github.com` carrying a fixed `User-Agent` (`Izanagi-update-check`), the GitHub API's version and
   accept headers, and what any HTTPS request shows a server, your network address, which GitHub sees for every visitor. No cookie (the Windows request disables them), no
   identifier, no build or version of yours, no settings. The answer is read and kept as three lines (time, whether it answered, the release tag).
 - **Local files** (all in the profile folder): `p4pc.log` and its siblings (with your user name and home folder already replaced in the lines the game adds, see above),

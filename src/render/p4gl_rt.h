@@ -51,16 +51,8 @@ void p4gl_rt_frame_end(void);
  * INLINE (no render thread: a = the swap call, b = its return). */
 enum { P4GL_RT_STAGE_START, P4GL_RT_STAGE_HANDOFF, P4GL_RT_STAGE_BEGIN, P4GL_RT_STAGE_PRESWAP, P4GL_RT_STAGE_SWAP, P4GL_RT_STAGE_END, P4GL_RT_STAGE_INLINE };
 extern void (*p4gl_rt_stage_hook)(int stage, uint64_t a, uint64_t b);
-/* The GPU's time for the frames, for the optional dynamic resolution: with the timer enabled the render thread brackets each frame with two GPU timestamps and
- * reads them back without waiting. p4gl_rt_gpu_timer_read returns 1 with the newest result (ns) and a counter that changes with each new one, 0 while there is
- * none yet (or the render thread is not running), -1 when the context has no timer queries. */
-void p4gl_rt_gpu_timer_enable(int on);
-int p4gl_rt_gpu_timer_read(uint64_t *ns, unsigned *serial);
 /* The locations of n uniform names of a program in one round trip (the same answers as n glGetUniformLocation calls, which each wait for the thread). */
 void p4gl_rt_uniform_locations(GLuint program, GLsizei n, const GLchar *const *names, GLint *out);
-/* The status of the bound framebuffer and the GL error flag, asked for without waiting (queue), read when the render thread has answered (poll: 1 once per queue). */
-void p4gl_rt_target_check_queue(void);
-int p4gl_rt_target_check_poll(unsigned *status, unsigned *error);
 /* Frames executed so far, and a per-frame counters report (P4PC_RENDER_THREAD_STATS=1, every 1000 frames, stderr). */
 unsigned long long p4gl_rt_frames_done(void);
 /* Counters for tests: records, rpcs, chunks submitted, name pool misses, swaps, swap intervals. */

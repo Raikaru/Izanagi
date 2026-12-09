@@ -26,6 +26,9 @@ P4GameMode p4_game_mode(void) { return test_mode; }
 static int checkpoint_calls, checkpoint_answer;
 int p4_golden_checkpoint_restore(void) { ++checkpoint_calls; return checkpoint_answer; }
 uint64_t p4_golden_checkpoint_live_digest(void) { return 0x1234u; }
+/* the new-game difficulty screen (golden_difficulty_screen.c has its own test): 151 yields while it runs and continues once it is done */
+static int screen_calls, screen_done_after;
+int p4_golden_difficulty_screen_run(void) { return ++screen_calls >= screen_done_after; }
 void p4_package_boot_runtime_failed(const char *reason)
 {
     snprintf(stop_reason, sizeof stop_reason, "%s", reason);
@@ -108,6 +111,14 @@ int main(void)
             CHECK(p4_golden_bf_field_call(sched[i].id, &result, &params) && result == 1 && params == sched[i].params);
             CHECK(returns == sched[i].answers && (!sched[i].answers || returned == 0) && slot_reads == 0);
         }
+        /* 151 is the difficulty screen: the command yields while the screen runs, then continues, never reading a result and taking no argument */
+        screen_calls = 0; screen_done_after = 3;
+        for (int i = 1; i <= 3; ++i) {
+            result = 7; params = -5; returns = 0;
+            CHECK(p4_golden_bf_field_call(151, &result, &params) && params == 0 && returns == 0);
+            CHECK(result == (i == 3 ? 1u : 0u));
+        }
+        CHECK(screen_calls == 3);
         /* the first-days commands (bf-first-days-golden-only-commands.md): argument counts and the absent-object answers; none yields */
         static const struct { uint32_t id; int32_t params; int answers; int32_t value; } first[] = {
             {125, 0, 0, 0}, {126, 0, 0, 0}, {127, 0, 0, 0}, {128, 1, 0, 0}, {130, 0, 0, 0}, {138, 0, 1, 2}, {140, 2, 0, 0}, {176, 0, 1, 0}, {189, 0, 0, 0}, {190, 0, 0, 0}, {191, 2, 0, 0}, {8477, 0, 0, 0},

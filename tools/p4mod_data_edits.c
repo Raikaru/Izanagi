@@ -18,6 +18,9 @@ static void use(P4DataKind kind, const char *path)
         seen->dungeons = 1;
     if (kind == P4_DATA_ITEM && path && !strcmp(path, "name")) seen->item_names = 1;
     if (kind == P4_DATA_ITEM && path && !strncmp(path, "shop.", 5)) seen->shop = 1;
+    if (kind == P4_DATA_ITEM && path && (!strcmp(path, "element") || !strcmp(path, "boost"))) seen->weapon_element = 1;
+    if (kind == P4_DATA_ITEM && path && !strncmp(path, "users.", 6)) seen->item_users = 1;
+    if (kind == P4_DATA_ITEM && path && !strcmp(path, "property")) seen->item_property = 1;
     if (kind == P4_DATA_SKILL && path && !strncmp(path, "hits.", 5)) seen->skill_hits = 1;
     if (kind == P4_DATA_ENEMY && path && !strncmp(path, "drops.", 6) && strstr(path, ".chance")) seen->enemy_drops = 1;
 }

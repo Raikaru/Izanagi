@@ -104,6 +104,9 @@ void p4_mod_pace_state(unsigned *requested, unsigned *effective, const char **he
 /* Input fence for exclusive camera input (src/platform/pad/ps2_pad.c). */
 extern int p4_mod_input_fence;
 void p4_mod_input_fence_apply(uint8_t packet[32]);
+/* The same fence for the pad a sub-tick update of the delta-time mode peeks at (src/platform/dt.c): it neutralises the packet exactly as the tick's read does but
+ * leaves the fence's state to the tick. */
+void p4_mod_input_fence_peek(uint8_t packet[32]);
 
 /* Owner shutdown: releases every lease, hide and queued request. */
 void p4_mod_services_release_owner(size_t owner);

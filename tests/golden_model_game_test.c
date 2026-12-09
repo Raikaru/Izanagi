@@ -59,6 +59,8 @@ static void frame(void)
 static void *scenery_clump; static int scenery_missing; static const char *scenery_only;   /* only this key is served when set */
 static void *hit_clump; static unsigned hit_loads; static char hit_path[48];            /* the field collision volume (FIELD/MODEL/Hnnn_mmm.AMD): NULL = not served */
 const P4GoldenModelScene *p4_golden_model_scene_of(void *clump) { (void)clump; return NULL; }   /* the scenery here is a stub clump: no P3FieldPos bones, so no field objects */
+/* the town map's second-page name panel (golden_lmap_page.c) draws through the ordering table; the test never opens the map */
+void p4_golden_lmap_page_draw(const char *const *rows,int count,int selected,const char *footer) { (void)rows; (void)count; (void)selected; (void)footer; }
 void *RwFrameCreate(void) { return NULL; }
 void *RwFrameAddChild(void *parent,void *child) { (void)parent; return child; }
 void *func_003e9cb0(void *frame,const void *matrix,int32_t combine) { (void)matrix; (void)combine; return frame; }

@@ -1,6 +1,6 @@
 {
  "_doc": "RenderWare clean layer subsystems (docs/rw_clean.md). Each subsystem lists the decomp units it replaces (units), the port transcriptions it retires (port_sources) and its clean sources (sources, src/rwclean). CMake P4_RW_CLEAN selects subsystems (empty: the default list below; none: none); the census baselines are those of the default. A clean source's FUN_ markers make it the only owner of those retail addresses: the mirror strips the definitions at them from every other compiled unit.",
- "default": ["math"],
+ "default": ["math", "plcore-error", "plcore-list", "plcore-mem", "plcore-stream", "plcore-bastream", "plcore-res", "plcore-registry"],
  "subsystems": {
   "math": {
    "units": [
@@ -85,6 +85,61 @@
    "sources": [
     "src/rwclean/rwc_resmem.c",
     "src/rwclean/rwc_res.c"
+   ]
+  },
+  "plcore-registry": {
+   "units": [
+    "src/renderware/plcore/batkreg.c",
+    "src/renderware/plcore/batkbin.c"
+   ],
+   "port_sources": [],
+   "sources": [
+    "src/rwclean/rwc_registry.c"
+   ]
+  },
+  "plcore-string": {
+   "units": [
+    "src/renderware/plcore/rwstring.c"
+   ],
+   "port_sources": [],
+   "sources": [
+    "src/rwclean/rwc_string.c"
+   ]
+  },
+  "plcore-group": {
+   "units": [
+    "src/renderware/plcore/rwgrp.c"
+   ],
+   "port_sources": [],
+   "sources": [
+    "src/rwclean/rwc_group.c"
+   ]
+  },
+  "core-raster": {
+   "units": [],
+   "port_sources": [],
+   "sources": [
+    "src/rwclean/rwc_raster.c"
+   ]
+  },
+  "core-texture": {
+   "units": [],
+   "port_sources": [],
+   "sources": [
+    "src/rwclean/rwc_texture.c"
+   ]
+  },
+  "core-frame": {
+   "units": [
+    "src/renderware/core/baframe.c",
+    "src/renderware/core/basync.c",
+    "src/renderware/core/batypehf.c",
+    "src/renderware/core/babinfrm.c"
+   ],
+   "port_sources": ["src/platform/rw_frame_register.c"],
+   "sources": [
+    "src/rwclean/rwc_frame.c",
+    "src/rwclean/rwc_framelist.c"
    ]
   }
  }

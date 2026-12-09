@@ -77,7 +77,10 @@ void p4update_cancel(void);
 /* Waits up to `ms` for a running request to finish (a test, or a short wait at exit). Returns 1 when none is running. */
 int p4update_wait(unsigned ms);
 void p4update_get(P4UpdateInfo *info);
-/* The [updates] check setting (default on), and writing it. */
+/* 1 when RecompLauncher started the game (RECOMPLAUNCHER=1; include/p4pc/prefpath.h): the launcher installs every release, so nothing here connects: the check is off whatever
+ * the setting says, "Check now" does nothing, and the SUPPORT page says the launcher keeps the game up to date. */
+int p4update_managed(void);
+/* The [updates] check setting (default on; always off when p4update_managed), and writing it. */
 int p4update_enabled(void);
 int p4update_set_enabled(int on);
 

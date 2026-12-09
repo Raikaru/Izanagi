@@ -17,6 +17,7 @@ versions, pins and local changes.
 | miniz 3.0.2 | `third_party/miniz/` | MIT | [third_party/miniz/LICENSE](third_party/miniz/LICENSE) |
 | LodePNG | `third_party/lodepng/` | Zlib | [LodePNG-zlib.txt](third_party/licenses/LodePNG-zlib.txt) |
 | bcdec 0.985 (BC7 only) | `third_party/bcdec/bcdec.h`, static-inline Golden CPU texture decoder | MIT option selected | [bcdec-MIT.txt](third_party/licenses/bcdec-MIT.txt) |
+| rcheevos 12.5.0 | `third_party/rcheevos/` | MIT | [rcheevos-MIT.txt](third_party/licenses/rcheevos-MIT.txt) |
 | yxml | `third_party/yxml/` | MIT | [yxml-MIT.txt](third_party/licenses/yxml-MIT.txt) |
 | cgltf 1.15 | `third_party/cgltf/cgltf.h` | MIT (the header also bundles jsmn, whose MIT notice is inside the same file) | [cgltf-MIT.txt](third_party/licenses/cgltf-MIT.txt) |
 | fdlibm (Sun Microsystems), via the retail newlib libm | translated in `src/platform/ee_libm.c` and `src/platform/ee_dlibm.c` | fdlibm notice (permission to use, copy, modify and distribute, provided the notice is kept) | [fdlibm-Sun.txt](third_party/licenses/fdlibm-Sun.txt) |

@@ -11,7 +11,7 @@ static const char *const required[] = {
     "expanded entity names and descriptions",
     "passive skill semantic elements", "widened skill flags", "skill and persona name widths",
     "R2 EFFECT0 packet timing", "M8f-res:battle-common-14A8-1490",
-    "R7a-dep:M11-skill-card-UI-U1-U4", "R7a-dep:M11-return-field-flow",
+    "R7a-dep:M11-skill-card-UI-U1-U4",
     "R7a-dep:shop-permissions-context-flags-U2-U3-U5", "P10-dep:E2-forced-retry-liveness",
     "M6 image-table cache binder (chart, gate, recipe, EXP, inheritance)", "image supplier ledger",
     "Golden BF command compatibility", "Golden script feature compatibility", "native Golden asset families"
@@ -23,7 +23,7 @@ enum { REQUIRED_COUNT = sizeof required / sizeof required[0] };
  * capability whose absence would change table content stays boot-required. */
 static const char *const gated[] = {
     "M8f-res:battle-common-14A8-1490",
-    "R7a-dep:M11-skill-card-UI-U1-U4", "R7a-dep:M11-return-field-flow",
+    "R7a-dep:M11-skill-card-UI-U1-U4",
     "R7a-dep:shop-permissions-context-flags-U2-U3-U5", "P10-dep:E2-forced-retry-liveness",
     "Golden BF command compatibility", "Golden script feature compatibility", "native Golden asset families"
 };

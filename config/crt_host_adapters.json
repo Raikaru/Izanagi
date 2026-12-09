@@ -664,7 +664,7 @@
         "dlsym": ["swapWindow"],
         "dlopen": ["swapWindow"],
         "SDL_EGL_GetProcAddress": ["swapWindow"],
-        "__stderrp": ["applySettings", "capturePixels", "captureWindow", "context_recover", "p4gl_context_open", "p4gl_context_open_device", "p4gl_context_present", "setSwapInterval", "dynresConfigure", "dynresFrame"],
+        "__stderrp": ["applySettings", "capturePixels", "captureWindow", "context_recover", "p4gl_context_open", "p4gl_context_open_device", "p4gl_context_present", "setSwapInterval"],
         "SDL_GetAndroidInternalStoragePath": ["writeCapturePng"],
         "__vsnprintf_chk": ["_ZL8snprintfPcU17pass_object_size1mPKcz"],
         "__acrt_iob_func": [
@@ -675,14 +675,11 @@
           "p4gl_context_open",
           "p4gl_context_open_device",
           "p4gl_context_present",
-          "setSwapInterval",
-          "dynresConfigure",
-          "dynresFrame"
+          "setSwapInterval"
         ],
         "atof": [
           "p4gl_context_present",
-          "p4gl_comparison_evidence",
-          "dynresConfigure"
+          "p4gl_comparison_evidence"
         ],
         "atoi": [
           "p4gl_context_open",
@@ -831,9 +828,7 @@
           "p4gl_context_present",
           "setSwapInterval",
           "writeCapturePng",
-          "p4gl_comparison_evidence",
-          "dynresConfigure",
-          "dynresFrame"
+          "p4gl_comparison_evidence"
         ],
         "free": [
           "capturePixels",
@@ -855,9 +850,7 @@
           "p4gl_context_open",
           "p4gl_context_present",
           "setSwapInterval",
-          "p4gl_comparison_evidence",
-          "dynresConfigure",
-          "dynresFrame"
+          "p4gl_comparison_evidence"
         ],
         "malloc": [
           "capturePixels"
@@ -887,9 +880,7 @@
           "p4gl_context_present",
           "setSwapInterval",
           "settingsPresent",
-          "writeCapturePng",
-          "dynresConfigure",
-          "dynresFrame"
+          "writeCapturePng"
         ],
         "strchr": [
           "p4gl_context_present"
@@ -908,8 +899,7 @@
         ],
         "strtod": [
           "p4gl_context_present",
-          "p4gl_comparison_evidence",
-          "dynresConfigure"
+          "p4gl_comparison_evidence"
         ],
         "strtol": [
           "p4gl_context_open",
@@ -950,10 +940,10 @@
         "SDL_RemovePath": ["p4gl_gl_build_program", "progcache_prune_entry", "progcache_store", "probe_cache_begin", "probe_cache_end"],
         "SDL_LoadFile": ["p4gl_gl_build_program", "probe_cache_begin"],
         "SDL_GetTicksNS": ["p4gl_gl_build_program", "probe_now"],
-        "SDL_GetPrefPath": ["p4gl_gl_build_program", "probe_cache_begin"],
-        "SDL_free": ["p4gl_gl_build_program", "probe_cache_begin"],
+        "SDL_GetPrefPath": ["p4gl_gl_build_program", "probe_cache_begin", "progcache_root"],
+        "SDL_free": ["p4gl_gl_build_program", "probe_cache_begin", "progcache_root"],
         "SDL_EnumerateDirectory": ["p4gl_gl_build_program"],
-        "SDL_CreateDirectory": ["p4gl_gl_build_program", "probe_cache_begin"],
+        "SDL_CreateDirectory": ["p4gl_gl_build_program", "probe_cache_begin", "progcache_root"],
         "__stderrp": [
           "caps_scan",
           "context_probe",
@@ -965,6 +955,7 @@
           "probe_cache_end",
           "probe_edge_rule",
           "probe_output_rounding",
+          "probe_zf_blend",
           "xBlitFramebuffer",
           "xClear",
           "xCopyTexSubImage2D",
@@ -987,6 +978,7 @@
           "probe_cache_end",
           "probe_edge_rule",
           "probe_output_rounding",
+          "probe_zf_blend",
           "xBlitFramebuffer",
           "xClear",
           "xCopyTexSubImage2D",
@@ -1054,6 +1046,7 @@
           "probe_cache_end",
           "probe_edge_rule",
           "probe_output_rounding",
+          "probe_zf_blend",
           "xBlitFramebuffer",
           "xClear",
           "xCopyTexSubImage2D",
@@ -1074,7 +1067,9 @@
           "p4gl_gl_load",
           "p4gl_gl_prepare_draw",
           "probe_cache_begin",
-          "probe_output_rounding"
+          "probe_output_rounding",
+          "probe_zf_blend",
+          "progcache_root"
         ],
         "memcpy": ["p4gl_gl_build_program", "p4gl_gl_build_program_defs"],
         "memset": [
@@ -1098,6 +1093,7 @@
           "probe_cache_begin",
           "probe_cache_end",
           "progcache_prune_entry",
+          "progcache_root",
           "progcache_store"
         ],
         "stderr": [
@@ -1111,6 +1107,7 @@
           "probe_cache_end",
           "probe_edge_rule",
           "probe_output_rounding",
+          "probe_zf_blend",
           "xBlitFramebuffer",
           "xClear",
           "xCopyTexSubImage2D",
@@ -1129,14 +1126,16 @@
           "p4gl_gate_limit",
           "p4gl_gl_load",
           "probe_cache_begin",
-          "probe_output_rounding"
+          "probe_output_rounding",
+          "probe_zf_blend"
         ],
         "strlen": [
           "p4gl_gate_limit",
           "p4gl_gl_build_program",
           "p4gl_gl_load",
           "probe_cache_begin",
-          "progcache_driver_prefix"
+          "progcache_driver_prefix",
+          "progcache_root"
         ],
         "strncmp": ["p4gl_gl_load", "progcache_prune_entry"]
       }
@@ -1217,6 +1216,7 @@
         "realloc": [
           "cell_append_rect",
           "cell_append_triangle",
+          "hud_edges_vertices",
           "im2d_draw"
         ],
         "snprintf": ["build_variant_program", "im2d_draw", "layout_log", "select_program"],
@@ -1268,9 +1268,13 @@
         "memcpy": [
           "draw_cut_common"
         ],
+        "memset": [
+          "layers_reserve"
+        ],
         "realloc": [
           "draw_common",
           "draw_cut_common",
+          "layers_reserve",
           "p4gl_im3d_transform"
         ],
         "stderr": [
@@ -1484,8 +1488,6 @@
         "dlsym": ["surface_bind"],
         "dlopen": ["surface_bind"],
         "SDL_EGL_GetProcAddress": ["surface_bind"],
-        "SDL_GL_GetProcAddress": ["ft_init"],
-        "SDL_AddAtomicInt": ["ft_poll"],
         "realloc": ["merge_draw_run"],
         "SDL_BroadcastCondition": [
           "p4gl_rt_stop",
@@ -1505,7 +1507,7 @@
         ],
         "SDL_GL_SetSwapInterval": ["exec_chunk", "render_main"],
         "SDL_GL_SwapWindow": ["do_swap", "render_main"],
-        "SDL_GetAtomicInt": ["rpc", "ft_chunk_begin", "ft_close", "ft_frame_end", "p4gl_rt_gpu_timer_read", "render_main"],
+        "SDL_GetAtomicInt": ["rpc", "render_main"],
         "SDL_GetError": ["do_swap", "render_main"],
         "SDL_GetTicksNS": [
           "chunk_acquire",
@@ -1530,7 +1532,7 @@
           "start_thread",
           "submit_cur"
         ],
-        "SDL_SetAtomicInt": ["render_main", "rpc", "rpc_exec", "ft_close", "ft_fail", "ft_poll", "p4gl_rt_gpu_timer_enable"],
+        "SDL_SetAtomicInt": ["render_main", "rpc", "rpc_exec"],
         "SDL_SetCurrentThreadPriority": ["render_main"],
         "SDL_SignalCondition": [
           "gen_names",
@@ -1558,7 +1560,7 @@
         "SDL_WaitCondition": ["render_main", "start_thread"],
         "SDL_WaitConditionTimeout": ["chunk_acquire", "p4gl_rt_frame_end", "rpc"],
         "SDL_WaitThread": ["p4gl_rt_stop", "p4gl_rt_stop_at_exit", "start_thread"],
-        "SDL_getenv": ["p4gl_rt_wanted", "render_main", "start_common", "ft_init"],
+        "SDL_getenv": ["p4gl_rt_wanted", "render_main", "start_common"],
         "__acrt_iob_func": [
           "chunk_acquire",
           "exec_chunk",
@@ -1567,8 +1569,6 @@
           "p4gl_rt_start",
           "p4gl_rt_wanted",
           "rpc",
-          "ft_fail",
-          "ft_frame_end",
           "surface_bind",
           "do_swap"
         ],
@@ -1580,8 +1580,6 @@
           "p4gl_rt_start",
           "p4gl_rt_wanted",
           "rpc",
-          "ft_fail",
-          "ft_frame_end",
           "surface_bind",
           "do_swap"
         ],
@@ -1597,8 +1595,6 @@
           "p4gl_rt_frame_end",
           "p4gl_rt_start",
           "p4gl_rt_wanted",
-          "ft_fail",
-          "ft_frame_end",
           "surface_bind",
           "do_swap"
         ],
@@ -1633,7 +1629,7 @@
         "malloc": ["chunk_acquire", "start_common", "sync_init"],
         "memcpy": ["merge_draw_run", "pool_refill", "rec"],
         "memmove": ["pool_refill"],
-        "memset": ["p4gl_rt_frame_end", "p4gl_rt_install", "rec", "start_common", "ft_close"],
+        "memset": ["p4gl_rt_frame_end", "p4gl_rt_install", "rec", "start_common"],
         "stderr": [
           "chunk_acquire",
           "exec_chunk",
@@ -1642,8 +1638,6 @@
           "p4gl_rt_start",
           "p4gl_rt_wanted",
           "rpc",
-          "ft_fail",
-          "ft_frame_end",
           "surface_bind",
           "do_swap"
         ],

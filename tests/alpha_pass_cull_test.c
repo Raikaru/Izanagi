@@ -10,9 +10,7 @@
 /* The shader's p4GsAlpha and alphaPasses (p4gl_gl.c kGlslGsAlpha, p4gl_atomic.c kAtomicFragmentSource). */
 static float gs_alpha(float a)
 {
-    const float t = a * 128.0f, n = floorf(t + 0.5f);
-
-    return fabsf(t - n) < 1.0f / 256.0f ? n : t;
+    return floorf(a * 128.0f + 1.0f / 256.0f);
 }
 
 static int passes(int func, float ref, float a)
@@ -81,6 +79,25 @@ int main(void)
                     }
                 }
             }
+        }
+    }
+    /* a CLUT alpha p (0..128) is stored as 2p of 255 (255 for 128: paletteEntry, p4gl_raster.c): its GS alpha is p, for EQUAL, LEQUAL, NOTEQUAL and GREATER against p as for GEQUAL
+     * (the old snap left p + p/255, which only 0 and 128 of the 129 values escape); and a vertex alpha of 1.0 less an ulp (radeonsi) is 128 */
+    {
+        unsigned p, wrong = 0;
+
+        for (p = 0; p <= 128; p++) {
+            const unsigned a8 = p >= 128 ? 255u : p * 2u;
+            const float a = (float)a8 / 255.0f;
+
+            wrong += gs_alpha(a) != (float)p || !passes(4, (float)p, a) || !passes(3, (float)p, a) || passes(6, (float)p, a) || passes(7, (float)p, a) || !passes(5, (float)p, a);
+        }
+        if (gs_alpha(nextafterf(1.0f, 0.0f)) != 128.0f) {
+            wrong++;
+        }
+        if (wrong != 0) {
+            printf("alpha_pass_cull_test: %u CLUT alphas (or 1.0 less an ulp) are not their own GS alpha\n", wrong);
+            bad = 1;
         }
     }
     /* the cases the optimisation is for */

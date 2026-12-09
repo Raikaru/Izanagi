@@ -4,9 +4,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "p4pc/golden_difficulty_settings.h"
 #include "p4pc/crt.h"
 #include "p4pc/image.h"
 #include "p4pc/save_import.h"
+#include "p4pc/p4ra.h"
 #include "p4pc/mod_save_native.h"
 #include "p4pc/mods.h"
 #include "p4pc/packs.h"
@@ -105,6 +107,8 @@ int main(int argc, char **argv) {
 #endif
     int import_status = p4save_import_cli(argc, argv);
     if (import_status >= 0) return import_status;
+    int ra_status = p4ra_login_cli(argc, argv); /* `--ra-login`: RetroAchievements login (docs/platform/retroachievements.md) */
+    if (ra_status >= 0) return ra_status;
     const char *path = argc > 1 ? argv[1] : "SLUS_217.82";
     int sim = p4_battle_sim_cli(argc, argv, &path);
     if (sim < 0) return 2;
@@ -226,6 +230,7 @@ int main(int argc, char **argv) {
         fprintf(stderr, "p4pc: cannot mount the verified Golden archives\n");
         return 1;
     }
+    if (mode == P4_GAME_MODE_GOLDEN) p4_golden_difficulty_settings_init();
     if (mode == P4_GAME_MODE_GOLDEN) {
         fprintf(stderr, "p4pc: entering game (image provider=golden_composed)\n");
         (void)p4_golden_watchdog_start();
@@ -234,6 +239,7 @@ int main(int argc, char **argv) {
     }
     if (!sim || cohort) p4_package_boot_admission_complete();
     if (!sim && p4_content_init() != 0) return 1;
+    if (!sim && argc <= 1) p4ra_init(NULL); /* a player run (the disc is the player's). RetroAchievements, Casual mode: off unless the player turned it on; refused with mods, packs, Golden, harness runs */
     if (p4_mod_witness_enabled())
         fprintf(stderr, "p4pc: run_mode=mod-witness mod_witness=true reference_eligible=false; NOT a retail reference\n");
 

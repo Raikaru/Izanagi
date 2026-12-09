@@ -68,6 +68,8 @@ static inline void p4gl_api_set_attributes_desktop(void)
     SDL_GL_SetAttribute(SDL_GL_FRAMEBUFFER_SRGB_CAPABLE, 0);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
+    SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 0); /* asked explicitly: the default is 0 only until a driver's application setting says otherwise */
+    SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 0);
 }
 
 #if defined(__APPLE__) && !defined(P4PC_GL_VIA_EGL)
@@ -119,6 +121,8 @@ static inline void p4gl_api_set_attributes(void)
     SDL_GL_SetAttribute(SDL_GL_FRAMEBUFFER_SRGB_CAPABLE, 0);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
+    SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 0);
+    SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 0);
 }
 
 /* SDL_CreateWindow for the GL attributes set (p4gl_api_set_attributes). macOS: SDL's Cocoa driver sets up the ES path's EGL display when it

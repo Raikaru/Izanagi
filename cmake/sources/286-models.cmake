@@ -8,5 +8,8 @@ target_sources(p4port PRIVATE
     src/platform/models/p4model_cache.c
     src/platform/models/p4model_stream.c
     src/platform/models/p4model_build.c
-    src/platform/mods/mod_models_boot.c)
+    src/platform/models/p4model_effect.c
+    src/platform/mods/mod_models_boot.c
+    src/platform/mods/mod_effects_boot.c)
 p4_register_package_boot_provider(p4_resources_models_boot_provider)
+p4_register_package_boot_provider(p4_resources_effects_boot_provider)

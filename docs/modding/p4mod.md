@@ -108,7 +108,8 @@ line per finding: `file:line:column: level: what. why. fix.`
   rows (the IDs and keys they claim, family state) is left to `p4mod test`, with a note.
 - **Capabilities used.** Each `p4.` function, event name or manifest section the
   mod uses, each package file a capability covers (`data/edits.xml`: `data.xml@1`),
-  item renames (`data.item_names@1`), shop fields (`data.shop@1`) and dungeon rows
+  item renames (`data.item_names@1`), shop fields (`data.shop@1`), weapon
+  `element`/`boost` edits (`data.weapon_element@1`), gear `users` edits (`data.item_users@1`) and dungeon rows
   (`data.dungeons@1`) in either `data.luau` or `data/edits.xml`, and each
   table-source feature the decoded records use (`status-ailment` rows, skill
   `derive`, `effect-source` and `delivery`, item `derive`: [Tables](tables.md)) maps

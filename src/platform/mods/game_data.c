@@ -251,12 +251,23 @@ void p4_data_item_decode(uint32_t id, const uint8_t row[68], P4DataItem *out)
     out->stats[0] = r.stat_bonus[0]; out->stats[1] = r.stat_bonus[2]; out->stats[2] = r.stat_bonus[1];
     out->stats[3] = r.stat_bonus[3]; out->stats[4] = r.stat_bonus[4];
     out->skill = r.granted_skill;
+    out->property = r.value;
+    out->element = r.element;
     out->users = (uint16_t)((r.category_mask >> 5) & 0xFFu);
     out->price = r.price;
     out->month = r.available_month;
     out->day = r.available_day;
     out->unlock[0] = p4_data_unlock_decode(r.first_moon_gate);
     out->unlock[1] = p4_data_unlock_decode(r.second_moon_gate);
+}
+uint32_t p4_data_boost_element(uint32_t property)
+{
+    return property >= P4_DATA_BOOST_PROPERTY_FIRST && property < P4_DATA_BOOST_PROPERTY_FIRST + P4_DATA_BOOST_PROPERTIES
+        ? property - P4_DATA_BOOST_PROPERTY_FIRST + 1u : P4_DATA_ELEMENT_NONE;
+}
+uint32_t p4_data_boost_property(uint32_t element)
+{
+    return element >= 1 && element <= P4_DATA_BOOST_PROPERTIES ? P4_DATA_BOOST_PROPERTY_FIRST + element - 1u : 0;
 }
 const char *p4_data_item_kind(const P4DataItem *item)
 {

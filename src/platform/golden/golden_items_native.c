@@ -2,7 +2,6 @@
 #include "p4pc/golden_items.h"
 #include "p4pc/golden_battle_rows_native.h"
 #include "p4pc/game_items_native.h"
-#include "p4pc/package_boot.h"
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -106,8 +105,4 @@ int p4_golden_item_native_teach(uint32_t id,uint16_t *slots,int complete,int suc
     int result=p4_golden_item_teach(&items.map,row->kind,row->granted_skill,slots,&count,complete,success,old);
     if (before!=count) datItemSetCount((int16_t)id,count);
     return result;
-}
-_Noreturn void p4_golden_item_native_return_pending(void)
-{
-    p4_package_boot_runtime_failed("R7a-dep:M11-return-field-flow");
 }

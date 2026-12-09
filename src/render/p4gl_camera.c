@@ -383,7 +383,7 @@ int p4gl_camera_object_matrix(const void *ltm, const void *camera, float m[4][4]
     float offset[2];
     float vwX;
     float vwY;
-    float nearPlane = camera_f32(camera, P4_CAMERA_NEAR);
+    float nearPlane = p4gl_wide_near(camera, camera_f32(camera, P4_CAMERA_NEAR));
     float farPlane = camera_f32(camera, P4_CAMERA_FAR);
     float mvp[4][4];
     float a;
@@ -486,7 +486,7 @@ int p4gl_camera_projection(const void *camera, float out[8])
     float offset[2];
     float vwX;
     float vwY;
-    float nearPlane = camera_f32(camera, P4_CAMERA_NEAR);
+    float nearPlane = p4gl_wide_near(camera, camera_f32(camera, P4_CAMERA_NEAR));
     float farPlane = camera_f32(camera, P4_CAMERA_FAR);
 
     camera_update_view(camera, view, offset);

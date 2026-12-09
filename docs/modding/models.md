@@ -544,6 +544,86 @@ draws the model after one animation step.
   animations, two animations for one slot) and the content-hash cache,
   including a damaged cache file.
 
+## Model effects
+
+A model file can carry an **effect block**: an EPL, the engine's particle-effect
+format, in an Atlus chunk (`0xF0F000E0`) that the loader attaches to one
+attach id of the model. Retail P4 uses it for enemy and Persona auras, and for
+the muzzle effect of Naoto's revolvers. No retail melee weapon has one, and a
+[`[resource-model]`](#runtime-gltf-models) never adds or changes effects, so a
+mod cannot give a sword a flame with a model replacement alone.
+
+`[resource-effect]` (capability `manifest.resource-effect@1`) attaches a block to
+a disc model at load time:
+
+```ini
+[resource-effect example.fire:sword-flames]
+schema=1
+revision=1
+replaces=DATA/MODEL/WEAPON/WP004.RMD
+helper=101
+source=disc:BTL/MODEL_BTL/PACK/EM00A.PAC#em00A.RMD
+block=0
+node0.colors=D67A0A,6E0E0A
+node1.colors=E03C00,460400,C40E00
+```
+
+- `replaces` is the disc key of the model that gets the effect, with the same
+  rules as `[resource-model]` (an `.RMD`, or `<pack>.PAC#<member>`). Every
+  item that uses that model shows the effect: retail weapons each have their
+  own `WPxxx.RMD` (Chie's weapon is part of her body model, and Yosuke's pair
+  is `WPxxx_R`/`_L`).
+- `helper` is the attach id the effect hangs on (`0` to `4095`; `0` is no attach point, so the effect hangs on the model's own
+  origin with its +Y along the weapon, the one frame that is the same for every weapon). `helper=N..M` hangs the same effect on every attach id from N to M (at most
+  8), such as the six claw ids of Teddie's gloves. P4 weapons
+  have the ids 100 and 101 (the two ends of the trail ribbon, in the model's
+  attach table; 101 is the tip, 100 nearer the guard). The effect follows that
+  point in battle and, for models the field shows, in the field.
+- `source=disc:<key>[#member]` takes the `block`th (0, 1, ...) effect block of a
+  retail model file on the player's own disc, in file order. The block is read
+  into memory at boot: nothing from the disc is stored in the package, a cache
+  or anywhere else, so this is the way to use a retail effect in a published
+  mod. `file=<path>` instead reads a block the package ships (at most 16 KiB),
+  for an effect you authored yourself. Exactly one of the two.
+- `nodeN.colors`, `nodeN.texture`, `nodeN.life`, `nodeN.rate`, `nodeN.duration` and `nodeN.size` retune the block's emitters
+  before it is attached: `colors` is one to four `RRGGBB` values that replace the
+  RGB of the emitter's colour keys, in order start, end, first middle, second middle (the key's alpha stays; an emitter
+  has two, three or four keys, as its block's colour mode says); `texture` is the effect texture, `0`
+  to `21` (`effect/be_0001` to `be_0022`); `life` is the particle lifetime in
+  frames, 1 to 240; `rate` is the emitter's base count of particles per frame, 1 to 8 (a block whose emitter has an emission variation scales it by a random 0 to 1.1 minus the variation each frame, so on average `rate` x (1.1 - variation) / 2 particles: the Christ Mirror spark block's first emitter has a variation of 0.7, so its `rate` 8 is 1.6 a frame and `rate` 1 is 0.2, while its second emitter has none and emits exactly `rate`); `duration` is how long the emitter emits, `endless` (as long as the model is shown) or 1 to 3600 frames (a retail spark or hit effect emits for a second or two and then stops, so an effect meant to stay on a weapon wants `endless`); `size` scales the sprites (the emitter's size keys), 10 to 400 percent (a retail aura is drawn for a
+  whole body, so a flame on a blade usually wants 30 to 60). `N` is the node number (a block's emitters are its nodes,
+  counted from 0). Placement and look knobs: `nodeN.local` (`true`: the particles live in the attach point's frame and
+  follow the weapon, which a retail aura meant for a standing monster does not; `false`: world space),
+  `nodeN.offset=x,y,z` (the emitter's position in the attach point's frame, centimetres, each axis -200 to 200),
+  `nodeN.axis` (`y` or `-y`: the emitter's own +Y runs along the attach point's +Y or -Y; replaces the block's own rotation),
+  `nodeN.blend` (`alpha` or `add`), `nodeN.alpha` (0 to 255), and, on spiral and spark emitters, `nodeN.speed` and `nodeN.radius` (percent, 0 to 400, of the block's
+  speed and start radius; a spiral's radius scales its end radius too) and, on spirals only, `nodeN.height` (its height range).
+- `scope` can be left out (it can only be `model`): the effect is attached for
+  as long as the model is. A `when` gate follows the other sections.
+
+**What is accepted.** Whatever the source, the block must pass a strict check,
+because the engine trusts the offsets inside an EPL: 1 to 8 nodes, each a
+particle emitter (kind 4: smoke, spark, spiral or hit spark, source ids 1, 2, 3
+and 5, with the parameter block size each has) and a texture index below 22,
+colour and size key modes of 0 to 2, every offset inside the block, emission and
+lifetime within bounds, at most 16 KiB. Anything else (other effect families,
+shared sources, child nodes) is refused with the reason, and the provider is
+refused before raw files publish. An effect block from a retail P4 model that
+only uses these emitters, such as the two-emitter spiral of `EM00A.PAC`, works
+as a source.
+
+**Conflicts.** Two declarations for the same model, or the same key, resolve
+as for `[resource-model]`: the later selected package wins and the override is
+reported. A model that already has a model-level effect of its own keeps it and
+gains the declared one.
+
+**Limits.** The effect is attached when the model's file is read, so it follows
+the model into every copy the game makes of it. It does not change the
+animation slots, and nothing is attached to models made from memory. In Golden
+mode the declaration is accepted and does nothing (the PS2 model loader is not
+in use): the start log says so. The block runs the game's own effect code, so it
+is drawn like a retail effect: fog, depth and lighting follow it.
+
 ## Blender workflow
 
 1. **Start from the model you replace:**
@@ -625,7 +705,8 @@ measurements of the game's weapon textures:
 - A skinned mesh's weighted joints must be bones of the replaced model's
   HAnim hierarchy (`bone_<id>`). Its skin is not split into the PS2's
   64-bone VU1 batches; the port's CPU skinning does not need them.
-- The replaced model's frames, HAnim skeleton, attach table and effects stay,
+- The replaced model's frames, HAnim skeleton, attach table and effects stay
+  (an effect is added with [`[resource-effect]`](#model-effects)),
   and so do its animation slots: an animation replaces one that exists (a
   slot the file reads an animation chunk into), never adds a slot. New bones
   or frames are not used. Animations named otherwise than `L<layer>S<slot>`,

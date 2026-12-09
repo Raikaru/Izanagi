@@ -1,0 +1,14 @@
+# RenderWare clean plugin registry (src/rwclean/rwc_registry.c, docs/rw_clean.md): the registry's add/lookup/attach functions, the object construct/destruct/copy walks, the size, rights and
+# extension-chunk read/skip/write functions, and the module's open and close (ctest rwclean_ovdiff_plcore-registry).
+# A registry is state that random arguments cannot build (entries from the module's free list, callbacks, a stream positioned inside chunks), so these functions are compared on seeded
+# call sequences recorded from the retail code on the started engine (`S:`, tools/mipsdiff/engine.c): plugins added to three registries with callbacks of every arity and result
+# (the harness's logging host callbacks: they return an argument, -5, skip or write on the stream), refused after the engine's open word is set, stream callbacks attached,
+# offsets asked for, objects initialised/destroyed/copied/sized, rights invoked, extension chunks read, skipped and written on memory streams, and the module closed and opened again;
+# every result, every logged call and all of memory must match.
+S:registry:1500:80
+# The default callbacks an entry gets when the plugin gives none (each returns its first argument).
+003e3800
+003e3810
+003e3820
+# From a cold engine (docs/rw_clean.md, "Cold-start rule"): the program's own start-up (which registers every engine plugin through the registry), plugins added between its init and its open, then the scenario.
+S:coldboot-registry:300:60

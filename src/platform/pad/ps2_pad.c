@@ -194,6 +194,11 @@ int32_t p4pc_pad_peek_packet(uint8_t *out)
     }
     p4pc_pad_sdl_read(&snap);
     p4pc_pad_build_packet(&snap, sAnalog[0], out);
+#if defined(P4_MOD_GAME_BINDINGS) && defined(P4_MOD_LUAU)
+    /* An exclusive mod camera owns the pad: the live pad of a sub-tick update is fenced as the tick's read is. */
+    if (p4_mod_input_fence)
+        p4_mod_input_fence_peek(out);
+#endif
     return 32;
 }
 

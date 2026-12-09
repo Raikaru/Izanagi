@@ -122,6 +122,8 @@ typedef struct P4GpuSkin {
 #define P4_ATOMIC_STR(x) P4_ATOMIC_STR_(x)
 #define P4_ATOMIC_PACKED_UNIFORMS \
     "uniform vec4 uD[" P4_ATOMIC_STR(P4_ATOMIC_PACKED_COUNT) "];\n" \
+    "/* normalize of a zero vector is NaN, and max(NaN, 0.0) is 0 on one GPU and NaN on another: a zero normal lights as zero everywhere */\n" \
+    "vec3 p4Normalize(vec3 v) { return dot(v, v) > 0.0 ? normalize(v) : vec3(0.0); }\n" \
     "#define uMvp mat4(uD[0], uD[1], uD[2], uD[3])\n" \
     "#define uNrm mat3(uD[4].xyz, uD[5].xyz, uD[6].xyz)\n" \
     "#define uWorldRot mat3(uD[7].xyz, uD[8].xyz, uD[9].xyz)\n" \
@@ -221,7 +223,7 @@ static const char kAtomicVertexSource[] =
     "        /* RenderWare lighting of a lit geometry: the prelit colour plus the ambient light and the directional\n"
     "         * lights (surfaces facing against the light's at vector), each scaled by the material's ambient or\n"
     "         * diffuse coefficient (uAmb and uDirCol arrive scaled). */\n"
-    "        vec3 n = normalize(uWorldRot * iNrm);\n"
+    "        vec3 n = p4Normalize(uWorldRot * iNrm);\n"
     "        vec3 l = uAmb + uDirCol0 * max(-dot(n, uDirAt0), 0.0) + uDirCol1 * max(-dot(n, uDirAt1), 0.0);\n"
     "        vCol.rgb = min(aCol.rgb + l, vec3(1.0));\n"
     "    }\n"
@@ -282,8 +284,9 @@ static const char kAtomicFragmentSource[] =
     "    if (A_ALPHA && alphaPasses(c.a) == (uAlphaInvert != 0)) {\n"
     "        discard;\n"
     "    }\n"
+    "    c.a = p4GsAlphaOut(c.a);\n"
     "    if (A_LIT) {\n"
-    "        float d = max(dot(normalize(vNrm), uLightDir), 0.0);\n"
+    "        float d = max(dot(p4Normalize(vNrm), uLightDir), 0.0);\n"
     "        c.rgb *= 0.35 + 0.65 * d;\n"
     "    }\n"
     "    if (A_FOG) {\n"
@@ -1107,6 +1110,101 @@ fail:
     free(cursor);
     free(vertices);
     return 0;
+}
+
+/* Widescreen near-plane patches (docs/platform/video_presentation.md "Wall patches"). The 4:3 camera of some rooms stands almost against a wall and the retail near plane
+ * (100 units) cuts the surfaces on it where the 4:3 picture never reaches. Two surfaces on the same wall that are a few units apart in the room are cut at the same depth but
+ * at different places on a wider picture, and the sliver between the two cuts shows one of them without the other. The Dojima living room's west wall (field 7 room 2) has the
+ * dark curtain (atomic f007_002_cartain, the plane x = -385) and, 2.4 units in front of it, the translucent shade (a projected-texture overlay that multiplies the colour by
+ * 0.49, the plane x = -382.56): at 32:9 the curtain is cut at x = 632 and the shade at x = 676, and the 44 pixels between them show the curtain without its shade, a lighter
+ * bluish strip along the left edge of the 16:9 picture too (public issue 29). A patch is chosen by the room, the atomic's vertex and triangle counts and its place in the
+ * world, only at a wider aspect; the atomic is then cut at its own near plane, `nearScale` times the camera's (the shade: where the curtain is cut), and the room's wide
+ * camera takes the smallest scale as its own near plane so that the graphics API does not cut it earlier. The 4:3 picture and every other draw keep the retail cut. */
+typedef struct {
+    int32_t field, room, numVertices, numTriangles;
+    float pos[3];    /* the atomic's world position (RwFrame ltm row 3) */
+    float nearScale; /* the atomic's near-plane cut as a fraction of the camera's near plane */
+} P4WidePatch;
+
+static const P4WidePatch kWidePatches[] = {
+    /* 7-2 living room: the shade of the west wall, cut where the curtain 2.4 units behind it is cut (the depths at which the two planes reach the same screen column). */
+    {7, 2, 172, 113, {-197.40f, 0.80f, 53.80f}, 0.9325f},
+};
+
+/* The patch table's choice of near plane for one atomic: the fraction of the camera's near plane at which it is cut, 1 for no patch. */
+float p4gl_wide_patch_near_scale(int32_t field, int32_t room, int32_t numVertices, int32_t numTriangles, const float pos[3])
+{
+    unsigned i;
+
+    for (i = 0; i < sizeof kWidePatches / sizeof kWidePatches[0]; i++) {
+        const P4WidePatch *p = &kWidePatches[i];
+
+        if (p->field == field && p->room == room && p->numVertices == numVertices && p->numTriangles == numTriangles && fabsf(pos[0] - p->pos[0]) < 1.0f &&
+            fabsf(pos[1] - p->pos[1]) < 1.0f && fabsf(pos[2] - p->pos[2]) < 1.0f) {
+            return p->nearScale;
+        }
+    }
+    return 1.0f;
+}
+
+/* The smallest near-plane fraction of the patches of a room, 1 when the room has none (the widened camera's own near plane there). */
+float p4gl_wide_room_near_scale(int32_t field, int32_t room)
+{
+    float scale = 1.0f;
+    unsigned i;
+
+    for (i = 0; i < sizeof kWidePatches / sizeof kWidePatches[0]; i++) {
+        if (kWidePatches[i].field == field && kWidePatches[i].room == room && kWidePatches[i].nearScale < scale) {
+            scale = kWidePatches[i].nearScale;
+        }
+    }
+    return scale;
+}
+
+/* The patches in force: not at 4:3 (the camera is not widened) and not with P4PC_WIDE_WALL_PATCH=0. The current room is the game's scene (field, room). */
+static int wide_patch_room(int32_t *field, int32_t *room)
+{
+    static int enabled = -1;
+    const uint8_t *scene = (const uint8_t *)P4_G2H(P4_GPDATA(uint32_t, 0x9db0));
+
+    if (enabled < 0) {
+        enabled = p4gl_gl_feature("P4PC_WIDE_WALL_PATCH");
+    }
+    if (!enabled || scene == NULL) {
+        return 0;
+    }
+    *field = *(const int32_t *)scene;
+    *room = *(const int32_t *)(scene + 4);
+    return 1;
+}
+
+/* The near plane a widened camera is drawn with (p4gl_camera.c): the retail one scaled for the patches of the room (1 at 4:3, for a camera that is not widened and for rooms
+ * without a patch). */
+float p4gl_wide_near(const void *camera, float nearPlane)
+{
+    int32_t field, room;
+
+    if (p4gl_camera_wide_scale(camera) > 1.0f && wide_patch_room(&field, &room)) {
+        return nearPlane * p4gl_wide_room_near_scale(field, room);
+    }
+    return nearPlane;
+}
+
+/* The near plane this atomic is cut at in the current camera: the camera's retail near plane, or the patch's fraction of it for a patched atomic of a widened camera. */
+static float atomic_clip_near(const void *camera, const void *atomic)
+{
+    const float retail = f32_at(camera, P4_CAMERA_NEAR);
+    const void *frame = ptr_at(atomic, P4_ATOMIC_PARENT);
+    const void *geometry = ptr_at(atomic, P4_ATOMIC_GEOMETRY);
+    int32_t field, room;
+
+    if (p4gl_camera_wide_scale(camera) > 1.0f && frame != NULL && geometry != NULL && wide_patch_room(&field, &room)) {
+        const float *ltm = (const float *)((const uint8_t *)frame + P4_FRAME_LTM);
+        const float pos[3] = {ltm[12], ltm[13], ltm[14]};
+
+        return retail * p4gl_wide_patch_near_scale(field, room, i32_at(geometry, P4_GEOM_NUMVERTICES), i32_at(geometry, P4_GEOM_NUMTRIANGLES), pos);
+    }
+    return retail;
 }
 
 /* The retail pipe clips a triangle with a vertex behind the camera at the near plane before the GS sees it, and gives the new vertices the colour, texture coordinates and fog
@@ -2577,6 +2675,7 @@ int p4gl_atomic_draw(void *atomic)
     const void *geometry = NULL;
     const void *morph = NULL;
     int sector;
+    float clipNear;
     P4AtomicCacheEntry clipped;
     float mvp[16], originalXY[8];
     float canvasScale[2] = {1.0f, 1.0f}, canvasShift[2] = {0.0f, 0.0f};
@@ -2666,7 +2765,8 @@ int p4gl_atomic_draw(void *atomic)
         return 0;
     }
 
-    if (!skinned && draw_crosses_camera_plane(e, &gv, mvp, f32_at(camera, P4_CAMERA_NEAR)) && clip_near_prepare(e, &gv, mvp, f32_at(camera, P4_CAMERA_NEAR), &clipped)) {
+    clipNear = sector ? f32_at(camera, P4_CAMERA_NEAR) : atomic_clip_near(camera, atomic);
+    if (!skinned && draw_crosses_camera_plane(e, &gv, mvp, clipNear) && clip_near_prepare(e, &gv, mvp, clipNear, &clipped)) {
         e = &clipped;
     }
     p4gl_glUseProgram(sProgram);

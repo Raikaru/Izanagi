@@ -22,6 +22,33 @@ Android APK and AAB carry the same tree as `assets/mods` (staged by
 `tools/android_ci_run.sh`) and the app unpacks it on its first start after an
 install or update ([bundled mods](../modding/files.md)).
 
+## RecompLauncher
+
+[RecompLauncher](https://recomplauncher.com/game/izanagi) installs the Windows, Linux and macOS packages from the GitHub
+release and sets the game up for the player. Its manifest is `recomplauncher.json` in the repository root
+(schema: <https://recomplauncher.com/schema/recomplauncher.json>). The launcher reads it only from a release, so every
+desktop packager copies it to the top of the package: beside the exe in the Windows zip, beside `Persona 4 PC.app` in the
+macOS zip and at the AppDir root of the AppImage; the release job of the public workflow refuses a release whose zips or
+AppImage lack a valid copy.
+
+- **Easy Setup:** one input, `game`: a plain `.iso`, checked for `SLUS_217.82` in its root and the serial `SLUS-21782`
+  (USA only), and compared with the one verified dump, Redump disc 5576 (4,405,952,512 bytes, CRC-32 `66e20de9`, MD5
+  `7419b3f9c1d68585960c8c32aab5c758`, SHA-1 `179381f67a412dc56e9b7ae40dbc1c00a0beea59`; a copy that differs still plays, it
+  only misses the "verified" badge). Play starts the program with `P4PC_ISO` set to the picked image
+  ([startup](playing.md#player-startup-and-paths)); there is no `prepare` step, because the port reads the disc while it runs.
+- **One data folder:** the launcher sets `RECOMPLAUNCHER_DATA`, and then `p4_pref_path` (`include/p4pc/prefpath.h`) puts
+  everything the game writes there instead of in SDL's per-user folder: `p4pc.ini`, `save/`, `p4pc.log` and its siblings,
+  `crash-reports/`, `mods/`, the extracted `SLUS_217.82`, `shadercache/` and the Golden caches. Unset, nothing changes.
+  The manifest backs up only `save/` (never `p4pc.ini`, which can hold the private Golden key).
+- **Settings:** `config` edits `{data}/p4pc.ini` and `settings` lists the video, audio and stick keys of
+  [settings](settings.md). `config.new` repeats the first-run template's window and presentation values, because a file the
+  launcher creates before the game starts is never replaced by the template; `tests/recomplauncher_json_test.py` keeps
+  the two in step and checks that every key in the manifest is one the game reads.
+- **No self-update:** with `RECOMPLAUNCHER=1` the update check never connects, "Check for updates now" does nothing and
+  the SUPPORT page says the launcher keeps the game up to date ([update check](diagnostics.md#update-check)).
+- **Not covered:** Android (the APK has no manifest and no launcher environment), Linux aarch64 and Intel macOS (no
+  packages), and the Golden mode (reserved, not offered as a setting).
+
 ## Windows
 
 `sh tools/package_win.sh [--build DIR] [--out DIR]` builds `p4pc64w.exe` and creates

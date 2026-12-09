@@ -353,21 +353,28 @@ static void run_bank(const char *name, const uint8_t *hd, uint32_t hd_size, cons
         }
     }
     if (strict) {
-        check_eq("stop of a finished sequence", func_0043c5e8(player, 1, 10), -299);
+        /* an op 0 play frees its handle when its sequence ends: the stop query finds no play 0 and the release no play
+         * (retail answers -299 and -304 to nearly every call of the game's stream slots) */
+        check_eq("stop query of a finished sequence", func_0043c5e8(player, 1, 10), -299);
+        check_eq("release of the finished play", func_0043c518(player, 2, 10, h, 0), -304);
+    } else {
+        r = func_0043c518(player, 2, 10, h, 0);
+        if (r != 0 && r != -304) {
+            fail("release of the play handle");
+        }
     }
-    check_eq("release of the play handle", func_0043c518(player, 2, 10, h, 0), 0);
 
-    /* a looping note runs until a stop command */
+    /* the next play gets the next handle (a round robin over 32, not the lowest free), and the release of a sequence that
+     * still runs silences its notes */
     h = func_0043c518(player, 0, 10, 0, 0);
-    check_eq("second play handle", h, 0);
+    check_eq("second play handle", h, 1);
     render_rms(10);
-    check_eq("stop of a running sequence", func_0043c5e8(player, 1, 10), 0);
+    check_eq("release of a running sequence", func_0043c518(player, 2, 10, h, 0), 0);
     render_rms(30);
-    check_eq("release", func_0043c518(player, 2, 10, h, 0), 0);
     if (strict) {
         rms = render_rms(20);
         if (rms > 0.0005) {
-            fail("silent after the stop command");
+            fail("silent after the release");
         }
     }
 
@@ -526,6 +533,105 @@ static void test_loop(void)
         fail("loop: a fourth note sounds (the loop repeated too often)");
     }
     stop_events(h);
+}
+
+/* The play handles as MODSESQ (0x21f8, 0x1e20, 0x276c) and SKSESQ (0xfe0) hand them out, measured on retail with the game's
+ * calls hooked (a p4hook run of Yukiko's Castle: the select returned 0, 1, 2 .. 31, 0 .. and the stop answered -299 every time):
+ * - a select returns the first free handle after the latest one, wrapping at 32, so a handle is not reused soon;
+ * - the "stop" command (sub 3, op 1) is a query of the handle word, which the retail wrapper leaves 0: it stops nothing. The
+ *   port stopped play 0, so the first sound of a quiet moment (play 0: a chest, a summon, the map) was cut by the next stream
+ *   slot's stop, which every footstep sends (public issue 35);
+ * - an op 0 play frees its handle when its sequence ends (a release finds it gone: -304), an op 7 one is kept until released. */
+static void test_handles(void)
+{
+    uint8_t bd[64];
+    static const uint8_t ev[] = {
+        0x00, 0x90, 0x00, 0x00, 0x7f, /* note on at 0, no note off: the looping sample sounds */
+        0x64, 0xff,                   /* 100 ms: end of the sequence */
+    };
+    int32_t h[4];
+    int32_t a, b, c, want;
+    int i;
+    double r;
+
+    fprintf(stderr, "sdr_test: play handles\n");
+    make_bd(bd);
+    a = start_events(bd, 64, ev, sizeof ev, h);
+    if (a < 0) {
+        return;
+    }
+    check_eq("first handle", a, 0);
+    r = render_rms(10);
+    if (r < 0.01) {
+        fail("handles: first play silent");
+    }
+    /* sequences keep running; the stop query about handle 0 must leave play 0 sounding */
+    check_eq("stop query of a running play 0", func_0043c5e8(h[0], 1, 10), 0);
+    render_rms(5); /* a key off ramps down in 3 ms */
+    r = render_rms(10);
+    if (r < 0.01) {
+        fail("handles: the stop query silenced play 0");
+    }
+    b = func_0043c518(h[0], 0, 10, 0, 0);
+    check_eq("second handle is the next one", b, 1);
+    check_eq("stop query with another play running", func_0043c5e8(h[0], 1, 10), 0);
+    check_eq("release of play 1", func_0043c518(h[0], 2, 10, b, 0), 0);
+    c = func_0043c518(h[0], 0, 10, 0, 0);
+    check_eq("a released handle is not reused at once", c, 2);
+    check_eq("release of play 2", func_0043c518(h[0], 2, 10, c, 0), 0);
+    check_eq("release of play 1 again", func_0043c518(h[0], 2, 10, b, 0), -304);
+    /* past the end of the sequences (100 ms) play 0 frees itself */
+    render_rms(200);
+    check_eq("stop query after the sequence ended", func_0043c5e8(h[0], 1, 10), -299);
+    check_eq("release after the sequence ended", func_0043c518(h[0], 2, 10, a, 0), -304);
+    /* the handles go round: 3 .. 31, 0, 1 ... */
+    want = 3;
+    for (i = 0; i < 40; i++) {
+        b = func_0043c518(h[0], 0, 10, 0, 0);
+        if (b != want % 32) {
+            char what[64];
+
+            snprintf(what, sizeof what, "handle %d of the round is %d, wanted %d", i, (int)b, (int)(want % 32));
+            fail(what);
+        }
+        want++;
+        func_0043c518(h[0], 2, 10, b, 0);
+    }
+    /* an op 7 play stays until released, even when its sequence has ended */
+    b = func_0043c518(h[0], 7, 10, 0, 0);
+    render_rms(200);
+    check_eq("release of an op 7 play after its end", func_0043c518(h[0], 2, 10, b, 0), 0);
+    /* all 32 handles in use: the 33rd select fails, a release makes room */
+    for (i = 0; i < 32; i++) {
+        func_0043c518(h[0], 7, 10, 0, 0);
+    }
+    check_eq("select with every handle in use", func_0043c518(h[0], 7, 10, 0, 0), -101);
+    check_eq("release of handle 5", func_0043c518(h[0], 2, 10, 5, 0), 0);
+    check_eq("select after a release", func_0043c518(h[0], 7, 10, 0, 0), 5);
+    stop_events(h);
+    /* a sequence that ends at its first tick (a footstep: note on, end at 0 ms) frees its handle at once, and the release the
+     * game sends when it restarts the stream slot finds nothing to stop: the sample rings on (the port keyed it off) */
+    {
+        static const uint8_t ev0[] = {0x00, 0x90, 0x00, 0x00, 0x7f, 0x00, 0xff};
+        uint8_t hd[0x100], sq[0x100];
+        uint32_t hd_size, sq_size;
+        int32_t h2[4], f;
+
+        hd_size = make_hd(hd, 64);
+        sq_size = make_sq_ev(sq, ev0, sizeof ev0);
+        f = start_bank(hd, hd_size, bd, 64, sq, sq_size, 0, 0, h2);
+        check_eq("end-at-once play handle", f, 0);
+        r = render_rms(10);
+        if (r < 0.01) {
+            fail("handles: the end-at-once note is silent");
+        }
+        check_eq("release of the end-at-once play", func_0043c518(h2[0], 2, 10, f, 0), -304);
+        r = render_rms(10);
+        if (r < 0.01) {
+            fail("handles: the release of a finished play keyed its note off");
+        }
+        stop_events(h2);
+    }
 }
 
 /* The disc's one loop (comse 0/10: the exp / stat counter) is a 0x7f marker at the head of the events, a loud note, a quiet one
@@ -957,6 +1063,7 @@ int main(int argc, char **argv)
 
     test_loop();
     test_loop_marker();
+    test_handles();
     test_ramp();
     test_unit();
     test_release_shape();

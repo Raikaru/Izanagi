@@ -57,3 +57,8 @@ skipped there.
 program's first start is observed (`--poke` puts words in first). A scenario may pre-poke engine words (`S:memopen`: the memory module's
 words, the list of lists and the descriptors' list overwritten with zeros or random words before the first open) and may contain stores by the
 program's own code between calls (`S:freeblock`: a list's entry written after it was released); both sides apply them at the same step.
+A function that calls callbacks the program stores in data (the plugin registry's constructors, destructors, copies, stream, size, always and rights callbacks, a free list's
+`ForAllUsed` callback) is compared against host callbacks both sides share (`ov_cb5_body`, tools/mipsdiff/engine.c: five-, four-, three- and two-argument functions that log every argument and
+return an argument, -5, or skip or write on the stream they are given: `S:registry`, `S:freelist`); in a cold start such a native (the registry's `InitObject`, whose callbacks are the engine
+modules' own open functions) stays retail (`g_hyb_retail`): a native reaches a callback through the port's table, which holds the port's translation of the callee, not the retail code the
+interpreter runs. `P4_SCEN_ERRSTEP=1` also compares the error module's two words after every step of a scenario (the first step that reports a different error).

@@ -1110,6 +1110,15 @@ void p4_mod_camera_view(void *camera, int begin)
     if (!cam.active) p4_mod_camera_override = 0;
 }
 
+void p4_mod_input_fence_peek(uint8_t packet[32])
+{
+    if (p4_mod_input_fence == 2 && packet[2] == 0xff && packet[3] == 0xff)
+        return;
+    packet[2] = packet[3] = 0xff;
+    packet[4] = packet[5] = packet[6] = packet[7] = 0x80;
+    memset(packet + 8, 0, 12);
+}
+
 void p4_mod_input_fence_apply(uint8_t packet[32])
 {
     if (p4_mod_input_fence == 2 && packet[2] == 0xff && packet[3] == 0xff) {

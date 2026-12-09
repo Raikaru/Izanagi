@@ -10,6 +10,7 @@
 #include "p4pc/game_recovery_stage_native.h"
 #include "p4pc/game_side_ailment_native.h"
 #include "p4pc/golden_battle_rows_native.h"
+#include "p4pc/golden_difficulty_hook.h"
 #include "p4pc/guest.h"
 /* Later0023df70 is also called by the following status routine in this unit. */
 extern s32 datCalcUsesWeaponProperties(s32 skillId);
@@ -87,6 +88,10 @@ static s32 p4_calc_amount(u32 skillId, u8 *source, u8 *target, u16 hitCount,
     u32 targetStatus;
     u32 offensiveFlags;
     u8 *record;
+    /* Golden mode: the tail of the amount equation has Golden's constants and cap (P4G.exe 0x493180: the amount is clamped to 99999, the PS2 clamps to 31000). */
+    const int golden = p4_golden_difficulty_active();
+    const s32 damageCap = golden ? 99999 : 31000;
+    s32 base = 0;
 
     checkedSkill = (u16)skillId;
     if (checkedSkill < 0 || !p4_game_skill_registered(checkedSkill)) {
@@ -420,7 +425,11 @@ static s32 p4_calc_amount(u32 skillId, u8 *source, u8 *target, u16 hitCount,
         if (datCalcHasRequestedSkill((DatUnit *)target, 0x209)) {
             passive *= 0.5f;
         }
-        if (datGetFlag(0x1011)) {
+        if (golden) {
+            /* Golden: the difficulty's factor opens the attack chain, local_8 = factor * (attack buff) in FUN_00493180 (P4G.exe 0x493A8E..): an enemy source takes the
+             * flag 4100 (x1.6) / 4101 (x0.5) factor, a party source the flag 4103 (x0.8) / 4102 (x2.0) one. The PS2's own hard/easy flags 0x1010/0x1011 do not exist there. */
+            attack = p4_golden_difficulty_native_damage((*(u16 *)source & 4) != 0) * attack;
+        } else if (datGetFlag(0x1011)) {
             if (*(u16 *)source & 4) {
                 attack *= 1.5f;
             }
@@ -428,7 +437,9 @@ static s32 p4_calc_amount(u32 skillId, u8 *source, u8 *target, u16 hitCount,
             attack *= iGpffff8170;
         }
         if (hitKind == 2) {
-            if (!(*(u16 *)source & 4)) {
+            if (golden) {
+                attack *= 1.2f;   /* P4G.exe 0x493AD6: one constant (0x99A808) for both sides; the PS2 has x1.6 (party) and x1.3 (enemy) */
+            } else if (!(*(u16 *)source & 4)) {
                 attack *= fGpffff82c8;
             } else {
                 attack *= fGpffff80bc;
@@ -438,17 +449,18 @@ static s32 p4_calc_amount(u32 skillId, u8 *source, u8 *target, u16 hitCount,
             defense *= fGpffff82cc;
         }
         targetStatus = ((DatUnit *)target)->bad;
+        /* The status chain: Golden's constants (P4G.exe 0x493B0C..0x493B85: 1.2, 0.7, x2, 1.2 / x2) differ from the PS2's (1.25, 0.5, x2, 1.5 / x2) in three places. */
         if ((u8)((targetStatus & 0x100000) != 0)) {
-            status *= 1.25f;
+            status *= golden ? 1.2f : 1.25f;
         }
         if ((elementMask & 2) && (u8)((((DatUnit *)source)->bad & 0x20) != 0)) {
-            status *= 0.5f;
+            status *= golden ? 0.7f : 0.5f;
         }
         if ((u8)((((DatUnit *)source)->bad & 2) != 0)) {
             status *= 2.0f;
         }
         if ((u8)((targetStatus & 0x40) != 0)) {
-            status *= 1.5f;
+            status *= golden ? 1.2f : 1.5f;
         } else if ((u8)((targetStatus & 2) != 0)) {
             status *= 2.0f;
         }
@@ -556,12 +568,13 @@ static s32 p4_calc_amount(u32 skillId, u8 *source, u8 *target, u16 hitCount,
                 break;
             }
         }
+        base = damage;
         work = (s32)(passive * (status * (defense * ((f32)damage * attack))));
         if (hitKind == 16) {
             damage = 500;
         } else {
-            if (work > 31000) {
-                work = 31000;
+            if (work > damageCap) {
+                work = damageCap;
             } else if (work <= 0) {
                 work = 1;
             }
@@ -570,14 +583,17 @@ static s32 p4_calc_amount(u32 skillId, u8 *source, u8 *target, u16 hitCount,
         if (damage <= 0) {
             damage = 1;
         }
+        if (golden) {
+            p4_golden_difficulty_trace_hit((*(u16 *)source & 4) != 0, base, attack, defense, status, passive, work, damage);
+        }
     }
     if (fixed == 0 && healing > 0 && !(options & 1)) {
         if (datCalcHasRequestedSkill((DatUnit *)source, 0x20E)) {
             passive *= 1.5f;
         }
         work = (s32)(passive * (status * (defense * ((f32)healing * attack))));
-        if (work > 31000) {
-            work = 31000;
+        if (work > damageCap) {
+            work = damageCap;
         } else if (work <= 0) {
             work = 1;
         }

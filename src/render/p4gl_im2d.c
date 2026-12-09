@@ -49,6 +49,7 @@ static const char kImVertexSource[] =
     "layout(location = 6) in vec2 aNextUV;\n"
     "layout(location = 7) in float aNextRecipZ;\n"
     "flat out vec4 vLine;\n"
+    "flat out ivec4 vLine16;\n"
     "flat out vec2 vLineBounds;\n"
     "/* The diamond |dx| + |dy| = 1/2 is an exact tie in the GS's 12.4 coordinates, so the rule is decided in integer sixteenths: NVIDIA 621.40's\n"
     " * compiler evaluated the float form (distance >= 0.5 with distance exactly 0.5) as false, which swapped a line's first and last pixel. */\n"
@@ -92,6 +93,9 @@ static const char kImVertexSource[] =
     "    float lo = min(first, last), hi = max(first, last);\n"
     "    vLineBounds = majorDelta == 0.0 || direction * (last - first) < 0.0 ? vec2(1.0, 0.0) : vec2(lo, hi);\n"
     "    vLine = vec4(start, dependent, slope, sx ? 1.0 : 0.0);\n"
+    "    /* the same line in whole GS sixteenths (start and dependent coordinate of the first end, major and minor delta), taken from the floored endpoints as integers: p0 above is floor(x) / 16, whose float round trip (x16 again) was a sixteenth short on an ES driver */\n"
+    "    ivec2 q0 = ivec2(floor(aPos.xy * 16.0)), q1 = ivec2(floor(aNextPos.xy * 16.0)), dq = q1 - q0;\n"
+    "    vLine16 = ivec4(sx ? q0.x : q0.y, sx ? q0.y : q0.x, sx ? dq.x : dq.y, sx ? dq.y : dq.x);\n"
     "    float dep0 = dependent + slope * (lo - start), dep1 = dependent + slope * (hi - start);\n"
     "    vec2 lower = vec2(lo - 0.5, floor(min(dep0, dep1)) - 0.5);\n"
     "    vec2 upper = vec2(hi + 0.5, ceil(max(dep0, dep1)) + 0.5);\n"
@@ -220,6 +224,7 @@ static const char kImFragmentSource[] =
     "#endif\n"
     "#ifdef P4_AA_LINE\n"
     "flat in vec4 vLine;\n"
+    "flat in ivec4 vLine16;\n"
     "flat in vec2 vLineBounds;\n"
     "uniform vec2 uLinePixelScale;\n"
     "uniform int uLineABE;\n"
@@ -339,15 +344,35 @@ static const char kImFragmentSource[] =
     "    pixel = floor(pixel);\n"
     "    float major = vLine.w != 0.0 ? pixel.x : pixel.y;\n"
     "    float minor = vLine.w != 0.0 ? pixel.y : pixel.x;\n"
-    "    float coverage = 1.0 - abs(minor - (vLine.y + vLine.z * (major - vLine.x)));\n"
-    "    if (major < vLineBounds.x || major > vLineBounds.y || coverage <= 0.0) discard;\n"
+    "    if (major < vLineBounds.x || major > vLineBounds.y) discard;\n"
+    "    /* The coverage is the exact rational 1 - |minor - line| in whole integers (no float slope, whose multiply-add a GPU may or may not fuse: that flipped the 7-bit alpha of 12 in 50,000\n"
+    "     * random lines): rem / denom with denom = 16 |major delta| and rem = denom - |cross product| of the pixel and the line in sixteenths, and the 7-bit alpha floor(65535 rem / (512 denom)),\n"
+    "     * which is q = (128 rem) / denom less one when the remainder r has 512 r < rem (65535 = 128 * 512 - 1). The products stay below 2^31 for lines up to 640 pixels (the major delta is at most\n"
+    "     * 10240 sixteenths, and so is the minor one); longer lines keep the float form. The quotient is a float division corrected by its remainder: an integer divide is not exact everywhere. */\n"
+    "    int aa7;\n"
+    "    if (abs(vLine16.z) <= 10240) {\n"
+    "        int denom = abs(vLine16.z) * 16;\n"
+    "        int err = abs((int(minor) * 16 - vLine16.y) * vLine16.z - vLine16.w * (int(major) * 16 - vLine16.x));\n"
+    "        if (err >= denom) discard;\n"
+    "        int rem = denom - err;\n"
+    "        int num = rem * 128;\n"
+    "        int q = int(float(num) / float(denom));\n"
+    "        q -= (q * denom > num) ? 1 : 0;\n"
+    "        q += ((q + 1) * denom <= num) ? 1 : 0;\n"
+    "        aa7 = q - (((num - q * denom) * 512 < rem) ? 1 : 0);\n"
+    "    } else {\n"
+    "        float coverage = 1.0 - abs(minor - (vLine.y + vLine.z * (major - vLine.x)));\n"
+    "        if (coverage <= 0.0) discard;\n"
+    "        aa7 = int(floor(min(coverage, 1.0) * 65535.0 / 512.0));\n"
+    "    }\n"
     "    /* GS AA1 substitutes coverage only for full source alpha when ABE is set.\n"
     "     * The software-GS edge coverage is 16 bits, converted to the GS 7-bit factor. */\n"
-    "    if (uLineABE == 0 || p4GsAlpha(c.a) >= 128.0) c.a = floor(min(coverage, 1.0) * 65535.0 / 512.0) / 128.0;\n"
+    "    if (uLineABE == 0 || p4GsAlpha(c.a) >= 128.0) c.a = float(aa7) / 128.0;\n"
     "#endif\n"
     "    if (uAlphaFunc != 0 && alphaPasses(c.a) == (uAlphaInvert != 0)) {\n"
     "        discard;\n"
     "    }\n"
+    "    c.a = p4GsAlphaOut(c.a);\n"
     "#ifdef P4_ROUND_BIAS\n"
     "    c.rgb = p4GsTruncate(c.rgb);\n"
     "#endif\n"
@@ -420,6 +445,12 @@ static const char kExactVertexSource[] =
     "    cells=clamp(cells,vec4(-4.0),vec4(uCellNative+vec2(4.0),uCellNative+vec2(4.0)).xyxy*vec4(1.0));\n"
     "    vec2 corner=vec2(float(gl_VertexID&1), float(gl_VertexID>>1));\n"
     "    vec2 px=pixelEdge(mix(cells.xy, cells.zw, corner));\n"
+    "#ifdef P4_X_OVER\n"
+    "    /* An edge on the target's border moves one pixel outside it: the pixels the rectangle covers are the same (what lies outside the target is clipped), but no edge of the geometry\n"
+    "     * sits on the border itself, where a GPU that snaps or clips an edge lying exactly on the viewport can leave the border row or column of a full-screen fade unwritten. */\n"
+    "    px-=vec2(lessThanEqual(px,vec2(0.0)));\n"
+    "    px+=vec2(greaterThanEqual(px,uCellPhysical));\n"
+    "#endif\n"
     "    vColor0=aColor0/255.0;\n"
     "#ifndef P4_X_CONSTC\n"
     "    vColor1=aColor1/255.0; vColor2=aColor2/255.0; vColor3=aColor3/255.0;\n"
@@ -553,6 +584,7 @@ static const char kExactFragmentSource[] =
     "        discard;\n"
     "    }\n"
     "#endif\n"
+    "    c.a = p4GsAlphaOut(c.a);\n"
     "#ifdef P4_ROUND_BIAS\n"
     "    c.rgb = p4GsTruncate(c.rgb);\n"
     "#endif\n"
@@ -955,6 +987,17 @@ static void cell_bind(uint32_t first)
     }
 }
 
+/* Whether the exact-cell vertex shader moves an edge on the target's border one pixel outside it (P4PC_IM2D_OVERCOVER=0 keeps the edge on the border). */
+static int overcover_on(void)
+{
+    static int v = -1;
+
+    if (v < 0) {
+        v = p4gl_gl_feature("P4PC_IM2D_OVERCOVER");
+    }
+    return v;
+}
+
 /* The stage's source with the defines of its feature set in front, in memory the caller frees (NULL when there is none). */
 static char *stage_text(const char *source, int features, int fragDepth, int exact)
 {
@@ -974,7 +1017,9 @@ static char *stage_text(const char *source, int features, int fragDepth, int exa
     for (int i = 0; i < 6; i++) {
         if ((exact & 16) && (exact & (1 << i))) exactLength += strlen(kExact[i]);
     }
-    combined = malloc(featureLength + depthLength + exactLength + length);
+    static const char kOver[] = "#define P4_X_OVER\n";
+
+    combined = malloc(featureLength + depthLength + exactLength + sizeof kOver + length);
     if (combined == NULL) {
         return NULL;
     }
@@ -988,6 +1033,10 @@ static char *stage_text(const char *source, int features, int fragDepth, int exa
             memcpy(combined + at, kExact[i], n);
             at += n;
         }
+    }
+    if ((exact & 16) && overcover_on()) {
+        memcpy(combined + at, kOver, sizeof kOver - 1);
+        at += sizeof kOver - 1;
     }
     memcpy(combined + at, source, length);
     return combined;
@@ -2538,7 +2587,7 @@ static const char kHaloFragFetchSource[] =
     "#else\n"
     "    mediump int a8 = int(floor(ma * 255.0));\n"
     "#endif\n"
-    "    mediump int ad = (a8 * 128 + 127) / 255;\n"
+    "    mediump int ad = (a8 + 1) >> 1;\n"
     P4GL_GSBLEND_FETCH_READ
     "    mediump ivec3 cd = ivec3(floor(d.rgb * 255.0 + 0.5));\n"
     "    mediump ivec3 cs = clamp(ivec3(floor(vColor.rgb * tx.rgb * 255.0 + 1.0 / 512.0)), ivec3(0), ivec3(255));\n"
@@ -2568,7 +2617,7 @@ static const char kHaloFragCopySource[] =
     "#else\n"
     "    int a8 = int(floor(ma * 255.0));\n"
     "#endif\n"
-    "    int ad = (a8 * 128 + 127) / 255;\n"
+    "    int ad = (a8 + 1) >> 1;\n"
     "    vec4 d = texelFetch(uDest, ivec2(gl_FragCoord.xy), 0);\n"
     "    ivec3 cd = ivec3(floor(d.rgb * 255.0 + 0.5));\n"
     "    ivec3 cs = clamp(ivec3(floor(vColor.rgb * tx.rgb * 255.0 + 1.0 / 512.0)), ivec3(0), ivec3(255));\n"
@@ -2972,11 +3021,20 @@ static int exact_blend_on(void)
     return v;
 }
 
-/* The exact ADD/SUB without a read of the frame buffer (0x48 / 0x42 / 0x68 / 0x62): on with the exact blend, P4PC_GS_BLEND_IM2D_ZF=0 off (A/B captures). */
+/* The exact ADD/SUB without a read of the frame buffer (0x48 / 0x42 / 0x68 / 0x62): on with the exact blend, P4PC_GS_BLEND_IM2D_ZF=0 off (A/B captures). On Android it is OFF
+ * unless P4PC_GS_BLEND_IM2D_ZF=1 (the GL blend of v0.1.5.3 draws these): v0.1.6 drew a faint grid of rectangular tiles in the Persona birth background and some battle effects on
+ * an Adreno 619 (public issue 38; the Adreno 650 of the S20+ draws none), and no phone GPU other than the 650 has been checked. The exactness proof assumes the GPU turns
+ * the shader's output to 8 bits by rounding to nearest before the blend adds it; a phone GPU is not required to. Re-enable per GPU once proven (DIV-RENDER-ZF-ANDROID). */
 static int im2d_exact_zf_on(void)
 {
     static int v = -1;
-    if (v < 0) v = exact_blend_on() && p4gl_gl_feature("P4PC_GS_BLEND_IM2D_ZF");
+    if (v < 0) {
+#ifdef __ANDROID__
+        v = exact_blend_on() && p4gl_gl_opt_in("P4PC_GS_BLEND_IM2D_ZF") && p4gl_gl_zf_usable();
+#else
+        v = exact_blend_on() && p4gl_gl_feature("P4PC_GS_BLEND_IM2D_ZF") && p4gl_gl_zf_usable();
+#endif
+    }
     return v;
 }
 
@@ -3263,6 +3321,70 @@ static unsigned im2d_pass_cull(int32_t func, float ref, int line, int cells, con
     }
 }
 
+/* video.hud_filter = smooth | sharp: where a draw's edges fall. The vertex shader puts a GS vertex at an integer coordinate on a pixel centre (+ 0.5), which is exact at the native
+ * size: the cells whose centre a rectangle covers are x0 .. x1 - 1 and GL rasterizes the same pixels. Drawn continuously at the physical size the same rectangle starts half a cell
+ * to the right and down of where the pixel mode's cells start (public issue 40: the title's letterbox bars stopped a row and a column short of the picture, a pixel or more at 1080p).
+ * A cell is the region [i, i + 1) of the canvas, so a continuous draw takes every vertex half a canvas unit up and left, which for an integer rectangle covers exactly the pixel mode's
+ * cells; the texture coordinates move by the draw's own gradient over the same half unit, so the content stays where the pixel mode samples it (a cell centre at vertex coordinate i). The
+ * draw becomes a triangle list with its own vertices per triangle (a vertex shared by triangles of different gradients would otherwise be moved twice). A draw whose perspective term differs
+ * within a triangle keeps the old placement. */
+static const P4Sky2Vertex *hud_edges_vertices(GLenum mode, const P4Sky2Vertex *vertices, int32_t numVertices, const uint16_t *indices, int32_t numIndices, int textured,
+                                              int32_t *outCount)
+{
+    static P4Sky2Vertex *copy;
+    static int32_t capacity;
+    const int32_t count = indices != NULL ? numIndices : numVertices;
+    int32_t triangles, out = 0;
+
+    if (mode == GL_TRIANGLES) triangles = count / 3;
+    else if (mode == GL_TRIANGLE_STRIP || mode == GL_TRIANGLE_FAN) triangles = count - 2;
+    else return NULL;
+    if (triangles <= 0 || triangles > (INT32_MAX / 3) - 1) return NULL;
+    if (triangles * 3 > capacity) {
+        P4Sky2Vertex *grown = (P4Sky2Vertex *)realloc(copy, (size_t)triangles * 3 * sizeof *copy);
+
+        if (grown == NULL) return NULL;
+        copy = grown;
+        capacity = triangles * 3;
+    }
+    for (int32_t t = 0; t < triangles; t++) {
+        int32_t at[3] = {3 * t, 3 * t + 1, 3 * t + 2};
+        P4Sky2Vertex *v = copy + out;
+        float du = 0.0f, dv = 0.0f;
+
+        if (mode == GL_TRIANGLE_STRIP) { at[0] = t; at[1] = t + 1; at[2] = t + 2; }
+        else if (mode == GL_TRIANGLE_FAN) { at[0] = 0; at[1] = t + 1; at[2] = t + 2; }
+        for (int i = 0; i < 3; i++) {
+            const int32_t index = indices != NULL ? (int32_t)indices[at[i]] : at[i];
+
+            if (index < 0 || index >= numVertices) return NULL;
+            v[i] = vertices[index];
+        }
+        if (textured) {
+            const float q = v[0].recipZ;
+            const float e1x = v[1].x - v[0].x, e1y = v[1].y - v[0].y, e2x = v[2].x - v[0].x, e2y = v[2].y - v[0].y;
+            const float det = e1x * e2y - e1y * e2x;
+
+            if (v[1].recipZ != q || v[2].recipZ != q) return NULL;
+            if (det > 1e-6f || det < -1e-6f) {
+                const float u1 = v[1].u - v[0].u, u2 = v[2].u - v[0].u, w1 = v[1].v - v[0].v, w2 = v[2].v - v[0].v;
+
+                du = ((u1 * e2y - u2 * e1y) + (u2 * e1x - u1 * e2x)) / det; /* du/dx + du/dy */
+                dv = ((w1 * e2y - w2 * e1y) + (w2 * e1x - w1 * e2x)) / det;
+            }
+        }
+        for (int i = 0; i < 3; i++) {
+            v[i].x -= 0.5f;
+            v[i].y -= 0.5f;
+            v[i].u -= 0.5f * du;
+            v[i].v -= 0.5f * dv;
+        }
+        out += 3;
+    }
+    *outCount = out;
+    return copy;
+}
+
 /* Upload once, then replay the same source-ordered runs for AFAIL. No GS log,
  * skip identity, DATE snapshot, or alpha-failure ordering is split by transport. */
 static int32_t im2d_draw(GLenum mode, const P4Sky2Vertex *vertices, int32_t numVertices,
@@ -3346,6 +3468,19 @@ static int32_t im2d_draw(GLenum mode, const P4Sky2Vertex *vertices, int32_t numV
         if (width == 640 && height == 448 && sMovieFit < 0 && !(sTargetOverrideW > 0 && sTargetOverrideH > 0) && !texture.continuous && p4cfg_video()->hudFilter != P4CFG_HUD_PIXEL) {
             smooth = 1;
             sHudSharpDraw = p4cfg_video()->hudFilter == P4CFG_HUD_SHARP;
+            {
+                int32_t shifted = 0;
+                const P4Sky2Vertex *edges = hud_edges_vertices(mode, vertices, numVertices, indices, numIndices, texture.textured != 0, &shifted);
+
+                if (edges != NULL) { /* the cells' own edges, not half a cell to the right and down of them */
+                    vertices = edges;
+                    uploadVertices = edges;
+                    numVertices = uploadCount = shifted;
+                    indices = NULL;
+                    numIndices = 0;
+                    mode = GL_TRIANGLES;
+                }
+            }
         }
         if (!smooth) {
             im2d_exact_context(width, height, pw, ph, nw, nh, canvas, bounds, clip, &texture);
@@ -3617,6 +3752,21 @@ static int32_t im2d_submit(GLenum mode, const P4Sky2Vertex *vertices, int32_t nu
     const int32_t primCount = indices != NULL ? numIndices : numVertices;
     const int isQuad = (mode == GL_TRIANGLES && primCount == 6) ||
                        ((mode == GL_TRIANGLE_STRIP || mode == GL_TRIANGLE_FAN) && primCount == 4);
+    /* a file-scope buffer: a local one is zeroed at the function's entry by the builds that initialise automatic variables, and the draw path is the game thread's alone */
+    static P4Sky2Vertex clean[64];
+
+    /* An untextured draw does not read the texture coordinates of its vertices, and the game leaves them as they were: nLineSetLayer (the stripes behind a menu)
+     * stores the position, the reciprocal and the colour of a corner, and the other words of the 64-byte vertex are stack residue (a NaN on one update, a denormal
+     * on the next). The rectangle's path through the cell transport followed that residue (cell_same_attributes fails on a NaN), and its edges moved by one
+     * physical pixel from one update to the next (the camp menu's stripes, docs/platform/delta_time.md). Zero them: the draw is then a function of what it draws. */
+    if (numVertices > 0 && numVertices <= 64 && p4gl_render_state_or(P4GL_RS_TEXTURERASTER, 0u) == 0u) {
+        nb_copy_verts(clean, vertices, numVertices);
+        for (int32_t i = 0; i < numVertices; i++) {
+            clean[i].u = 0.0f;
+            clean[i].v = 0.0f;
+        }
+        vertices = clean;
+    }
 
     if ((!fuseMode && !mergeMode && !batchMode) || sInFlush || !isQuad || p4gl_drawlog_wanted() || p4gl_gs_log_on()) {
         if (sOpenCount != 0 || sPendMask.valid || sHaloBatch.count != 0) p4gl_im2d_flush();

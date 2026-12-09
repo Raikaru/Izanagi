@@ -24,6 +24,7 @@ typedef struct P4SettingsEntry {
     const char *key; /* optional builtin key to replace in place; NULL appends */
     unsigned flags; /* optional availability and widget metadata; zero is general */
     const char *description; /* optional static-lifetime, single-line native help */
+    int (*available)(void *userdata); /* optional: the row is offered while it returns nonzero (asked whenever the list is laid out); NULL = always */
 } P4SettingsEntry;
 /* Copies descriptor; an optional builtin key replaces that row without changing
  * binding indexes; zero flags inherit its availability. Other descriptors append

@@ -48,6 +48,7 @@ s32 kwlnTaskRunUpdate(KwlnTask* task)
         p4dt_probe_task_begin(task);
         result = fn((u8 *)task);
         p4dt_probe_task_end(task);
+        p4dt_bf_log(task);
         if (result != 0)
         {
             task->unk30 = (SdkTaskUpdate)result;

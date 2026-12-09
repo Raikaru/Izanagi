@@ -861,6 +861,7 @@ static inline int gauss_advance(P4SndVoice *v, const P4SndSample *s)
                 v->spos = s->loop_start;
             } else {
                 v->done = 1;
+                SND_EVENT("sample_done v=%d state=%d pos=%u level=%.4f", (int)(v - g.voices), v->env_state, (unsigned)v->spos, v->env_level);
                 v->playing = 0;
                 v->env_state = ENV_OFF;
                 return 0;

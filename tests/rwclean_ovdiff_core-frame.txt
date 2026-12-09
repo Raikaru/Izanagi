@@ -1,0 +1,23 @@
+# RenderWare clean frames (src/rwclean/rwc_frame.c, rwc_framelist.c, docs/rw_clean.md): the frame module, hierarchies, synchronisation, the object-has-frame link and the frame list's stream form (ctest rwclean_ovdiff_core-frame).
+# A frame is state that random arguments cannot build (a free-list entry, links into other frames, the engine's dirty list, objects on its list, callbacks), so the functions are compared on seeded call
+# sequences recorded from the retail code on the started engine (`S:`, tools/mipsdiff/engine.c): frames created by the program's own RwFrameCreate, joined, taken apart, changed (translate, transform,
+# identity), synchronised (LTM reads, the dirty list, the objects' sync callbacks), cloned, counted, walked and destroyed, with fake objects put on and taken off frames; and frame lists made from a root,
+# sized, searched, written to a memory stream and read back, and struct chunks written by the generator (matrices around the orthonormality thresholds, parents by index, short extension chunks, odd versions).
+# Every result, every logged call (allocator, host callbacks) and all of memory must match.
+S:frame:1500:40
+S:framelist:1500:40
+# From a cold engine (docs/rw_clean.md, "Cold-start rule"): the program's own start-up opens the frame module through the clean open, then the scenario.
+S:coldboot-frame:300:40
+S:coldboot-framelist:300:40
+# The functions that take pointers and values random arguments can pass (a random "frame" is memory the harness filled; the others above need real frames and are proven by the scenarios):
+# the flag word's store, the plugin stream registration, RwFrameDirty, RwFrameGetRoot, RwFrameRotate (its float argument needs the FPU registers, which a scenario step cannot set),
+# RwFrameForAllChildren and the object link.
+X:003e5510  # rwcFrameListSetFlag
+X:003e5520  # RwFrameRegisterPluginStream
+X:003e9eb0  # RwFrameRegisterPlugin
+X:003e9240  # RwFrameDirty
+X:003e9750  # RwFrameGetRoot
+X:003e9d50  # RwFrameRotate
+X:003e9af0  # RwFrameForAllChildren
+X:003efd20  # _rwObjectHasFrameSetFrame
+X:003efda0  # _rwObjectHasFrameReleaseFrame

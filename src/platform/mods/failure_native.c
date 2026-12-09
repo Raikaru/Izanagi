@@ -50,7 +50,7 @@ static int concurrent_continue(void)
     }
     if(p4_packages_automation_requested())return 0;
     const SDL_MessageBoxButtonData buttons[]={
-        {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT,1,"Continue with mods off"},
+        {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT,1,"Continue"},
         {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,0,"Quit"}
     };
     const SDL_MessageBoxData box={.flags=SDL_MESSAGEBOX_WARNING,
@@ -96,9 +96,9 @@ static int recovery_choice(const char *id,const char *text)
         return 0;
     }
     if(p4_packages_automation_requested())return 0;
-    char restart[128];
-    if(id)snprintf(restart,sizeof restart,"Restart without %s",id);
-    else strcpy(restart,"Restart with all mods disabled");
+    /* The Windows message box clips a long button label (public issue 37: "Restart without
+     * p4pc.qol" showed as "art without p4p"). Labels stay short; the text names the package. */
+    const char *restart=id?"Restart":"Safe restart";
     const SDL_MessageBoxButtonData buttons[]={
         {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT,1,restart},
         {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,0,"Quit"}
@@ -120,10 +120,10 @@ static _Noreturn void recover(const P4PackageProvider *provider,const char *reas
     char text[4096];
     const char *detail=reason&&reason[0]?reason:"No further diagnostic was available";
     if(info)
-        snprintf(text,sizeof text,"%s %s failed after replacement files/native work were exposed:\n%s\n\nThe game must restart. This package will be disabled in your settings before restarting or quitting.",
+        snprintf(text,sizeof text,"%s %s failed after replacement files/native work were exposed:\n%s\n\nThe game must restart. This package will be disabled in your settings before restarting or quitting. Restart starts the game again without it; Quit closes the game.",
             info->kind==P4_PACKAGE_ENGINE_PACK?"Engine pack":"Mod",id,detail);
     else
-        snprintf(text,sizeof text,"%s\n%s\n\nNo individual mod has been identified. Restart with all mods disabled turns off every mod and content pack selector for the next launch. Quit leaves your selections unchanged. Native game data files are not modified.",
+        snprintf(text,sizeof text,"%s\n%s\n\nNo individual mod has been identified. Safe restart turns off every mod and content pack selector for the next launch. Quit leaves your selections unchanged. Native game data files are not modified.",
             startup_crash_loop?"The game ended unexpectedly twice before its interactive title screen.":
             unknown_origin?"An unidentified mod or native service failed.":"An authenticated native source failed.",detail);
     fprintf(stderr,"p4pc: %s\n",text);

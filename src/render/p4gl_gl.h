@@ -298,6 +298,8 @@ void p4gl_atomic_model_scope_begin(void);
 void p4gl_raster_context_lost(void);
 /* 1 when the context rounds the shaders' float colours to 8 bits (and the shaders truncate them as the GS does, P4_ROUND_BIAS), 0 when it truncates like the GS. */
 int p4gl_gl_round_bias(void);
+/* 1 when the zero-fetch ADD/SUB blend (P4GL_GSBLEND_ZF_STMT) is exact on this context, measured at load (probe_zf_blend); 0: the GL blend draws those layers. */
+int p4gl_gl_zf_usable(void);
 /* Clears the bound framebuffer's colour to black, ignoring the colour mask the game recorded (the letterbox bars of the present blit). */
 void p4gl_gl_clear_black(void);
 /* 1 when the window framebuffer still sRGB-encodes what is written to it after GL_FRAMEBUFFER_SRGB was switched off (checked at p4gl_gl_load). */

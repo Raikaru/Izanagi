@@ -29,7 +29,7 @@ int p4_golden_itemtbl_to_ps2(const uint8_t *in, size_t size, uint8_t **out, size
 int p4_golden_community_to_ps2(const uint8_t *in, size_t size, uint8_t **out, size_t *out_size, char *reason, size_t capacity);
 /* event/fishing.bin (PAK v2, 15 members) -> EVENT/FISHING.BIN: stage-A stand-in (five empty effects + a blank 6/20 sprite shell). */
 int p4_golden_fishing_to_ps2(const uint8_t *in, size_t size, uint8_t **out, size_t *out_size, char *reason, size_t capacity);
-/* Files Golden has no counterpart for, generated as labelled stage-A stand-ins: CAMP/ICON.BIN, INIT/CAMP.BIN, TITLE/LOGO.BIN, SPU/COMSE.{HD,BD,SQ}, SPU/BSE.{HD,BD,SQ}
+/* Files Golden has no counterpart for, generated as labelled stage-A stand-ins: CAMP/ICON.BIN, TITLE/LOGO.BIN, SPU/COMSE.{HD,BD,SQ}, SPU/BSE.{HD,BD,SQ}
  * (key without the volume label, case-insensitive). Returns 0 and a malloc'd file, 1 when `key` is not a generated file, -1 on failure. */
 /* BUSTUP/<name>.BIN shell (two transparent 8-bit textures of the PS2 shape); 0 on success, *out is malloc'd. */
 int p4_golden_bustup_shell(const char *file_name, uint8_t **out, size_t *out_size);
@@ -95,4 +95,27 @@ int32_t p4_golden_env_state(int32_t kind, int32_t state, int32_t cond, int32_t p
 int p4_golden_shuffle_to_ps2(const uint8_t *pak2, size_t size, uint8_t **out, size_t *out_size, unsigned *empty_effects, char *reason, size_t capacity);
 int p4_golden_psc_basic_to_ps2(const uint8_t *in, size_t size, uint8_t **out, size_t *out_size, char *reason, size_t capacity);
 int p4_golden_sf_time00_to_ps2(uint8_t **out, size_t *out_size);
+/* Velvet Room (facility/cmbroot.arc): msg_combine.bmd (+ msg_combine_lvup.bmd) -> FACILITY/MES/P4_COMBINE_MSG.BMD (community = 0, 155 records in the PS2 order) or FACILITY/MES/CMB_CMM_MES.BMD
+ * (community = 1, the nine request lines); `substituted` (optional) = PS2 records that took the closest Golden line. p4_golden_combine_standin_tmx: FACILITY/DOT.TMX, HAIHUN_01.TMX, NUM01.TMX and
+ * EFFECT/C_CARD_GROW.TMX as generated stand-in textures (NULL for another key). */
+int p4_golden_combine_msg_to_ps2(int community, const uint8_t *combine, size_t combine_size, const uint8_t *lvup, size_t lvup_size, uint8_t **out, size_t *out_size,
+                                 unsigned *substituted, char *reason, size_t capacity);
+uint8_t *p4_golden_combine_standin_tmx(const char *key, size_t *size);
+/* The shops (facility/item.arc msg_item.bmd, facility/weapon.arc msg_weapon.bmd) -> the PS2 shop banks in their record order: FACILITY/MES/ISHOP_MESSAGE.BMD, ISHOPTALKMSG.BMD (msg_item), WSHOPTALKMSG.BMD,
+ * FCL_DIALOG_MSG.BMD (msg_weapon). A label Golden lacks refuses by name. */
+/* FACILITY/46SHOP_SPR01.SPR (the Shiroku Store's sprites) from facility/item.arc::46shopx2.spr (sheets[0]), the camp sheet c_main01x2.spr (sheets[1]) and Golden's font0.fnt; `filled` = the fills and captions done. */
+int p4_golden_shop46_spr_to_ps2(const uint8_t *const sheets[2], const size_t sizes[2], const uint8_t *font, size_t font_size, uint8_t **out, size_t *out_size, unsigned *filled, char *reason, size_t capacity);
+/* INIT/CAMP.BIN: the six PS2 members, c_top_01.spr with its money glyphs (yen sign, digits, separator) filled from Golden's camp sheet c_main01x2.spr (docs/golden_mode/specs/re/shops-golden-vs-ps2.md section 8). */
+int p4_golden_init_camp_to_ps2(const uint8_t *camp_sheet, size_t camp_size, uint8_t **out, size_t *out_size, char *reason, size_t capacity);
+/* FACILITY/METAL_001.SPR (Daidara's sprites) from facility/weapon.arc::shop_daidarax2.spr (sheets[0]), c_main01x2.spr (sheets[1]), 46shopx2.spr (sheets[2]) and Golden's font0.fnt. */
+int p4_golden_metal_spr_to_ps2(const uint8_t *const sheets[3], const size_t sizes[3], const uint8_t *font, size_t font_size, uint8_t **out, size_t *out_size, unsigned *filled, char *reason, size_t capacity);
+enum { P4_GOLDEN_SHOP_MSG, P4_GOLDEN_SHOP_ITALK, P4_GOLDEN_SHOP_WTALK, P4_GOLDEN_SHOP_DIALOG };
+int p4_golden_shop_msg_to_ps2(int which, const uint8_t *golden, size_t golden_size, uint8_t **out, size_t *out_size, char *reason, size_t capacity);
+/* field/lmap_spr/l_map_NN.arc::l_mapx2.spr (3 textures, 21 sprites) -> FIELD/FLD_LMAP.BIN (the town map's five common sprite files): the PS2 tables with the disc frame, masks, bars and the place names resampled
+ * from Golden's sheet; `filled` (optional) = rectangles filled. */
+int p4_golden_lmap_common_to_ps2(const uint8_t *lmap_spr, size_t size, uint8_t **out, size_t *out_size, unsigned *filled, char *reason, size_t capacity);
+/* facility/cmbroot.arc: chara_magax2.spr -> FACILITY/GATTAI_BU01.SPR (Margaret's portrait); {velvet_01x2, velvet_arrowx2, chara_magax2, bonus_expx2, v_icon, c_main01x2}.spr + system/font/font0.fnt -> FACILITY/VELVET01.SPR (the PS2
+ * tables, every sprite the menu draws filled from the Golden sprite with the same words or shape or drawn with Golden's font; `filled` (optional) = rectangles and captions filled). */
+int p4_golden_gattai_to_ps2(const uint8_t *chara_maga, size_t size, uint8_t **out, size_t *out_size, char *reason, size_t capacity);
+int p4_golden_velvet_spr_to_ps2(const uint8_t *const sheets[6], const size_t sizes[6], const uint8_t *font, size_t font_size, uint8_t **out, size_t *out_size, unsigned *filled, char *reason, size_t capacity);
 #endif

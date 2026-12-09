@@ -17,6 +17,7 @@
  * that is 8 runs and 376 glyph nodes of the font manager's
  * 256 and 1024 (frFontInitManager(0x100, 0x100), 002713b0). */
 #include "p4pc/ui_overlay.h"
+#include "p4pc/dt.h"
 #include "p4pc/mod_resources.h"
 #include "p4pc/native_glyphs.h"
 #include "p4pc/gmem.h"
@@ -374,5 +375,5 @@ void p4_ui_overlay_draw(int context)
         if (item->kind == P4_UI_ITEM_TEXT) draw_text(i, item, queue, base, alpha);
         else draw_sprite(item, queue, alpha);
     }
-    if (shown[context] < P4_UI_FADE_UPDATES) ++shown[context];
+    if (shown[context] < P4_UI_FADE_UPDATES && p4_dt_ticks != 0) ++shown[context]; /* the fade counts ticks (delta-time mode) */
 }

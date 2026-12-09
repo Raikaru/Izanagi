@@ -1,5 +1,5 @@
 //! The test registrations of tools/luau/CMakeLists.txt (p4_luau_profile, one per p4_host_cxx_profiles model ""/64/64w
-//! when P4PC_LUAU): luau_sandbox, mod_randomizer_engine, mod_hardmode_lifecycle, mod_qol_descriptions and, when not cross-compiling or for 64w,
+//! when P4PC_LUAU): luau_sandbox, mod_randomizer_engine, mod_hardmode_lifecycle, mod_qol_descriptions, mod_qol_backlog and, when not cross-compiling or for 64w,
 //! luau_analysis, p4mod and p4mod_zip32, each with the model suffix; plus cmake/sources/410-luau-closure.cmake's build
 //! dependencies of the p4_x64 / p4_x64w aggregates on the Luau tools, p4mod and its fixtures, and the mod VM fixtures.
 //!
@@ -125,6 +125,7 @@ pub fn register(b: *std.Build, graph: *const core.Graph, all: *Step, options: Op
         tests.append(a, .{ .name = b.fmt("mod_randomizer_engine{s}", .{sfx}), .argv = dupe(a, &.{ .python, .{ .src = "tests/mod_randomizer_engine_test.py" }, .{ .lit = "--" }, .runner, .{ .target = script_runner } }), .labels = host, .timeout = 120, .env = &env_runner, .model = model }) catch @panic("OOM");
         tests.append(a, .{ .name = b.fmt("mod_hardmode_lifecycle{s}", .{sfx}), .argv = dupe(a, &.{ .python, .{ .src = "tests/mod_hardmode_lifecycle_test.py" }, .{ .lit = "--" }, .runner, .{ .target = script_runner } }), .labels = host, .timeout = 120, .env = &env_script, .model = model }) catch @panic("OOM");
         tests.append(a, .{ .name = b.fmt("mod_qol_descriptions{s}", .{sfx}), .argv = dupe(a, &.{ .python, .{ .src = "tests/mod_qol_descriptions_test.py" }, .{ .lit = "--" }, .runner, .{ .target = script_runner } }), .labels = host, .timeout = 120, .env = &env_script, .model = model }) catch @panic("OOM");
+        tests.append(a, .{ .name = b.fmt("mod_qol_backlog{s}", .{sfx}), .argv = dupe(a, &.{ .python, .{ .src = "tests/mod_qol_backlog_test.py" }, .{ .lit = "--" }, .runner, .{ .target = script_runner } }), .labels = host, .timeout = 120, .env = &env_script, .model = model }) catch @panic("OOM");
         if (!crosscompiling or model == .m64w) {
             tests.append(a, .{ .name = b.fmt("luau_analysis{s}", .{sfx}), .argv = dupe(a, &.{ .python, .{ .src = "tests/luau_check_test.py" }, .runner, .{ .target = check } }), .labels = host, .timeout = 30, .env = &env_script, .model = model, .wine_scaled = true }) catch @panic("OOM");
             // p4mod: python tests/p4mod_test.py ${emulator} $<TARGET_FILE:p4mod> --game-fixture $<TARGET_FILE:p4mod_game_fixture>

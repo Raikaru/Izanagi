@@ -18,6 +18,7 @@
 #include "../files/iso9660.h"
 #include "p4cfg.h"
 #include "p4pc/hostpath.h"
+#include "p4pc/prefpath.h"
 #include "p4pc/os.h"
 
 #define ELF_NAME "SLUS_217.82"
@@ -67,7 +68,7 @@ static void settings_path(char *out, size_t cap)
         return;
     }
     {
-        char *pref = SDL_GetPrefPath("p4pc", "Persona4");
+        char *pref = p4_pref_path("Persona4");
 
         snprintf(out, cap, "%sp4pc.ini", pref != NULL ? pref : "");
         SDL_free(pref);

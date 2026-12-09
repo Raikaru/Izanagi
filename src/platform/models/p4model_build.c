@@ -17,6 +17,7 @@
 #include "p4pc/gmem.h"
 #include "p4pc/guest.h"
 #include "p4pc/mod_models.h"
+#include "p4pc/mod_effects.h"
 #include "../files/vfs.h"
 #include "p4model.h"
 
@@ -162,30 +163,39 @@ int p4_model_disc_key(const char *path, char *out, size_t capacity)
     return 0;
 }
 
-const P4ModelOverride *p4_model_override_for_model(const void *model)
+int p4_model_file_key(const void *model, char *key, size_t capacity)
 {
-    if (!p4_model_overrides_active() || !model) return NULL;
+    if (!model || capacity < 600) return -1;
     const uint8_t *aux = ptr_at(model, MODEL_AUXILIARY);
-    if (!aux) return NULL;
+    if (!aux) return -1;
     const uint8_t *file = ptr_at(aux, AUX_FILE);
-    if (!file) return NULL; /* created from memory: no disc key */
+    if (!file) return -1; /* created from memory: no disc key */
     char path[257];
     memcpy(path, file + HCDVD_PATH, 256);
     path[256] = 0;
-    char key[600];
-    if (p4_model_disc_key(path, key, 512)) return NULL;
+    if (p4_model_disc_key(path, key, 512)) return -1;
     int32_t archived;
     memcpy(&archived, aux + AUX_ARCHIVED, sizeof archived);
     if (archived) {
         /* A pack's entry 0 is the RMD: its 252-byte name sits 256 bytes before the payload. */
         const uint8_t *data = ptr_at(aux, AUX_DATA);
-        if (!data) return NULL;
+        if (!data) return -1;
         char member[253];
         memcpy(member, data - 256, 252);
         member[252] = 0;
         size_t used = strlen(key);
-        snprintf(key + used, sizeof key - used, "#%s", member);
+        snprintf(key + used, capacity - used, "#%s", member);
     }
+    return 0;
+}
+
+const P4ModelOverride *p4_model_override_for_model(const void *model)
+{
+    char key[600];
+    if (!p4_model_overrides_active() || p4_model_file_key(model, key, sizeof key)) return NULL;
+    /* The loader asks once, as it starts to read this model's file and before any chunk: a [resource-effect]
+     * declaration for the file joins the model's effect list here (mod_effects_boot.c). */
+    p4_model_effect_attach(model, key);
     return p4_model_override_find(key);
 }
 

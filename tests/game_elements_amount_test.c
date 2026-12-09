@@ -187,6 +187,13 @@ static unsigned persona_reads;
 static u16 datPersonaGetRecordId(u16 party) { assert(party == source_unit->id); ++persona_reads; return 0x2a; }
 static u8 datPersonaGetLevelByPcId(u16 party) { assert(party == source_unit->id); ++persona_reads; return 31; }
 uint32_t p4_side_ailment_native_leaf(void *unit) { (void)unit; return 0; }
+/* Golden's difficulty: the override asks for the factor of a hit; the pure tables have their own test (golden_difficulty_test.c). */
+static float test_taken = 1.0f, test_given = 1.0f;
+int p4_golden_difficulty_active(void) { return test_game_mode == P4_GAME_MODE_GOLDEN; }
+void p4_golden_difficulty_trace_hit(int enemy_source, int32_t base, float attack, float defense, float status, float passive, int32_t work, int32_t damage)
+{ (void)enemy_source; (void)base; (void)attack; (void)defense; (void)status; (void)passive; (void)work; (void)damage; }
+float p4_golden_difficulty_native_damage(int enemy_source)
+{ return test_game_mode == P4_GAME_MODE_GOLDEN ? (enemy_source ? test_taken : test_given) : 1.0f; }
 #include "../overrides/00235520.c"
 
 typedef struct Receipt {
@@ -732,6 +739,71 @@ static s32 golden_expected(int magic, int flag2, int enemy_source)
     if (value <= 0.0f) value = 1.0f;
     return (s32)(affinity * (value * 1.8f));
 }
+/* The tail of the amount equation in both modes, written out again from P4G.exe FUN_00493180 (Golden) and the PS2 body: attack = factor * buff, the hit-kind-2 constant, the
+ * status chain, the cap, the RNG variance. The harness: no buff, no guard, no element boost, the equation's own result as the base. */
+static s32 tail_expected(s32 base, int golden, int enemy_source, u16 hit_kind, u32 source_bad, u32 target_bad)
+{
+    f32 attack = 1.0f, defense = 1.0f, status = 1.0f, passive = 1.0f;
+    s32 work, damage;
+    if (golden) attack = (enemy_source ? test_taken : test_given) * attack;
+    if (hit_kind == 2) attack *= golden ? 1.2f : enemy_source ? fGpffff80bc : fGpffff82c8;
+    if (target_bad & 0x100000) status *= golden ? 1.2f : 1.25f;
+    if (source_bad & 0x20) status *= golden ? 0.7f : 0.5f;          /* the harness skill is physical */
+    if (source_bad & 2) status *= 2.0f;
+    if (target_bad & 0x40) status *= golden ? 1.2f : 1.5f; else if (target_bad & 2) status *= 2.0f;
+    work = (s32)(passive * (status * (defense * ((f32)base * attack))));
+    if (work > (golden ? 99999 : 31000)) work = golden ? 99999 : 31000; else if (work <= 0) work = 1;
+    rng_state = rng_state * 1664525u + 1013904223u;
+    damage = (s32)((u32)(work * (rng_state % 11U + 95U)) / 100U);
+    return -(damage <= 0 ? 1 : damage);
+}
+static void golden_tail(void)
+{
+    static const f32 factors[] = {1.0f, 1.6f, 0.5f, 2.0f, 0.8f};
+    static const u32 target_bads[] = {0, 0x100000, 0x40, 0x100000 | 0x40, 2, 0x100000 | 2}, source_bads[] = {0, 0x20, 2, 0x22};
+    DatSkillEntry *row = (DatSkillEntry *)(iGpffffb3b8 + 10 * 40);
+    const DatSkillEntry saved = *row;
+    unsigned cases = 0, golden_differs = 0;
+    row->effectKind = 1; row->damageClass = 1; row->power = 120;
+    traits = 0; legacy_leaf = 0; actual_leaf = UINT32_MAX; actual_family = 0;
+    actual_flags = P4_ELEMENT_PHYSICAL | P4_ELEMENT_OFFENSIVE | P4_ELEMENT_AFFINITY;
+    for (unsigned mode = 0; mode < 2; ++mode) {
+        test_game_mode = mode ? P4_GAME_MODE_GOLDEN : P4_GAME_MODE_PS2;
+        for (unsigned enemy_source = 0; enemy_source < 2; ++enemy_source) {
+            for (unsigned fi = 0; fi < sizeof factors / sizeof factors[0]; ++fi) {
+                for (u16 hit_kind = 1; hit_kind <= 2; ++hit_kind) {
+                    for (unsigned t = 0; t < sizeof target_bads / sizeof target_bads[0]; ++t) {
+                        for (unsigned b = 0; b < sizeof source_bads / sizeof source_bads[0]; ++b) {
+                            s32 base, got, want, other;
+                            initial_source.flags = enemy_source ? 4 : 0; initial_target.flags = enemy_source ? 0 : 4;
+                            initial_source.bad = source_bads[b]; initial_target.bad = target_bads[t];
+                            test_taken = test_given = factors[fi];
+                            reset(10, 1);
+                            base = datScriptRunCalc(1, (u16 *)source_unit, (u16 *)target_unit, 10, 1);
+                            reset(10, 1);
+                            got = datCalcSkillAmount(10, (u8 *)source_unit, (u8 *)target_unit, 1, 1, hit_kind, 0, 1);
+                            reset(10, 1);
+                            want = tail_expected(base < 1 ? 1 : base, (int)mode, (int)enemy_source, hit_kind, source_bads[b], target_bads[t]);
+                            assert(got == want);
+                            /* the other mode differs only where the constants differ */
+                            test_game_mode = mode ? P4_GAME_MODE_PS2 : P4_GAME_MODE_GOLDEN;
+                            reset(10, 1);
+                            other = datCalcSkillAmount(10, (u8 *)source_unit, (u8 *)target_unit, 1, 1, hit_kind, 0, 1);
+                            test_game_mode = mode ? P4_GAME_MODE_GOLDEN : P4_GAME_MODE_PS2;
+                            golden_differs += other != got;
+                            ++cases;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert(cases == 2u * 2u * 5u * 2u * 6u * 4u && golden_differs > 0);
+    /* a factor of 1.0 with no status and hit kind 1 is the PS2 body's number in Golden mode too (the equation base aside: same equation inputs, so only the tail could differ) */
+    test_taken = test_given = 1.0f; initial_source.bad = initial_target.bad = 0;
+    *row = saved; traits = 0;
+    initial_source.flags = 0; initial_target.flags = 0; test_game_mode = P4_GAME_MODE_PS2;
+}
 static void golden_formulas(void)
 {
     u8 *flags = iGpffffb3b8 + 10 * 40;
@@ -795,6 +867,7 @@ int main(int argc, char **argv)
     legacy_leaf = actual_leaf = actual_family = 6;
     row->effectKind = 1; row->damageClass = 2; formulas();
     golden_formulas();
+    golden_tail();
     reset(10, 1);
     P4GameActionFrame frame = action_frame(10, P4_ACTION_COMPONENT_DAMAGE, 0);
     P4GameAffinityQuery neutral = {P4_AFFINITY_QUERY_PROVIDED, 100};

@@ -39,6 +39,11 @@ int p4_model_viewer_dump(void *clump);
  * (the VFS's own rule; needs the mounted VFS). 0, or -1. */
 int p4_model_disc_key(const char *game_path, char *out, size_t capacity);
 
+/* The canonical disc key of the file a loaded model object was read from ("DATA/MODEL/WEAPON/WP001.RMD", a pack
+ * member "BTL/MODEL_BTL/PACK/EM00A.PAC#em00A.RMD"): into `key` (at least 600 bytes). 0, or -1 for a model made
+ * from memory. Game thread only. */
+int p4_model_file_key(const void *model, char *key, size_t capacity);
+
 /* Model loader seam (src/platform/models/p4model_build.c). `model` is the game's model object whose
  * auxiliary block has just read its clump. Returns the override for that model's file, or NULL. */
 const P4ModelOverride *p4_model_override_for_model(const void *model);

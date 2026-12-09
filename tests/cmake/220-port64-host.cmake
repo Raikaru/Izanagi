@@ -121,7 +121,7 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
   if(TARGET p4pc64)
     p4_gate_renderer(widescreen_battle_16_9_nvidia64 gateRenderer)
     add_test(NAME widescreen_battle_16_9_nvidia64 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/battle_mad.sh"
-      $<TARGET_FILE:p4pc64> 532 port-wide-battle-16-9-${nvidiaFrame}-uv-sf-tv-tf-gw-pp2-eb-zf 0 0.1
+      $<TARGET_FILE:p4pc64> 532 port-wide-battle-16-9-${nvidiaFrame}-uv-sf-tv-tf-gw-pp2-eb-zf-pk 0 0.1
       "cross@360:2/150,start@500:2/300" P4PC_ASPECT=16:9
       "P4PC_GATE_RENDERER=${gateRenderer}"
       P4PC_VIRTUAL_CLOCK=1 P4PC_CAPTURE_STATE=battle-menu,40,1,4000)
@@ -259,12 +259,12 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
     # The TV world's frame feedback is blended the way the GS does (exact GS blend, renderer_port.md): the four feedback frames and the 16:9 battle menu moved 0.28 to 2.68 percent, closer to retail; -eb.
     set(frameTest scene_port_fog_battle_${portFrameBackend}64)
     add_test(NAME ${frameTest} COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/battle_mad.sh"
-      $<TARGET_FILE:p4pc64> 532 port-scene-fog-battle-${portFrameRef}-uv-sf-cp-eb-zf 1700 0.05
+      $<TARGET_FILE:p4pc64> 532 port-scene-fog-battle-${portFrameRef}-uv-sf-cp-eb-zf-pk 1700 0.05
       "cross@360:2/150,start@500:2/300")
     p4_port_frame_properties(${frameTest} 300)
     set(frameTest scene_port_tv_entrance_${portFrameBackend}64)
     add_test(NAME ${frameTest} COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/systems_gate.sh"
-      $<TARGET_FILE:p4pc64> entrance 0.05 port-scene-tv-entrance-${portFrameRef}-uv-sf-ft-ia-fr-eb-zf)
+      $<TARGET_FILE:p4pc64> entrance 0.05 port-scene-tv-entrance-${portFrameRef}-uv-sf-ft-ia-fr-eb-zf-pk)
     p4_port_frame_properties(${frameTest} 1200)
     include("${CMAKE_CURRENT_LIST_DIR}/private/scene-event-calls-private.cmake" OPTIONAL)
   endif()

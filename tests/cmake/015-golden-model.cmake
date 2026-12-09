@@ -39,6 +39,7 @@ set_tests_properties(golden_model_ps2 PROPERTIES TIMEOUT 30 ENVIRONMENT "P4PC_MO
 
 add_executable(golden_model_game_test golden_model_game_test.c
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_model_game.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_lmap.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_field_objects.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_resource_selectors.c"
   ${P4_GUEST_TEST_SRC})

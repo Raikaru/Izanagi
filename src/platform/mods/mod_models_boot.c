@@ -5,6 +5,7 @@
  * package wins a shared key or target. Early CPU preparation cooks (or loads the cached cook of)
  * each glTF; the runtime phase freezes the override table the model loader consults. */
 #include "p4pc/mod_models.h"
+#include "p4pc/mod_effects.h"
 #include "p4pc/mod_setting_gate.h"
 #include "p4pc/vfs_source.h"
 #include "p4pc/hostpath.h"
@@ -62,9 +63,10 @@ static int key_compare(const char *a, const char *b)
     }
 }
 
+/* The model loader's one gate (overrides/0047b0c0.c): a glTF override or a [resource-effect] declaration exists. */
 int p4_model_overrides_active(void)
 {
-    return table_active;
+    return table_active || p4_model_effects_active();
 }
 
 const P4ModelOverride *p4_model_override_find(const char *key)

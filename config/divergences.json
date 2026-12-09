@@ -65,20 +65,6 @@
       "status": "accepted"
     },
     {
-      "id": "DIV-VIDEO-DYNRES",
-      "area": "video",
-      "title": "Dynamic resolution",
-      "ps2": "Fixed 640x448 target.",
-      "port": "Optional: with scale:2..8 the render scale moves between 1 and N (steps of 1/8) to keep GPU time per frame under a budget, measured by GPU timestamps on the render thread.",
-      "switches": ["video.dynamic", "P4PC_DYNRES", "P4PC_DYNRES_MS"],
-      "default": "off",
-      "game_state": false,
-      "shows": "Picture sharpness changes with scene cost.",
-      "code": ["src/render/p4gl_dynres.h", "src/render/p4gl_context.c"],
-      "docs": ["docs/platform/video_presentation.md#dynamic-resolution"],
-      "status": "accepted"
-    },
-    {
       "id": "DIV-VIDEO-WINDOW",
       "area": "video",
       "title": "Window, fullscreen, picture fit and presentation path",
@@ -140,11 +126,11 @@
       "area": "render",
       "title": "Rain haze: the GS's per-layer blend floor",
       "ps2": "The GS computes a fragment's alpha as an integer ((texel alpha * vertex alpha) >> 7) and blends each layer into the 8-bit frame as Cd = Cd + ((Cs - Cd) * As >> 7), flooring every layer. The field rain's haze is about twenty screen-sized PTank sprites of fragment alpha 2 to 4 of 128, about seven of them over any pixel.",
-      "port": "Im3D and PTank draws take the GS's fog stage and the integer fragment alpha (p4gl_im3d.c), which removed most of the rain's brightening (the port was 10 to 12 percent brighter than retail in rain, mean absolute difference 8 to 12 of 255 over the picture; now 5 to 8, the clear-weather floor is 2.5). The Im2D ADD/SUB draws are exact (zero-fetch, the exact GS equation; scene_rain 2.35 to 1.93 percent against retail on the 4080), but the rain's Im3D/PTank draws (ALPHA_1 0x44) blend with the GL fixed-function blend on the 8-bit target, which rounds once per layer instead of flooring it, so a stack of faint layers still ends about 4 percent brighter than retail.",
-      "switches": [],
-      "default": "always (rain weather only)",
+      "port": "Im3D and PTank draws take the GS's fog stage and the integer fragment alpha (p4gl_im3d.c). The PTank draws (ALPHA_1 0x44) then blend as the GS does, layer by layer: on a desktop context the fragment shader reads the destination from a copy of the pixels the draw covers (the draw is split into layers of quads that overlap no earlier quad of their layer, one copy per layer), on an ES context with GL_EXT_shader_framebuffer_fetch from the frame buffer, and writes Cd + ((Cs - Cd) * As >> 7) exactly. On a phone-class context (ES with the fetch extension and a colour output that rounds to nearest, as its blend does) the same result comes from the GL blend itself: the GL blend rounds a layer where the GS floors it, and rounding the real sum less half a step is the floor, so the shader lowers the source colour by 64 / As steps (As the 0..128 fragment alpha, for As 1 to 16) and no destination is read. That form is exact while the lowered colour stays above zero (a haze colour darker than 64 / As steps rounds as the plain blend does). Against the exact form on an Adreno 650, 99.7 percent of the pixels of the shopping-district rain frame and 94 percent of the flood frame are identical and the rest one level off, and both score the same against the retail frame (shopping 2.128 / 2.128 percent, flood 1.933 / 1.941; the GL blend 2.778 / 2.509). Cost on a Galaxy S20+ in ms per flip (GL blend / exact with the fetch / bias form): the rain scene 5.27 / 5.87 / 5.25, the field-68 corridor 13.36 / 18.82 / 13.91. The bias form would be one level off per layer on a context whose blend does not round to nearest: the colour-output probe keeps such contexts (llvmpipe floors both) on the exact form, and no GPU whose output rounds but whose blend does not has been seen. Before this the blend rounded once per layer, so a stack of faint layers ended about 4 percent brighter than retail and, where one more layer overlapped, left columns in the rain (public issue 34).",
+      "switches": ["P4PC_GS_BLEND_PTANK", "P4PC_PTANK_BIAS", "P4PC_PTANK_EXACT"],
+      "default": "always (rain and fog weather; the bias form on phone-class contexts, the exact form elsewhere)",
       "game_state": false,
-      "shows": "Rain days are a little brighter than on a PS2, evenly over the 3D picture (the retail rain tone gate, scenes weather-*-w1 of the retail corpus, holds its size); clear and cloudy days are unaffected.",
+      "shows": "The rain's haze is as bright as the PS2's, evenly over the 3D picture and without columns where one more layer overlaps; the rain tone gates (scenes weather-*-w1 of the retail corpus) hold the size; clear and cloudy days are unaffected.",
       "code": [
         "src/render/p4gl_im3d.c",
         "src/render/p4gl_atomic.c"
@@ -152,8 +138,28 @@
       "docs": [
         "docs/renderer_port.md"
       ],
+      "status": "accepted"
+    },
+    {
+      "id": "DIV-RENDER-ZF-ANDROID",
+      "area": "render",
+      "title": "Android draws ADD/SUB (ALPHA_1 0x48 / 0x42 / 0x68 / 0x62) Im2D layers with the GL blend",
+      "ps2": "The GS adds or subtracts a layer as Cd + ((Cs * As) >> 7), floored in whole 8-bit steps.",
+      "port": "On Windows, Linux and macOS the Im2D ADD/SUB draws compute that product in the fragment shader and add it with GL_ONE, GL_ONE (zero-fetch exact blend, bit-exact over all 8-bit inputs when the GPU rounds the shader's output to nearest before the blend). On Android the same draws use the GL blend (ADD with the source alpha) of v0.1.5.3, because v0.1.6 drew a faint grid of rectangular tiles in the Persona birth background and in some battle effects on an Adreno 619 (public issue 38) and no phone GPU but the Adreno 650 of the lab phone has been checked (it draws the exact blend as the GL blend to within 2 levels and no tiles). P4PC_GS_BLEND_IM2D_ZF=1 turns the exact blend on again on a phone for a test.",
+      "switches": [
+        "P4PC_GS_BLEND_IM2D_ZF"
+      ],
+      "default": "Android: off; other platforms: on",
+      "game_state": false,
+      "shows": "On a phone the additive and subtractive layers (title and Velvet Room glows, fades, Persona birth background, battle effects) differ from the PS2 by up to a level or two per layer, as in v0.1.5.3.",
+      "code": [
+        "src/render/p4gl_im2d.c"
+      ],
+      "docs": [
+        "docs/renderer_port.md"
+      ],
       "status": "to-check",
-      "open": "The exact blend of the rain's Im3D/PTank draws exists (P4PC_GS_BLEND_IM3D=1: framebuffer fetch where there is one, a destination copy per overlap-free level otherwise) and is CLOSER to retail on real hardware: scene_rain on the RTX 4080 (copy path) 1.93 to 1.61 percent (2.35 before the Im2D zero-fetch ADD/SUB), the Adreno 650 weather frames against their retail frame 3.313 to 2.649 (shopping) and 3.078 to 2.459 (flood), 2.127 / 1.933 with the Im2D ADD/SUB too. The earlier llvmpipe result that made it look worse (1.900 to 1.942) was llvmpipe flooring the colour output instead of rounding. It is off by default for its cost on the phone: the S20+ field-68 corridor 13.3 ms to 20.2 (fetch) / 27.9 (copy), the rain scene +30 percent. To decide: a cheaper exact form for the faint PTank layers (the fragment alpha is 2 to 4 of 128: a layer changes a pixel only when Cs - Cd is large enough, so a screen-sized prepass could skip the layers that cannot change it), or enabling it where the GPU has headroom (desktop)."
+      "open": "Find what the Adreno 619 (Snapdragon 695) does differently (output conversion of the shader's 8-bit step, framebuffer compression, precision) and re-enable the exact ADD/SUB per GPU where it is proven."
     },
     {
       "id": "DIV-RENDER-TITLE-COVER-WIDE",
@@ -294,7 +300,7 @@
       "title": "Keyboard and gamepad mapping, extra dead zone",
       "ps2": "A DualShock 2 through libpad.",
       "port": "Keyboard keys and SDL gamepad buttons map to the PS2 buttons through input.kb.* and input.pad.*; L2/R2 can be analog triggers; an optional extra stick dead zone is applied on top of the game's own.",
-      "switches": ["input.deadzone", "input.kb.*", "input.pad.*", "P4PC_STICK_DEADZONE"],
+      "switches": ["input.deadzone", "input.axis_scale", "input.kb.*", "input.pad.*", "P4PC_STICK_DEADZONE", "P4PC_AXIS_SCALE"],
       "default": "default key/button table in the player template; dead zone 0",
       "game_state": false,
       "shows": "Input feels different with a dead zone; the game sees the same libpad packets.",
@@ -461,6 +467,21 @@
       "status": "accepted"
     },
     {
+      "id": "DIV-MOD-FES-WEAPONS",
+      "area": "mods",
+      "title": "Bundled mod: FES Weapons",
+      "ps2": "No retail weapon has an attack element, and no weapon has an aura.",
+      "port": "Four weapons get an attack element, the matching Boost and a lower hit rate (Persona 3 FES's elemental weapons), and each elemental weapon shows its element (flames, frost, sparks, wind). Off by default.",
+      "switches": ["mod:p4pc.fes-weapons"],
+      "mod": "p4pc.fes-weapons",
+      "default": "off",
+      "game_state": true,
+      "shows": "Fire, Ice, Electric and Wind weapon attacks, and an effect on each elemental weapon.",
+      "code": ["mods/p4pc.fes-weapons/mod.ini"],
+      "docs": ["docs/modding/models.md"],
+      "status": "accepted"
+    },
+    {
       "id": "DIV-MOD-PRACTICE",
       "area": "mods",
       "title": "Bundled mod: Practice tools",
@@ -488,6 +509,21 @@
       "shows": "Longer descriptions and extra menu options.",
       "code": ["mods/p4pc.qol/main.luau"],
       "docs": ["docs/modding/README.md"],
+      "status": "accepted"
+    },
+    {
+      "id": "DIV-MOD-QOL-CAMERA-WALL-TURN",
+      "area": "mods",
+      "title": "QoL WALL TURN: the field camera at a wall pushes in without turning",
+      "ps2": "When the free field camera is pressed against a wall while the player walks (usually after an L1/R1 45-degree turn) the game pushes it in closer and also turns it toward the wall's direction, about 3 degrees of yaw per 30 Hz update, a little less as it nears parallel, and holds its distance recovery while it turns.",
+      "port": "With the bundled QoL mod's WALL TURN set to Push in only (switch camera_wall_turn, default Retail), the camera's wall turn is cancelled: the turn setter FldCameraSetDistance is called with a zero angle and the yaw the game still owes is cleared. The push-in distance, the wall collision (the camera stays out of the walls) and the player's own turns (L1/R1, right stick) are the game's.",
+      "switches": ["mod:p4pc.qol", "camera_wall_turn"],
+      "mod": "p4pc.qol",
+      "default": "Retail (the PS2 behaviour)",
+      "game_state": false,
+      "shows": "At a wall the camera moves closer and stays at the angle the player gave it; it no longer swings round to run parallel to the wall. A held direction is relative to the camera, so the path it walks differs from the PS2's while this is on.",
+      "code": ["mods/p4pc.qol/main.luau", "mods/p4pc.qol/mod.ini"],
+      "docs": ["docs/platform/delta_time.md"],
       "status": "accepted"
     },
     {
@@ -560,6 +596,20 @@
       "code": ["src/render/p4gl_camera.c", "src/render/p4gl_gl.c"],
       "docs": ["docs/platform/video_presentation.md"],
       "status": "accepted"
+    },
+    {
+      "id": "DIV-RENDER-WIDE-WALL-PATCH",
+      "area": "video",
+      "title": "Widescreen near-plane patches: a shade is cut where its wall is cut",
+      "ps2": "The 4:3 camera of a room that stands almost against a wall never sees where the near plane (100 units) cuts the surfaces on that wall. Two surfaces a few units apart (the Dojima living room's dark curtain and the translucent shade 2.4 units in front of it) are cut at the same depth but at different places of a wider picture.",
+      "port": "At a wider aspect (a widened camera only) a table (field, room, vertex and triangle counts, world position of one atomic) gives that atomic its own near-plane cut, a fraction of the camera's: the living room's shade (field 7 room 2) is cut at 0.9325 of the near plane, where the curtain behind it is cut, so the shade covers exactly what the curtain covers. The room's widened camera takes the smallest fraction as its own near plane (so the graphics API does not cut the shade earlier); every other draw is still cut at the retail near plane. 4:3 and rooms without an entry are untouched.",
+      "switches": ["P4PC_WIDE_WALL_PATCH"],
+      "default": "on at a wider aspect than 4:3 in the listed rooms; no effect at 4:3",
+      "game_state": false,
+      "shows": "No lighter bluish strip along the left edge of the Dojima living room at 16:9 and wider (public issue 29): the curtain is shaded all the way to the edge.",
+      "code": ["src/render/p4gl_atomic.c", "src/render/p4gl_camera.c"],
+      "docs": ["docs/platform/video_presentation.md"],
+      "status": "accepted"
     }
   ],
   "settings": {
@@ -575,12 +625,12 @@
     "video.aspect": {"divergence": "DIV-VIDEO-ASPECT"},
     "video.cutscene_fov": {"divergence": "DIV-VIDEO-ASPECT"},
     "video.movie_fit": {"divergence": "DIV-VIDEO-MOVIE-FIT"},
-    "video.dynamic": {"divergence": "DIV-VIDEO-DYNRES"},
     "video.feedback": {"divergence": "DIV-VIDEO-RESOLUTION"},
     "video.hud_filter": {"divergence": "DIV-VIDEO-HUD-FILTER"},
     "audio.volume": {"divergence": "DIV-AUDIO-VOLUME"},
     "audio.latency": {"divergence": "DIV-AUDIO-LATENCY"},
     "input.deadzone": {"divergence": "DIV-INPUT-MAPPING"},
+    "input.axis_scale": {"divergence": "DIV-INPUT-MAPPING"},
     "input.kb.*": {"divergence": "DIV-INPUT-MAPPING"},
     "input.pad.*": {"divergence": "DIV-INPUT-MAPPING"},
     "input.touch_*": {"divergence": "DIV-INPUT-TOUCH"},
@@ -594,6 +644,7 @@
     "movie.gpuscale": {"none": "Android speed path: the GPU scales a Golden movie picture to its raster instead of libswscale, bounded against it by movie_scale_gles"},
     "movie.gpu": {"none": "switches the whole GPU movie path off (movie.hwdecode and movie.gpuscale), for diagnosis; no PS2 behaviour behind it"},
     "lockstep.*": {"none": "developer tooling for retail comparison; a player run never records"},
-    "updates.check": {"none": "a notice in the settings that a newer release exists (one request to GitHub at most once a day); it never touches the game's behaviour"}
+    "updates.check": {"none": "a notice in the settings that a newer release exists (one request to GitHub at most once a day); it never touches the game's behaviour"},
+    "retroachievements.*": {"none": "reports achievements of RetroAchievements' own PS2 set in Casual mode by reading the game's memory after each update; it never writes game state, and it is refused with mods, packs, Golden and in every test run (docs/platform/retroachievements.md)"}
   }
 }

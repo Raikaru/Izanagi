@@ -46,6 +46,8 @@ int p4_os_restart_init(int argc, char **argv) { (void)argc; (void)argv; return 0
 __attribute__((weak)) void p4_os_crash_build_set(const char *id) { (void)id; } /* the 64-bit and Windows mirrors link the real os file, which defines it */
 const char *p4_build_id(void) { return "test"; }
 int p4save_import_cli(int argc, char **argv) { (void)argc; (void)argv; return -1; }
+int p4ra_login_cli(int argc, char **argv) { (void)argc; (void)argv; return -1; }
+void p4ra_init(const char *iso_path) { (void)iso_path; }
 int p4_battle_sim_cli(int argc, char **argv, const char **path) { (void)argc; (void)argv; (void)path; return 0; }
 int p4_battle_sim_mod_cohort(void) { return 0; }
 P4GameMode p4_game_mode(void) { return mode; }
@@ -115,6 +117,7 @@ void p4_package_boot_admission_complete(void) { }
 int p4_content_init(void) { return 0; }
 int p4_content_finish(void) { return 0; }
 void p4save_import_settings_init(void) { }
+void p4_golden_difficulty_settings_init(void) { }
 void p4support_init(void) { }
 void p4pc_start(int argc, char **argv) { (void)argc; (void)argv; ++started; }
 static int run(void) { char *args[] = {"test", "synthetic.elf", NULL}; return p4pc_loader_test_entry(2, args); }

@@ -17,6 +17,7 @@
 #include "../src/platform/diag/p4update.h"
 #include "p4pc/hostpath.h"
 #include "p4pc/os.h"
+#include "p4pc/prefpath.h"
 
 static int failures;
 
@@ -292,6 +293,20 @@ int main(void)
     CHECK(p4update_enabled() == 0);
     p4_os_setenv("P4PC_UPDATE_CHECK", "", 1);
     use_settings("");
+
+    /* under RecompLauncher (RECOMPLAUNCHER=1) nothing connects: the check is off whatever the setting says, and Check now starts nothing */
+    p4_os_setenv("RECOMPLAUNCHER", "1", 1);
+    CHECK(p4update_managed() == 1 && p4update_enabled() == 0);
+    dir_for("run_managed", dir, sizeof dir);
+    fetch_calls = 0;
+    fake_now += 86400 * 3;
+    p4update_init(dir, "v0.1.5");
+    CHECK(p4update_wait(2000) == 1 && fetch_calls == 0);
+    CHECK(p4update_check_now() == -1 && fetch_calls == 0);
+    p4update_get(&info);
+    CHECK(!info.enabled && !info.checking && info.state == P4UPDATE_UNKNOWN);
+    p4_os_setenv("RECOMPLAUNCHER", "", 1);
+    CHECK(p4update_managed() == 0 && p4update_enabled() == 1);
 
     /* a cancel: the request ends at once, writes nothing, and the next start asks again */
     dir_for("run6", dir, sizeof dir);

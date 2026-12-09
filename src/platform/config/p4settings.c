@@ -504,6 +504,10 @@ int p4_settings_entry_available(int index)
     if ((flags & (P4_SETTINGS_DESKTOP | P4_SETTINGS_MOBILE)) == P4_SETTINGS_MOBILE)
         return 0;
 #endif
+    if (index >= BUILTINS) {
+        const P4SettingsEntry *entry = &extensions[index - BUILTINS];
+        if (entry->available && !entry->available(entry->userdata)) return 0;
+    }
     return !(flags & P4_SETTINGS_TOUCH) || p4_settings_touch_active();
 }
 int p4_settings_entry(int i, char *label, size_t labelCap, char *value, size_t valueCap)

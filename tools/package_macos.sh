@@ -113,6 +113,8 @@ elsha=$(sed -n "s/^  $electron_arch) ELECTRON_SHA=\([0-9a-f]*\) ;;\$/\1/p" "$roo
 sub() { sed "s|@BUILDLINE@|commit $sha|g; s|@VERSION@|$version|g; s|@SHA@|$version|g; s|@ARCH@|$arch|g; s|@MACHINE@|$machine|g; s|@MACOS_MIN@|$macos_min|g; s|@FFMPEG_VER@|$ffver|g; s|@FFMPEG_SHA@|$ffsha|g; s|@SDL_VER@|$sdlver|g; s|@ELECTRON_VER@|$elver|g; s|@ELECTRON_ARCH@|$electron_arch|g; s|@ELECTRON_SHA@|$elsha|g"; }
 sub < "$root/packaging/README_macos.txt" | awk '$0 != "@UNLANDED@"' > "$stage/$name/README.txt"
 sub < "$root/packaging/NOTICES_macos.txt" > "$stage/$name/THIRD_PARTY_NOTICES.txt"
+# RecompLauncher reads this file from the top of the package (the AppImage root on Linux): Easy Setup, settings and the verified-dump badge. Keep it in every package.
+cp "$root/recomplauncher.json" "$stage/$name/recomplauncher.json"
 if grep -n '@[A-Z_]*@' "$stage/$name/README.txt" "$stage/$name/THIRD_PARTY_NOTICES.txt"; then
   echo "package_macos: a placeholder was left in the text" >&2; exit 1
 fi

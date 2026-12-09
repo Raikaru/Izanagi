@@ -63,6 +63,8 @@ sdlver=$(sed -n 's/^SDL_VER=//p' "$root/ci/win32/build_deps.sh")
 sub() { sed "s|@BUILDLINE@|commit $sha|g; s|@VERSION@|$version|g; s|@SHA@|$version|g; s|@ARCH@|$arch|g; s|@EXE@|$exe|g; s|@FFMPEG_VER@|$ffver|g; s|@FFMPEG_SHA@|$ffsha|g; s|@SDL_VER@|$sdlver|g; s|@APPDATA@|%APPDATA%\\\\p4pc\\\\Persona4\\\\|g"; }
 sub < "$root/packaging/README_win.txt" | awk '$0 !~ /^@[A-Z_]+@$/' | sed 's/$/\r/' > "$stage/$name/README.txt"
 sub < "$root/packaging/NOTICES_win.txt" | sed 's/$/\r/' > "$stage/$name/THIRD_PARTY_NOTICES.txt"
+# RecompLauncher reads this file from the top of the package (the AppImage root on Linux): Easy Setup, settings and the verified-dump badge. Keep it in every package.
+cp "$root/recomplauncher.json" "$stage/$name/recomplauncher.json"
 cp "$root/LICENSE" "$stage/$name/licenses/p4pc-MIT.txt"
 cp "$root/NOTICE" "$stage/$name/licenses/NOTICE.txt"
 cp "$root"/third_party/licenses/*.txt "$stage/$name/licenses/"

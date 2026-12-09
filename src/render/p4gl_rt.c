@@ -175,7 +175,7 @@ enum {
 #define X(n, p, c, wl, u) OP_##n,
     RT_SCALAR(X)
 #undef X
-    OP_TEXIMAGE, OP_TEXSUBIMAGE, OP_BUFFERDATA, OP_UNIFORMV, OP_DELETE, OP_REFILL, OP_SWAP, OP_SWAPINT, OP_RPC, OP_PIXELSTORE, OP_BINDFRAMEBUFFER, OP_REBIND, OP_TARGETCHECK
+    OP_TEXIMAGE, OP_TEXSUBIMAGE, OP_BUFFERDATA, OP_UNIFORMV, OP_DELETE, OP_REFILL, OP_SWAP, OP_SWAPINT, OP_RPC, OP_PIXELSTORE, OP_BINDFRAMEBUFFER, OP_REBIND
 };
 
 /* Calls that wait for the render thread. The caller's stack holds the arguments and the result. */
@@ -230,10 +230,6 @@ static struct {
     unsigned long long mergedCalls, mergedRuns; /* driver calls the merging saved, runs merged, since the last statistics line */
     int runDirty, runCause;
     unsigned long long dumpAt;
-    /* the answer of the newest OP_TARGETCHECK (p4gl_rt_target_check_queue): the render thread stores it, the game thread polls it */
-    volatile int targetCheckDone;
-    volatile unsigned targetCheckStatus, targetCheckError;
-    unsigned targetCheckQueued;
 } S;
 
 static const char *const kOpName[] = {
@@ -241,7 +237,7 @@ static const char *const kOpName[] = {
 #define X(n, p, c, wl, u) #n,
     RT_SCALAR(X)
 #undef X
-    "TexImage", "TexSubImage", "BufferData", "UniformV", "Delete", "Refill", "Swap", "SwapInt", "Rpc", "PixelStore", "BindFramebuffer", "Rebind", "TargetCheck"
+    "TexImage", "TexSubImage", "BufferData", "UniformV", "Delete", "Refill", "Swap", "SwapInt", "Rpc", "PixelStore", "BindFramebuffer", "Rebind"
 };
 
 void p4gl_rt_set_default(int on) { S.defaultOn = on != 0; }
@@ -911,34 +907,6 @@ void p4gl_rt_uniform_locations(GLuint program, GLsizei n, const GLchar *const *n
     }
 }
 
-/* Asks the render thread, in order with the commands before it and without waiting, for the framebuffer status of the bound framebuffer and the GL error
- * flag; p4gl_rt_target_check_poll returns the answer once it is in. The check of a render target that was resized without a round trip. */
-void p4gl_rt_target_check_queue(void)
-{
-    if (!S.on) {
-        S.targetCheckStatus = (unsigned)R.CheckFramebufferStatus(GL_FRAMEBUFFER);
-        S.targetCheckError = (unsigned)R.GetError();
-        __atomic_store_n(&S.targetCheckDone, 1, __ATOMIC_RELEASE);
-        S.targetCheckQueued = 1;
-        return;
-    }
-    __atomic_store_n(&S.targetCheckDone, 0, __ATOMIC_RELEASE);
-    S.targetCheckQueued = 1;
-    REC(OP_TARGETCHECK, 0);
-}
-
-/* 1 with the answer (status, error) of the check queued last, once; 0 while it is not in or none is pending. */
-int p4gl_rt_target_check_poll(unsigned *status, unsigned *error)
-{
-    if (!S.targetCheckQueued || !__atomic_load_n(&S.targetCheckDone, __ATOMIC_ACQUIRE)) {
-        return 0;
-    }
-    S.targetCheckQueued = 0;
-    *status = S.targetCheckStatus;
-    *error = S.targetCheckError;
-    return 1;
-}
-
 static GLenum P4GL_APIENTRY rt_CheckFramebufferStatus(GLenum target)
 {
     if (!S.on) {
@@ -1070,184 +1038,6 @@ static RT_NOINLINE void rpc_exec(RpcCall *c)
     SDL_UnlockMutex(S.mu);
 }
 
-/* ---- the GPU's time per frame (optional; the dynamic resolution of p4gl_context.c asks for it) ----
- * Two timestamp queries a frame, one stamped when the thread starts executing the frame's first chunk and one just before the swap; the difference, read
- * back a few frames later without waiting (an unavailable result is left for the next poll), is the time the GPU spent on the frame's commands from the start
- * of the frame's work: it is the larger of the GPU's work and of the time the commands took to arrive. Only with P4GL_CAP_TIMER_QUERY (desktop GL 3.3 and
- * ES with EXT_disjoint_timer_query); a frame in which the timer was disjoint is dropped. */
-#define FT_RING 6
-#define FT_TIMESTAMP 0x8E28u
-#define FT_COUNTER_BITS 0x8864u
-#define FT_RESULT 0x8866u
-#define FT_AVAILABLE 0x8867u
-#define FT_DISJOINT 0x8FBBu
-
-static struct {
-    SDL_AtomicInt wanted, failed;
-    SDL_AtomicInt lastUs, serial;
-    int init, open, es, log;
-    unsigned w, r;
-    unsigned timed, results, disjointDrops, ringFull;
-    uint64_t mask;
-    GLuint q[FT_RING][2];
-    int pending[FT_RING];
-    void (P4GL_APIENTRY *gen)(GLsizei, GLuint *);
-    void (P4GL_APIENTRY *del)(GLsizei, const GLuint *);
-    void (P4GL_APIENTRY *stamp)(GLuint, GLenum);
-    void (P4GL_APIENTRY *available)(GLuint, GLenum, GLuint *);
-    void (P4GL_APIENTRY *result)(GLuint, GLenum, uint64_t *);
-} FT;
-
-static RT_NOINLINE void ft_fail(const char *why)
-{
-    SDL_SetAtomicInt(&FT.failed, 1);
-    fprintf(stderr, "p4gl: GPU frame timer unavailable (%s)\n", why);
-}
-
-static RT_NOINLINE void ft_init(void)
-{
-    void (P4GL_APIENTRY *bits)(GLenum, GLenum, GLint *);
-    GLint precision = 0;
-    unsigned i;
-
-    FT.init = 1;
-    FT.es = p4gl_gl_is_es();
-    FT.log = SDL_getenv("P4PC_DYNRES_LOG") != NULL;
-    FT.timed = FT.results = FT.disjointDrops = FT.ringFull = 0;
-    if (!(p4gl_gl_caps() & P4GL_CAP_TIMER_QUERY)) {
-        ft_fail("no timer queries");
-        return;
-    }
-    FT.gen = (void (P4GL_APIENTRY *)(GLsizei, GLuint *))p4gl_win_proc("glGenQueries");
-    FT.del = (void (P4GL_APIENTRY *)(GLsizei, const GLuint *))p4gl_win_proc("glDeleteQueries");
-    FT.stamp = (void (P4GL_APIENTRY *)(GLuint, GLenum))p4gl_win_proc(FT.es ? "glQueryCounterEXT" : "glQueryCounter");
-    FT.available = (void (P4GL_APIENTRY *)(GLuint, GLenum, GLuint *))p4gl_win_proc("glGetQueryObjectuiv");
-    FT.result = (void (P4GL_APIENTRY *)(GLuint, GLenum, uint64_t *))p4gl_win_proc(FT.es ? "glGetQueryObjectui64vEXT" : "glGetQueryObjectui64v");
-    bits = (void (P4GL_APIENTRY *)(GLenum, GLenum, GLint *))p4gl_win_proc(FT.es ? "glGetQueryivEXT" : "glGetQueryiv");
-    if (!FT.gen || !FT.del || !FT.stamp || !FT.available || !FT.result || !bits) {
-        ft_fail("entry points missing");
-        return;
-    }
-    bits(FT_TIMESTAMP, FT_COUNTER_BITS, &precision);
-    if (precision <= 0 || precision > 64) {
-        ft_fail("no timestamp counter");
-        return;
-    }
-    FT.mask = precision == 64 ? UINT64_MAX : (1ull << precision) - 1u;
-    for (i = 0; i < FT_RING; i++) {
-        FT.gen(2, FT.q[i]);
-        FT.pending[i] = 0;
-    }
-    FT.w = FT.r = 0;
-    FT.open = 0;
-}
-
-/* Takes back the results that have come, oldest first (never waits). A frame measured while the timer was disjoint is dropped. */
-static RT_NOINLINE void ft_poll(void)
-{
-    GLint disjoint = 0;
-
-    if (!FT.pending[FT.r]) {
-        return;
-    }
-    if (FT.es) {
-        R.GetIntegerv(FT_DISJOINT, &disjoint);
-    }
-    while (FT.pending[FT.r]) {
-        GLuint ready = 0;
-        uint64_t a = 0, b = 0;
-
-        FT.available(FT.q[FT.r][1], FT_AVAILABLE, &ready);
-        if (!ready) {
-            break;
-        }
-        FT.result(FT.q[FT.r][0], FT_RESULT, &a);
-        FT.result(FT.q[FT.r][1], FT_RESULT, &b);
-        FT.pending[FT.r] = 0;
-        FT.r = (FT.r + 1u) % FT_RING;
-        FT.results++;
-        if (disjoint) {
-            FT.disjointDrops++;
-        } else {
-            const uint64_t us = ((b - a) & FT.mask) / 1000u;
-
-            SDL_SetAtomicInt(&FT.lastUs, us > 0x7FFFFFFEu ? 0x7FFFFFFE : (int)us);
-            SDL_AddAtomicInt(&FT.serial, 1);
-        }
-    }
-}
-
-/* Called as the thread starts a chunk: the first of a frame stamps the start. A frame is skipped while the ring of results is full (they are polled here as
- * well as at the frame end: a full ring means no frame is open to poll it). */
-static RT_NOINLINE void ft_chunk_begin(void)
-{
-    if (!FT.init) {
-        ft_init();
-    }
-    if (SDL_GetAtomicInt(&FT.failed) || FT.open || S.lost || S.headless) {
-        return;
-    }
-    if (FT.pending[FT.w]) {
-        ft_poll();
-        if (FT.pending[FT.w]) {
-            FT.ringFull++;
-            return;
-        }
-    }
-    FT.stamp(FT.q[FT.w][0], FT_TIMESTAMP);
-    FT.open = 1;
-}
-
-/* Called just before the swap: stamps the end and takes back what has come. */
-static RT_NOINLINE void ft_frame_end(void)
-{
-    if (!FT.open) {
-        return;
-    }
-    FT.open = 0;
-    FT.stamp(FT.q[FT.w][1], FT_TIMESTAMP);
-    FT.pending[FT.w] = 1;
-    FT.w = (FT.w + 1u) % FT_RING;
-    ft_poll();
-    if (FT.log && ++FT.timed % 300u == 0) {
-        fprintf(stderr, "p4gl: GPU frame timer: %u frames stamped, %u results back, %u dropped as disjoint, %u chunks that found the ring full, last %d us%c", FT.timed,
-                FT.results, FT.disjointDrops, FT.ringFull, SDL_GetAtomicInt(&FT.lastUs), 10);
-    } else if (!FT.log) {
-        FT.timed++;
-    }
-}
-
-/* The thread is ending: the queries go with the context when it is replaced or destroyed, and are deleted when it stays. */
-static RT_NOINLINE void ft_close(void)
-{
-    if (FT.init && !SDL_GetAtomicInt(&FT.failed) && !S.lost && !S.headless) {
-        unsigned i;
-
-        for (i = 0; i < FT_RING; i++) {
-            FT.del(2, FT.q[i]);
-        }
-    }
-    FT.init = FT.open = 0;
-    FT.w = FT.r = 0;
-    memset(FT.pending, 0, sizeof FT.pending);
-    SDL_SetAtomicInt(&FT.failed, 0);
-}
-
-RT_NOINLINE void p4gl_rt_gpu_timer_enable(int on)
-{
-    SDL_SetAtomicInt(&FT.wanted, on != 0);
-}
-
-RT_NOINLINE int p4gl_rt_gpu_timer_read(uint64_t *ns, unsigned *serial)
-{
-    if (SDL_GetAtomicInt(&FT.failed)) {
-        return -1;
-    }
-    *serial = (unsigned)SDL_GetAtomicInt(&FT.serial);
-    *ns = (uint64_t)(unsigned)SDL_GetAtomicInt(&FT.lastUs) * 1000u;
-    return *serial != 0 ? 1 : 0;
-}
-
 /* Binds the context to the window's current surface, on the render thread, when a bind is wanted (the app resumed, or a swap failed). With no surface yet
  * the bind stays wanted and is tried again at the next swap: the resume event and the system's new surface come in either order (p4gl_surface.h). */
 static RT_NOINLINE void surface_bind(void)
@@ -1287,9 +1077,6 @@ static RT_NOINLINE void do_swap(SDL_Window *window)
     if (S.headless) {
         S.headlessSwaps++;
         return;
-    }
-    if (FT.open) {
-        ft_frame_end();
     }
     S.swaps++;
     if (p4gl_surface_wanted(&S.surface)) {
@@ -1582,11 +1369,6 @@ static RT_NOINLINE void exec_chunk(Chunk *c)
             surface_bind();
             break;
         case OP_RPC: rpc_exec((RpcCall *)(uintptr_t)w[0]); break;
-        case OP_TARGETCHECK:
-            S.targetCheckStatus = (unsigned)R.CheckFramebufferStatus(GL_FRAMEBUFFER);
-            S.targetCheckError = (unsigned)R.GetError();
-            __atomic_store_n(&S.targetCheckDone, 1, __ATOMIC_RELEASE);
-            break;
         default: break;
         }
         if (S.stats && op < sizeof S.opNs / sizeof S.opNs[0]) {
@@ -1639,9 +1421,6 @@ static RT_NOINLINE int SDLCALL render_main(void *unused)
         }
         SDL_UnlockMutex(S.mu);
         t0 = SDL_GetTicksNS();
-        if (SDL_GetAtomicInt(&FT.wanted)) {
-            ft_chunk_begin();
-        }
         if (p4gl_rt_stage_hook != NULL) {
             p4gl_rt_stage_hook(P4GL_RT_STAGE_BEGIN, p4_os_now_ns(), 0);
         }
@@ -1673,7 +1452,6 @@ static RT_NOINLINE int SDLCALL render_main(void *unused)
         SDL_BroadcastCondition(S.cv);
         SDL_UnlockMutex(S.mu);
     }
-    ft_close();
     if (!S.headless) {
         p4gl_win_make_current(S.window, NULL);
     }

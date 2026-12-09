@@ -118,6 +118,8 @@ int main(void)
     bind(tables, P4_ACTION_ELEMENT_SKILL, 120, P4_ACTION_COMPONENT_DAMAGE, 19, P4_CHANNEL_DAMAGE, "test:bash");
     bind(tables, P4_ACTION_ELEMENT_WEAPON, 9, P4_ACTION_COMPONENT_DAMAGE, 20, P4_CHANNEL_DAMAGE, "test:weapon");
     bind(tables, P4_ACTION_ELEMENT_WEAPON, 1536, P4_ACTION_COMPONENT_DAMAGE, 65535u, P4_CHANNEL_DAMAGE, "test:new-weapon");
+    /* Retail weapon 10's row names Fire (data.weapon_element): a Physical-weapon binding on it does not apply. */
+    bind(tables, P4_ACTION_ELEMENT_WEAPON, 10, P4_ACTION_COMPONENT_DAMAGE, 20, P4_CHANNEL_DAMAGE, "test:retail-fire");
     bind(tables, P4_ACTION_ELEMENT_ENEMY_ATTACK, 5, P4_ACTION_COMPONENT_DAMAGE, 20, P4_CHANNEL_DAMAGE, "test:enemy");
     bind(tables, P4_ACTION_ELEMENT_SKILL, 577, P4_ACTION_COMPONENT_INSTANT_KO, 6, P4_CHANNEL_INSTANT_KO, "test:mixed-ko");
     bind(tables, P4_ACTION_ELEMENT_SKILL, 577, P4_ACTION_COMPONENT_STATUS, 9, P4_CHANNEL_STATUS, "test:mixed-poison");

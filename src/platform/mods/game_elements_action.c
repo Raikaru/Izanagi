@@ -45,6 +45,11 @@ static int weapon_facts(const P4GameTables *tables, const P4GameItems *items,
     int result = p4_game_tables_items_definition_find(items, item_id, &definition);
     if (result) return result;
     *binding = p4_game_tables_find_action_element(tables, P4_ACTION_ELEMENT_WEAPON, item_id, component);
+    /* A retail weapon whose row names an attack element of its own (data.weapon_element@1: Fire, Ice, ...) is no
+     * Physical weapon: a binding written for the retail Physical rows, such as Physical Split's Slash/Strike/Pierce, does
+     * not apply to it, and the row's element stands. */
+    if (*binding && item_id < 256u && definition.metadata->element >= 1 && definition.metadata->element <= 7)
+        *binding = NULL;
     if (!*binding) {
         declared->element_id = definition.metadata->element;
         declared->valid = declared->element_id != UINT16_MAX;

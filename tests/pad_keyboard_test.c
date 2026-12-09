@@ -113,6 +113,26 @@ int main(void)
             p4pc_pad_stick(pcsx2[i].raw, 0, 0, &x, &y);
             CHECK(x == pcsx2[i].byte && y == 127);
         }
+        /* input.axis_scale 1.0: a DualShock 2's linear range; the game's |48| threshold (byte 80) is crossed at 37.5 percent, monotonic, and a bad value is the default. */
+        p4pc_pad_set_axis_scale(1.0f);
+        p4pc_pad_stick(-32768, 0, 0, &x, &y);
+        CHECK(x == 0 && y == 127);
+        p4pc_pad_stick(-12288, 0, 0, &x, &y);
+        CHECK(x > 80 - 4 && x < 80 + 4);
+        p4pc_pad_stick(-8000, 0, 0, &x, &y);
+        CHECK(x > 128 - 48);
+        {
+            uint8_t last = 127;
+
+            for (int raw = 0; raw >= -32768; raw--) {
+                p4pc_pad_stick(raw, 0, 0, &x, &y);
+                CHECK(x <= last);
+                last = x;
+            }
+        }
+        p4pc_pad_set_axis_scale(9.0f);
+        p4pc_pad_stick(-16384, 0, 0, &x, &y);
+        CHECK(x == 43);
         p4pc_pad_stick(0, 0, dead, &x, &y);
         CHECK(x == 127 && y == 127);
         p4pc_pad_stick(dead, 0, dead, &x, &y);

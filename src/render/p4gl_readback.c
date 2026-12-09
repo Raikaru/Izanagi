@@ -21,9 +21,6 @@ static uint32_t p4gl_rb_height;
 static uint32_t p4gl_rb_virtual_width;
 static uint32_t p4gl_rb_virtual_height;
 
-
-static int sTargetCheck = 1; /* 0 while p4gl_readback_resize_nowait creates its target: the completeness is asked of the render thread afterwards */
-
 int p4gl_readback_target_create(uint32_t w, uint32_t h, uint32_t virtualWidth, uint32_t virtualHeight)
 {
     GLenum status;
@@ -54,12 +51,10 @@ int p4gl_readback_target_create(uint32_t w, uint32_t h, uint32_t virtualWidth, u
     p4gl_glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, (GLsizei)w, (GLsizei)h);
     p4gl_glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER,
                                    p4gl_rb_depth);
-    if (sTargetCheck) {
-        status = p4gl_glCheckFramebufferStatus(GL_FRAMEBUFFER);
-        if (status != GL_FRAMEBUFFER_COMPLETE) {
-            fprintf(stderr, "p4gl_readback: framebuffer incomplete (0x%x)\n", status);
-            return -1;
-        }
+    status = p4gl_glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    if (status != GL_FRAMEBUFFER_COMPLETE) {
+        fprintf(stderr, "p4gl_readback: framebuffer incomplete (0x%x)\n", status);
+        return -1;
     }
 
     p4gl_glViewport(0, 0, (GLsizei)w, (GLsizei)h);
@@ -196,50 +191,6 @@ cancel:
     p4gl_glBindRenderbuffer(GL_RENDERBUFFER, (GLuint)boundDepth);
     p4gl_glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
     return -1;
-}
-
-int p4gl_readback_resize_nowait(uint32_t w, uint32_t h)
-{
-    const GLuint texture = p4gl_rb_texture, framebuffer = p4gl_rb_framebuffer, depth = p4gl_rb_depth;
-    const uint32_t width = p4gl_rb_width, height = p4gl_rb_height;
-
-    if (framebuffer == 0 || width == 0 || w == 0 || h == 0) {
-        return -1;
-    }
-    if (w == width && h == height) {
-        return 0;
-    }
-    p4gl_rb_texture = p4gl_rb_framebuffer = p4gl_rb_depth = 0;
-    p4gl_rb_width = p4gl_rb_height = 0;
-    p4gl_rb_virtual_width = p4gl_rb_virtual_height = 0;
-    sTargetCheck = 0;
-    if (p4gl_readback_target_create(w, h, 640, 448) != 0) {
-        /* only the size limits fail here, before anything is created: the old target stays */
-        sTargetCheck = 1;
-        p4gl_rb_texture = texture; p4gl_rb_framebuffer = framebuffer; p4gl_rb_depth = depth;
-        p4gl_rb_width = width; p4gl_rb_height = height;
-        p4gl_rb_virtual_width = 640; p4gl_rb_virtual_height = 448;
-        return -1;
-    }
-    sTargetCheck = 1;
-    p4gl_glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
-    p4gl_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, p4gl_rb_framebuffer);
-    p4gl_glBlitFramebuffer(0, 0, (GLint)width, (GLint)height, 0, 0, (GLint)w, (GLint)h, GL_COLOR_BUFFER_BIT, GL_LINEAR);
-    p4gl_glDeleteTextures(1, &texture);
-    p4gl_glDeleteFramebuffers(1, &framebuffer);
-    p4gl_glDeleteRenderbuffers(1, &depth);
-    p4gl_glBindFramebuffer(GL_FRAMEBUFFER, p4gl_rb_framebuffer);
-    p4gl_rt_target_check_queue();
-    return 0;
-}
-
-int p4gl_readback_resize_result(int *ok, unsigned *status, unsigned *error)
-{
-    if (!p4gl_rt_target_check_poll(status, error)) {
-        return 0;
-    }
-    *ok = *status == GL_FRAMEBUFFER_COMPLETE && *error != 0x0505u /* GL_OUT_OF_MEMORY */;
-    return 1;
 }
 
 int p4gl_readback_configure(int offscreen, uint32_t width, uint32_t height)

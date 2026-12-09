@@ -213,7 +213,7 @@ void p4_golden_ai_native_message_wait(void *action) { (void)action; }
 /* ... and route Golden items; this test runs the PS2 mode only. */
 P4GameMode p4_game_mode(void) { return P4_GAME_MODE_PS2; }
 int32_t p4_golden_item_native_route(uint32_t item) { (void)item; return P4_GOLDEN_ITEM_UNAVAILABLE; }
-_Noreturn void p4_golden_item_native_return_pending(void) { abort(); }
+void p4_golden_item_native_return_commit(int16_t item) { (void)item; abort(); }
 #include "item_use_generated.inc"
 int main(void) {
     P4ModAuthorizer *auth = p4_mod_authorizer_add(1, "item_use", decision, NULL);

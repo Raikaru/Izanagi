@@ -1136,155 +1136,155 @@ p4	003f1ce0	1984		src/rw/palquant.c	override	pipe	004d3800	norm-exact	high
 p4	003f24a0	288		src/rw/palquant.c	override	pipe	004d3fc0	norm-exact	high
 p4	003f25c0	256		src/rw/palquant.c	override	pipe	004d40e0	norm-exact	high
 p4	003f26c0	160		src/rw/palquant.c	override	pipe	004d41e0	norm-exact	high
-p4	003f2760	208	_rwDMAFlushPURef	src/rw/badma.c	asm/trap	pipe	004d4280	norm-exact	high
-p4	003f2830	1184	_rwDMAHandler	src/rw/badma.c	asm/trap	pipe	004d4350	norm-exact	high
-p4	003f2cd0	624	_rwDMAVSYNCHandler	src/rw/badma.c	asm/trap	pipe	004d47f0	norm-exact	high
-p4	003f2f40	912		src/rw/badma.c	asm/trap	pipe	004d4a60	norm-exact	high
-p4	003f32d0	528		src/rw/badma.c	asm/trap	pipe	004d4df0	norm-exact	high
-p4	003f34e0	448		src/rw/badma.c	asm/trap	pipe	004d5000	norm-exact	high
-p4	003f36a0	176		src/rw/badma.c	asm/trap	pipe	004d51c0	norm-exact	high
-p4	003f3750	384		src/rw/badma.c	asm/trap	pipe	004d5270	norm-exact	high
-p4	003f38d0	240		src/rw/badma.c	asm/trap	pipe	004d53f0	norm-exact	high
-p4	003f39c0	1264		src/rw/badma.c	asm/trap	pipe	004d54e0	norm-exact	high
-p4	003f3eb0	1216		src/rw/badma.c	asm/trap	pipe	004d59d0	norm-exact	high
-p4	003f4370	336	_rwDMAOpenVIFPktInline	src/rw/badma.c	asm/trap	pipe	004d5e90	norm-exact	high
-p4	003f44c0	624		src/rw/badma.c	asm/trap	pipe	004d5fe0	norm-exact	high
-p4	003f4730	544		src/rw/badma.c	asm/trap	pipe		near	medium
-p4	003f4950	304		src/rw/badma.c	asm/trap	pipe	004d6470	norm-exact	high
-p4	003f4a80	352		src/rw/badma.c	asm/trap	pipe	004d65a0	norm-exact	high
-p4	003f4be0	176	_rwDMAUnhookPrimitive	src/rw/badma.c	decomp-C	pipe	004d6700	norm-exact	high
-p4	003f4c90	672		src/rw/badma.c	asm/trap	pipe		near	medium
-p4	003f4f30	96		src/rw/badma.c	decomp-C	pipe	004d6a50	norm-exact	high
-p4	003f4f90	96		src/rw/badma.c	decomp-C	pipe	004d6ab0	norm-exact	high
-p4	003f4ff0	80	_rwSkyInitConfigSystem	src/rw/baevent.c	asm/trap	pipe	004d6b10	norm-exact	high
-p4	003f5040	48	_rwSkyFindMSB	src/rw/basky.c	asm/trap	pipe	004d6b60	norm-exact	high
-p4	003f5070	3360	_rwSkySetRenderState	src/rw/basky.c	asm/trap	pipe	004d6b90	norm-exact	high
-p4	003f5d90	1712		src/rw/basky.c	asm/trap	pipe	004d78b0	norm-exact	high
-p4	003f6440	592	RpSkyRenderStateSet	src/rw/basky.c	asm/trap	pipe	004d7f60	norm-exact	high
-p4	003f6690	240	RpSkyRenderStateGet	src/rw/basky.c	asm/trap	pipe	004d81b0	norm-exact	high
-p4	003f6780	96	RpSkySelectDeepZBuffer	src/rw/basky.c	asm/trap	pipe	004d82a0	norm-exact	high
-p4	003f67e0	16	RpSkySelectTrueTSClipper	src/rw/basky.c	asm/trap	pipe		norm-exact-ambiguous	low
-p4	003f67f0	16	RpSkySelectTrueTLClipper	src/rw/basky.c	asm/trap	pipe		norm-exact-ambiguous	low
-p4	003f6800	160	RpSkyTextureSetMipmapK	src/rw/basky.c	asm/trap	pipe	004d8320	norm-exact	high
-p4	003f68a0	112		src/rw/basky.c	asm/trap	pipe		none	none
-p4	003f6910	128	skyReadTexCB	src/rw/basky.c	asm/trap	pipe	004d83c0	norm-exact	high
-p4	003f6990	96		src/rw/basky.c	asm/trap	pipe		norm-prefix	medium
-p4	003f69f0	32	skyGetSizeTexCB	src/rw/basky.c	asm/trap	pipe		none	none
-p4	003f6a10	2496	SkyCameraBeginUpdate	src/rw/basky.c	asm/trap	pipe	004d84c0	norm-exact	high
-p4	003f73d0	192	SkyCameraEndUpdate	src/rw/basky.c	asm/trap	pipe	004d8e80	norm-exact	high
-p4	003f7490	1312		src/rw/basky.c	asm/trap	pipe	004d8f40	norm-exact	high
-p4	003f79b0	176	SkyRasterShowRaster	src/rw/basky.c	asm/trap	pipe		norm-prefix	medium
-p4	003f7a60	16		src/rw/basky.c	asm/trap	pipe		near	medium
-p4	003f7a70	1696	SkyGetRasterFormat	src/rw/basky.c	asm/trap	pipe	004d9520	norm-exact	high
-p4	003f8110	5696	calcOffsets	src/rw/basky.c	asm/trap	pipe	004d9bc0	norm-exact	high
-p4	003f9750	336	skyTransferMinSize	src/rw/basky.c	asm/trap	pipe	004db200	norm-exact	high
-p4	003f98a0	6992	SkyRasterCreate	src/rw/basky.c	asm/trap	pipe		near	medium
-p4	003fb3f0	1088		src/rw/basky.c	asm/trap	pipe		none	none
-p4	003fb830	416	SkyRasterDestroy	src/rw/basky.c	asm/trap	pipe	004dd2e0	norm-exact	high
-p4	003fb9d0	640	SkyRasterLock_32to8	src/rw/basky.c	asm/trap	pipe	004dd480	norm-exact	high
-p4	003fbc50	928	SkyRasterLock_16to4	src/rw/basky.c	asm/trap	pipe	004dd700	norm-exact	high
-p4	003fbff0	656	SkyRasterUnlock_8to32	src/rw/basky.c	asm/trap	pipe	004ddaa0	norm-exact	high
-p4	003fc280	880	SkyRasterUnlock_4to16	src/rw/basky.c	asm/trap	pipe	004ddd30	norm-exact	high
-p4	003fc5f0	3136		src/rw/basky.c	asm/trap	pipe	004de0a0	norm-exact	high
-p4	003fd230	560	SkyRasterUnlock	src/rw/basky.c	asm/trap	pipe	004dece0	norm-exact	high
-p4	003fd460	192	SkyRasterLockPalette	src/rw/basky.c	asm/trap	pipe	004def10	norm-exact	high
-p4	003fd520	272		src/rw/basky.c	asm/trap	pipe		norm-prefix	medium
-p4	003fd630	96		src/rw/basky.c	asm/trap	pipe		none	none
-p4	003fd690	688	writeTEXToStream	src/rw/basky.c	asm/trap	pipe	004df140	norm-exact	high
-p4	003fd940	976	readTEXFromStream	src/rw/basky.c	asm/trap	pipe	004df3f0	norm-exact	high
-p4	003fdd10	176	SkyNativeTextureGetSize	src/rw/basky.c	asm/trap	pipe	004df7c0	norm-exact	high
-p4	003fddc0	352	SkyNativeTextureWrite	src/rw/basky.c	asm/trap	pipe	004df870	norm-exact	high
-p4	003fdf20	720		src/rw/basky.c	asm/trap	pipe		norm-prefix	medium
-p4	003fe1f0	16		src/rw/basky.c	asm/trap	pipe		norm-exact-ambiguous	low
-p4	003fe200	16		src/rw/basky.c	asm/trap	pipe		none	none
-p4	003fe210	272		src/rw/basky.c	asm/trap	pipe	004dfcc0	norm-exact	high
-p4	003fe320	336		src/rw/basky.c	asm/trap	pipe	004dfdd0	norm-exact	high
-p4	003fe470	448		src/rw/basky.c	asm/trap	pipe		near	medium
-p4	003fe630	208		src/rw/basky.c	asm/trap	pipe	004e00e0	norm-exact	high
-p4	003fe700	912		src/rw/basky.c	asm/trap	pipe		near	medium
-p4	003fea90	1744		src/rw/basky.c	asm/trap	pipe	004e0540	norm-exact	high
-p4	003ff160	1104		src/rw/basky.c	asm/trap	pipe		near	medium
-p4	003ff5b0	6928		src/rw/basky.c	asm/trap	pipe		near	medium
-p4	004010c0	912		src/rw/basky.c	asm/trap	pipe	004e2b70	norm-exact	high
-p4	00401450	16		src/rw/basky.c	asm/trap	pipe	004e2f00	norm-exact-ambig-resolved	medium
-p4	00401460	384		src/rw/basky.c	asm/trap	pipe	004e2f10	norm-exact	high
-p4	004015e0	112	_rpSkyDestroyFrameBufferRasters	src/rw/basky.c	asm/trap	pipe	004e3090	norm-exact	high
-p4	00401650	544		src/rw/basky.c	asm/trap	pipe	004e3100	norm-exact	high
-p4	00401870	560		src/rw/basky.c	asm/trap	pipe	004e3320	norm-exact	high
-p4	00401aa0	224		src/rw/basky.c	asm/trap	pipe	004e3550	norm-exact	high
-p4	00401b80	16	RpSkyGetDisplayBufferRaster	src/rw/basky.c	asm/trap	pipe	004e3630	norm-exact-ambig-resolved	medium
-p4	00401b90	2048		src/rw/basky.c	asm/trap	pipe		edited	low
-p4	00402390	128	matrixASMMult	src/rw/baskytran.c	asm/trap	pipe		none	none
-p4	00402410	96	vectorASMMultPointSingle	src/rw/baskytran.c	asm/trap	pipe		none	none
-p4	00402470	160	vectorASMMultPoints	src/rw/baskytran.c	asm/trap	pipe		none	none
-p4	00402510	96	vectorASMMultVectorSingle	src/rw/baskytran.c	asm/trap	pipe		none	none
-p4	00402570	144		src/rw/baskytran.c	asm/trap	pipe		none	none
-p4	00402600	128	_rwSkyRasterFinaliseStart	src/rw/skyblit.c	asm/trap	pipe	004e40b0	norm-exact	high
-p4	00402680	80	_rwSkyRasterInitiateStop	src/rw/skyblit.c	asm/trap	pipe	004e4130	norm-exact	high
-p4	004026d0	672		src/rw/skyblit.c	asm/trap	pipe	004e4180	norm-exact	high
-p4	00402970	320	spriteRGBAZ	src/rw/skyblit.c	asm/trap	pipe	004e4420	norm-exact	high
-p4	00402ab0	352	spriteUV	src/rw/skyblit.c	asm/trap	pipe	004e4560	norm-exact	high
-p4	00402c10	320		src/rw/skyblit.c	asm/trap	pipe	004e46c0	norm-exact	high
-p4	00402d50	656	_rwSkyRasterClearRect	src/rw/skyblit.c	asm/trap	pipe	004e4800	norm-exact	high
-p4	00402fe0	400		src/rw/skyblit.c	asm/trap	pipe	004e4a90	norm-exact	high
-p4	00403170	544		src/rw/skyblit.c	asm/trap	pipe	004e4c20	norm-exact	high
-p4	00403390	80	_rwSkyRasterClear	src/rw/skyblit.c	asm/trap	pipe	004e4e40	norm-exact	high
-p4	004033e0	1360		src/rw/skyblit.c	asm/trap	pipe	004e4e90	norm-exact	high
-p4	00403930	6528	_rwSkyRasterRender	src/rw/skyblit.c	asm/trap	pipe	004e53e0	norm-exact	high
-p4	004052b0	6320	_rwSkyRasterRenderScaled	src/rw/skyblit.c	asm/trap	pipe	004e6d60	norm-exact	high
-p4	00406b60	4208		src/rw/skyblit.c	asm/trap	pipe		near	medium
-p4	00407bd0	64		src/rw/skyconv.c	asm/trap	pipe		none	none
-p4	00407c10	256		src/rw/skyconv.c	asm/trap	pipe		none	none
-p4	00407d10	224		src/rw/skyconv.c	asm/trap	pipe		none	none
-p4	00407df0	512	_rwSkyImageFindRasterFormat	src/rw/skyconv.c	asm/trap	pipe	004e98a0	norm-exact	high
-p4	00407ff0	4448		src/rw/skyconv.c	asm/trap	pipe	004e9aa0	norm-exact	high
-p4	00409150	3040		src/rw/skyconv.c	asm/trap	pipe	004eac00	norm-exact	high
-p4	00409d30	224	SkyRasterPalQuantImage	src/rw/skyconv.c	asm/trap	pipe	004eb7e0	norm-exact	high
-p4	00409e10	640	SkyRasterSetImageNormalPalettised	src/rw/skyconv.c	asm/trap	pipe	004eb8c0	norm-exact	high
-p4	0040a090	1136	SkyRasterSetImageNormal	src/rw/skyconv.c	asm/trap	pipe	004ebb40	norm-exact	high
-p4	0040a500	336	_rwSkyRasterSetImage	src/rw/skyconv.c	asm/trap	pipe	004ebfb0	norm-exact	high
-p4	0040a650	432		src/rw/skyinst.c	asm/trap	pipe		near	medium
-p4	0040a800	528		src/rw/skyinst.c	asm/trap	pipe		near	medium
-p4	0040aa10	80		src/rw/skyinst.c	asm/trap	pipe		near	medium
-p4	0040aa60	912		src/rw/skyinst.c	asm/trap	pipe		near	medium
-p4	0040adf0	448		src/rw/skyinst.c	asm/trap	pipe		near	medium
-p4	0040afb0	96	SkyIm2DRenderLine	src/rw/skyinst.c	asm/trap	pipe	004eca60	norm-exact	high
-p4	0040b010	544		src/rw/skyinst.c	asm/trap	pipe		near	medium
-p4	0040b230	96	SkyIm2DRenderTriangle	src/rw/skyinst.c	asm/trap	pipe	004ecce0	norm-exact	high
-p4	0040b290	656		src/rw/skyinst.c	asm/trap	pipe		near	medium
-p4	0040b520	656		src/rw/skyinst.c	asm/trap	pipe		near	medium
-p4	0040b7b0	784		src/rw/skyinst.c	asm/trap	pipe		near	medium
-p4	0040bac0	800		src/rw/skyinst.c	asm/trap	pipe		near	medium
-p4	0040bde0	784		src/rw/skyinst.c	asm/trap	pipe		near	medium
-p4	0040c0f0	128	SkyIm2DRenderPrimitive	src/rw/skyinst.c	asm/trap	pipe	004edba0	norm-exact	high
-p4	0040c170	688		src/rw/skyinst.c	asm/trap	pipe		near	medium
-p4	0040c420	688		src/rw/skyinst.c	asm/trap	pipe		near	medium
-p4	0040c6d0	816		src/rw/skyinst.c	asm/trap	pipe		near	medium
-p4	0040ca00	864		src/rw/skyinst.c	asm/trap	pipe		near	medium
-p4	0040cd60	832		src/rw/skyinst.c	asm/trap	pipe		near	medium
-p4	0040d0a0	112	SkyIm2DRenderIndexedPrimitive	src/rw/skyinst.c	asm/trap	pipe	004eeb50	norm-exact	high
-p4	0040d110	80		src/rw/skyinst.c	asm/trap	pipe	004eebc0	norm-exact	high
-p4	0040d160	16		src/rw/skyinst.c	asm/trap	pipe	004eec10	norm-exact-ambig-resolved	medium
-p4	0040d170	1024		src/rw/skyinst.c	asm/trap	pipe	004eec20	norm-exact	high
-p4	0040d570	432		src/rw/skyinst.c	asm/trap	pipe		near	medium
-p4	0040d720	880		src/rw/texcache.c	asm/trap	pipe	004ef1d0	norm-exact	high
-p4	0040da90	560		src/rw/texcache.c	asm/trap	pipe		near	medium
-p4	0040dcc0	640		src/rw/texcache.c	asm/trap	pipe		near	medium
-p4	0040df40	16		src/rw/texcache.c	decomp-C	pipe		norm-exact-ambiguous	low
-p4	0040df50	2272		src/rw/texcache.c	asm/trap	pipe	004efa00	norm-exact	high
-p4	0040e830	1712		src/rw/texcache.c	asm/trap	pipe		near	medium
-p4	0040eee0	320		src/rw/texcache.c	asm/trap	pipe		near	medium
-p4	0040f020	400		src/rw/texcache.c	asm/trap	pipe	004f0ad0	norm-exact	high
-p4	0040f1b0	16		src/rw/texcache.c	decomp-C	pipe	004f0c60	norm-exact-ambig-resolved	medium
-p4	0040f1c0	704		src/rw/texcache.c	asm/trap	pipe	004f0c70	norm-exact	high
-p4	0040f480	240	RpSkyTexCacheAccessSpeculate	src/rw/texcache.c	asm/trap	pipe	004f0f30	norm-exact	high
-p4	0040f570	1312	RpSkyTexCacheAccessRaster	src/rw/texcache.c	asm/trap	pipe	004f1020	norm-exact	high
-p4	0040fa90	576	RpSkyTexCacheReleaseRaster	src/rw/texcache.c	asm/trap	pipe		near	medium
-p4	0040fcd0	944	RpSkyTexCacheRasterLock	src/rw/texcache.c	override	pipe		near	medium
-p4	00410080	736	RpSkyTexCacheRestore	src/rw/texcache.c	asm/trap	pipe	004f1b30	norm-exact	high
-p4	00410360	16		src/rw/texcache.c	decomp-C	pipe	004f1e10	norm-exact-ambig-resolved	medium
-p4	00410370	32	RpSkyTexGetTex0	src/rw/texcache.c	decomp-C	pipe	004f1e20	norm-exact	high
-p4	00410390	144	RpSkyTexCalcTex1	src/rw/texcache.c	asm/trap	pipe	004f1e40	norm-exact	high
+p4	003f2760	208	_rwDMAFlushPURef	src/rw/badma.c	asm/trap	sky2-driver	004d4280	norm-exact	high
+p4	003f2830	1184	_rwDMAHandler	src/rw/badma.c	asm/trap	sky2-driver	004d4350	norm-exact	high
+p4	003f2cd0	624	_rwDMAVSYNCHandler	src/rw/badma.c	asm/trap	sky2-driver	004d47f0	norm-exact	high
+p4	003f2f40	912		src/rw/badma.c	asm/trap	sky2-driver	004d4a60	norm-exact	high
+p4	003f32d0	528		src/rw/badma.c	asm/trap	sky2-driver	004d4df0	norm-exact	high
+p4	003f34e0	448		src/rw/badma.c	asm/trap	sky2-driver	004d5000	norm-exact	high
+p4	003f36a0	176		src/rw/badma.c	asm/trap	sky2-driver	004d51c0	norm-exact	high
+p4	003f3750	384		src/rw/badma.c	asm/trap	sky2-driver	004d5270	norm-exact	high
+p4	003f38d0	240		src/rw/badma.c	asm/trap	sky2-driver	004d53f0	norm-exact	high
+p4	003f39c0	1264		src/rw/badma.c	asm/trap	sky2-driver	004d54e0	norm-exact	high
+p4	003f3eb0	1216		src/rw/badma.c	asm/trap	sky2-driver	004d59d0	norm-exact	high
+p4	003f4370	336	_rwDMAOpenVIFPktInline	src/rw/badma.c	asm/trap	sky2-driver	004d5e90	norm-exact	high
+p4	003f44c0	624		src/rw/badma.c	asm/trap	sky2-driver	004d5fe0	norm-exact	high
+p4	003f4730	544		src/rw/badma.c	asm/trap	sky2-driver		near	medium
+p4	003f4950	304		src/rw/badma.c	asm/trap	sky2-driver	004d6470	norm-exact	high
+p4	003f4a80	352		src/rw/badma.c	asm/trap	sky2-driver	004d65a0	norm-exact	high
+p4	003f4be0	176	_rwDMAUnhookPrimitive	src/rw/badma.c	decomp-C	sky2-driver	004d6700	norm-exact	high
+p4	003f4c90	672		src/rw/badma.c	asm/trap	sky2-driver		near	medium
+p4	003f4f30	96		src/rw/badma.c	decomp-C	sky2-driver	004d6a50	norm-exact	high
+p4	003f4f90	96		src/rw/badma.c	decomp-C	sky2-driver	004d6ab0	norm-exact	high
+p4	003f4ff0	80	_rwSkyInitConfigSystem	src/rw/baevent.c	asm/trap	sky2-driver	004d6b10	norm-exact	high
+p4	003f5040	48	_rwSkyFindMSB	src/rw/basky.c	asm/trap	sky2-driver	004d6b60	norm-exact	high
+p4	003f5070	3360	_rwSkySetRenderState	src/rw/basky.c	asm/trap	sky2-driver	004d6b90	norm-exact	high
+p4	003f5d90	1712		src/rw/basky.c	asm/trap	sky2-driver	004d78b0	norm-exact	high
+p4	003f6440	592	RpSkyRenderStateSet	src/rw/basky.c	asm/trap	sky2-driver	004d7f60	norm-exact	high
+p4	003f6690	240	RpSkyRenderStateGet	src/rw/basky.c	asm/trap	sky2-driver	004d81b0	norm-exact	high
+p4	003f6780	96	RpSkySelectDeepZBuffer	src/rw/basky.c	asm/trap	sky2-driver	004d82a0	norm-exact	high
+p4	003f67e0	16	RpSkySelectTrueTSClipper	src/rw/basky.c	asm/trap	sky2-driver		norm-exact-ambiguous	low
+p4	003f67f0	16	RpSkySelectTrueTLClipper	src/rw/basky.c	asm/trap	sky2-driver		norm-exact-ambiguous	low
+p4	003f6800	160	RpSkyTextureSetMipmapK	src/rw/basky.c	asm/trap	sky2-driver	004d8320	norm-exact	high
+p4	003f68a0	112		src/rw/basky.c	asm/trap	sky2-driver		none	none
+p4	003f6910	128	skyReadTexCB	src/rw/basky.c	asm/trap	sky2-driver	004d83c0	norm-exact	high
+p4	003f6990	96		src/rw/basky.c	asm/trap	sky2-driver		norm-prefix	medium
+p4	003f69f0	32	skyGetSizeTexCB	src/rw/basky.c	asm/trap	sky2-driver		none	none
+p4	003f6a10	2496	SkyCameraBeginUpdate	src/rw/basky.c	asm/trap	sky2-driver	004d84c0	norm-exact	high
+p4	003f73d0	192	SkyCameraEndUpdate	src/rw/basky.c	asm/trap	sky2-driver	004d8e80	norm-exact	high
+p4	003f7490	1312		src/rw/basky.c	asm/trap	sky2-driver	004d8f40	norm-exact	high
+p4	003f79b0	176	SkyRasterShowRaster	src/rw/basky.c	asm/trap	sky2-driver		norm-prefix	medium
+p4	003f7a60	16		src/rw/basky.c	asm/trap	sky2-driver		near	medium
+p4	003f7a70	1696	SkyGetRasterFormat	src/rw/basky.c	asm/trap	sky2-driver	004d9520	norm-exact	high
+p4	003f8110	5696	calcOffsets	src/rw/basky.c	asm/trap	sky2-driver	004d9bc0	norm-exact	high
+p4	003f9750	336	skyTransferMinSize	src/rw/basky.c	asm/trap	sky2-driver	004db200	norm-exact	high
+p4	003f98a0	6992	SkyRasterCreate	src/rw/basky.c	asm/trap	sky2-driver		near	medium
+p4	003fb3f0	1088		src/rw/basky.c	asm/trap	sky2-driver		none	none
+p4	003fb830	416	SkyRasterDestroy	src/rw/basky.c	asm/trap	sky2-driver	004dd2e0	norm-exact	high
+p4	003fb9d0	640	SkyRasterLock_32to8	src/rw/basky.c	asm/trap	sky2-driver	004dd480	norm-exact	high
+p4	003fbc50	928	SkyRasterLock_16to4	src/rw/basky.c	asm/trap	sky2-driver	004dd700	norm-exact	high
+p4	003fbff0	656	SkyRasterUnlock_8to32	src/rw/basky.c	asm/trap	sky2-driver	004ddaa0	norm-exact	high
+p4	003fc280	880	SkyRasterUnlock_4to16	src/rw/basky.c	asm/trap	sky2-driver	004ddd30	norm-exact	high
+p4	003fc5f0	3136		src/rw/basky.c	asm/trap	sky2-driver	004de0a0	norm-exact	high
+p4	003fd230	560	SkyRasterUnlock	src/rw/basky.c	asm/trap	sky2-driver	004dece0	norm-exact	high
+p4	003fd460	192	SkyRasterLockPalette	src/rw/basky.c	asm/trap	sky2-driver	004def10	norm-exact	high
+p4	003fd520	272		src/rw/basky.c	asm/trap	sky2-driver		norm-prefix	medium
+p4	003fd630	96		src/rw/basky.c	asm/trap	sky2-driver		none	none
+p4	003fd690	688	writeTEXToStream	src/rw/basky.c	asm/trap	sky2-driver	004df140	norm-exact	high
+p4	003fd940	976	readTEXFromStream	src/rw/basky.c	asm/trap	sky2-driver	004df3f0	norm-exact	high
+p4	003fdd10	176	SkyNativeTextureGetSize	src/rw/basky.c	asm/trap	sky2-driver	004df7c0	norm-exact	high
+p4	003fddc0	352	SkyNativeTextureWrite	src/rw/basky.c	asm/trap	sky2-driver	004df870	norm-exact	high
+p4	003fdf20	720		src/rw/basky.c	asm/trap	sky2-driver		norm-prefix	medium
+p4	003fe1f0	16		src/rw/basky.c	asm/trap	sky2-driver		norm-exact-ambiguous	low
+p4	003fe200	16		src/rw/basky.c	asm/trap	sky2-driver		none	none
+p4	003fe210	272		src/rw/basky.c	asm/trap	sky2-driver	004dfcc0	norm-exact	high
+p4	003fe320	336		src/rw/basky.c	asm/trap	sky2-driver	004dfdd0	norm-exact	high
+p4	003fe470	448		src/rw/basky.c	asm/trap	sky2-driver		near	medium
+p4	003fe630	208		src/rw/basky.c	asm/trap	sky2-driver	004e00e0	norm-exact	high
+p4	003fe700	912		src/rw/basky.c	asm/trap	sky2-driver		near	medium
+p4	003fea90	1744		src/rw/basky.c	asm/trap	sky2-driver	004e0540	norm-exact	high
+p4	003ff160	1104		src/rw/basky.c	asm/trap	sky2-driver		near	medium
+p4	003ff5b0	6928		src/rw/basky.c	asm/trap	sky2-driver		near	medium
+p4	004010c0	912		src/rw/basky.c	asm/trap	sky2-driver	004e2b70	norm-exact	high
+p4	00401450	16		src/rw/basky.c	asm/trap	sky2-driver	004e2f00	norm-exact-ambig-resolved	medium
+p4	00401460	384		src/rw/basky.c	asm/trap	sky2-driver	004e2f10	norm-exact	high
+p4	004015e0	112	_rpSkyDestroyFrameBufferRasters	src/rw/basky.c	asm/trap	sky2-driver	004e3090	norm-exact	high
+p4	00401650	544		src/rw/basky.c	asm/trap	sky2-driver	004e3100	norm-exact	high
+p4	00401870	560		src/rw/basky.c	asm/trap	sky2-driver	004e3320	norm-exact	high
+p4	00401aa0	224		src/rw/basky.c	asm/trap	sky2-driver	004e3550	norm-exact	high
+p4	00401b80	16	RpSkyGetDisplayBufferRaster	src/rw/basky.c	asm/trap	sky2-driver	004e3630	norm-exact-ambig-resolved	medium
+p4	00401b90	2048		src/rw/basky.c	asm/trap	sky2-driver		edited	low
+p4	00402390	128	matrixASMMult	src/rw/baskytran.c	asm/trap	sky2-driver		none	none
+p4	00402410	96	vectorASMMultPointSingle	src/rw/baskytran.c	asm/trap	sky2-driver		none	none
+p4	00402470	160	vectorASMMultPoints	src/rw/baskytran.c	asm/trap	sky2-driver		none	none
+p4	00402510	96	vectorASMMultVectorSingle	src/rw/baskytran.c	asm/trap	sky2-driver		none	none
+p4	00402570	144		src/rw/baskytran.c	asm/trap	sky2-driver		none	none
+p4	00402600	128	_rwSkyRasterFinaliseStart	src/rw/skyblit.c	asm/trap	sky2-driver	004e40b0	norm-exact	high
+p4	00402680	80	_rwSkyRasterInitiateStop	src/rw/skyblit.c	asm/trap	sky2-driver	004e4130	norm-exact	high
+p4	004026d0	672		src/rw/skyblit.c	asm/trap	sky2-driver	004e4180	norm-exact	high
+p4	00402970	320	spriteRGBAZ	src/rw/skyblit.c	asm/trap	sky2-driver	004e4420	norm-exact	high
+p4	00402ab0	352	spriteUV	src/rw/skyblit.c	asm/trap	sky2-driver	004e4560	norm-exact	high
+p4	00402c10	320		src/rw/skyblit.c	asm/trap	sky2-driver	004e46c0	norm-exact	high
+p4	00402d50	656	_rwSkyRasterClearRect	src/rw/skyblit.c	asm/trap	sky2-driver	004e4800	norm-exact	high
+p4	00402fe0	400		src/rw/skyblit.c	asm/trap	sky2-driver	004e4a90	norm-exact	high
+p4	00403170	544		src/rw/skyblit.c	asm/trap	sky2-driver	004e4c20	norm-exact	high
+p4	00403390	80	_rwSkyRasterClear	src/rw/skyblit.c	asm/trap	sky2-driver	004e4e40	norm-exact	high
+p4	004033e0	1360		src/rw/skyblit.c	asm/trap	sky2-driver	004e4e90	norm-exact	high
+p4	00403930	6528	_rwSkyRasterRender	src/rw/skyblit.c	asm/trap	sky2-driver	004e53e0	norm-exact	high
+p4	004052b0	6320	_rwSkyRasterRenderScaled	src/rw/skyblit.c	asm/trap	sky2-driver	004e6d60	norm-exact	high
+p4	00406b60	4208		src/rw/skyblit.c	asm/trap	sky2-driver		near	medium
+p4	00407bd0	64		src/rw/skyconv.c	asm/trap	sky2-driver		none	none
+p4	00407c10	256		src/rw/skyconv.c	asm/trap	sky2-driver		none	none
+p4	00407d10	224		src/rw/skyconv.c	asm/trap	sky2-driver		none	none
+p4	00407df0	512	_rwSkyImageFindRasterFormat	src/rw/skyconv.c	asm/trap	sky2-driver	004e98a0	norm-exact	high
+p4	00407ff0	4448		src/rw/skyconv.c	asm/trap	sky2-driver	004e9aa0	norm-exact	high
+p4	00409150	3040		src/rw/skyconv.c	asm/trap	sky2-driver	004eac00	norm-exact	high
+p4	00409d30	224	SkyRasterPalQuantImage	src/rw/skyconv.c	asm/trap	sky2-driver	004eb7e0	norm-exact	high
+p4	00409e10	640	SkyRasterSetImageNormalPalettised	src/rw/skyconv.c	asm/trap	sky2-driver	004eb8c0	norm-exact	high
+p4	0040a090	1136	SkyRasterSetImageNormal	src/rw/skyconv.c	asm/trap	sky2-driver	004ebb40	norm-exact	high
+p4	0040a500	336	_rwSkyRasterSetImage	src/rw/skyconv.c	asm/trap	sky2-driver	004ebfb0	norm-exact	high
+p4	0040a650	432		src/rw/skyinst.c	asm/trap	sky2-driver		near	medium
+p4	0040a800	528		src/rw/skyinst.c	asm/trap	sky2-driver		near	medium
+p4	0040aa10	80		src/rw/skyinst.c	asm/trap	sky2-driver		near	medium
+p4	0040aa60	912		src/rw/skyinst.c	asm/trap	sky2-driver		near	medium
+p4	0040adf0	448		src/rw/skyinst.c	asm/trap	sky2-driver		near	medium
+p4	0040afb0	96	SkyIm2DRenderLine	src/rw/skyinst.c	asm/trap	sky2-driver	004eca60	norm-exact	high
+p4	0040b010	544		src/rw/skyinst.c	asm/trap	sky2-driver		near	medium
+p4	0040b230	96	SkyIm2DRenderTriangle	src/rw/skyinst.c	asm/trap	sky2-driver	004ecce0	norm-exact	high
+p4	0040b290	656		src/rw/skyinst.c	asm/trap	sky2-driver		near	medium
+p4	0040b520	656		src/rw/skyinst.c	asm/trap	sky2-driver		near	medium
+p4	0040b7b0	784		src/rw/skyinst.c	asm/trap	sky2-driver		near	medium
+p4	0040bac0	800		src/rw/skyinst.c	asm/trap	sky2-driver		near	medium
+p4	0040bde0	784		src/rw/skyinst.c	asm/trap	sky2-driver		near	medium
+p4	0040c0f0	128	SkyIm2DRenderPrimitive	src/rw/skyinst.c	asm/trap	sky2-driver	004edba0	norm-exact	high
+p4	0040c170	688		src/rw/skyinst.c	asm/trap	sky2-driver		near	medium
+p4	0040c420	688		src/rw/skyinst.c	asm/trap	sky2-driver		near	medium
+p4	0040c6d0	816		src/rw/skyinst.c	asm/trap	sky2-driver		near	medium
+p4	0040ca00	864		src/rw/skyinst.c	asm/trap	sky2-driver		near	medium
+p4	0040cd60	832		src/rw/skyinst.c	asm/trap	sky2-driver		near	medium
+p4	0040d0a0	112	SkyIm2DRenderIndexedPrimitive	src/rw/skyinst.c	asm/trap	sky2-driver	004eeb50	norm-exact	high
+p4	0040d110	80		src/rw/skyinst.c	asm/trap	sky2-driver	004eebc0	norm-exact	high
+p4	0040d160	16		src/rw/skyinst.c	asm/trap	sky2-driver	004eec10	norm-exact-ambig-resolved	medium
+p4	0040d170	1024		src/rw/skyinst.c	asm/trap	sky2-driver	004eec20	norm-exact	high
+p4	0040d570	432		src/rw/skyinst.c	asm/trap	sky2-driver		near	medium
+p4	0040d720	880		src/rw/texcache.c	asm/trap	sky2-driver	004ef1d0	norm-exact	high
+p4	0040da90	560		src/rw/texcache.c	asm/trap	sky2-driver		near	medium
+p4	0040dcc0	640		src/rw/texcache.c	asm/trap	sky2-driver		near	medium
+p4	0040df40	16		src/rw/texcache.c	decomp-C	sky2-driver		norm-exact-ambiguous	low
+p4	0040df50	2272		src/rw/texcache.c	asm/trap	sky2-driver	004efa00	norm-exact	high
+p4	0040e830	1712		src/rw/texcache.c	asm/trap	sky2-driver		near	medium
+p4	0040eee0	320		src/rw/texcache.c	asm/trap	sky2-driver		near	medium
+p4	0040f020	400		src/rw/texcache.c	asm/trap	sky2-driver	004f0ad0	norm-exact	high
+p4	0040f1b0	16		src/rw/texcache.c	decomp-C	sky2-driver	004f0c60	norm-exact-ambig-resolved	medium
+p4	0040f1c0	704		src/rw/texcache.c	asm/trap	sky2-driver	004f0c70	norm-exact	high
+p4	0040f480	240	RpSkyTexCacheAccessSpeculate	src/rw/texcache.c	asm/trap	sky2-driver	004f0f30	norm-exact	high
+p4	0040f570	1312	RpSkyTexCacheAccessRaster	src/rw/texcache.c	asm/trap	sky2-driver	004f1020	norm-exact	high
+p4	0040fa90	576	RpSkyTexCacheReleaseRaster	src/rw/texcache.c	asm/trap	sky2-driver		near	medium
+p4	0040fcd0	944	RpSkyTexCacheRasterLock	src/rw/texcache.c	override	sky2-driver		near	medium
+p4	00410080	736	RpSkyTexCacheRestore	src/rw/texcache.c	asm/trap	sky2-driver	004f1b30	norm-exact	high
+p4	00410360	16		src/rw/texcache.c	decomp-C	sky2-driver	004f1e10	norm-exact-ambig-resolved	medium
+p4	00410370	32	RpSkyTexGetTex0	src/rw/texcache.c	decomp-C	sky2-driver	004f1e20	norm-exact	high
+p4	00410390	144	RpSkyTexCalcTex1	src/rw/texcache.c	asm/trap	sky2-driver	004f1e40	norm-exact	high
 p4	00410420	176	RwIm3DTransform	src/renderware/p2/baim3d.c	override	pipe	004f1ed0	norm-exact	high
 p4	004104d0	80	RwIm3DEnd	src/renderware/p2/baim3d.c	override	pipe	004f1f80	norm-exact	high
 p4	00410520	384	RwIm3DRenderIndexedPrimitive	src/renderware/p2/baim3d.c	override	pipe	004f1fd0	norm-exact	high
@@ -1362,226 +1362,226 @@ p4	00416df0	32		src/promoted/code1_0041.c	override	pipe		none	none
 p4	00416e10	1280		src/promoted/code1_0041.c	override	pipe		edited	low
 p4	00417310	352		src/promoted/code1_0041.c	override	pipe		none	none
 p4	00417470	160		src/promoted/code1_0041.c	override	pipe	004f8e10	norm-exact	high
-p4	00417510	400	sceGsResetGraph	src/promoted/code1_0041.c	asm/trap	core	004f8eb0	norm-exact	high
-p4	004176a0	16		src/promoted/code1_0041.c	decomp-C	core	004f9040	norm-exact-ambig-resolved	medium
-p4	004176b0	104		src/promoted/code1_0041.c	asm/trap	core	004f9050	norm-exact	high
-p4	00417718	160		src/promoted/code1_0041.c	asm/trap	core	004f90b8	norm-exact	high
-p4	004177b8	16	_GetGsDxDyOffset	src/promoted/code1_0041.c	asm/trap	core	004f9158	norm-exact	high
-p4	00417b40	192	sceGsPutDispEnv	src/promoted/code1_0041.c	asm/trap	core	004f94e0	norm-exact	high
-p4	00417c00	200	sceGszbufaddr	src/promoted/code1_0041.c	asm/trap	core	004f95a0	norm-exact	high
-p4	00417cc8	488	sceGsSetDefDrawEnv	src/promoted/code1_0041.c	asm/trap	core	004f9668	norm-exact	high
-p4	00417eb0	232		src/promoted/code1_0041.c	asm/trap	core	004f9850	norm-exact	high
-p4	00417f98	152		src/promoted/code1_0041.c	asm/trap	core	004f9938	norm-exact	high
-p4	00418030	792		src/promoted/code1_0041.c	asm/trap	core	004f99d0	norm-exact	high
-p4	00418348	320	sceGsSetDefStoreImage	src/promoted/code1_0041.c	asm/trap	core	004f9ce8	norm-exact	high
-p4	00418488	1680		src/promoted/code1_0041.c	asm/trap	core	004f9e28	norm-exact	high
-p4	00418b18	160		src/promoted/code1_0041.c	override	core	004fa4b8	norm-exact	high
-p4	00418bb8	480	sceGsSetDefDrawEnv2	src/promoted/code1_0041.c	asm/trap	core	004fa558	norm-exact	high
-p4	00418d98	96	sceGsSwapDBuffDc	src/promoted/code1_0041.c	asm/trap	core	004fa738	norm-exact	high
-p4	00418df8	112		src/promoted/code1_0041.c	asm/trap	core	004fa798	norm-exact	high
-p4	00418e68	136		src/promoted/code1_0041.c	asm/trap	core	004fa808	norm-exact	high
-p4	00418ef0	40	CheckAddress	src/promoted/code1_0041.c	asm/trap	core	004fa890	norm-exact	high
-p4	00418f18	56	memclr	src/promoted/code1_0041.c	asm/trap	core	004fa8b8	norm-exact	high
-p4	00418f50	40		src/promoted/code1_0041.c	asm/trap	core	004fa8f0	norm-exact	high
-p4	00418f78	224		src/promoted/code1_0041.c	asm/trap	core	004fa918	norm-exact	high
-p4	00419230	56		src/promoted/code1_0041.c	asm/trap	core	004fabd0	norm-exact	high
-p4	00419268	24	sceDmaPutStallAddr	src/promoted/code1_0041.c	asm/trap	core	004fac08	norm-exact	high
-p4	00419280	104	sceDmaSend	src/promoted/code1_0041.c	asm/trap	core	004fac20	norm-exact	high
-p4	004192e8	120	sceDmaSendN	src/promoted/code1_0041.c	asm/trap	core	004fac88	norm-exact	high
-p4	00419360	120	sceDmaSendI	src/promoted/code1_0041.c	asm/trap	core	004fad00	norm-exact	high
-p4	004193d8	72	sceDmaRecv	src/promoted/code1_0041.c	asm/trap	core	004fad78	norm-exact	high
-p4	00419420	128	sceDmaRecvN	src/promoted/code1_0041.c	asm/trap	core	004fadc0	norm-exact	high
-p4	004194a0	128	sceDmaRecvI	src/promoted/code1_0041.c	asm/trap	core	004fae40	norm-exact	high
-p4	00419520	56	sceDmaSync	src/promoted/code1_0041.c	decomp-C	core	004faec0	norm-exact	high
-p4	00419558	56	sceDmaWatch	src/promoted/code1_0041.c	decomp-C	core	004faef8	norm-exact	high
-p4	00419640	392	_dualPrimeVector	src/promoted/code1_0041.c	asm/trap	core	004fafe0	norm-exact	high
-p4	00419ed0	592		src/promoted/code1_0041.c	asm/trap	core	004fb870	norm-exact	high
-p4	0041a120	1160		src/promoted/code1_0041.c	asm/trap	core	004fbac0	norm-exact	high
-p4	0041a5a8	544		src/promoted/code1_0041.c	asm/trap	core	004fbf48	norm-exact	high
-p4	0041a7c8	576		src/promoted/code1_0041.c	asm/trap	core	004fc168	norm-exact	high
-p4	0041aa08	816		src/promoted/code1_0041.c	asm/trap	core	004fc3a8	norm-exact	high
-p4	0041ad38	1064	_motionVector	src/promoted/code1_0041.c	asm/trap	core	004fc6d8	norm-exact	high
-p4	0041b160	416	_motionVectors	src/promoted/code1_0041.c	asm/trap	core	004fcb00	norm-exact	high
-p4	0041b300	1368		src/promoted/code1_0041.c	asm/trap	core	004fcca0	norm-exact	high
-p4	0041b9d0	360	_sceMpegWaitIpuIdle	src/promoted/code1_0041.c	asm/trap	core	004fd370	norm-exact	high
-p4	0041bb38	384	_sceMpegWaitIpuIdle64	src/promoted/code1_0041.c	asm/trap	core	004fd4d8	norm-exact	high
-p4	0041bcb8	232	_sceMpegNextBit	src/promoted/code1_0041.c	asm/trap	core	004fd658	norm-exact	high
-p4	0041bda0	144	_sceMpegPeepBit	src/promoted/code1_0041.c	asm/trap	core	004fd740	norm-exact	high
-p4	0041be30	152	_sceMpegFlushBuf	src/promoted/code1_0041.c	asm/trap	core	004fd7d0	norm-exact	high
-p4	0041bec8	56		src/promoted/code1_0041.c	asm/trap	core	004fd868	norm-exact-ambig-resolved	medium
-p4	0041bf00	8		src/promoted/code1_0041.c	decomp-C	core	004fd8a0	norm-exact-ambig-resolved	medium
-p4	0041bf08	192		src/promoted/code1_0041.c	asm/trap	core	004fd8a8	norm-exact	high
-p4	0041bfc8	240	_copyAddRefImage	src/promoted/code1_0041.c	asm/trap	core	004fd968	norm-exact	high
-p4	0041c0b8	192	_copyRefImage	src/promoted/code1_0041.c	asm/trap	core	004fda58	norm-exact	high
-p4	0041cfe8	160	receiveDataFromIPU	src/promoted/code1_0041.c	asm/trap	core	004fe988	norm-exact	high
-p4	0041d088	416		src/promoted/code1_0041.c	asm/trap	core	004fea28	norm-exact	high
-p4	0041d228	792	_initSeq	src/promoted/code1_0041.c	asm/trap	core	004febc8	norm-exact	high
-p4	0041d540	688		src/promoted/code1_0041.c	asm/trap	core	004feee0	norm-exact	high
-p4	0041d7f0	160	_groupOfPicturesHeader	src/promoted/code1_0041.c	asm/trap	core	004ff190	norm-exact	high
-p4	0041d890	328	_pictureHeader	src/promoted/code1_0041.c	asm/trap	core	004ff230	norm-exact	high
-p4	0041d9d8	320		src/promoted/code1_0041.c	asm/trap	core	004ff378	norm-exact	high
-p4	0041de28	464		src/promoted/code1_0041.c	asm/trap	core	004ff7c8	norm-exact	high
-p4	0041dff8	56		src/promoted/code1_0041.c	asm/trap	core	004ff998	norm-exact-ambig-resolved	medium
-p4	0041e030	8		src/promoted/code1_0041.c	decomp-C	core	004ff9d0	norm-exact-ambig-resolved	medium
-p4	0041e038	344	_sceMpegNextHeader	src/promoted/code1_0041.c	asm/trap	core	004ff9d8	norm-exact	high
-p4	0041e190	8		src/promoted/code1_0041.c	decomp-C	core	004ffb30	norm-exact	high
-p4	0041e198	80	flushByteBoundary	src/promoted/code1_0041.c	asm/trap	core	004ffb38	norm-exact	high
-p4	0041e1e8	144	_sequenceDisplayExtension	src/promoted/code1_0041.c	asm/trap	core	004ffb88	norm-exact	high
-p4	0041e278	152	_copyrightExtension	src/promoted/code1_0041.c	asm/trap	core	004ffc18	norm-exact	high
-p4	0041e310	248	_pictureDisplayExtension	src/promoted/code1_0041.c	asm/trap	core	004ffcb0	norm-exact	high
-p4	0041e408	208		src/promoted/code1_0041.c	asm/trap	core	004ffda8	norm-exact	high
-p4	0041e4d8	568		src/promoted/code1_0041.c	asm/trap	core	004ffe78	norm-exact	high
-p4	0041e710	256	_sendDataToIPU	src/promoted/code1_0041.c	asm/trap	core	005000b0	norm-exact	high
-p4	0041e810	200	_clearEach	src/promoted/code1_0041.c	asm/trap	core	005001b0	norm-exact	high
-p4	0041e8d8	440		src/promoted/code1_0041.c	asm/trap	core	00500278	norm-exact	high
-p4	0041ea90	696	_updateRefImage	src/promoted/code1_0041.c	asm/trap	core	00500430	norm-exact	high
-p4	0041ed48	368	_decodeOrSkipFrame	src/promoted/code1_0041.c	asm/trap	core	005006e8	norm-exact	high
-p4	0041eeb8	456	_decodeOrSkipField	src/promoted/code1_0041.c	asm/trap	core	00500858	norm-exact	high
-p4	0041f178	72	sceMpegGetPicture	src/promoted/code1_0041.c	asm/trap	core	00500b18	norm-exact	high
-p4	0041f1c0	72	sceMpegGetPictureRAW8	src/promoted/code1_0041.c	asm/trap	core	00500b60	norm-exact	high
-p4	0041f208	16	sceMpegGetPictureAbort	src/rw/rwcore.c	asm/trap	core	00500ba8	norm-exact	high
-p4	0041f2f0	56	sceMpegAddCallback	src/promoted/code1_0041.c	asm/trap	core	00500c90	norm-exact	high
-p4	0041f370	120	_sceMpegDispatchMpegCallback	src/promoted/code1_0041.c	asm/trap	core	00500d10	norm-exact	high
-p4	0041f3e8	120	_sceMpegDispatchMpegCbNodata	src/promoted/code1_0041.c	asm/trap	core	00500d88	norm-exact	high
-p4	0041f460	72	_decodeOrSkip	src/promoted/code1_0041.c	asm/trap	core	00500e00	norm-exact	high
-p4	0041f4a8	88	sceMpegClearRefBuff	src/promoted/code1_0041.c	asm/trap	core	00500e48	norm-exact	high
-p4	0041f500	80	sceMpegGetPictureRAW8xy	src/promoted/code1_0041.c	asm/trap	core	00500ea0	norm-exact	high
-p4	0041f550	24	sceMpegSetDefaultPtsGap	src/promoted/code1_0041.c	asm/trap	core	00500ef0	norm-exact	high
-p4	0041f568	24	sceMpegResetDefaultPtsGap	src/promoted/code1_0041.c	decomp-C	core	00500f08	norm-exact	high
-p4	0041f580	16	sceMpegSetImageBuff	src/promoted/code1_0041.c	decomp-C	core	00500f20	norm-exact	high
-p4	0041f590	16	sceMpegDispWidth	src/promoted/code1_0041.c	asm/trap	core	00500f30	norm-exact	high
-p4	0041f5a0	16	sceMpegDispHeight	src/promoted/code1_0041.c	asm/trap	core	00500f40	norm-exact	high
-p4	0041f5d0	16	_sceMpegSetBrokenLink	src/promoted/code1_0041.c	decomp-C	core	00500f70	norm-exact	high
-p4	0041f5e0	24	_sceMpegSetPtm	src/promoted/code1_0041.c	asm/trap	core	00500f80	norm-exact	high
-p4	0041f5f8	208		src/promoted/code1_0041.c	asm/trap	core	00500f98	norm-exact	high
-p4	0041f6c8	24	_sceMpegAlalcInit	src/promoted/code1_0041.c	decomp-C	core	00501068	norm-exact	high
-p4	0041f6e0	16	_sceMpegAlalcSetDynamic	src/rw/rwcore.c	asm/trap	core	00501080	norm-exact	high
-p4	0041f6f0	16	_sceMpegAlalcFree	src/rw/rwcore.c	asm/trap	core	00501090	norm-exact	high
-p4	0041f788	40		src/promoted/code1_0041.c	asm/trap	core	00501128	norm-exact-ambig-resolved	medium
-p4	0041f7b0	40		src/promoted/code1_0041.c	asm/trap	core	00501150	norm-exact-ambig-resolved	medium
-p4	0041f7d8	656	_cpr8	src/promoted/code1_0041.c	asm/trap	core	00501178	norm-exact	high
-p4	0041fa68	704		src/promoted/code1_0041.c	asm/trap	core	00501408	norm-exact	high
-p4	0041fd28	1056		src/promoted/code1_0041.c	asm/trap	core	005016c8	norm-exact	high
-p4	00420148	192		src/promoted/code1_0042.c	asm/trap	core	00501ae8	norm-exact	high
-p4	00420208	144	_sceMpegOutputFrame	src/promoted/code1_0042.c	asm/trap	core	00501ba8	norm-exact	high
-p4	00420298	448		src/promoted/code1_0042.c	asm/trap	core	00501c38	norm-exact	high
-p4	00420b50	16		src/promoted/code1_0042.c	decomp-C	core	005024f0	norm-exact-ambig-resolved	medium
-p4	00420b60	160	_sceMpegStopIpuDma	src/promoted/code1_0042.c	asm/trap	core	00502500	norm-exact	high
-p4	00420c00	200		src/promoted/code1_0042.c	asm/trap	core	005025a0	norm-exact	high
-p4	00420cc8	88	_sceMpegError	src/promoted/code1_0042.c	asm/trap	core	00502668	norm-exact	high
-p4	00420d20	64	_sceMpegError1	src/promoted/code1_0042.c	asm/trap	core	005026c0	norm-exact	high
-p4	00420d60	120	setD3_CHCR	src/promoted/code1_0042.c	asm/trap	core	00502700	norm-exact-ambig-resolved	medium
-p4	00420dd8	120		src/promoted/code1_0042.c	asm/trap	core	00502778	norm-exact-ambig-resolved	medium
-p4	00420e50	232	sceIpuStopDMA	src/promoted/code1_0042.c	asm/trap	core	005027f0	norm-exact	high
-p4	00420f38	336	sceIpuRestartDMA	src/promoted/code1_0042.c	asm/trap	core	005028d8	norm-exact	high
-p4	00421088	104	sceIpuSync	src/promoted/code1_0042.c	asm/trap	core	00502a28	norm-exact	high
-p4	004210f0	120		src/promoted/code1_0042.c	asm/trap	core	00502a90	norm-exact-ambig-resolved	medium
-p4	004214e0	16	RemoveIntcHandler	src/promoted/code1_0042.c	asm/trap	core	00502e60	norm-exact	high
-p4	00421510	16	RemoveDmacHandler	src/promoted/code1_0042.c	asm/trap	core	00502e90	norm-exact	high
-p4	00421520	16	_EnableIntc	src/promoted/code1_0042.c	asm/trap	core	00502ea0	norm-exact	high
-p4	00421530	16	_DisableIntc	src/promoted/code1_0042.c	asm/trap	core	00502eb0	norm-exact	high
-p4	00421540	16	_EnableDmac	src/promoted/code1_0042.c	asm/trap	core	00502ec0	norm-exact	high
-p4	00421580	16	_iEnableIntc	src/promoted/code1_0042.c	asm/trap	core	00502f00	norm-exact	high
-p4	00421590	16	_iDisableIntc	src/promoted/code1_0042.c	asm/trap	core	00502f10	norm-exact	high
-p4	004215a0	16	_iEnableDmac	src/promoted/code1_0042.c	asm/trap	core	00502f20	norm-exact	high
-p4	004215e0	16		src/promoted/code1_0042.c	asm/trap	core	00502f60	norm-exact	high
-p4	004215f0	16		src/promoted/code1_0042.c	asm/trap	core	00502f70	norm-exact	high
-p4	00421620	16	ExitDeleteThread	src/promoted/code1_0042.c	asm/trap	core	00502fa0	norm-exact	high
-p4	00421670	16		src/promoted/code1_0042.c	asm/trap	core	00502ff0	norm-exact	high
-p4	00421680	16	iChangeThreadPriority	src/promoted/code1_0042.c	asm/trap	core	00503000	norm-exact	high
-p4	004216d0	16		src/promoted/code1_0042.c	asm/trap	core	00503050	norm-exact	high
-p4	004216e0	16		src/promoted/code1_0042.c	asm/trap	core	00503060	norm-exact	high
-p4	004216f0	16	iReferThreadStatus	src/promoted/code1_0042.c	asm/trap	core	00503070	norm-exact	high
-p4	00421700	16		src/promoted/code1_0042.c	asm/trap	core	00503080	norm-exact	high
-p4	00421710	16	WakeupThread	src/promoted/code1_0042.c	asm/trap	core	00503090	norm-exact	high
-p4	00421750	16		src/promoted/code1_0042.c	asm/trap	core	005030d0	norm-exact	high
-p4	00421760	16	_iSuspendThread	src/promoted/code1_0042.c	asm/trap	core	005030e0	norm-exact	high
-p4	004217e0	16		src/promoted/code1_0042.c	asm/trap	core	00503160	norm-exact	high
-p4	004217f0	16		src/promoted/code1_0042.c	asm/trap	core	00503170	norm-exact	high
-p4	00421800	16		src/promoted/code1_0042.c	asm/trap	core	00503180	norm-exact	high
-p4	00421810	16		src/promoted/code1_0042.c	asm/trap	core	00503190	norm-exact	high
-p4	00421820	16		src/promoted/code1_0042.c	asm/trap	core	005031a0	norm-exact	high
-p4	00421880	16	SetOsdConfigParam	src/promoted/code1_0042.c	asm/trap	core	00503200	norm-exact	high
-p4	00421ba0	16		src/promoted/code1_0042.c	asm/trap	core	00503520	norm-exact	high
-p4	00421bb0	16	isceSifSetDma	src/promoted/code1_0042.c	asm/trap	core	00503530	norm-exact	high
-p4	00421bc0	16	sceSifSetDChain	src/promoted/code1_0042.c	asm/trap	core	00503540	norm-exact	high
-p4	00421bd0	16	isceSifSetDChain	src/promoted/code1_0042.c	asm/trap	core	00503550	norm-exact	high
-p4	00421be0	16	sceSifSetReg	src/promoted/code1_0042.c	asm/trap	core	00503560	norm-exact	high
-p4	00421bf0	16	sceSifGetReg	src/promoted/code1_0042.c	asm/trap	core	00503570	norm-exact	high
-p4	00421c00	16	_ExecOSD	src/promoted/code1_0042.c	asm/trap	core	00503580	norm-exact	high
-p4	00421c40	16	GetMemorySize	src/promoted/code1_0042.c	asm/trap	core	005035c0	norm-exact	high
-p4	00421c50	16	_InitTLB	src/promoted/code1_0042.c	asm/trap	core	005035d0	norm-exact	high
-p4	00421c60	16		src/promoted/code1_0042.c	decomp-C	core	005035e0	norm-exact-ambig-resolved	medium
-p4	00421c70	144	VSync	src/promoted/code1_0042.c	decomp-C	core	005035f0	norm-exact	high
-p4	00421d00	168	VSync2	src/promoted/code1_0042.c	decomp-C	core	00503680	norm-exact	high
-p4	00421da8	128		src/promoted/code1_0042.c	decomp-C	core	00503728	norm-exact	high
-p4	00421e28	120		src/promoted/code1_0042.c	decomp-C	core	005037a8	norm-exact	high
-p4	00421ea0	40		src/promoted/code1_0042.c	asm/trap	core	00503820	norm-exact-ambig-resolved	medium
-p4	00421ee0	176		src/promoted/code1_0042.c	asm/trap	core	00503860	norm-exact	high
-p4	00421f98	24	fstat		decomp-C	core	00503918	norm-exact	high
-p4	00421fb8	40	kill	src/promoted/code1_0042.c	decomp-C	core	00503938	norm-exact	high
-p4	00422030	168	_sceSDC	src/promoted/code1_0042.c	asm/trap	core	005039b0	norm-exact	high
-p4	00422170	168	_sceIDC	src/promoted/code1_0042.c	asm/trap	core	00503af0	norm-exact	high
-p4	004222b0	16	QueryIntrContext		override	core	00503c30	norm-exact	high
-p4	004222c0	104		src/promoted/code1_0042.c	asm/trap	core	00503c40	norm-exact-ambig-resolved	medium
-p4	00422328	104		src/promoted/code1_0042.c	asm/trap	core	00503ca8	norm-exact-ambig-resolved	medium
-p4	00422390	104		src/promoted/code1_0042.c	asm/trap	core	00503d10	norm-exact-ambig-resolved	medium
-p4	004223f8	104		src/promoted/code1_0042.c	asm/trap	core	00503d78	norm-exact-ambig-resolved	medium
-p4	00422460	32		src/promoted/code1_0042.c	decomp-C	core	00503de0	norm-exact-ambig-resolved	medium
-p4	00422480	32		src/promoted/code1_0042.c	decomp-C	core	00503e00	norm-exact-ambig-resolved	medium
-p4	004224a0	32		src/promoted/code1_0042.c	decomp-C	core	00503e20	norm-exact-ambig-resolved	medium
-p4	004224e0	216		src/promoted/code1_0042.c	asm/trap	core	00503e60	norm-exact	high
-p4	004225b8	240		src/promoted/code1_0042.c	asm/trap	core	00503f38	norm-exact	high
-p4	004226a8	152		src/promoted/code1_0042.c	asm/trap	core	00504028	norm-exact	high
-p4	00422740	128		src/promoted/code1_0042.c	asm/trap	core	005040c0	norm-exact	high
-p4	004227c0	152		src/promoted/code1_0042.c	asm/trap	core	00504140	norm-exact	high
-p4	00422858	200		src/promoted/code1_0042.c	asm/trap	core	005041d8	norm-exact	high
-p4	00422920	376		src/promoted/code1_0042.c	asm/trap	core	005042a0	norm-exact	high
-p4	00422a98	40	_DelayThreadHandler	src/promoted/code1_0042.c	asm/trap	core	00504418	norm-exact	high
-p4	00422ac0	72		src/promoted/code1_0042.c	asm/trap	core	00504440	norm-exact	high
-p4	00422b08	40	sceDeci2Close	src/promoted/code1_0042.c	asm/trap	core	00504488	norm-exact	high
-p4	00422b30	48	sceDeci2ReqSend	src/promoted/code1_0042.c	asm/trap	core	005044b0	norm-exact	high
-p4	00422b60	40	sceDeci2Poll	src/promoted/code1_0042.c	asm/trap	core	005044e0	norm-exact	high
-p4	00422b88	48	sceDeci2GrpOpen	src/promoted/code1_0042.c	asm/trap	core	00504508	norm-exact	high
-p4	00422bb8	40	sceDeci2GrpClose	src/promoted/code1_0042.c	asm/trap	core	00504538	norm-exact	high
-p4	00422be0	56	sceDeci2ExRecv	src/promoted/code1_0042.c	asm/trap	core	00504560	norm-exact	high
-p4	00422c80	40	sceDeci2ExLock	src/promoted/code1_0042.c	asm/trap	core	00504600	norm-exact	high
-p4	00422ca8	40	sceDeci2ExUnLock	src/promoted/code1_0042.c	asm/trap	core	00504628	norm-exact	high
-p4	00422cd0	40	kputs	src/promoted/code1_0042.c	asm/trap	core	00504650	norm-exact	high
-p4	00422cf8	40		src/promoted/code1_0042.c	asm/trap	core	00504678	norm-exact	high
-p4	00422d20	64	QueuePeekWriteDone	src/promoted/code1_0042.c	decomp-C	core	005046a0	norm-exact	high
-p4	00422d60	64	QueuePeekReadDone	src/promoted/code1_0042.c	asm/trap	core	005046e0	norm-exact	high
-p4	00422da0	408		src/promoted/code1_0042.c	asm/trap	core	00504720	norm-exact	high
-p4	004230b0	208		src/promoted/code1_0042.c	asm/trap	core	00504a30	norm-exact	high
-p4	00423180	192		src/promoted/code1_0042.c	asm/trap	core	00504b00	norm-exact	high
-p4	00423240	56	kputchar	src/promoted/code1_0042.c	asm/trap	core	00504bc0	norm-exact	high
-p4	00423328	56	serialPutchar	src/promoted/code1_0042.c	asm/trap	core	00504ca8	norm-exact	high
-p4	00423360	144	ftoi	src/promoted/code1_0042.c	asm/trap	core	00504ce0	norm-exact	high
-p4	004233f0	472		src/promoted/code1_0042.c	asm/trap	core	00504d70	norm-exact	high
-p4	00424360	40		src/promoted/code1_0042.c	asm/trap	core	00505ce0	norm-exact-ambig-resolved	medium
-p4	00424388	80	_sceSnprintf_pf	src/promoted/code1_0042.c	asm/trap	core	00505d08	norm-exact	high
-p4	004243d8	56		src/promoted/code1_0042.c	asm/trap	core	00505d58	norm-exact	high
-p4	00424410	72		src/promoted/code1_0042.c	asm/trap	core	00505d90	norm-exact	high
-p4	00424458	112		src/promoted/code1_0042.c	asm/trap	core	00505dd8	norm-exact	high
-p4	004244c8	128		src/promoted/code1_0042.c	asm/trap	core	00505e48	norm-exact	high
-p4	00424548	128		src/promoted/code1_0042.c	asm/trap	core	00505e48	norm-exact	high
-p4	004245f8	24		src/promoted/code1_0042.c	asm/trap	core	00505f78	norm-exact	high
-p4	00424610	32		src/promoted/code1_0042.c	asm/trap	core	00505f90	norm-exact	high
-p4	00424630	16		src/promoted/code1_0042.c	decomp-C	core	00505fb0	norm-exact-ambig-resolved	medium
-p4	00424640	200		src/promoted/code1_0042.c	asm/trap	core	00505fc0	norm-exact	high
-p4	00424708	136		src/promoted/code1_0042.c	asm/trap	core	00506088	norm-exact	high
-p4	00424790	56		src/promoted/code1_0042.c	asm/trap	core	00506110	norm-exact	high
-p4	00424a48	56		src/promoted/code1_0042.c	asm/trap	core	005063c8	norm-exact	high
-p4	00424ab0	120		src/promoted/code1_0042.c	asm/trap	core	00506430	norm-exact	high
-p4	00424b28	80		src/promoted/code1_0042.c	asm/trap	core	005064a8	norm-exact	high
-p4	00424b78	312	_sceSifSendCmd	src/promoted/code1_0042.c	asm/trap	core	005064f8	norm-exact	high
-p4	00424cb0	64	sceSifSendCmd	src/promoted/code1_0042.c	asm/trap	core	00506630	norm-exact	high
-p4	00424cf0	64	isceSifSendCmd	src/promoted/code1_0042.c	asm/trap	core	00506670	norm-exact	high
-p4	00424d30	328		src/promoted/code1_0042.c	asm/trap	core	005066b0	norm-exact	high
-p4	00511128	32			decomp-C	core	004b2bd0	norm-exact	high
-p4	00511160	32			decomp-C	core	004b2bd0	norm-exact	high
-p4	00511198	32			decomp-C	core	004b2bd0	norm-exact	high
-p4	005111d0	32			decomp-C	core	004b2bd0	norm-exact	high
+p4	00417510	400	sceGsResetGraph	src/promoted/code1_0041.c	asm/trap	ps2sdk	004f8eb0	norm-exact	high
+p4	004176a0	16		src/promoted/code1_0041.c	decomp-C	ps2sdk	004f9040	norm-exact-ambig-resolved	medium
+p4	004176b0	104		src/promoted/code1_0041.c	asm/trap	ps2sdk	004f9050	norm-exact	high
+p4	00417718	160		src/promoted/code1_0041.c	asm/trap	ps2sdk	004f90b8	norm-exact	high
+p4	004177b8	16	_GetGsDxDyOffset	src/promoted/code1_0041.c	asm/trap	ps2sdk	004f9158	norm-exact	high
+p4	00417b40	192	sceGsPutDispEnv	src/promoted/code1_0041.c	asm/trap	ps2sdk	004f94e0	norm-exact	high
+p4	00417c00	200	sceGszbufaddr	src/promoted/code1_0041.c	asm/trap	ps2sdk	004f95a0	norm-exact	high
+p4	00417cc8	488	sceGsSetDefDrawEnv	src/promoted/code1_0041.c	asm/trap	ps2sdk	004f9668	norm-exact	high
+p4	00417eb0	232		src/promoted/code1_0041.c	asm/trap	ps2sdk	004f9850	norm-exact	high
+p4	00417f98	152		src/promoted/code1_0041.c	asm/trap	ps2sdk	004f9938	norm-exact	high
+p4	00418030	792		src/promoted/code1_0041.c	asm/trap	ps2sdk	004f99d0	norm-exact	high
+p4	00418348	320	sceGsSetDefStoreImage	src/promoted/code1_0041.c	asm/trap	ps2sdk	004f9ce8	norm-exact	high
+p4	00418488	1680		src/promoted/code1_0041.c	asm/trap	ps2sdk	004f9e28	norm-exact	high
+p4	00418b18	160		src/promoted/code1_0041.c	override	ps2sdk	004fa4b8	norm-exact	high
+p4	00418bb8	480	sceGsSetDefDrawEnv2	src/promoted/code1_0041.c	asm/trap	ps2sdk	004fa558	norm-exact	high
+p4	00418d98	96	sceGsSwapDBuffDc	src/promoted/code1_0041.c	asm/trap	ps2sdk	004fa738	norm-exact	high
+p4	00418df8	112		src/promoted/code1_0041.c	asm/trap	ps2sdk	004fa798	norm-exact	high
+p4	00418e68	136		src/promoted/code1_0041.c	asm/trap	ps2sdk	004fa808	norm-exact	high
+p4	00418ef0	40	CheckAddress	src/promoted/code1_0041.c	asm/trap	ps2sdk	004fa890	norm-exact	high
+p4	00418f18	56	memclr	src/promoted/code1_0041.c	asm/trap	ps2sdk	004fa8b8	norm-exact	high
+p4	00418f50	40		src/promoted/code1_0041.c	asm/trap	ps2sdk	004fa8f0	norm-exact	high
+p4	00418f78	224		src/promoted/code1_0041.c	asm/trap	ps2sdk	004fa918	norm-exact	high
+p4	00419230	56		src/promoted/code1_0041.c	asm/trap	ps2sdk	004fabd0	norm-exact	high
+p4	00419268	24	sceDmaPutStallAddr	src/promoted/code1_0041.c	asm/trap	ps2sdk	004fac08	norm-exact	high
+p4	00419280	104	sceDmaSend	src/promoted/code1_0041.c	asm/trap	ps2sdk	004fac20	norm-exact	high
+p4	004192e8	120	sceDmaSendN	src/promoted/code1_0041.c	asm/trap	ps2sdk	004fac88	norm-exact	high
+p4	00419360	120	sceDmaSendI	src/promoted/code1_0041.c	asm/trap	ps2sdk	004fad00	norm-exact	high
+p4	004193d8	72	sceDmaRecv	src/promoted/code1_0041.c	asm/trap	ps2sdk	004fad78	norm-exact	high
+p4	00419420	128	sceDmaRecvN	src/promoted/code1_0041.c	asm/trap	ps2sdk	004fadc0	norm-exact	high
+p4	004194a0	128	sceDmaRecvI	src/promoted/code1_0041.c	asm/trap	ps2sdk	004fae40	norm-exact	high
+p4	00419520	56	sceDmaSync	src/promoted/code1_0041.c	decomp-C	ps2sdk	004faec0	norm-exact	high
+p4	00419558	56	sceDmaWatch	src/promoted/code1_0041.c	decomp-C	ps2sdk	004faef8	norm-exact	high
+p4	00419640	392	_dualPrimeVector	src/promoted/code1_0041.c	asm/trap	ps2sdk	004fafe0	norm-exact	high
+p4	00419ed0	592		src/promoted/code1_0041.c	asm/trap	ps2sdk	004fb870	norm-exact	high
+p4	0041a120	1160		src/promoted/code1_0041.c	asm/trap	ps2sdk	004fbac0	norm-exact	high
+p4	0041a5a8	544		src/promoted/code1_0041.c	asm/trap	ps2sdk	004fbf48	norm-exact	high
+p4	0041a7c8	576		src/promoted/code1_0041.c	asm/trap	ps2sdk	004fc168	norm-exact	high
+p4	0041aa08	816		src/promoted/code1_0041.c	asm/trap	ps2sdk	004fc3a8	norm-exact	high
+p4	0041ad38	1064	_motionVector	src/promoted/code1_0041.c	asm/trap	ps2sdk	004fc6d8	norm-exact	high
+p4	0041b160	416	_motionVectors	src/promoted/code1_0041.c	asm/trap	ps2sdk	004fcb00	norm-exact	high
+p4	0041b300	1368		src/promoted/code1_0041.c	asm/trap	ps2sdk	004fcca0	norm-exact	high
+p4	0041b9d0	360	_sceMpegWaitIpuIdle	src/promoted/code1_0041.c	asm/trap	ps2sdk	004fd370	norm-exact	high
+p4	0041bb38	384	_sceMpegWaitIpuIdle64	src/promoted/code1_0041.c	asm/trap	ps2sdk	004fd4d8	norm-exact	high
+p4	0041bcb8	232	_sceMpegNextBit	src/promoted/code1_0041.c	asm/trap	ps2sdk	004fd658	norm-exact	high
+p4	0041bda0	144	_sceMpegPeepBit	src/promoted/code1_0041.c	asm/trap	ps2sdk	004fd740	norm-exact	high
+p4	0041be30	152	_sceMpegFlushBuf	src/promoted/code1_0041.c	asm/trap	ps2sdk	004fd7d0	norm-exact	high
+p4	0041bec8	56		src/promoted/code1_0041.c	asm/trap	ps2sdk	004fd868	norm-exact-ambig-resolved	medium
+p4	0041bf00	8		src/promoted/code1_0041.c	decomp-C	ps2sdk	004fd8a0	norm-exact-ambig-resolved	medium
+p4	0041bf08	192		src/promoted/code1_0041.c	asm/trap	ps2sdk	004fd8a8	norm-exact	high
+p4	0041bfc8	240	_copyAddRefImage	src/promoted/code1_0041.c	asm/trap	ps2sdk	004fd968	norm-exact	high
+p4	0041c0b8	192	_copyRefImage	src/promoted/code1_0041.c	asm/trap	ps2sdk	004fda58	norm-exact	high
+p4	0041cfe8	160	receiveDataFromIPU	src/promoted/code1_0041.c	asm/trap	ps2sdk	004fe988	norm-exact	high
+p4	0041d088	416		src/promoted/code1_0041.c	asm/trap	ps2sdk	004fea28	norm-exact	high
+p4	0041d228	792	_initSeq	src/promoted/code1_0041.c	asm/trap	ps2sdk	004febc8	norm-exact	high
+p4	0041d540	688		src/promoted/code1_0041.c	asm/trap	ps2sdk	004feee0	norm-exact	high
+p4	0041d7f0	160	_groupOfPicturesHeader	src/promoted/code1_0041.c	asm/trap	ps2sdk	004ff190	norm-exact	high
+p4	0041d890	328	_pictureHeader	src/promoted/code1_0041.c	asm/trap	ps2sdk	004ff230	norm-exact	high
+p4	0041d9d8	320		src/promoted/code1_0041.c	asm/trap	ps2sdk	004ff378	norm-exact	high
+p4	0041de28	464		src/promoted/code1_0041.c	asm/trap	ps2sdk	004ff7c8	norm-exact	high
+p4	0041dff8	56		src/promoted/code1_0041.c	asm/trap	ps2sdk	004ff998	norm-exact-ambig-resolved	medium
+p4	0041e030	8		src/promoted/code1_0041.c	decomp-C	ps2sdk	004ff9d0	norm-exact-ambig-resolved	medium
+p4	0041e038	344	_sceMpegNextHeader	src/promoted/code1_0041.c	asm/trap	ps2sdk	004ff9d8	norm-exact	high
+p4	0041e190	8		src/promoted/code1_0041.c	decomp-C	ps2sdk	004ffb30	norm-exact	high
+p4	0041e198	80	flushByteBoundary	src/promoted/code1_0041.c	asm/trap	ps2sdk	004ffb38	norm-exact	high
+p4	0041e1e8	144	_sequenceDisplayExtension	src/promoted/code1_0041.c	asm/trap	ps2sdk	004ffb88	norm-exact	high
+p4	0041e278	152	_copyrightExtension	src/promoted/code1_0041.c	asm/trap	ps2sdk	004ffc18	norm-exact	high
+p4	0041e310	248	_pictureDisplayExtension	src/promoted/code1_0041.c	asm/trap	ps2sdk	004ffcb0	norm-exact	high
+p4	0041e408	208		src/promoted/code1_0041.c	asm/trap	ps2sdk	004ffda8	norm-exact	high
+p4	0041e4d8	568		src/promoted/code1_0041.c	asm/trap	ps2sdk	004ffe78	norm-exact	high
+p4	0041e710	256	_sendDataToIPU	src/promoted/code1_0041.c	asm/trap	ps2sdk	005000b0	norm-exact	high
+p4	0041e810	200	_clearEach	src/promoted/code1_0041.c	asm/trap	ps2sdk	005001b0	norm-exact	high
+p4	0041e8d8	440		src/promoted/code1_0041.c	asm/trap	ps2sdk	00500278	norm-exact	high
+p4	0041ea90	696	_updateRefImage	src/promoted/code1_0041.c	asm/trap	ps2sdk	00500430	norm-exact	high
+p4	0041ed48	368	_decodeOrSkipFrame	src/promoted/code1_0041.c	asm/trap	ps2sdk	005006e8	norm-exact	high
+p4	0041eeb8	456	_decodeOrSkipField	src/promoted/code1_0041.c	asm/trap	ps2sdk	00500858	norm-exact	high
+p4	0041f178	72	sceMpegGetPicture	src/promoted/code1_0041.c	asm/trap	ps2sdk	00500b18	norm-exact	high
+p4	0041f1c0	72	sceMpegGetPictureRAW8	src/promoted/code1_0041.c	asm/trap	ps2sdk	00500b60	norm-exact	high
+p4	0041f208	16	sceMpegGetPictureAbort	src/rw/rwcore.c	asm/trap	ps2sdk	00500ba8	norm-exact	high
+p4	0041f2f0	56	sceMpegAddCallback	src/promoted/code1_0041.c	asm/trap	ps2sdk	00500c90	norm-exact	high
+p4	0041f370	120	_sceMpegDispatchMpegCallback	src/promoted/code1_0041.c	asm/trap	ps2sdk	00500d10	norm-exact	high
+p4	0041f3e8	120	_sceMpegDispatchMpegCbNodata	src/promoted/code1_0041.c	asm/trap	ps2sdk	00500d88	norm-exact	high
+p4	0041f460	72	_decodeOrSkip	src/promoted/code1_0041.c	asm/trap	ps2sdk	00500e00	norm-exact	high
+p4	0041f4a8	88	sceMpegClearRefBuff	src/promoted/code1_0041.c	asm/trap	ps2sdk	00500e48	norm-exact	high
+p4	0041f500	80	sceMpegGetPictureRAW8xy	src/promoted/code1_0041.c	asm/trap	ps2sdk	00500ea0	norm-exact	high
+p4	0041f550	24	sceMpegSetDefaultPtsGap	src/promoted/code1_0041.c	asm/trap	ps2sdk	00500ef0	norm-exact	high
+p4	0041f568	24	sceMpegResetDefaultPtsGap	src/promoted/code1_0041.c	decomp-C	ps2sdk	00500f08	norm-exact	high
+p4	0041f580	16	sceMpegSetImageBuff	src/promoted/code1_0041.c	decomp-C	ps2sdk	00500f20	norm-exact	high
+p4	0041f590	16	sceMpegDispWidth	src/promoted/code1_0041.c	asm/trap	ps2sdk	00500f30	norm-exact	high
+p4	0041f5a0	16	sceMpegDispHeight	src/promoted/code1_0041.c	asm/trap	ps2sdk	00500f40	norm-exact	high
+p4	0041f5d0	16	_sceMpegSetBrokenLink	src/promoted/code1_0041.c	decomp-C	ps2sdk	00500f70	norm-exact	high
+p4	0041f5e0	24	_sceMpegSetPtm	src/promoted/code1_0041.c	asm/trap	ps2sdk	00500f80	norm-exact	high
+p4	0041f5f8	208		src/promoted/code1_0041.c	asm/trap	ps2sdk	00500f98	norm-exact	high
+p4	0041f6c8	24	_sceMpegAlalcInit	src/promoted/code1_0041.c	decomp-C	ps2sdk	00501068	norm-exact	high
+p4	0041f6e0	16	_sceMpegAlalcSetDynamic	src/rw/rwcore.c	asm/trap	ps2sdk	00501080	norm-exact	high
+p4	0041f6f0	16	_sceMpegAlalcFree	src/rw/rwcore.c	asm/trap	ps2sdk	00501090	norm-exact	high
+p4	0041f788	40		src/promoted/code1_0041.c	asm/trap	ps2sdk	00501128	norm-exact-ambig-resolved	medium
+p4	0041f7b0	40		src/promoted/code1_0041.c	asm/trap	ps2sdk	00501150	norm-exact-ambig-resolved	medium
+p4	0041f7d8	656	_cpr8	src/promoted/code1_0041.c	asm/trap	ps2sdk	00501178	norm-exact	high
+p4	0041fa68	704		src/promoted/code1_0041.c	asm/trap	ps2sdk	00501408	norm-exact	high
+p4	0041fd28	1056		src/promoted/code1_0041.c	asm/trap	ps2sdk	005016c8	norm-exact	high
+p4	00420148	192		src/promoted/code1_0042.c	asm/trap	ps2sdk	00501ae8	norm-exact	high
+p4	00420208	144	_sceMpegOutputFrame	src/promoted/code1_0042.c	asm/trap	ps2sdk	00501ba8	norm-exact	high
+p4	00420298	448		src/promoted/code1_0042.c	asm/trap	ps2sdk	00501c38	norm-exact	high
+p4	00420b50	16		src/promoted/code1_0042.c	decomp-C	ps2sdk	005024f0	norm-exact-ambig-resolved	medium
+p4	00420b60	160	_sceMpegStopIpuDma	src/promoted/code1_0042.c	asm/trap	ps2sdk	00502500	norm-exact	high
+p4	00420c00	200		src/promoted/code1_0042.c	asm/trap	ps2sdk	005025a0	norm-exact	high
+p4	00420cc8	88	_sceMpegError	src/promoted/code1_0042.c	asm/trap	ps2sdk	00502668	norm-exact	high
+p4	00420d20	64	_sceMpegError1	src/promoted/code1_0042.c	asm/trap	ps2sdk	005026c0	norm-exact	high
+p4	00420d60	120	setD3_CHCR	src/promoted/code1_0042.c	asm/trap	ps2sdk	00502700	norm-exact-ambig-resolved	medium
+p4	00420dd8	120		src/promoted/code1_0042.c	asm/trap	ps2sdk	00502778	norm-exact-ambig-resolved	medium
+p4	00420e50	232	sceIpuStopDMA	src/promoted/code1_0042.c	asm/trap	ps2sdk	005027f0	norm-exact	high
+p4	00420f38	336	sceIpuRestartDMA	src/promoted/code1_0042.c	asm/trap	ps2sdk	005028d8	norm-exact	high
+p4	00421088	104	sceIpuSync	src/promoted/code1_0042.c	asm/trap	ps2sdk	00502a28	norm-exact	high
+p4	004210f0	120		src/promoted/code1_0042.c	asm/trap	ps2sdk	00502a90	norm-exact-ambig-resolved	medium
+p4	004214e0	16	RemoveIntcHandler	src/promoted/code1_0042.c	asm/trap	ps2sdk	00502e60	norm-exact	high
+p4	00421510	16	RemoveDmacHandler	src/promoted/code1_0042.c	asm/trap	ps2sdk	00502e90	norm-exact	high
+p4	00421520	16	_EnableIntc	src/promoted/code1_0042.c	asm/trap	ps2sdk	00502ea0	norm-exact	high
+p4	00421530	16	_DisableIntc	src/promoted/code1_0042.c	asm/trap	ps2sdk	00502eb0	norm-exact	high
+p4	00421540	16	_EnableDmac	src/promoted/code1_0042.c	asm/trap	ps2sdk	00502ec0	norm-exact	high
+p4	00421580	16	_iEnableIntc	src/promoted/code1_0042.c	asm/trap	ps2sdk	00502f00	norm-exact	high
+p4	00421590	16	_iDisableIntc	src/promoted/code1_0042.c	asm/trap	ps2sdk	00502f10	norm-exact	high
+p4	004215a0	16	_iEnableDmac	src/promoted/code1_0042.c	asm/trap	ps2sdk	00502f20	norm-exact	high
+p4	004215e0	16		src/promoted/code1_0042.c	asm/trap	ps2sdk	00502f60	norm-exact	high
+p4	004215f0	16		src/promoted/code1_0042.c	asm/trap	ps2sdk	00502f70	norm-exact	high
+p4	00421620	16	ExitDeleteThread	src/promoted/code1_0042.c	asm/trap	ps2sdk	00502fa0	norm-exact	high
+p4	00421670	16		src/promoted/code1_0042.c	asm/trap	ps2sdk	00502ff0	norm-exact	high
+p4	00421680	16	iChangeThreadPriority	src/promoted/code1_0042.c	asm/trap	ps2sdk	00503000	norm-exact	high
+p4	004216d0	16		src/promoted/code1_0042.c	asm/trap	ps2sdk	00503050	norm-exact	high
+p4	004216e0	16		src/promoted/code1_0042.c	asm/trap	ps2sdk	00503060	norm-exact	high
+p4	004216f0	16	iReferThreadStatus	src/promoted/code1_0042.c	asm/trap	ps2sdk	00503070	norm-exact	high
+p4	00421700	16		src/promoted/code1_0042.c	asm/trap	ps2sdk	00503080	norm-exact	high
+p4	00421710	16	WakeupThread	src/promoted/code1_0042.c	asm/trap	ps2sdk	00503090	norm-exact	high
+p4	00421750	16		src/promoted/code1_0042.c	asm/trap	ps2sdk	005030d0	norm-exact	high
+p4	00421760	16	_iSuspendThread	src/promoted/code1_0042.c	asm/trap	ps2sdk	005030e0	norm-exact	high
+p4	004217e0	16		src/promoted/code1_0042.c	asm/trap	ps2sdk	00503160	norm-exact	high
+p4	004217f0	16		src/promoted/code1_0042.c	asm/trap	ps2sdk	00503170	norm-exact	high
+p4	00421800	16		src/promoted/code1_0042.c	asm/trap	ps2sdk	00503180	norm-exact	high
+p4	00421810	16		src/promoted/code1_0042.c	asm/trap	ps2sdk	00503190	norm-exact	high
+p4	00421820	16		src/promoted/code1_0042.c	asm/trap	ps2sdk	005031a0	norm-exact	high
+p4	00421880	16	SetOsdConfigParam	src/promoted/code1_0042.c	asm/trap	ps2sdk	00503200	norm-exact	high
+p4	00421ba0	16		src/promoted/code1_0042.c	asm/trap	ps2sdk	00503520	norm-exact	high
+p4	00421bb0	16	isceSifSetDma	src/promoted/code1_0042.c	asm/trap	ps2sdk	00503530	norm-exact	high
+p4	00421bc0	16	sceSifSetDChain	src/promoted/code1_0042.c	asm/trap	ps2sdk	00503540	norm-exact	high
+p4	00421bd0	16	isceSifSetDChain	src/promoted/code1_0042.c	asm/trap	ps2sdk	00503550	norm-exact	high
+p4	00421be0	16	sceSifSetReg	src/promoted/code1_0042.c	asm/trap	ps2sdk	00503560	norm-exact	high
+p4	00421bf0	16	sceSifGetReg	src/promoted/code1_0042.c	asm/trap	ps2sdk	00503570	norm-exact	high
+p4	00421c00	16	_ExecOSD	src/promoted/code1_0042.c	asm/trap	ps2sdk	00503580	norm-exact	high
+p4	00421c40	16	GetMemorySize	src/promoted/code1_0042.c	asm/trap	ps2sdk	005035c0	norm-exact	high
+p4	00421c50	16	_InitTLB	src/promoted/code1_0042.c	asm/trap	ps2sdk	005035d0	norm-exact	high
+p4	00421c60	16		src/promoted/code1_0042.c	decomp-C	ps2sdk	005035e0	norm-exact-ambig-resolved	medium
+p4	00421c70	144	VSync	src/promoted/code1_0042.c	decomp-C	ps2sdk	005035f0	norm-exact	high
+p4	00421d00	168	VSync2	src/promoted/code1_0042.c	decomp-C	ps2sdk	00503680	norm-exact	high
+p4	00421da8	128		src/promoted/code1_0042.c	decomp-C	ps2sdk	00503728	norm-exact	high
+p4	00421e28	120		src/promoted/code1_0042.c	decomp-C	ps2sdk	005037a8	norm-exact	high
+p4	00421ea0	40		src/promoted/code1_0042.c	asm/trap	ps2sdk	00503820	norm-exact-ambig-resolved	medium
+p4	00421ee0	176		src/promoted/code1_0042.c	asm/trap	ps2sdk	00503860	norm-exact	high
+p4	00421f98	24	fstat		decomp-C	ps2sdk	00503918	norm-exact	high
+p4	00421fb8	40	kill	src/promoted/code1_0042.c	decomp-C	ps2sdk	00503938	norm-exact	high
+p4	00422030	168	_sceSDC	src/promoted/code1_0042.c	asm/trap	ps2sdk	005039b0	norm-exact	high
+p4	00422170	168	_sceIDC	src/promoted/code1_0042.c	asm/trap	ps2sdk	00503af0	norm-exact	high
+p4	004222b0	16	QueryIntrContext		override	ps2sdk	00503c30	norm-exact	high
+p4	004222c0	104		src/promoted/code1_0042.c	asm/trap	ps2sdk	00503c40	norm-exact-ambig-resolved	medium
+p4	00422328	104		src/promoted/code1_0042.c	asm/trap	ps2sdk	00503ca8	norm-exact-ambig-resolved	medium
+p4	00422390	104		src/promoted/code1_0042.c	asm/trap	ps2sdk	00503d10	norm-exact-ambig-resolved	medium
+p4	004223f8	104		src/promoted/code1_0042.c	asm/trap	ps2sdk	00503d78	norm-exact-ambig-resolved	medium
+p4	00422460	32		src/promoted/code1_0042.c	decomp-C	ps2sdk	00503de0	norm-exact-ambig-resolved	medium
+p4	00422480	32		src/promoted/code1_0042.c	decomp-C	ps2sdk	00503e00	norm-exact-ambig-resolved	medium
+p4	004224a0	32		src/promoted/code1_0042.c	decomp-C	ps2sdk	00503e20	norm-exact-ambig-resolved	medium
+p4	004224e0	216		src/promoted/code1_0042.c	asm/trap	ps2sdk	00503e60	norm-exact	high
+p4	004225b8	240		src/promoted/code1_0042.c	asm/trap	ps2sdk	00503f38	norm-exact	high
+p4	004226a8	152		src/promoted/code1_0042.c	asm/trap	ps2sdk	00504028	norm-exact	high
+p4	00422740	128		src/promoted/code1_0042.c	asm/trap	ps2sdk	005040c0	norm-exact	high
+p4	004227c0	152		src/promoted/code1_0042.c	asm/trap	ps2sdk	00504140	norm-exact	high
+p4	00422858	200		src/promoted/code1_0042.c	asm/trap	ps2sdk	005041d8	norm-exact	high
+p4	00422920	376		src/promoted/code1_0042.c	asm/trap	ps2sdk	005042a0	norm-exact	high
+p4	00422a98	40	_DelayThreadHandler	src/promoted/code1_0042.c	asm/trap	ps2sdk	00504418	norm-exact	high
+p4	00422ac0	72		src/promoted/code1_0042.c	asm/trap	ps2sdk	00504440	norm-exact	high
+p4	00422b08	40	sceDeci2Close	src/promoted/code1_0042.c	asm/trap	ps2sdk	00504488	norm-exact	high
+p4	00422b30	48	sceDeci2ReqSend	src/promoted/code1_0042.c	asm/trap	ps2sdk	005044b0	norm-exact	high
+p4	00422b60	40	sceDeci2Poll	src/promoted/code1_0042.c	asm/trap	ps2sdk	005044e0	norm-exact	high
+p4	00422b88	48	sceDeci2GrpOpen	src/promoted/code1_0042.c	asm/trap	ps2sdk	00504508	norm-exact	high
+p4	00422bb8	40	sceDeci2GrpClose	src/promoted/code1_0042.c	asm/trap	ps2sdk	00504538	norm-exact	high
+p4	00422be0	56	sceDeci2ExRecv	src/promoted/code1_0042.c	asm/trap	ps2sdk	00504560	norm-exact	high
+p4	00422c80	40	sceDeci2ExLock	src/promoted/code1_0042.c	asm/trap	ps2sdk	00504600	norm-exact	high
+p4	00422ca8	40	sceDeci2ExUnLock	src/promoted/code1_0042.c	asm/trap	ps2sdk	00504628	norm-exact	high
+p4	00422cd0	40	kputs	src/promoted/code1_0042.c	asm/trap	ps2sdk	00504650	norm-exact	high
+p4	00422cf8	40		src/promoted/code1_0042.c	asm/trap	ps2sdk	00504678	norm-exact	high
+p4	00422d20	64	QueuePeekWriteDone	src/promoted/code1_0042.c	decomp-C	ps2sdk	005046a0	norm-exact	high
+p4	00422d60	64	QueuePeekReadDone	src/promoted/code1_0042.c	asm/trap	ps2sdk	005046e0	norm-exact	high
+p4	00422da0	408		src/promoted/code1_0042.c	asm/trap	ps2sdk	00504720	norm-exact	high
+p4	004230b0	208		src/promoted/code1_0042.c	asm/trap	ps2sdk	00504a30	norm-exact	high
+p4	00423180	192		src/promoted/code1_0042.c	asm/trap	ps2sdk	00504b00	norm-exact	high
+p4	00423240	56	kputchar	src/promoted/code1_0042.c	asm/trap	ps2sdk	00504bc0	norm-exact	high
+p4	00423328	56	serialPutchar	src/promoted/code1_0042.c	asm/trap	ps2sdk	00504ca8	norm-exact	high
+p4	00423360	144	ftoi	src/promoted/code1_0042.c	asm/trap	ps2sdk	00504ce0	norm-exact	high
+p4	004233f0	472		src/promoted/code1_0042.c	asm/trap	ps2sdk	00504d70	norm-exact	high
+p4	00424360	40		src/promoted/code1_0042.c	asm/trap	ps2sdk	00505ce0	norm-exact-ambig-resolved	medium
+p4	00424388	80	_sceSnprintf_pf	src/promoted/code1_0042.c	asm/trap	ps2sdk	00505d08	norm-exact	high
+p4	004243d8	56		src/promoted/code1_0042.c	asm/trap	ps2sdk	00505d58	norm-exact	high
+p4	00424410	72		src/promoted/code1_0042.c	asm/trap	ps2sdk	00505d90	norm-exact	high
+p4	00424458	112		src/promoted/code1_0042.c	asm/trap	ps2sdk	00505dd8	norm-exact	high
+p4	004244c8	128		src/promoted/code1_0042.c	asm/trap	ps2sdk	00505e48	norm-exact	high
+p4	00424548	128		src/promoted/code1_0042.c	asm/trap	ps2sdk	00505e48	norm-exact	high
+p4	004245f8	24		src/promoted/code1_0042.c	asm/trap	ps2sdk	00505f78	norm-exact	high
+p4	00424610	32		src/promoted/code1_0042.c	asm/trap	ps2sdk	00505f90	norm-exact	high
+p4	00424630	16		src/promoted/code1_0042.c	decomp-C	ps2sdk	00505fb0	norm-exact-ambig-resolved	medium
+p4	00424640	200		src/promoted/code1_0042.c	asm/trap	ps2sdk	00505fc0	norm-exact	high
+p4	00424708	136		src/promoted/code1_0042.c	asm/trap	ps2sdk	00506088	norm-exact	high
+p4	00424790	56		src/promoted/code1_0042.c	asm/trap	ps2sdk	00506110	norm-exact	high
+p4	00424a48	56		src/promoted/code1_0042.c	asm/trap	ps2sdk	005063c8	norm-exact	high
+p4	00424ab0	120		src/promoted/code1_0042.c	asm/trap	ps2sdk	00506430	norm-exact	high
+p4	00424b28	80		src/promoted/code1_0042.c	asm/trap	ps2sdk	005064a8	norm-exact	high
+p4	00424b78	312	_sceSifSendCmd	src/promoted/code1_0042.c	asm/trap	ps2sdk	005064f8	norm-exact	high
+p4	00424cb0	64	sceSifSendCmd	src/promoted/code1_0042.c	asm/trap	ps2sdk	00506630	norm-exact	high
+p4	00424cf0	64	isceSifSendCmd	src/promoted/code1_0042.c	asm/trap	ps2sdk	00506670	norm-exact	high
+p4	00424d30	328		src/promoted/code1_0042.c	asm/trap	ps2sdk	005066b0	norm-exact	high
+p4	00511128	32			decomp-C	unassigned	004b2bd0	norm-exact	high
+p4	00511160	32			decomp-C	unassigned	004b2bd0	norm-exact	high
+p4	00511198	32			decomp-C	unassigned	004b2bd0	norm-exact	high
+p4	005111d0	32			decomp-C	unassigned	004b2bd0	norm-exact	high
 p3only	0045ec00	32		src/rw/rpworld.c		unassigned			
 p3only	0045ec20	32		src/rw/rpworld.c		unassigned			
 p3only	0045f140	928		src/rw/rpworld.c		unassigned			

@@ -51,7 +51,7 @@ In both games kind 4 reaches the no-name exit of the callback. The PS2 model cre
 
 * The only constant kind-11 creation is `0x349C50`, the state machine of the task **`CmbEffModelDraw`** (created by `0x34A4F0`, source `y_fclModel.c`): the model of the persona shown by the combine (fusion) effect, id = a u16 of the task block. It is a Velvet Room feature, not a field one.
 * Golden has **no `model/facilityp`** in `data.cpk` (0 members), but its callback still carries the format. The PS2 `MODEL/FACILITYP` holds 256 files, `FP000..FP0FF`: **205 are distinct models, 51 are one identical 60,369-byte placeholder** (ids 0, 0x49, 0xCF..0xFF). The 205 real ids are **a subset of Golden's `model/persona/psNNN.amd` ids** (all 205 present; Golden has 243 persona models, the 38 extra ids are ids the PS2 holds a placeholder for). So the id is a persona id and **kind 11 / id N is served by `model/persona/ps<N>.amd`**; the placeholder ids need the same member when Golden has one (`golden_persona_not_real_fp` in the map: 38 ids) and otherwise a refusal by name.
-* Not verified: that the PS2 `CmbEffModelDraw` model slot accepts the persona AMD the way kind 3 does in battle (no witness); the pose/animation the effect plays is the combine owner's work.
+* Verified (GoldenBoot-24, `velvet-room-golden-vs-ps2.md` section 5): the Velvet Room persona preview of the Normal Spread fusion draws the persona's model (Saki Mitama's golden mitama) and the fusion cut-scene runs; the pose/animation the effect plays is the combine owner's work.
 
 ## 7. Not verified
 

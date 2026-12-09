@@ -155,7 +155,7 @@ Argument lists are packet words 2.. in order.
 | 1 | `1`/`2`/`3, handle` | clear `.hd` / `.bd` / the entry | implemented |
 | 1 | `5, handle` | unload an instance (stops its notes, drops its players) | implemented |
 
-**id 4, sksesq** (data: 8 entries, players: 8, plays: 8 per player)
+**id 4, sksesq** (data: 8 entries, players: 8, plays: 32 per player)
 
 | sub | arguments | meaning | status |
 |---|---|---|---|
@@ -163,12 +163,21 @@ Argument lists are packet words 2.. in order.
 | 0 | `5, instance handle, sq entry` | create a player on a synthesizer instance; the player handle is the instance handle | implemented |
 | 1 | `0, handle` | free sq data (refused while a player uses it) | implemented |
 | 1 | `5, handle` | free a player and its plays | implemented |
-| 2 | `player, 0 or 7, 10, set, sequence` | select a sequence of a set and start it; returns the play handle (the play's number within the player) | implemented |
-| 2 | `player, 2, 10, play handle` | release a play (stops its notes) | implemented |
-| 3 | `player, 1, 10` | stop the play numbered by word 5, which is always 0 because the wrapper sends three arguments; -299 when it is not playing | implemented |
+| 2 | `player, 0 or 7, 10, set, sequence` | select a sequence of a set and start it; returns the play handle: the first free one after the latest one handed out, round robin over 0..31 ([play handles](#play-handles)). Op 0 plays free their handle when the sequence ends, op 7 plays keep it until released | implemented |
+| 2 | `player, 2, 10, play handle` | release a play: stops its notes when the sequence still runs, -304 when the handle is not in use (an op 0 play that has ended) | implemented |
+| 3 | `player, 1, 10` | NOT a stop: a query of one flag of the play numbered by word 5 (always 0, the wrapper sends three arguments); 0 when that handle is in use, -299 when not. Stops nothing | implemented |
 | 3 | `player, 0 or 3, 10` | other play switches of sceSESq (not issued by the game) | -310, once logged |
 
 A command whose type word (the third argument) is not 10 is ignored with result 0, as in the module.
+
+#### Play handles
+
+Measured on retail (a p4hook run in Yukiko's Castle with the sndcom wrappers hooked, every call's arguments and result) and read from `MODSESQ.IRX` / `SKSESQ.IRX`:
+
+- **Select** (`0x21f8`): the handle is the first one with a clear bit in the player's 32-bit in-use mask, searched from the handle after the latest one the module handed out (one counter for the module, wrapping at 32). Retail returned 0, 1, 2 .. 31, 0, 1 .. in order, whatever was free. Sequences started with op 0 carry the auto-release flag `0x100` (op 7: not).
+- **End of a sequence** (`0x1aec`): the module runs its stop procedure and, with the auto-release flag, frees the handle. Retail answered the game's release of nearly every finished play with -304 (`-0x130`, SKSESQ `0xcfc` after `0x1e20` found the handle not in use): the handle was already gone.
+- **Release** (sub 2 op 2): `0x1e20` stops the play when it still runs, then `0x24a4` frees the handle. Only this ends a running sequence.
+- **"Stop"** (sub 3 op 1): SKSESQ `0xfe0` calls `0x276c`, which returns bit 2 of the play's state (-1 when the handle is not in use, answered as -299). The game's stream slots (`sdkSndStartStreamSlot`, `sdkSndStopStreamSlot`) call it before every release and treat 0 and -299 alike; the retail wrapper `0x0043c5e8` sends only player, op and type, so the handle word is always 0. It never stops anything. Until public issue 35 the port treated it as a stop of play 0, and play 0 was the lowest free slot: the first sound of a quiet moment (a chest, a Persona summon, opening or closing the map) was keyed off by the next sound's stream-slot restart, which every footstep sends, so it played for a few milliseconds up to part of its length. A play also reused a finished slot when 8 were in use, so a handle the game still held could name another sound.
 
 ### Data formats
 

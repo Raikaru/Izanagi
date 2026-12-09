@@ -34,6 +34,12 @@ export type P4ItemEdit = {
     -- name: a retail item's new display name in menus, shops and messages (capability data.item_names).
     id: number, key: string?, name: string?,
     price: number, attack: number?, hit: number?, defense: number?, evasion: number?, skill: P4DataInput?,
+    -- Weapons (capability data.weapon_element): element = "physical".. "dark"; boost = "fire" | "ice" | "electric" | "wind" | "none".
+    element: string?, boost: string?,
+    -- Weapons and armor (capability data.item_property): the equipment property word, 0..255.
+    property: number?,
+    -- Gear (capability data.item_users): who can equip it; `users.protagonist = true`, names as in the item's `users` list.
+    users: { [string]: boolean },
     shop: P4ItemShopEdit, -- capability data.shop
 }
 export type P4DataEdit = {

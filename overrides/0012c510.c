@@ -2,6 +2,7 @@
 #include "p4pc/settings_native.h"
 #include "p4pc/mod_status.h"
 #include "p4pc/ui_overlay.h"
+#include "p4pc/dt.h"
 
 /* 0012c510..0012cc4c: retail Camp dispatcher, verified against the ELF.
  * An accepted field request selects the real enabled System command only after
@@ -27,6 +28,15 @@ s32 cmpMainTaskStep(u8 *unusedTask) {
     menu->nodeNext = 0;
     menu->nodeTail = 0;
     PrimAppendNode((u8 *)D_00793E80 + menu->tableIndex * 0x30, work + 0x970C);
+    if (p4_dt_ticks == 0) {
+        /* Delta-time mode, sub-tick update (docs/platform/delta_time.md, menus slice): the node of the draw callback is queued on every update, the state
+         * machine (input, the submenus' steps, the sounds) runs on the tick, and the overlay rows that the settled title draws are queued every update. */
+        if (menu->state.value == 2 && titleSlotsSettled(work + 0x18) != 0) {
+            p4_mod_status_draw();
+            p4_ui_overlay_draw(P4_UI_CONTEXT_CAMP);
+        }
+        return 0;
+    }
     state = menu->state.value;
     switch (state) {
     case 0:

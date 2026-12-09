@@ -1,0 +1,13 @@
+# RenderWare clean textures and texture dictionaries (src/rwclean/rwc_texture.c, docs/rw_clean.md, core-texture): the module's open and close, texture and dictionary creation and
+# destruction, names, rasters, dictionary membership and lookups, the read through the callbacks, the mipmap and auto-mipmap flags, the mipmap name callback and the plugin registration
+# (ctest rwclean_ovdiff_core-texture). The functions that read images from files (TextureDefaultNormalRead, TextureDefaultMipmapRead, the palettizers, the mipmap builder, the stream
+# reads and writes of babintex.c) are not in this subsystem yet: the file reads reach the program's string function table, whose retail entries the native side cannot call.
+S:texture:1500:40
+# From a cold engine (docs/rw_clean.md, "Cold-start rule"): the program's own start-up opens the module.
+S:coldboot-texture:300:40
+X:003ef000  # RwTextureSetMipmapping
+X:003ef020  # RwTextureGetMipmapping
+X:003ef040  # RwTextureSetAutoMipmapping
+X:003ef060  # RwTextureGetAutoMipmapping
+X:003ef6b0  # RwTexDictionarySetCurrent
+X:003ef6d0  # RwTexDictionaryGetCurrent

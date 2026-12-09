@@ -54,7 +54,7 @@ An unimplemented capability that only some scripts, assets or actions need no lo
 | Golden field transition and party commands (BF 4147, 16385..16387, stage (a) deviation) | 4147 (party visibility refresh) does nothing because no Golden field actor list exists in the PS2 guest; the "another world" transition tasks (16385 start, 16386 absent query, 16387 end) run to completion inside their commands: the transition flag is set and cleared, no screen fade is drawn (`golden_bf_field.c`; specs `bf-scheduler-save-commands-i386.md`, `bf-facility-another-world-i386.md`). |
 | native Golden asset families | Golden VFS open of SPR, ENV, FBN, HBN, MAP, FLD, CMR, PM1, PM2, PM3, PLG and CTB files (no native reader yet; the PS2 readers would misparse them). Debug builds only: `P4PC_GOLDEN_FAMILY_PASS=SPR,ENV` passes named families through as a labelled diagnostic. |
 | M8f-res:battle-common-14A8-1490 | Casting a Golden-only skill (port id at or above 576) and the BED400 common-resource owner abort with the named reason; retail skills cast unchanged. |
-| R7a-dep:M11-skill-card-UI-U1-U4, R7a-dep:M11-return-field-flow | Using a skill-card item aborts with the named reason. |
+| R7a-dep:M11-skill-card-UI-U1-U4 | Using a skill-card item aborts with the named reason. |
 | R7a-dep:shop-permissions-context-flags-U2-U3-U5 | Contextual item actions stay refused (`P4_ITEM_ACTION_ERROR`). |
 | P10-dep:E2-forced-retry-liveness | Not exercised by a normally reachable encounter; the unproven forced-mode loop is a documented residual risk, bounded by the Golden hang watchdog: after the first game frame, a frame counter that does not move for 120 s (`P4PC_GOLDEN_WATCHDOG_SECONDS`, 0 disables) stops the session with `p4pc: Golden watchdog: no game frame ...` and exit status 86 instead of a silent freeze. |
 
@@ -194,12 +194,14 @@ results; it does not invent a PS2 persona-selection UI, duplicate rule,
 locked-slot policy or registration/save behavior.
 
 The observed routing capability R7a is separate from required sub-refusals
-`R7a-dep:M11-skill-card-UI-U1-U4`,
-`R7a-dep:M11-return-field-flow` and
+`R7a-dep:M11-skill-card-UI-U1-U4` and
 `R7a-dep:shop-permissions-context-flags-U2-U3-U5`.
-The A3 return transaction/refund envelope is fixture-qualified; its later
-field/message continuation has no approved PS2 binding, so live Golden use
-refuses instead of setting the unrelated PS2 flag5121.
+The dungeon return (Goho-M, a Persona's Traesto, the Sacred Branch) is no longer
+refused: the item and skill steps run the PS2 code, which raises flag 5121, and
+the camp trigger task starts `DUNGEON.BF` procedure 5 `dng_escape`, exactly as
+`P4G.exe` does ([dungeon-return-golden-vs-ps2.md](specs/re/dungeon-return-golden-vs-ps2.md));
+Golden's refund (flag 3164), the Sacred Branch override (flag 3165) and its
+extra boundary step (0xA0) are native seams in `golden_return.c`.
 Shop selector mappings are not facility-specific visible tab layouts.
 Contextual book/fishing/gardening/exchange actions, unknown flag effects and
 Golden UI stay refused, alongside unchanged R6/R8 and model requirements.

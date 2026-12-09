@@ -32,6 +32,8 @@ Do not renormalize the rim to a circle: the game clears components within 48 of 
 before its sharp 125/128 run threshold. SDL already converts XInput Y; do not invert twice.
 `input.deadzone` / `P4PC_STICK_DEADZONE` optionally adds a circular inner dead zone
 (0..50 percent, default 0), without rescaling the remaining travel.
+`input.axis_scale` / `P4PC_AXIS_SCALE` replaces the 1.33 (0.5..2.0): 1.0 gives a DualShock 2's linear range, where the game's |48| thresholds (camera
+rotation, walking) sit at 37.5 percent of the travel instead of 29.
 
 On Android the touch pad's stick (see [Android](../android.md)) is a second source for the
 left stick: `p4pc_pad_touch_stick(x, y)` takes the thumb offset in units of the stick's travel

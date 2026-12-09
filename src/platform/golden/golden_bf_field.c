@@ -5,6 +5,7 @@
 #include "p4pc/golden_bf_field.h"
 #include "p4pc/game_mode.h"
 #include "p4pc/golden_checkpoint.h"
+#include "p4pc/golden_difficulty_screen.h"
 #include "p4pc/package_boot.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -106,7 +107,12 @@ static void sched_note(const char *name, const char *what)
     if (seen++ < 16) fprintf(stderr, "Golden BF %s: %s (stage (a) deviation)%c", name, what, 10);
 }
 static uint32_t cmd_trophy_counter(void) { sched_note("150 trophy counter", "no trophy block, no counter advances, no unlock is shown"); return 1; }
-static uint32_t cmd_mode_init(void) { sched_note("151 mode_init", "the difficulty screen is skipped, NORMAL is chosen (no preset flag set)"); return 1; }
+/* 151 mode_init (0x71DEB0): spawn-or-wait the new-game difficulty screen. The command yields (returns 0) while the screen is up and continues (returns 1) once a difficulty is chosen
+ * and applied; the script never reads a result. See golden_difficulty_screen.h; without its data the screen applies Normal and continues. */
+static uint32_t cmd_mode_init(void)
+{
+    return p4_golden_difficulty_screen_run() ? 1u : 0u;
+}
 static uint32_t cmd_end_fade(void) { sched_note("164/188 ending fade", "no fade task, the end-of-calendar day structure is not rewritten"); return 1; }
 static uint32_t cmd_skill_add_popup(void) { sched_note("132 skill add popup", "no cmp_skill_add_proc task, no popup"); return 1; }
 static uint32_t cmd_field_map_absent(void) { return 1; }                                 /* 4163: no field map, nothing to reset */

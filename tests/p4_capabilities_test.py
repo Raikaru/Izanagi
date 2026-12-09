@@ -72,11 +72,17 @@ class Fragments(unittest.TestCase):
         # Reviewed at the third pin: the only advertised-surface change since the second pin is
         # data.catalog's Golden-only read getters p4.data.fusion_recipe/fusion_recipes (fusion
         # recipe rows: result and material ids, no stock, no action); they create no item action.
+        # Reviewed at the fourth pin: data.weapon_element@1 adds `element` and `boost` to p4.data.item reads and
+        # to data.luau/data/edits.xml weapon edits; they write two ITEMTBL words at table build, before any
+        # item action exists, and create no action, stock or use. manifest.resource-effect@1 attaches a particle effect
+        # block to a disc model at load; it creates no action, stock or use either.
+        # data.item_users@1 sets character bits of an item's category mask at table build; no action, stock or use.
+        # data.item_property@1 sets one equipment property word at table build; no action, stock or use.
         # Other landed paths that do not advertise a surface were read too (see the "Review of
         # later main changes" section of docs/private/challenge_item_boundaries.md).
         index = caps.index(caps.load())
         self.assertEqual(hashlib.sha256(index.encode("utf-8")).hexdigest(),
-                         "01aa821153fb03b3b81e0ceb2b93f0bac04e702c40d33da6d6a73466885a29d5")
+                         "db90587413e394cf1fdd532934cec99e74c9a7c7d7ab347981da64515fb366ad")
 
     def test_cmake_and_python_accept_the_same_headers(self):
         cmake = (ROOT / "cmake/sources/052-capabilities.cmake").read_text(encoding="utf-8")

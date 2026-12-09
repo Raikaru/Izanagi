@@ -1061,6 +1061,23 @@ static uint32_t ov_cb0(uint32_t a, uint32_t b, uint32_t c, uint32_t d) {
     return 0;
 }
 
+/* Host callbacks of two to five arguments with results of their own (the plugin registry's stream and object callbacks; the bodies are in
+ * tools/mipsdiff/engine.c, ov_cb5_body). Each logs exactly its arguments (the fifth after the first four), so both sides' calls are compared word for word.
+ * Kinds: 0 returns its first argument, 1 its second, 2 its third, 3 -5, 4 its fourth (arity 4 and 5), 5 skips (first argument = a stream, second = the length) and
+ * returns the stream, 6 writes (up to 0x20 bytes of a fixed source) and returns the stream. */
+#define OV_CB5_KINDS 7
+static uint32_t ov_cb5_body(unsigned arity, unsigned kind, uint32_t a, uint32_t b, uint32_t c, uint32_t d, uint32_t e);
+#ifdef P4_GUEST64
+#define OV_CB5_DEF(N, K) static uint32_t ov_cb##N##_##K(uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d, uintptr_t e) { return ov_cb5_body(N, K, ov_arg(a), ov_arg(b), ov_arg(c), ov_arg(d), ov_arg(e)); }
+#else
+#define OV_CB5_DEF(N, K) static uint32_t ov_cb##N##_##K(uint32_t a, uint32_t b, uint32_t c, uint32_t d, uint32_t e) { return ov_cb5_body(N, K, a, b, c, d, e); }
+#endif
+#define OV_CB5_ALL(N) OV_CB5_DEF(N, 0) OV_CB5_DEF(N, 1) OV_CB5_DEF(N, 2) OV_CB5_DEF(N, 3) OV_CB5_DEF(N, 4) OV_CB5_DEF(N, 5) OV_CB5_DEF(N, 6)
+OV_CB5_ALL(2) OV_CB5_ALL(3) OV_CB5_ALL(4) OV_CB5_ALL(5)
+#define OV_CB5_ROW(N) { (void *)ov_cb##N##_0, (void *)ov_cb##N##_1, (void *)ov_cb##N##_2, (void *)ov_cb##N##_3, (void *)ov_cb##N##_4, (void *)ov_cb##N##_5, (void *)ov_cb##N##_6 }
+static void *const ov_cb5_fns[4][OV_CB5_KINDS] = { OV_CB5_ROW(2), OV_CB5_ROW(3), OV_CB5_ROW(4), OV_CB5_ROW(5) };
+static int ov_is_cb5(void *f) { for (int n = 0; n < 4; n++) for (int i = 0; i < OV_CB5_KINDS; i++) if (f == ov_cb5_fns[n][i]) return 1; return 0; }
+
 /* A paired rendering caller needs the real RW lock contract: the generic
  * logging callback cannot provide CPU pixels. Hydrate each recorded raster
  * through the production CREATE handler, then use the production handlers
@@ -1151,18 +1168,20 @@ static int paired_device_callback(void *fn) {
     return fn == (void *)paired_device_lock || fn == (void *)paired_device_unlock ||
         fn == (void *)paired_device_palette_lock || fn == (void *)paired_device_palette_unlock;
 }
+static int ovd_is_dev_cb(void *f);      /* the raster scenarios' device stand-ins (engine.c) */
 #ifdef P4_GUEST64
 static int ov_callback(uint32_t t) {
     void *f = P4_FN_G2H(t);
     return f == (void *)ov_malloc || f == (void *)ov_free || f == (void *)ov_realloc || f == (void *)ov_calloc ||
-        f == (void *)ov_fl_alloc || f == (void *)ov_fl_free || f == (void *)ov_cb || f == (void *)ov_cb0 || paired_device_callback(f);
+        f == (void *)ov_fl_alloc || f == (void *)ov_fl_free || f == (void *)ov_cb || f == (void *)ov_cb0 || ov_is_cb5(f) || paired_device_callback(f) || ovd_is_dev_cb(f);
 }
 static const Sig *ov_sig(void *f) {
     static const Sig sm = { 0, "ov_malloc", 'p', "ii", 0 }, sf = { 0, "ov_free", 'v', "p", 0 }, sr = { 0, "ov_realloc", 'p', "pi", 0 },
                      sc = { 0, "ov_calloc", 'p', "ii", 0 }, sb = { 0, "ov_cb", 'i', "iiii", 0 },
                      sfa = { 0, "ov_fl_alloc", 'p', "pi", 0 }, sff = { 0, "ov_fl_free", 'i', "pp", 0 };
-    static const Sig sd = {0, "production_rw_raster", 'i', "ppi", 0};
-    if (paired_device_callback(f)) return &sd;
+    static const Sig sd = {0, "production_rw_raster", 'i', "ppi", 0}, s5 = {0, "ov_cb5", 'i', "iiiii", 0};
+    if (paired_device_callback(f) || ovd_is_dev_cb(f)) return &sd;
+    if (ov_is_cb5(f)) return &s5;
     return f == (void *)ov_malloc ? &sm : f == (void *)ov_free ? &sf : f == (void *)ov_realloc ? &sr : f == (void *)ov_calloc ? &sc :
            f == (void *)ov_fl_alloc ? &sfa : f == (void *)ov_fl_free ? &sff : &sb;
 }
@@ -1170,7 +1189,7 @@ static const Sig *ov_sig(void *f) {
 static int ov_callback(uint32_t t) {
     return t == (uint32_t)(uintptr_t)ov_malloc || t == (uint32_t)(uintptr_t)ov_free || t == (uint32_t)(uintptr_t)ov_realloc ||
            t == (uint32_t)(uintptr_t)ov_calloc || t == (uint32_t)(uintptr_t)ov_fl_alloc || t == (uint32_t)(uintptr_t)ov_fl_free ||
-           t == (uint32_t)(uintptr_t)ov_cb || t == (uint32_t)(uintptr_t)ov_cb0 || paired_device_callback((void *)(uintptr_t)t);
+           t == (uint32_t)(uintptr_t)ov_cb || t == (uint32_t)(uintptr_t)ov_cb0 || ov_is_cb5((void *)(uintptr_t)t) || paired_device_callback((void *)(uintptr_t)t);
 }
 #endif
 
@@ -1338,6 +1357,7 @@ static int interp_hook(R5900 *c, uint32_t t, void *user) {
     Info *in = analyze(t);
     uint32_t slots[OVD_ARG_WORDS];
     callee_slots(c, t, in, slots);
+    if (t == 0x004220d8u) n = NULL;      /* the SDK's DMA sync wrapper (it executes COP0): the logged stub, as the native side's trap stub gives */
     if (n) {
         if (!callee_signature_supported(t)) return 0;
         const char *why = impure_reason(t, n->name);
@@ -2624,6 +2644,24 @@ static int ee_lane_selftest(void) {
     return 0;
 }
 
+/* Persona 3 (P4_ENGINE_P3): p4pc_kernel_pre_init zeroes Persona 4's bss range (0x00764280 up to the image's end), which in Persona 3's image is initialised data (the library's
+ * entry list parameters, its device record, ...): put the program's segments back as the file holds them. */
+static void p3_reload_image(const char *path) {
+    FILE *f = fopen(path, "rb");
+    uint8_t eh[52];
+    if (!f || fread(eh, 1, sizeof eh, f) != sizeof eh) { fprintf(stderr, "ovdiff: cannot reread %s\n", path); exit(2); }
+    uint32_t phoff, phentsize = eh[42] | (eh[43] << 8), phnum = eh[44] | (eh[45] << 8);
+    memcpy(&phoff, eh + 28, 4);
+    for (uint32_t i = 0; i < phnum; i++) {
+        uint32_t ph[8];
+        if (fseek(f, (long)(phoff + i * phentsize), SEEK_SET) || fread(ph, 4, 8, f) != 8) { fprintf(stderr, "ovdiff: bad program header\n"); exit(2); }
+        if (ph[0] != 1 || ph[5] == 0) continue;      /* PT_LOAD: offset, vaddr, paddr, filesz, memsz */
+        memset(GH(ph[2]), 0, ph[5]);
+        if (ph[4] && (fseek(f, (long)ph[1], SEEK_SET) || fread(GH(ph[2]), 1, ph[4], f) != ph[4])) { fprintf(stderr, "ovdiff: cannot reread a segment\n"); exit(2); }
+    }
+    fclose(f);
+}
+
 int main(int argc, char **argv) {
     if (getenv("P4PC_MOD_WITNESS") != NULL) {
         fputs("ovdiff: fidelity execution refuses P4PC_MOD_WITNESS\n", stderr);
@@ -2717,6 +2755,7 @@ int main(int argc, char **argv) {
     p4pc_load_image(elf);
     p4pc_apply_patches();
     p4pc_kernel_pre_init();
+    if (getenv("P4_ENGINE_P3")) p3_reload_image(elf);
 #ifdef P4_GUEST64
     /* As on i386, nothing is mapped below the game's image: a native that follows a NULL pointer plus a small offset (guest address 4, say)
      * faults, where the block's first pages would read as zeros and let it carry on. */

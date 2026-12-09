@@ -114,6 +114,12 @@ SPDX-FileCopyrightText = "2005-2026 Lode Vandevenne"
 SPDX-License-Identifier = "Zlib"
 
 [[annotations]]
+path = "third_party/rcheevos/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2018-2026 RetroAchievements.org"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
 path = "third_party/yxml/**"
 precedence = "override"
 SPDX-FileCopyrightText = "2013-2014 Yoran Heling"

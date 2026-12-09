@@ -1,5 +1,6 @@
 /* The settings (src/platform/config/p4cfg.c): the INI parser, the environment's precedence over the file, the video policy that keeps the renderer gates
- * exact by default, and the first-run template. SDL is linked only for SDL_GetPrefPath (never called here: the tests name their text). */
+ * exact by default, and the first-run template. SDL is linked only for SDL_GetPrefPath (never called here: the tests name their text)
+ * and the launcher's data folder (include/p4pc/prefpath.h). */
 #include <stdio.h>
 #include <math.h>
 #include <stdlib.h>
@@ -7,8 +8,15 @@
 
 #include "../src/platform/config/p4cfg.h"
 #include "p4pc/os.h"
+#include "p4pc/prefpath.h"
 
 static int failures;
+
+#ifdef _WIN32
+#define P4_TEST_SEP '\\'
+#else
+#define P4_TEST_SEP '/'
+#endif
 
 /* A phone's window is the whole screen: the video settings come out fullscreen there (p4cfg.c readVideo), not on the desktop. */
 #ifdef __ANDROID__
@@ -334,7 +342,6 @@ int main(void)
     CHECK(v->blit && v->fit == P4CFG_FIT_4_3 && v->scale == 1 && !!v->fullscreen == PHONE_FULLSCREEN);
     CHECK(v->aspect == P4CFG_ASPECT_4_3);
     CHECK(v->movieFit == P4CFG_MOVIE_BARS);
-    CHECK(!v->dynamic);
     CHECK(v->feedbackNative);
     p4cfg_clear();
     p4cfg_parse_text("[video]\nfeedback = full\n");
@@ -350,23 +357,15 @@ int main(void)
     p4cfg_clear();
     v = p4cfg_video();
 
-    /* video.dynamic: only with scale:2..8; off by default, off at 1x, native and WxH, and P4PC_DYNRES overrides the file. */
+    /* video.dynamic / P4PC_DYNRES (dynamic resolution, removed): a saved setting or variable is ignored, nothing else changes. */
     {
-        static const struct { const char *text; int expect; } kDyn[] = {
-            {"[video]\nresolution = scale:3\ndynamic = on\n", 1}, {"[video]\nresolution = scale:2\ndynamic = 1\n", 1},
-            {"[video]\nresolution = scale:3\ndynamic = off\n", 0}, {"[video]\nresolution = scale:3\n", 0},
-            {"[video]\nresolution = scale:3\ndynamic = maybe\n", 0}, {"[video]\nresolution = scale:1\ndynamic = on\n", 0},
-            {"[video]\nresolution = native\ndynamic = on\n", 0}, {"[video]\nresolution = 1920x1080\ndynamic = on\n", 0},
-            {"[video]\ndynamic = on\n", 0}};
-        for (unsigned i = 0; i < sizeof kDyn / sizeof kDyn[0]; i++) {
-            p4cfg_clear();
-            p4cfg_parse_text(kDyn[i].text);
-            CHECK(p4cfg_video()->dynamic == kDyn[i].expect);
-        }
+        p4cfg_clear();
+        p4cfg_parse_text("[video]\nresolution = scale:3\ndynamic = on\n");
+        CHECK(p4cfg_video()->resolution == P4CFG_RESOLUTION_SCALE && p4cfg_video()->scale == 3);
         p4_os_setenv("P4PC_DYNRES", "on", 1);
         p4cfg_clear();
-        p4cfg_parse_text("[video]\nresolution = scale:4\ndynamic = off\n");
-        CHECK(p4cfg_video()->dynamic == 1 && p4cfg_video()->scale == 4);
+        p4cfg_parse_text("[video]\nresolution = scale:4\ndynamic = on\n");
+        CHECK(p4cfg_video()->resolution == P4CFG_RESOLUTION_SCALE && p4cfg_video()->scale == 4);
         p4_os_setenv("P4PC_DYNRES", "", 1);
         unsetAll();
     }
@@ -464,6 +463,41 @@ int main(void)
         unsetAll();
     } else {
         fprintf(stderr, "config_test: skipped the player-run defaults (a test switch is set in this environment)\n");
+    }
+    {
+        /* RecompLauncher's data folder (include/p4pc/prefpath.h): only the RECOMPLAUNCHER_DATA branch runs, so no real per-user folder is made. */
+        char data[256], want[300];
+        char *p;
+        SDL_PathInfo info;
+
+        p4_os_setenv("RECOMPLAUNCHER", "", 1);
+        CHECK(!p4_launcher_managed());
+        p4_os_setenv("RECOMPLAUNCHER", "0", 1);
+        CHECK(!p4_launcher_managed());
+        p4_os_setenv("RECOMPLAUNCHER", "1", 1);
+        CHECK(p4_launcher_managed());
+        p4_os_setenv("RECOMPLAUNCHER", "", 1);
+
+        snprintf(data, sizeof data, "p4cfg_data_test_%u", (unsigned)SDL_GetTicks());
+        p4_os_setenv("RECOMPLAUNCHER_DATA", data, 1);
+        p = p4_pref_path("Persona4"); /* the settings folder is the data folder itself, with its separator */
+        snprintf(want, sizeof want, "%s%c", data, P4_TEST_SEP);
+        CHECK(p != NULL && strcmp(p, want) == 0 && SDL_GetPathInfo(data, &info) && info.type == SDL_PATHTYPE_DIRECTORY);
+        SDL_free(p);
+        p = p4_pref_path("Persona4Image"); /* the other apps are folders in it */
+        snprintf(want, sizeof want, "%s%cPersona4Image%c", data, P4_TEST_SEP, P4_TEST_SEP);
+        CHECK(p != NULL && strcmp(p, want) == 0);
+        SDL_free(p);
+        snprintf(want, sizeof want, "%s%cPersona4Image", data, P4_TEST_SEP);
+        CHECK(SDL_GetPathInfo(want, &info) && info.type == SDL_PATHTYPE_DIRECTORY);
+        SDL_RemovePath(want);
+        snprintf(want, sizeof want, "%s%c", data, P4_TEST_SEP); /* a trailing separator is not doubled */
+        p4_os_setenv("RECOMPLAUNCHER_DATA", want, 1);
+        p = p4_pref_path("Persona4");
+        CHECK(p != NULL && strcmp(p, want) == 0);
+        SDL_free(p);
+        p4_os_setenv("RECOMPLAUNCHER_DATA", "", 1);
+        SDL_RemovePath(data);
     }
     p4_os_setenv("SDL_AUDIODRIVER", "dummy", 1);
 

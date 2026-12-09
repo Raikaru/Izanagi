@@ -189,6 +189,7 @@ probability. The catalog reports the configured chances, not the current flag st
 | `price` | number | the shop price |
 | `attack`, `hit` | number? | weapons |
 | `defense`, `evasion` | number? | armor |
+| `element`, `boost` | string? | weapons: the attack element and the element whose Boost it grants (capability `data.weapon_element@1`) |
 | `skill` | ref? | the skill a consumable uses, or the passive an accessory grants |
 | `stats` | table? | gear's stat bonuses `{ st, ma, en, ag, lu }` |
 | `users` | list? | who can equip it: `protagonist`, `yosuke`, ... |
@@ -354,6 +355,10 @@ an error that tells you to move it to `data.luau`. From `main.luau`,
 | item | `price` | 0..999999 |
 | item | `attack`, `hit` (weapons), `defense`, `evasion` (armor) | 0..9999 |
 | item | `skill` | what a consumable uses or an accessory grants |
+| item | `element` (weapons) | the weapon's attack element: `"physical"`, `"fire"`, `"ice"`, `"electric"`, `"wind"`, `"almighty"`, `"light"` or `"dark"` (capability `data.weapon_element@1`) |
+| item | `users.<character>` (gear) | `true` or `false`: whether that character can equip the item; `protagonist`, `yosuke`, `chie`, `yukiko`, `rise`, `kanji`, `naoto`, `teddie` (capability `data.item_users@1`) |
+| item | `property` (weapons, armor) | the equipment property word, 0..255 (capability `data.item_property@1`; vocabulary below) |
+| item | `boost` (weapons) | the element whose Boost the weapon grants: `"fire"`, `"ice"`, `"electric"`, `"wind"`, or `"none"` (capability `data.weapon_element@1`) |
 | item | `shop.sold` | `true` or `false` (capability `data.shop@1`) |
 | item | `shop.from = { month = n, day = n }` | consumables: month 1..12, day 1..31 |
 | item | `shop.unlock[1..2] = { material = ..., count = n }`, or `{}` for none | gear: a material, count 0..255 (0 turns the gate off) |
@@ -373,7 +378,7 @@ finds the row), `power`, `sp`, `hp-percent`, `accuracy`, `critical`,
 `hits-min`, `hits-max`, `element`, `ailment`, `ailment-chance` on `<skill>`;
 `rename`, `level`, `hp`, `sp`, `st`..`lu`, `exp`, `yen` and an element or
 ailment name per affinity on `<enemy>` and `<persona>`; `rename`, `price`,
-`attack`, `hit`, `defense`, `evasion`, `skill`, `sold`, `from` (`"4/20"`) and
+`attack`, `hit`, `defense`, `evasion`, `skill`, `element`, `boost`, `sold`, `from` (`"4/20"`) and
 `unlock="none"` on `<item>`. Enemies hold `<skill slot= name=/>` and
 `<drop slot= item= chance=/>`; Personas hold `<learn skill= level=/>`,
 `<forget skill=/>`, `<move skill= level=/>` and `<replace skill= with=/>`;
@@ -384,6 +389,60 @@ items hold `<unlock slot= material= count=/>`. `<floor>` takes `spawn`,
 `<normal|special|rare slot= formation= weight= alternate="true"/>`;
 `<formation id=>` holds `<enemy slot= name=/>`; `<treasure id=>` holds
 `<record slot= item= weight= locked=/>`.
+
+**Weapon element and Boost** (capability `data.weapon_element@1`). A weapon's
+`element` is what a weapon-using skill such as Attack deals: the game reads it
+from the equipped weapon, so setting `"fire"` makes that weapon's Attack Fire
+damage, hit Fire weaknesses and resistances, and trigger Fire Boost and Amp. Retail weapons
+are `"physical"`. `boost` is the weapon's equipment property word: `"fire"`,
+`"ice"`, `"electric"` or `"wind"` makes the game count it as that element's Boost
+(a x1.25 factor on that element, the same one the Boost skills give), and
+`"none"` clears the word. A weapon holds one property word, so `boost` replaces
+whatever property the row had (a retail weapon's HP or stat bonus, for
+example); read `p4.data.item(...).boost` first to see whether it already has
+one. Both fields work on retail and added weapons and only on weapons; armor
+and accessories refuse them. `p4mod check` reports the key when `data.luau` or
+`data/edits.xml` uses them.
+
+```luau
+p4.data.edit(function(d)
+    local sword = d.item("Example Sword")
+    sword.element = "fire"   -- its Attack deals Fire
+    sword.boost = "fire"     -- and Fire damage is x1.25
+end)
+```
+
+**The property word** (capability `data.item_property@1`). A weapon or armor row holds one
+word at +0x28 that the retail battle and Camp code read for the equipped item. The
+effects the game gives each word (decoded from `datCalc` and `datPersona`; a word the
+game does not use does nothing):
+
+| Words | Effect |
+|---|---|
+| 1-5, 86 | Strength +1 to +5, +10 |
+| 6-10, 87 | Endurance +1 to +5, +10 |
+| 11-15, 88 | Magic +1 to +5, +10 |
+| 16-20, 89 | Agility +1 to +5, +10 |
+| 21-25, 90 | Luck +1 to +5, +10 |
+| 63-67, 139 | all five stats +1 to +5, +10 |
+| 0x24-0x3B (36-59) | an attack with the weapon may inflict Confusion (0x24-26), Poison (0x27-29), Fear (0x2A-2C), Rage (0x2D-2F), Dizzy (0x30-32), Exhaustion (0x33-35), Enervation (0x36-38) or Silence (0x39-3B), at 10, 20 or 30% in each triple |
+| 0x5C-0x5E | the same, with a random ailment, 10, 20, 30% |
+| 0x3C-0x3E | critical rate +5, +10, +15 on weapon attacks |
+| 0x44-0x47 | Fire, Ice, Electric, Wind Boost (damage x1.25); `boost = "fire"` writes these |
+| 0x48-0x4A | the wearer counters a physical attack 10, 15, 20% of the time |
+| 0x5F-0x70, 0x74-0x85 | resistances of armor to elements and ailments |
+
+A row holds one word, so a weapon cannot carry two of these; the other effects of a
+weapon belong to table-source rows (`offensive-effect`, `damage-cover`) or to the
+unit and hit stages.
+
+**Who can equip gear** (capability `data.item_users@1`). `users.<character> = true`
+adds that character to the item's users and `false` removes them; in XML the
+character's name is an attribute (`<item name="Pieta" protagonist="true"/>`).
+The Camp's equipment list, the weapon store and the party's gear checks read the
+same category mask, so the change shows everywhere at once. It does not change
+what the character looks like holding the item: a weapon's model is attached to
+the wielder's hand, and the wielder keeps their own attack animations.
 
 `shop.sold = true` puts a never-sold consumable on sale from 4/1 and takes
 the never-sold mark off gear; dates and gates it already has stay. `false`

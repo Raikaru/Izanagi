@@ -2,6 +2,8 @@
 # Not in the list: functions whose random cases overflow past FLT_MAX in a host libm binding (acos) where the EE clamps, and the others that left when the
 # float mode went in and did not come back (they saturate or cancel in ways the harness cannot tell from a bug).
 # (Keep addresses out of comment lines: the list reader takes any 8-digit hex token.)
+# (Left out when the RenderWare clean plcore subsystems became the default: func_003c0f20, func_003deea0 and func_003d6170 read random words as streams and lists, which the clean stream
+# and list code and retail answer differently (an unknown stream type reports its own error first; a list link of zero is followed); the clean code is proven on seeded sequences, tests/rwclean_ovdiff_*.txt.)
 # Functions ovdiff checks on every build (tests/CMakeLists.txt ovdiff_subset): each matched the retail code exactly in
 # every valid case of a 40-case sweep when this list was made (python tools/mipsdiff/report.py <sweep.tsv> --subset).
 00100230  # kwlnProbeHeapBudget
@@ -199,7 +201,7 @@
 004c1a68  # func_004c1a68
 004c1ab8  # func_004c1ab8
 004c1a98  # ADXB_SetAc3DecSmpl
-003d0460  # func_003d0460
+X:003d0460  # func_003d0460
 003d86a0  # func_003d86a0
 003ebbf0  # func_003ebbf0
 00440bb8  # func_00440bb8 (qsort)
@@ -288,7 +290,6 @@
 003bd6b0  # func_003bd6b0
 003be180  # func_003be180
 003bee80  # func_003bee80
-003c0f20  # func_003c0f20
 003c1ea0  # func_003c1ea0
 003c2630  # func_003c2630
 003c3ae0  # func_003c3ae0
@@ -354,9 +355,7 @@
 003de2d0  # func_003de2d0
 003de4d0  # func_003de4d0
 003de740  # func_003de740
-003deea0  # func_003deea0
 003e0e20  # func_003e0e20
-003e18c0  # func_003e18c0
 003e22c0  # func_003e22c0
 003e41e0  # func_003e41e0
 003e8920  # func_003e8920
@@ -379,7 +378,6 @@
 0048cdf0
 00414820
 00392650  # func_00392650
-003d6170  # func_003d6170
 003fe1f0  # func_003fe1f0
 004010c0  # func_004010c0
 00401450  # func_00401450

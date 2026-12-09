@@ -1,5 +1,7 @@
 # Izanagi
 
+<a href="https://recomplauncher.com/game/izanagi"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 Izanagi is an unofficial native port of **Shin Megami Tensei: Persona 4** (PlayStation 2,
 USA, `SLUS-21782`) to Windows, Linux, macOS and Android. It runs the game's own code,
 recompiled from the [Persona4-Decompilation](https://github.com/Raikaru/Persona4-Decompilation)
@@ -31,6 +33,12 @@ Release packages are attached to the [GitHub releases](https://github.com/Raikar
 
 On first launch the port asks for your `.iso`, checks it is the USA disc and remembers it.
 Keep the ISO where it is; the port reads game files from it on every run.
+
+**With [RecompLauncher](https://recomplauncher.com/game/izanagi)** (Windows, Linux, macOS): it installs and updates the
+port from these releases, asks for your USA `.iso`, checks it (and says when it is the verified Redump dump), keeps your
+settings, saves and logs with the install, and shows the video, audio and stick settings on the game's page. The
+launcher setup is the `recomplauncher.json` in the repository root, which every release package carries at its top
+([details](docs/platform/packaging.md#recomplauncher)).
 
 ## Playing
 

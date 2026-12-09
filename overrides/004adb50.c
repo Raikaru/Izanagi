@@ -2,6 +2,9 @@
 
 void mdlEffectUpdateModelChildTransforms(u8 *arg0)
 {
+    extern int32_t p4_dt_ticks;
+    if (p4_dt_ticks == 0)
+        return; /* the model children's time step: ticks only */
     extern void mdlEffectBuildBasisRows(void *arg0, void *arg1);
     extern void mdlApplyModelMatrix(void *arg0, void *arg1, s32 arg2);
     extern void mdlScale(void *arg0, void *arg1, s32 arg2);

@@ -35,7 +35,7 @@
 #define MAX_INST 8
 #define MAX_SQ 8
 #define MAX_PLAYERS 8
-#define PLAYS_PER_PLAYER 8
+#define PLAYS_PER_PLAYER 32 /* MODSESQ keeps 32 play handles per player (a 32-bit in-use mask) */
 #define MAX_PLAYS (MAX_PLAYERS * PLAYS_PER_PLAYER)
 #define MAX_NOTES 16
 #define MAX_SE_VOICES 48
@@ -94,6 +94,7 @@ typedef struct {
     double remaining; /* ticks until the pending event */
     double tick_hz;
     int ended;
+    int auto_free; /* op 0 plays (MODSESQ flag 0x100): the handle is freed by itself when the sequence ends */
     struct {
         uint16_t tone;
         int sev; /* index into se_voices, -1 none */
@@ -115,6 +116,7 @@ static struct {
     SqPlayer players[MAX_PLAYERS];
     SePlay plays[MAX_PLAYS];
     SeVoice se_voices[MAX_SE_VOICES];
+    int last_handle; /* the play handle of the latest select: the next one is searched from the one after it (MODSESQ 0x2b60) */
     int hooked;
     int ticker;
     double se_accum; /* seconds since the synthesizer's last 240 Hz tick */
@@ -546,21 +548,6 @@ static void play_stop(SePlay *pl)
     pl->ended = 1;
 }
 
-static int play_active(const SePlay *pl)
-{
-    int n;
-
-    if (!pl->ended) {
-        return 1;
-    }
-    for (n = 0; n < MAX_NOTES; n++) {
-        if (pl->notes[n].sev >= 0 && !p4snd_sample_done(S.se_voices[pl->notes[n].sev].v)) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
 /* Advances one running sequence by `ticks`. */
 static void play_run(SePlay *pl, double ticks)
 {
@@ -630,6 +617,10 @@ static void se_tick(double seconds)
         if (pl->used && !pl->ended) {
             play_run(pl, seconds * pl->tick_hz);
         }
+        if (pl->used && pl->ended && pl->auto_free) {
+            /* a finished sequence frees its handle (MODSESQ 0x1aec, flag 0x100); its notes sound on to their end */
+            pl->used = 0;
+        }
     }
     /* the synthesizer's 240 Hz tick: units, ramps, pitch and volume of every voice */
     S.se_accum += seconds;
@@ -658,6 +649,7 @@ static void ensure_init(void)
 
     if (S.lock == NULL) {
         S.lock = SDL_CreateMutex();
+        S.last_handle = PLAYS_PER_PLAYER - 1;
         for (i = 0; i < MAX_SE_VOICES; i++) {
             S.se_voices[i].inst = -1;
         }
@@ -697,6 +689,7 @@ void p4sdr_reset(void)
     memset(S.sqd, 0, sizeof S.sqd);
     memset(S.players, 0, sizeof S.players);
     memset(S.plays, 0, sizeof S.plays);
+    S.last_handle = PLAYS_PER_PLAYER - 1; /* the first select hands out handle 0, as retail's first one did */
     for (i = 0; i < MAX_PLAYS; i++) {
         int n;
 
@@ -1168,25 +1161,24 @@ static int32_t sesq_command(uint32_t sub, const int32_t *a, int n)
             const SqData *d = &S.sqd[S.players[p].sq];
             uint32_t set = n > 3 ? (uint32_t)a[3] & 0xff : 0;
             uint32_t seq = n > 4 ? (uint32_t)a[4] & 0xff : 0;
-            int i;
+            int i, tries;
 
             if (!d->valid || set >= d->sq.nsets || seq >= d->sq.sets[set].nseqs) {
                 return P4SDR_ERR_PARAM;
             }
-            for (i = 0; i < PLAYS_PER_PLAYER && S.plays[p * PLAYS_PER_PLAYER + i].used; i++) {
-            }
-            if (i == PLAYS_PER_PLAYER) {
-                /* reuse a finished sequence the game never released */
-                for (i = 0; i < PLAYS_PER_PLAYER; i++) {
-                    if (!play_active(&S.plays[p * PLAYS_PER_PLAYER + i])) {
-                        S.plays[p * PLAYS_PER_PLAYER + i].used = 0;
-                        break;
-                    }
-                }
-                if (i == PLAYS_PER_PLAYER) {
-                    return P4SDR_ERR_PARAM;
+            /* MODSESQ 0x21f8: the handle is the first free one after the latest one handed out (wrapping at 32), not the
+             * lowest free: a handle is not reused until 32 selects later, so a play the game still names by its handle is
+             * never another sound (docs/audio.md, "Play handles") */
+            for (tries = 0; tries < PLAYS_PER_PLAYER; tries++) {
+                i = (S.last_handle + 1 + tries) % PLAYS_PER_PLAYER;
+                if (!S.plays[p * PLAYS_PER_PLAYER + i].used) {
+                    break;
                 }
             }
+            if (tries == PLAYS_PER_PLAYER) {
+                return P4SDR_ERR_PARAM;
+            }
+            S.last_handle = i;
             {
                 SePlay *pl = &S.plays[p * PLAYS_PER_PLAYER + i];
                 int k;
@@ -1199,6 +1191,7 @@ static int32_t sesq_command(uint32_t sub, const int32_t *a, int n)
                     pl->loops[k].id = -1;
                 }
                 pl->used = 1;
+                pl->auto_free = op == 0;
                 pl->player = p;
                 pl->set = &d->sq.sets[set];
                 pl->seq = &d->sq.sets[set].seqs[seq];
@@ -1208,6 +1201,9 @@ static int32_t sesq_command(uint32_t sub, const int32_t *a, int n)
                     S.hooked = 1;
                 }
                 play_run(pl, 0.0);
+                if (pl->ended && pl->auto_free) {
+                    pl->used = 0; /* a sequence that is over at once (a footstep: note on, end at 0 ms) frees its handle now */
+                }
                 return i; /* the play handle: the number within this player */
             }
         }
@@ -1215,7 +1211,9 @@ static int32_t sesq_command(uint32_t sub, const int32_t *a, int n)
             SePlay *pl = play_of(p, a[3]);
 
             if (pl == NULL) {
-                return 0; /* already gone: releasing twice is not an error */
+                /* MODSESQ 0x1e20 finds the handle not in use (an op 0 play frees itself when its sequence ends: retail
+                 * answers this way to nearly every release) and 0xcfc turns that into -0x130: nothing to do */
+                return P4SDR_ERR_NOT_HELD;
             }
             play_stop(pl);
             pl->used = 0;
@@ -1225,7 +1223,9 @@ static int32_t sesq_command(uint32_t sub, const int32_t *a, int n)
         return P4SDR_ERR_CMD;
     }
     if (sub == 3) {
-        /* {player handle, op, type 10, play handle}: op 1 stops a play */
+        /* {player handle, op, type 10, play handle}: op 1 asks MODSESQ (0x276c) for a flag of the play (bit 2 of its state),
+         * -1 when the handle is not in use, which SKSESQ (0xfe0) answers as -0x12b. It stops nothing: the game's "stop" of a
+         * stream slot (sdkSndStartStreamSlot) is this query, and the release that follows is what ends a play. */
         int32_t op = n > 1 ? a[1] : -1;
         int p = player_of(a[0]);
 
@@ -1236,15 +1236,9 @@ static int32_t sesq_command(uint32_t sub, const int32_t *a, int n)
             return 0;
         }
         if (op == 1) {
-            /* the retail wrapper sends three arguments, so the handle word is 0 whatever the
-             * game passed: it stops that player's play number a[3] */
-            SePlay *pl = play_of(p, a[3]);
-
-            if (pl == NULL || !play_active(pl)) {
-                return P4SDR_ERR_NOT_PLAYING;
-            }
-            play_stop(pl);
-            return 0;
+            /* the retail wrapper sends three arguments, so the handle word is 0 whatever the game passed: the query is
+             * about handle 0, which is some unrelated play of the moment or none */
+            return play_of(p, a[3]) == NULL ? P4SDR_ERR_NOT_PLAYING : 0;
         }
         log_once(P4SDR_ID_SKSESQ, sub, op, "sesq stop operation");
         return P4SDR_ERR_CMD;

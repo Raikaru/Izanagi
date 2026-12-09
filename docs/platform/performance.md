@@ -184,10 +184,7 @@ thread needs for them. Each saving below has an environment switch (`=0` restore
   the first of them waits for everything recorded before it. (1) A program's uniform locations are looked up in one round trip (`p4gl_gl_uniform_locations`: 18 for an Im2D
   variant, one wait instead of 18). (2) The Im2D variants a presentation mode can need (clipped canvas for a non-4:3 aspect, rect cells for a target that is not the native
   cells; up to 8 programs with the destination-alpha and line forms) are built together when the first UI draw of the mode runs, at boot, and no longer the first time a draw needs
-  one in the middle of play (`P4PC_IM2D_PREWARM=0` leaves them lazy; the programs, and so the pixels, are the same). (3) The dynamic-resolution resize records the new target
-  and the copy into it and never waits: the size limits and framebuffer bindings come from the render thread's shadow, the completeness check and GL error flag are asked of the
-  render thread in order with the commands and read one frame later (`p4gl_rt_target_check_queue`), and a target that turns out unusable is replaced by the previous size and
-  dynamic resolution switched off (`P4PC_DYNRES_SYNC=1` resizes with the waiting calls as before).
+  one in the middle of play (`P4PC_IM2D_PREWARM=0` leaves them lazy; the programs, and so the pixels, are the same).
 
 - **One fragment program per model draw state** (`P4PC_ATOMIC_VARIANTS`, on by default; `=0` builds the one program with every branch). The model fragment shader branched at run time
   on the date test, the portrait-mask UV, the texture, the border addressing, the alpha test, the viewer light and the fog, all of them the same for every fragment of a draw. The
@@ -241,9 +238,6 @@ thread needs for them. Each saving below has an environment switch (`=0` restore
   shared stream, whose every seek dropped stdio's read-ahead. A `sceCdRead` of the mounted image is read on a thread of its own (`io_worker.c`) into a staging buffer while the
   game thread goes on, and the bytes are copied into the guest's buffer when the read's frame-boundary alarm fires, the moment the synchronous read's bytes were published
   too, so guest memory never changes asynchronously (a break copies them first, as the synchronous read had already). `P4PC_IO_WORKER=0` reads on the game thread as before.
-
-- **Dynamic resolution** (`video.dynamic`, `P4PC_DYNRES`; optional, off by default, changes nothing unless asked for). At an enhanced resolution the render scale follows the
-  GPU's time per frame (render thread timestamps) between 1 and the setting's N; see `video_presentation.md`. Nothing at the default 640x448 scale.
 
 - **Game-thread renderer cleanups** (`src/render/p4gl_atomic.c`, `p4gl_im2d.c`, `p4gl_gl.c`; none changes a pixel or a byte of guest state). The cache of built
   meshes is found through a hash of (vertex array, triangle array, vertex count) instead of a scan of all 512 entries on every draw (the round-robin slot a new mesh is built
@@ -345,7 +339,7 @@ Interactive play retains the real-time device. See [audio](../audio.md) and
 The game thread, the display and the thermal state on a phone (`src/platform/android/android_main.c`, driven from each flip by `p4pc_flip_observer`; every piece is looked up at run time and has a switch):
   the game thread runs at nice -4 (`P4PC_GAME_NICE=<nice>|normal`); the window gets a 30 Hz frame-rate hint, seamless changes only (`P4PC_FRAME_RATE_HINT=0|<Hz>`); with `P4PC_ADPF=1` the game and
   render threads join a performance hint session (ADPF, API 33; off by default: the S20+ reports `HAL Support: false` and refuses sessions) that is told each flip's work (`P4PC_ADPF_TARGET_MS`, default 25); the thermal status (API 30) is
-  logged when it changes and, with `P4PC_THERMAL_DYNRES=1` and `video.dynamic` on, lowers the dynamic resolution's GPU budget (`p4gl_dynres_thermal`). None of it touches game state.
+  logged when it changes. None of it touches game state.
 
 ### Clock hold (a phone that is slow until it is touched)
 

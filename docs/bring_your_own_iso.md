@@ -71,6 +71,12 @@ the per-user data folder:
 | macOS | `~/Library/Application Support/p4pc/Persona4/` |
 | Android | the app's private storage |
 
+### With RecompLauncher
+
+[RecompLauncher](https://recomplauncher.com/game/izanagi) asks for the `.iso` on its setup screen, checks it, tells you when
+it is the verified Redump dump (disc 5576: 4,405,952,512 bytes, CRC-32 `66e20de9`) and starts the game with it. Its data
+folder holds `p4pc.ini`, the saves and the logs ([details](platform/packaging.md#recomplauncher)).
+
 ## Existing PS2 saves
 
 Saves from a PS2 memory card or an emulator can be imported; see

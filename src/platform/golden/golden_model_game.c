@@ -5,6 +5,8 @@
 #include "p4pc/golden_model.h"
 #include "p4pc/golden_resources.h"
 #include "p4pc/game_mode.h"
+#include "p4pc/golden_lmap.h"
+#include "p4pc/golden_lmap_page.h"
 #include "p4pc/game_table_admission_native.h"
 #include "p4pc/frame_alarm_seam.h"
 #include "p4pc/platform.h"
@@ -706,24 +708,73 @@ int p4_golden_game_model_node_missing(void *model)
     return 1;
 }
 
-/* The town map screen (FldLmapUpdate): the PS2 UI has five destination slots and starts the procedure `slot + 1` of the map script; Golden's lmap.bf has nine destinations (sel_000..sel_008). Stage-A
- * deviation: Triangle on the map screen toggles a second page, whose slots 0..3 start sel_005..sel_008 (the Dojima Residence, ...); the art is blank in stage A, so the page is not drawn. (Kept in this
- * file because it reads the guest pad words like the rest of the in-game Golden glue.) */
+/* The town map screen (FldLmapUpdate): the PS2 UI has five slots (School, Shopping, Junes, Flood Plain, Dojima Residence) and starts the procedure `slot + 1` of the map script;
+ * Golden's list holds AREA ids (golden_lmap.c, P4G.exe 0x669570): the base list is the areas 0, 1, 2, 3, 5 and the procedure is `area + 1`, so slot 4 starts sel_005 (the Dojima
+ * Residence), not sel_004 (School Road), and CALL_LMAP's argument is an area (the Dojima exterior passes 5) whose list entry the cursor starts on. Golden appends Shichiri Beach
+ * (8), Okina City (6) and Mt. Yasogami (7) by the play data's flags [[0x4E1CE40] + 0x194] (flags 3232..3263, the same flag array the port keeps at 0x0079B1CC) and pages the
+ * list five entries at a time: the PS2 map UI has five slots, so the entries past the fifth are a second page toggled by Triangle (offered only when the flags give a sixth
+ * entry) and drawn as a name panel over the PS2 list (golden_lmap_page.c, queued into the last ordering bucket); the cursor stays on the entries that exist. Labelled deviation: Golden
+ * scrolls one list, the PS2 slots and their art stay the five of page one. (Kept in this file because it reads the guest pad words like the rest of the in-game Golden glue.) */
+#define LMAP_FLAG_ARRAY 0x0079B1CCu
+#define LMAP_FLAG_WORD 101u              /* [[0x4E1CE40] + 0x194] / 4: flags 3232..3263 */
 static int lmap_page;
-void p4_golden_lmap_page_poll(void)
+static int lmap_preview;
+static P4GoldenLmapList lmap_list;
+static unsigned lmap_flags(void)
+{
+    static int forced_read;
+    static unsigned forced;
+    if (!forced_read) {   /* a witness diagnostic (hidden runs): P4PC_GOLDEN_LMAP_FORCE_FLAGS=<hex> ORs bits of the flag dword in, as the script flags would */
+        const char *raw = getenv("P4PC_GOLDEN_LMAP_FORCE_FLAGS");
+        forced = raw && *raw ? (unsigned)strtoul(raw, NULL, 16) : 0;
+        forced_read = 1;
+    }
+    return *P4_GPTR(uint32_t, LMAP_FLAG_ARRAY + 4u * LMAP_FLAG_WORD) | forced;
+}
+void p4_golden_lmap_page_poll(int *selected_slot, int date_index)
 {
     if (!p4_golden_game_models_active()) return;
-    if (*(const uint8_t *)P4_G2H(0x008C024Eu) & 0x10u) {
+    p4_golden_lmap_list(lmap_flags(), date_index, lmap_preview, &lmap_list);
+    const int pages = p4_golden_lmap_list_pages(&lmap_list);
+    if (pages < 2) lmap_page = 0;
+    else if (*(const uint8_t *)P4_G2H(0x008C024Eu) & 0x10u) {
         lmap_page ^= 1;
-        fprintf(stderr, "Golden town map: second destination page %s (stage-A deviation: the PS2 map UI has five slots, lmap.bf nine)%c", lmap_page ? "on" : "off", 10);
+        fprintf(stderr, "Golden town map: page %d of %d (%d entries; flags %08x)%c", lmap_page + 1, pages, lmap_list.count, lmap_flags(), 10);
+    }
+    if (lmap_page) {
+        int last = 0;
+        while (last + 1 < P4_GOLDEN_LMAP_PAGE && p4_golden_lmap_list_area(&lmap_list, 1, last + 1) >= 0) ++last;
+        if (*selected_slot > last) *selected_slot = last;
+        const char *rows[3];
+        int count = 0;
+        for (; count < 3; ++count) {
+            const int area = p4_golden_lmap_list_area(&lmap_list, 1, count);
+            rows[count] = area >= 0 ? p4_golden_lmap_area_name(area) : NULL;
+            if (!rows[count]) break;
+        }
+        p4_golden_lmap_page_draw(rows, count, *selected_slot, "Triangle: first page");
     }
 }
+void p4_golden_lmap_destroyed(void) { lmap_page = 0; }
 int p4_golden_lmap_proc(int proc)
 {
     if (!p4_golden_game_models_active()) return proc;
-    int page = lmap_page;
+    const int page = lmap_page, slot = proc - 1;
     lmap_page = 0;
-    return page && proc >= 1 && proc <= 4 ? proc + 5 : proc;
+    int result = p4_golden_lmap_list_proc(&lmap_list, page, slot, -1);
+    if (result < 0) result = p4_golden_lmap_list_proc(&lmap_list, 0, slot, proc);
+    fprintf(stderr, "Golden town map: slot %d page %d -> lmap.bf procedure %d (area %d)%c", slot, page, result, result - 1, 10);
+    return result;
+}
+int p4_golden_lmap_start_slot(int area, int preview)
+{
+    if (!p4_golden_game_models_active()) return area;
+    lmap_preview = preview == 1;   /* FldLmapCreate's enableToggle is the constructor's mode flag of 0x669570 ([esi + 0x10]) */
+    p4_golden_lmap_list(lmap_flags(), 0, lmap_preview, &lmap_list);   /* the date index is not needed for an area on page one; a later poll recomputes the list */
+    const int index = p4_golden_lmap_list_index(&lmap_list, area);
+    lmap_page = index / P4_GOLDEN_LMAP_PAGE;
+    fprintf(stderr, "Golden town map: CALL_LMAP area %d starts on list entry %d (page %d slot %d)%c", area, index, lmap_page + 1, index % P4_GOLDEN_LMAP_PAGE, 10);
+    return index % P4_GOLDEN_LMAP_PAGE;
 }
 
 /* Stage A (labelled deviation, pending U08): the layer clock of an in-game Golden model. The PS2 code reads a layer's animation index (+0xF0) and clock

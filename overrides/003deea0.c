@@ -8,9 +8,9 @@
 extern u32 p4c_003ded20_003deea0(u32 *r) __asm__("func_003ded20");
 extern void p4c_003df4d0_003deea0(s32 *err) __asm__("func_003df4d0");
 extern s32 p4c_003df590_003deea0(s32 code, ...) __asm__("func_003df590");
-extern s32 p4c_003e2910_003deea0(s32 s, void *b, s32 n) __asm__("func_003e2910");
+extern s32 p4c_003e2910_003deea0(void *s, void *b, s32 n) __asm__("func_003e2910");
 
-s32 func_003deea0(s32 arg0, u32 *arg1, u32 *arg2, u32 *arg3, u32 *arg4)
+s32 func_003deea0(void *arg0, u32 *arg1, u32 *arg2, u32 *arg3, u32 *arg4)
 {
     u32 hdr[3];
     u32 rec[4];

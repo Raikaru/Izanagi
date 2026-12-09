@@ -138,6 +138,12 @@ int p4gl_layout_element(uint32_t key, int layout, int rasterWidth, int rasterHei
 void p4gl_layout_span(int layout, float x0, float x1, float span[2]);
 /* The aspect factor the camera's view window gets inside its update (1 for cameras that stay retail); for game code that reads the window outside one. */
 float p4gl_camera_wide_scale(const void *camera);
+/* Widescreen near-plane patches (p4gl_atomic.c, docs/platform/video_presentation.md "Wall patches"). p4gl_wide_near: the near plane a widened camera is drawn with, the retail one scaled for the
+ * room's patches (a camera that is not widened, 4:3 and rooms without a patch: unchanged). p4gl_wide_patch_near_scale: the fraction of the camera's near plane one atomic (room, vertex and
+ * triangle counts, world position) is cut at, 1 when the table has no patch for it; p4gl_wide_room_near_scale: the smallest fraction of a room's patches, 1 for none. */
+float p4gl_wide_near(const void *camera, float nearPlane);
+float p4gl_wide_patch_near_scale(int32_t field, int32_t room, int32_t numVertices, int32_t numTriangles, const float pos[3]);
+float p4gl_wide_room_near_scale(int32_t field, int32_t room);
 /* Where the battle party portraits (P4GL_LAYOUT_PARTY) put the retail canvas y `y` of party slot `slot` (0 = the first member), in 0..448 canvas units. */
 float p4gl_layout_party_y(int slot, float y);
 /* The party slot (0..) of a portrait draw whose retail bounding box is `y0`..`y1`. */

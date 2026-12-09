@@ -38,6 +38,14 @@ void mdlEffectCommitTreeFrame(u8 *arg0)
     s32 childFlags;
 
     root = (SceneRoot *)(void *)arg0;
+    {
+        /* The tree's time step: a sub-tick update (p4_dt_ticks == 0) draws what the last tick left (docs/platform/delta_time.md, scene effects). */
+        extern int32_t p4_dt_ticks;
+        if (p4_dt_ticks == 0) {
+            root->state.fields.word68 |= 0x80000000;
+            return;
+        }
+    }
     p4_vu0_lqc2(10, arg0 + 0x40);
     p4_vu0_lqc2(11, arg0);
     p4_vu0_add(10, P4_VU_XYZW, 10, 11, P4_VU_NOBC);

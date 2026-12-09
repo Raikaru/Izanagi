@@ -4,6 +4,7 @@
 #include "golden_mode_declare_cached.h"
 #include "golden_mode_image_bind.h"
 #include "p4pc/golden_names_native.h"
+#include "p4pc/prefpath.h"
 #include "golden_battle_rows.h"
 #include "p4pc/golden_ai_boot.h"
 #include "golden_items_native.h"
@@ -60,7 +61,7 @@ static int prepare(void *context, char *reason, size_t capacity)
         p4_golden_extra_load(&s->extra, s->directory, reason, capacity)) return -1;
     /* L1 inputs and the M10 image have independent identities/owners. Never
      * share a cache root whose pruning could evict the other publication. */
-    char *literal_preference = SDL_GetPrefPath("p4pc", "Persona4L1");
+    char *literal_preference = p4_pref_path("Persona4L1");
     const char *program = SDL_GetBasePath();
     if (!literal_preference || !program) {
         SDL_free(literal_preference);
@@ -75,13 +76,13 @@ static int prepare(void *context, char *reason, size_t capacity)
     if (p4_golden_mode_project(&s->map, &s->source, &s->projection, reason, capacity)) return -1;
     if (p4_golden_mode_outputs_prepare(&s->outputs, &s->map, &s->source, &s->extra,
                                        &s->projection, &s->artifacts, reason, capacity)) return -1;
-    s->preference_directory = SDL_GetPrefPath("p4pc", "Persona4");
+    s->preference_directory = p4_pref_path("Persona4");
     program = SDL_GetBasePath();
     if (!s->preference_directory || !program) {
         if (reason && capacity) snprintf(reason, capacity, "cannot locate user cache or program directory");
         return -1;
     }
-    s->icon_preference_directory = SDL_GetPrefPath("p4pc", "Persona4Icons");
+    s->icon_preference_directory = p4_pref_path("Persona4Icons");
     if (!s->icon_preference_directory) {
         if (reason && capacity) snprintf(reason, capacity, "cannot locate the icon cache directory");
         return -1;

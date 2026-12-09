@@ -29,6 +29,8 @@ CONFIG_TO_PACKAGE = ("settings-open,wait240,settings-check:open,settings-row:MOD
 # field Config opens (the harness's proof the game still takes input).
 CAMERA_HOLD = ("walkdone,wait60,shot:camera_before,settings-hold:r1:40,wait30,shot:camera_after,"
                "settings-open,wait240,settings-check:open")
+# The 2F corridor walk ends against the wall: one frame of it, then the field Config opens.
+WALL_HOLD = "walkdone,wait30,shot:wall_end,settings-open,wait240,settings-check:open"
 # Leaves Config (opened in the field it returns through the Camp menu).
 UP, DOWN = "up,", "down,"
 CLOSE_CONFIG = "settings-key:Escape,wait120,circle,wait120,shot:closed"
@@ -157,6 +159,18 @@ CASES = {
         "story0418tv", "qol_camera_castle.walk",
         CAMERA_HOLD,
         shots=("camera_before", "camera_after"), gate="30000"),
+    # The 2F corridor of the school after a 45-degree R1 turn: walking into the wall, the game turns the camera toward the
+    # wall's direction (owed yaw 1.54 degrees at first, then less) while it pushes it in. WALL TURN on Push in only holds
+    # that turn back (the first held-back step is logged); Retail registers nothing and logs nothing.
+    "wall_push_only": case(
+        "story0418", "qol_camera_wall.walk", WALL_HOLD,
+        settings={"camera_wall_turn": "Push in only"},
+        expect=(r"QOL_CAMERA_WALL push_only held_back=1 degrees=(\d+)",),
+        shots=("wall_end",), gate="30000"),
+    "wall_retail": case(
+        "story0418", "qol_camera_wall.walk", WALL_HOLD,
+        absent=(r"QOL_CAMERA_WALL",),
+        shots=("wall_end",), gate="30000"),
     # Teddie's battle tutorial has music, effects and the navigator's voice. With
     # MUSIC VOLUME at 0% the mixer's music level stays at zero once the mod has
     # set its volumes while effects and voices are heard (audio_on); with the
@@ -274,6 +288,15 @@ CASES = {
         settings={"backlog": "on"},
         expect=(r"QOL_BACKLOG entries=([1-9]\d*)",),
         shots=("links", "backlog", "backlog_page2"), gate="60000"),
+    # Public issue 37: the Velvet Room fusion scene speaks through window string slot 1 (a speaker of
+    # 0x8001), which the backlog once read as a name-table index and stopped the mod mid-fusion.
+    # Izanagi + Apsaras fuse into Omoikane with the backlog on; the mod must survive every message of
+    # the scene and skip none of them.
+    "backlog_fusion": case(
+        "story0422personas", "save0422personas_to_omoikane.walk", "",
+        settings={"backlog": "on"},
+        expect=(r"procedure start <combine_birth>",),
+        absent=(r"QOL_BACKLOG_SKIPPED", r"failed after replacement files"), gate="24000,20:1,4/22"),
 }
 
 # The private tree retains additional cases whose expectations contain

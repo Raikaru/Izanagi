@@ -163,6 +163,7 @@ const tests = [_]Test{
     .{ .name = "land_rebase_queue", .file = "land_rebase_queue_test.py", .timeout = 600, .tools = true, .fragment = "263-land-rebase-queue.cmake" },
     .{ .name = "ps2save_export", .file = "ps2save_export_test.py", .timeout = 180, .tools = true },
     .{ .name = "public_export", .file = "public_export_test.py", .timeout = 300, .tools = true, .fragment = "265-public-export.cmake" },
+    .{ .name = "recomplauncher_json", .file = "recomplauncher_json_test.py", .timeout = 120, .tools = true, .fragment = "265-public-export.cmake" },
     .{ .name = "mod_guard_timing_contract", .file = "mod_guard_timing_test.py", .timeout = 60, .host = true, .input_script = true, .fragment = "266-mod-guard-timing.cmake" },
 };
 

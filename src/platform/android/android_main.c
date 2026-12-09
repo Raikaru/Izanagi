@@ -499,8 +499,7 @@ static void reserve_native_stack(void) {}
  *  - the performance hint session (ADPF, opt-in: P4PC_ADPF=1, P4PC_ADPF_TARGET_MS=<ms of work per flip>, default 25; API 33, APerformanceHint): the game and
  *    render threads report how long each flip's work took, and the system picks the CPU frequency and cluster for that instead of reacting after the fact. Off by
  *    default because its effect is the device's policy and the only phone to try it on (Galaxy S20+, "HAL Support: false") refuses sessions;
- *  - the thermal status (AThermal, API 30): logged when it changes, and, only when P4PC_THERMAL_DYNRES=1 and video.dynamic is on, it lowers the dynamic
- *    resolution's GPU budget (p4gl_dynres_thermal).
+ *  - the thermal status (AThermal, API 30): logged when it changes.
  * All of them are driven from the game thread's flip (p4pc_flip_observer); nothing here touches the game's state, so a run is the same whatever they do. */
 #include <dirent.h>
 #include <time.h>
@@ -656,10 +655,6 @@ static void perf_thermal(void) {
         fprintf(stderr, "p4pc android: thermal status %d (headroom in 10 s: %.2f)\n", now, (double)pfThermalHeadroom(manager, 10));
     else
         fprintf(stderr, "p4pc android: thermal status %d\n", now);
-    if (getenv("P4PC_THERMAL_DYNRES") != NULL && getenv("P4PC_THERMAL_DYNRES")[0] == '1') {
-        p4gl_dynres_thermal((unsigned)(now < 0 ? 0 : now));
-        fputs("p4pc android: dynamic resolution budget follows the thermal status (P4PC_THERMAL_DYNRES)\n", stderr);
-    }
 }
 
 /* How long after the process was started the game first flipped (a cold start's end): the process's start time is field 22 of /proc/self/stat, in clock ticks since boot. */

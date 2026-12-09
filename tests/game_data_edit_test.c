@@ -164,6 +164,10 @@ static void good(void)
     assert(medixine[0x38] == 4 && medixine[0x39] == 20);
     const uint8_t *testclub = row(P4_TABLE_INPUT_ITEM, 0, 16, 68, 1), *widget = row(P4_TABLE_INPUT_ITEM, 0, 16, 68, 3);
     assert(testclub[0x3C] == 0 && testclub[0x3D] == 0x00 && testclub[0x3E] == 0x05);
+    /* data.weapon_element: Test Club's attack element is Fire (+0x2C) and its property word the Electric Boost (+0x28). */
+    assert(half(testclub + 0x2C) == 1 && half(testclub + 0x28) == 0x46);
+    assert(half(testclub + 0x30) & 0x100);
+    assert(half(widget + 0x28) == 41); /* data.item_property */ /* data.item_users: Yukiko (bit 5 + 3) can equip it */
     assert(widget[0x3C] == 3 && widget[0x3D] == 0x0D && widget[0x3E] == 0x05 && !widget[0x40]);
     /* Dungeons: floor 8's spawn and chests, encounter group 1's rare rate and
      * normal slot 2, formation 17's second enemy, treasure group 1's record 2. */

@@ -24,7 +24,6 @@ int main(void)
         {"R2 EFFECT0 packet timing", convert},
         {"M8f-res:battle-common-14A8-1490", convert},
         {"R7a-dep:M11-skill-card-UI-U1-U4", convert},
-        {"R7a-dep:M11-return-field-flow", convert},
         {"R7a-dep:shop-permissions-context-flags-U2-U3-U5", convert},
         {"P10-dep:E2-forced-retry-liveness", convert},
         {"Golden BF command compatibility", convert},
@@ -57,11 +56,11 @@ int main(void)
         CHECK(!converted && !published && strstr(reason, "R2 EFFECT0 packet timing"));
         entries[12] = timing; ++ops.count;
     }
-    /* G-D1: the eight gated capabilities (indices 13..20) no longer refuse the boot when unregistered. The
+    /* G-D1: the seven gated capabilities (indices 13..19) no longer refuse the boot when unregistered. The
      * boot proceeds, converts only the registered adapters, and reports the gate closed so every consumer
      * refuses per item. Each ungated capability (every other index) still refuses. */
     for (size_t i = 0; i < sizeof entries / sizeof entries[0]; ++i) {
-        const int gated = i >= 13 && i <= 20;
+        const int gated = i >= 13 && i <= 19;
         const size_t last = ops.count - 1;
         P4GoldenModeAdapter missing = entries[i];
         entries[i] = entries[last]; --ops.count;
@@ -75,7 +74,7 @@ int main(void)
             CHECK(p4_golden_mode_boot_prepare(P4_GAME_MODE_GOLDEN, &builder, &ops, reason, sizeof reason) == -1);
             CHECK(!converted && !published);
             if (i == 12) CHECK(strstr(reason, "R2 EFFECT0 packet timing"));
-            else if (i == 22) CHECK(strstr(reason, "M6 image-table cache binder"));
+            else if (i == 21) CHECK(strstr(reason, "M6 image-table cache binder"));
             else CHECK(strstr(reason, "required Golden table adapters"));
         }
         entries[i] = missing; ++ops.count;

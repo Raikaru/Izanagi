@@ -39,8 +39,8 @@ static int warning_details(const char *warning,size_t length)
         char text[1001];memcpy(text,warning+offset,count);text[count]=0;
         int more=offset+count<length,choice=0;
         const SDL_MessageBoxButtonData buttons[]={
-            {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,0,"Back to load choice"},
-            {0,1,"Next warnings"}
+            {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,0,"Back"},
+            {0,1,"Next"}
         };
         const SDL_MessageBoxData message={SDL_MESSAGEBOX_WARNING,NULL,
             "Saved optional state - details",text,more?2:1,buttons,NULL};
@@ -57,11 +57,11 @@ static int native_confirm(const char *warning)
     size_t length=strlen(warning),preview=warning_page(warning,length);
     if(!preview)return 0;
     char text[1536];
-    snprintf(text,sizeof text,"%.*s%s\n\nContinuing may change game behavior. Unavailable optional extension bytes remain preserved. Details lists every warning.",
+    snprintf(text,sizeof text,"%.*s%s\n\nContinuing may change game behavior. Unavailable optional extension bytes remain preserved. Details lists every warning. Continue loads the save without that state; Cancel load returns to the load choice.",
         (int)preview,warning,preview<length?"\nMore warnings are available in Details.":"");
     const SDL_MessageBoxButtonData buttons[]={
         {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,0,"Cancel load"},
-        {0,1,"Continue with optional state unavailable"},
+        {0,1,"Continue"},
         {0,2,"Details"}
     };
     const SDL_MessageBoxData message={SDL_MESSAGEBOX_WARNING,NULL,

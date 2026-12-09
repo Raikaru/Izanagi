@@ -430,6 +430,8 @@ jobs:
             first=$(unzip -p "$z" '*/VERSION.txt' | head -n 1 | tr -d '\r')
             [ "$(printf '%s\n' "$first" | label_of)" = "$TAG" ] || { echo "::error::$z says '$first', not $TAG: $hint"; exit 1; }
             case $first in *"commit $SHA"*) ;; *) echo "::error::$z is not a build of $SHA"; exit 1 ;; esac
+            # RecompLauncher (recomplauncher.com) reads recomplauncher.json from the top of the release, not from the repository
+            unzip -p "$z" '*/recomplauncher.json' | jq -e '.format == 1 and .repo == "Raikaru/Izanagi"' >/dev/null || { echo "::error::$z has no valid recomplauncher.json at its top"; exit 1; }
           done
           image=$(ls dist/p4pc-linux64-*.AppImage)
           chmod +x "$image"
@@ -437,6 +439,8 @@ jobs:
           first=$(head -n 1 "$RUNNER_TEMP/squashfs-root/VERSION.txt" | tr -d '\r')
           [ "$(printf '%s\n' "$first" | label_of)" = "$TAG" ] || { echo "::error::$image says '$first', not $TAG: $hint"; exit 1; }
           case $first in *"commit $SHA"*) ;; *) echo "::error::$image is not a build of $SHA"; exit 1 ;; esac
+          (cd "$RUNNER_TEMP" && "$GITHUB_WORKSPACE/$image" --appimage-extract recomplauncher.json >/dev/null)
+          jq -e '.format == 1 and .repo == "Raikaru/Izanagi"' "$RUNNER_TEMP/squashfs-root/recomplauncher.json" >/dev/null || { echo "::error::$image has no valid recomplauncher.json at its root"; exit 1; }
       - name: Create or update the release
         env:
           GH_TOKEN: ${{ github.token }}

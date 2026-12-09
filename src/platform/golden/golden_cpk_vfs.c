@@ -388,7 +388,7 @@ static void debug_atlas_bytes(unsigned char *bytes)
  * the effect init reads (golden_effpack.c, effect-pack-golden-vs-ps2.md); Z0.TMX is the same texture byte for byte. */
 typedef enum { ROUTE_NONE = 0, ROUTE_EFFPACK, ROUTE_AS_IS, ROUTE_CMM, ROUTE_ICON, ROUTE_FNT, ROUTE_DATMSG, ROUTE_PANEL, ROUTE_PANEL_OP,
                 ROUTE_PSMODEL, ROUTE_ITEMTBL, ROUTE_COMMUNITY, ROUTE_FISHING, ROUTE_FILTER, ROUTE_BTLEFF,
-                ROUTE_TITLE, ROUTE_FLD_SMAP, ROUTE_FLD_EFFECT, ROUTE_LMAP, ROUTE_COMUTBL, ROUTE_ENEMY, ROUTE_DUNGEON, ROUTE_SPR_PASS, ROUTE_FIELD_P00, ROUTE_FIELD_P01, ROUTE_PM, ROUTE_MAP_PASS, ROUTE_TRAEST, ROUTE_PAC, ROUTE_SKILL_SE, ROUTE_BR_MSG, ROUTE_RESULT_W, ROUTE_RESULT_S, ROUTE_SHUFFLE, ROUTE_SF_TIME00, ROUTE_PSC_BASIC, ROUTE_CARD } Route;
+                ROUTE_TITLE, ROUTE_FLD_SMAP, ROUTE_FLD_EFFECT, ROUTE_LMAP, ROUTE_COMUTBL, ROUTE_ENEMY, ROUTE_DUNGEON, ROUTE_SPR_PASS, ROUTE_FIELD_P00, ROUTE_FIELD_P01, ROUTE_PM, ROUTE_MAP_PASS, ROUTE_TRAEST, ROUTE_PAC, ROUTE_SKILL_SE, ROUTE_BR_MSG, ROUTE_RESULT_W, ROUTE_RESULT_S, ROUTE_SHUFFLE, ROUTE_SF_TIME00, ROUTE_PSC_BASIC, ROUTE_CARD, ROUTE_COMBINE_MSG, ROUTE_COMBINE_CMM, ROUTE_LMAP_COMMON, ROUTE_GATTAI, ROUTE_VELVET_SPR, ROUTE_SHOP_MSG, ROUTE_SHOP_ITALK, ROUTE_SHOP_WTALK, ROUTE_SHOP_DIALOG, ROUTE_INIT_CAMP, ROUTE_SHOP46_SPR, ROUTE_METAL_SPR } Route;
 /* True when an archive of the install holds `key` (the pack names of the field route). */
 static int arc_exists(const char *key)
 {
@@ -496,9 +496,29 @@ static Route effect_route(const char *key, const char **golden)
     /* FIELD/BASE.RMD: the field base model the field data task builds from memory (k_fldData); Golden's own field/base.AMD is served
      * as is and the memory-pair seam (golden_model_game.c) recognizes the identical bytes and builds the native model. */
     if (upper_equals(key, "FIELD/BASE.RMD")) { *golden = "init_free.bin/field/base.AMD"; return ROUTE_AS_IS; }
-    /* FACILITY/MES/FCL_DIALOG_MSG.BMD (the facility dialog bank the 04/17 event loads, 14 records in the PS2): Golden keeps no such file; its market bank msg_market.bmd (the shop dialogue) is served in its place, as it is
-     * (labelled stage-A deviation: the lines are the market's, not the PS2 dialog bank's; a missing file made the load retry every frame). */
-    if (upper_equals(key, "FACILITY/MES/FCL_DIALOG_MSG.BMD")) { *golden = "facility/market.arc/msg_market.bmd"; return ROUTE_AS_IS; }
+    /* The shops' message banks (golden_ps2_packs.c p4_golden_shop_msg_to_ps2): the PS2 shop UI reads ISHOP_MESSAGE.BMD (Shiroku's greeting and buy lines), ISHOPTALKMSG.BMD, WSHOPTALKMSG.BMD (Daidara) and
+     * FCL_DIALOG_MSG.BMD (the generic shop lines, 14 records, which the 04/17 event also loads); Golden holds them in facility/item.arc::msg_item.bmd and facility/weapon.arc::msg_weapon.bmd under
+     * the same labels, so each PS2 bank is rebuilt in its own record order by label (the lines are Golden's own). Before, ISHOP_MESSAGE.BMD was refused (the shop task retried the load every frame
+     * and never opened) and FCL_DIALOG_MSG.BMD was the market's unrelated bank. */
+    /* The Velvet Room (facility/cmbroot.arc, golden-stage-a-deviations.md 'Velvet Room' rows): the PS2 combine code reads its message banks by record index, so both banks are rebuilt in the PS2
+     * order from msg_combine.bmd and msg_combine_lvup.bmd (p4_golden_combine_msg_to_ps2); the three effect packs and the myth bank are Golden's own files, byte for byte. */
+    if (upper_equals(key, "FACILITY/MES/P4_COMBINE_MSG.BMD")) { *golden = "facility/cmbroot.arc/msg_combine.bmd"; return ROUTE_COMBINE_MSG; }
+    if (upper_equals(key, "FACILITY/MES/CMB_CMM_MES.BMD")) { *golden = "facility/cmbroot.arc/msg_combine.bmd"; return ROUTE_COMBINE_CMM; }
+    if (upper_equals(key, "FACILITY/EFFECT/GAT07_01.EPL")) { *golden = "facility/cmbroot.arc/GAT07_01.EPL"; return ROUTE_AS_IS; }
+    if (upper_equals(key, "FACILITY/EFFECT/E_PER.EPL")) { *golden = "facility/cmbroot.arc/E_PER.EPL"; return ROUTE_AS_IS; }
+    if (upper_equals(key, "FACILITY/EFFECT/PER3.EPL")) { *golden = "facility/cmbroot.arc/PER3.EPL"; return ROUTE_AS_IS; }
+    if (upper_equals(key, "HELP/DATMYTH.BMD")) { *golden = "facility/cmbroot.arc/datMyth.bmd"; return ROUTE_AS_IS; }
+    /* FIELD/FLD_LMAP.BIN (the town map's common sprites): rebuilt from Golden's l_mapx2.spr (the sheet of every area archive holds the same art and place names; l_map_01 is read). */
+    if (upper_equals(key, "FIELD/FLD_LMAP.BIN")) { *golden = "field/lmap_spr/l_map_01.arc/l_mapx2.spr"; return ROUTE_LMAP_COMMON; }
+    if (upper_equals(key, "FACILITY/GATTAI_BU01.SPR")) { *golden = "facility/cmbroot.arc/chara_magax2.spr"; return ROUTE_GATTAI; }
+    if (upper_equals(key, "FACILITY/METAL_001.SPR")) { *golden = "facility/weapon.arc/shop_daidarax2.spr"; return ROUTE_METAL_SPR; }
+    if (upper_equals(key, "INIT/CAMP.BIN")) { *golden = "init_free.bin/init/camp.arc/c_main01x2.spr"; return ROUTE_INIT_CAMP; }
+    if (upper_equals(key, "FACILITY/46SHOP_SPR01.SPR")) { *golden = "facility/item.arc/46shopx2.spr"; return ROUTE_SHOP46_SPR; }
+    if (upper_equals(key, "FACILITY/VELVET01.SPR")) { *golden = "facility/cmbroot.arc/velvet_01x2.spr"; return ROUTE_VELVET_SPR; }
+    if (upper_equals(key, "FACILITY/MES/ISHOP_MESSAGE.BMD")) { *golden = "facility/item.arc/msg_item.bmd"; return ROUTE_SHOP_MSG; }
+    if (upper_equals(key, "FACILITY/MES/ISHOPTALKMSG.BMD")) { *golden = "facility/item.arc/msg_item.bmd"; return ROUTE_SHOP_ITALK; }
+    if (upper_equals(key, "FACILITY/MES/WSHOPTALKMSG.BMD")) { *golden = "facility/weapon.arc/msg_weapon.bmd"; return ROUTE_SHOP_WTALK; }
+    if (upper_equals(key, "FACILITY/MES/FCL_DIALOG_MSG.BMD")) { *golden = "facility/weapon.arc/msg_weapon.bmd"; return ROUTE_SHOP_DIALOG; }
     /* MODEL/WEAPON/WP<hhh>_R.RMD and _L.RMD (the right and left hand weapon models of a dual-wield character such as Yosuke or Chie: the PS2 opens them by these names through its own format strings):
      * Golden's model/weapon/wp<HHH>_R.AMD and _L.AMD are served as they are (the memory seam builds the native model from the identical bytes). */
     if (strlen(key) == 24 && upper_equals_n(key, "MODEL/WEAPON/WP", 15) && key[18] == '_' && (key[19] == 'R' || key[19] == 'L' || key[19] == 'r' || key[19] == 'l') && upper_equals(key + 20, ".RMD")) {
@@ -727,6 +747,23 @@ static int fetch_member(GoldenVfs *vfs, const char *key, OpenFile **out)
     }
     return 1;
 }
+/* A Golden file or archive member by key ("init_free.bin/title/mode_init.arc/modeTable.bin"), copied into a malloc'd block owned by the caller: 0 = found, 1 = absent, -1 = failure
+ * (no archive open, unreadable). Native Golden code (the difficulty screens) reads its data through the one VFS source: the same archives, the same file-identity checks. */
+int p4_golden_vfs_read_member(const char *key, unsigned char **bytes, size_t *size)
+{
+    OpenFile *file = NULL;
+    int found;
+    unsigned char *copy;
+    if (!key || !bytes || !size) return -1;
+    found = fetch_member(&source, key, &file);
+    if (found) return found;
+    copy = malloc(file->size ? file->size : 1);
+    if (!copy) { release_file(NULL, file); return -1; }
+    if (file->size) memcpy(copy, file->data, file->size);
+    *bytes = copy; *size = file->size;
+    release_file(NULL, file);
+    return 0;
+}
 extern void p4pc_heap_report_tick(const char *tag) __attribute__((weak));   /* kernel_heap.c; absent in the unit tests */
 static int route_convert(GoldenVfs *vfs, Route route, OpenFile *file)
 {
@@ -869,6 +906,93 @@ static int route_convert(GoldenVfs *vfs, Route route, OpenFile *file)
         /* 256 records x 292 bytes, the PS2 layout exactly (filter-fld-golden-vs-ps2.md); the FLD family gate does not apply to this colour table. */
         if (file->size != 74752) { fprintf(stderr, "Golden VFS: field filter table refused: %llu bytes, the PS2 layout is 74752%c", (unsigned long long)file->size, 10); return -1; }
         return 0;
+    case ROUTE_COMBINE_MSG: case ROUTE_COMBINE_CMM: {
+        OpenFile *lvup = NULL;
+        unsigned substituted = 0;
+        what = "Velvet Room message bank";
+        int found = fetch_member(vfs, "facility/cmbroot.arc/msg_combine_lvup.bmd", &lvup);
+        if (found) { snprintf(reason, sizeof reason, "Golden's msg_combine_lvup.bmd is %s", found > 0 ? "absent" : "unreadable"); refused = -1; break; }
+        refused = p4_golden_combine_msg_to_ps2(route == ROUTE_COMBINE_CMM, file->data, file->size, lvup->data, lvup->size, &pack, &pack_size, &substituted, reason, sizeof reason);
+        release_file(NULL, lvup);
+        if (!refused) fprintf(stderr, "Golden VFS: Velvet Room %s rebuilt in the PS2 record order from Golden's banks (%llu bytes, %u PS2 records took the closest Golden line; labelled stage-A deviation)%c",
+                              route == ROUTE_COMBINE_CMM ? "CMB_CMM_MES.BMD" : "P4_COMBINE_MSG.BMD", (unsigned long long)pack_size, substituted, 10);
+        break; }
+    case ROUTE_SHOP_MSG: case ROUTE_SHOP_ITALK: case ROUTE_SHOP_WTALK: case ROUTE_SHOP_DIALOG: {
+        static const char *const files[4] = {"ISHOP_MESSAGE.BMD", "ISHOPTALKMSG.BMD", "WSHOPTALKMSG.BMD", "FCL_DIALOG_MSG.BMD"};
+        int which = route == ROUTE_SHOP_MSG ? P4_GOLDEN_SHOP_MSG : route == ROUTE_SHOP_ITALK ? P4_GOLDEN_SHOP_ITALK : route == ROUTE_SHOP_WTALK ? P4_GOLDEN_SHOP_WTALK : P4_GOLDEN_SHOP_DIALOG;
+        what = "shop message bank";
+        refused = p4_golden_shop_msg_to_ps2(which, file->data, file->size, &pack, &pack_size, reason, sizeof reason);
+        if (!refused) fprintf(stderr, "Golden VFS: shop bank FACILITY/MES/%s rebuilt in the PS2 record order from Golden's %s (%llu bytes; labelled stage-A deviation: Golden's own lines picked by label)%c", files[which],
+                              which <= P4_GOLDEN_SHOP_ITALK ? "msg_item.bmd" : "msg_weapon.bmd", (unsigned long long)pack_size, 10);
+        break; }
+    case ROUTE_LMAP_COMMON: {
+        unsigned filled = 0;
+        what = "town map common sprites";
+        refused = p4_golden_lmap_common_to_ps2(file->data, file->size, &pack, &pack_size, &filled, reason, sizeof reason);
+        if (!refused) fprintf(stderr, "Golden VFS: FIELD/FLD_LMAP.BIN: the town map sprites rebuilt from Golden's l_mapx2.spr (%u rectangles resampled into the PS2 tables, the five slanted boards generated; labelled stage-A deviation)%c", filled, 10);
+        break; }
+    case ROUTE_GATTAI:
+        what = "Margaret portrait";
+        refused = p4_golden_gattai_to_ps2(file->data, file->size, &pack, &pack_size, reason, sizeof reason);
+        if (!refused) fprintf(stderr, "Golden VFS: FACILITY/GATTAI_BU01.SPR: Margaret's portrait from Golden's chara_magax2.spr (%llu bytes)%c", (unsigned long long)pack_size, 10);
+        break;
+    case ROUTE_METAL_SPR: {
+        static const char *const names[4] = {"facility/weapon.arc/shop_daidarax2.spr", "init_free.bin/init/camp.arc/c_main01x2.spr", "facility/item.arc/46shopx2.spr", "init.bin/system/font/font0.fnt"};
+        OpenFile *sheet[4] = {file, NULL, NULL, NULL};
+        const uint8_t *data[4] = {file->data, NULL, NULL, NULL};
+        size_t sizes[4] = {file->size, 0, 0, 0};
+        unsigned filled = 0;
+        int missing = 0;
+        what = "Daidara sprites";
+        for (unsigned i = 1; i < 4 && !missing; ++i) {
+            int found = fetch_member(vfs, names[i], &sheet[i]);
+            if (found) { snprintf(reason, sizeof reason, "Golden's %s is %s", names[i], found > 0 ? "absent" : "unreadable"); missing = 1; break; }
+            data[i] = sheet[i]->data; sizes[i] = sheet[i]->size;
+        }
+        refused = missing ? -1 : p4_golden_metal_spr_to_ps2(data, sizes, data[3], sizes[3], &pack, &pack_size, &filled, reason, sizeof reason);
+        for (unsigned i = 1; i < 4; ++i) if (sheet[i]) release_file(NULL, sheet[i]);
+        if (!refused) fprintf(stderr, "Golden VFS: FACILITY/METAL_001.SPR: the PS2 sprite tables with %u sprites and captions filled from Golden's Daidara, camp and shop sheets and its font (%llu bytes; labelled stage-A deviation for the sprites Golden has no art for)%c", filled, (unsigned long long)pack_size, 10);
+        break; }
+    case ROUTE_INIT_CAMP: {
+        what = "camp sprite sets";
+        refused = p4_golden_init_camp_to_ps2(file->data, file->size, &pack, &pack_size, reason, sizeof reason);
+        if (!refused) fprintf(stderr, "Golden VFS: INIT/CAMP.BIN: the six PS2 camp sprite sets, c_top_01's money glyphs filled from Golden's camp sheet (%llu bytes; labelled stage-A deviation, the other labels are blank shells)%c", (unsigned long long)pack_size, 10);
+        break; }
+    case ROUTE_SHOP46_SPR: {
+        static const char *const names[3] = {"facility/item.arc/46shopx2.spr", "init_free.bin/init/camp.arc/c_main01x2.spr", "init.bin/system/font/font0.fnt"};
+        OpenFile *sheet[3] = {file, NULL, NULL};
+        const uint8_t *data[3] = {file->data, NULL, NULL};
+        size_t sizes[3] = {file->size, 0, 0};
+        unsigned filled = 0;
+        int missing = 0;
+        what = "Shiroku Store sprites";
+        for (unsigned i = 1; i < 3 && !missing; ++i) {
+            int found = fetch_member(vfs, names[i], &sheet[i]);
+            if (found) { snprintf(reason, sizeof reason, "Golden's %s is %s", names[i], found > 0 ? "absent" : "unreadable"); missing = 1; break; }
+            data[i] = sheet[i]->data; sizes[i] = sheet[i]->size;
+        }
+        refused = missing ? -1 : p4_golden_shop46_spr_to_ps2(data, sizes, data[2], sizes[2], &pack, &pack_size, &filled, reason, sizeof reason);
+        for (unsigned i = 1; i < 3; ++i) if (sheet[i]) release_file(NULL, sheet[i]);
+        if (!refused) fprintf(stderr, "Golden VFS: FACILITY/46SHOP_SPR01.SPR: the PS2 sprite tables with %u sprites and captions filled from Golden's shop and camp sheets and its font (%llu bytes; labelled stage-A deviation for the sprites Golden has no art for)%c", filled, (unsigned long long)pack_size, 10);
+        break; }
+    case ROUTE_VELVET_SPR: {
+        static const char *const names[7] = {"facility/cmbroot.arc/velvet_01x2.spr", "facility/cmbroot.arc/velvet_arrowx2.spr", "facility/cmbroot.arc/chara_magax2.spr", "facility/cmbroot.arc/bonus_expx2.spr",
+                                             "facility/cmbroot.arc/v_icon.spr", "init_free.bin/init/camp.arc/c_main01x2.spr", "init.bin/system/font/font0.fnt"};
+        OpenFile *sheet[7] = {file, NULL, NULL, NULL, NULL, NULL, NULL};
+        const uint8_t *data[7] = {file->data, NULL, NULL, NULL, NULL, NULL, NULL};
+        size_t sizes[7] = {file->size, 0, 0, 0, 0, 0, 0};
+        unsigned filled = 0;
+        int missing = 0;
+        what = "Velvet Room sprites";
+        for (unsigned i = 1; i < 7 && !missing; ++i) {
+            int found = fetch_member(vfs, names[i], &sheet[i]);
+            if (found) { snprintf(reason, sizeof reason, "Golden's %s is %s", names[i], found > 0 ? "absent" : "unreadable"); missing = 1; break; }
+            data[i] = sheet[i]->data; sizes[i] = sheet[i]->size;
+        }
+        refused = missing ? -1 : p4_golden_velvet_spr_to_ps2(data, sizes, data[6], sizes[6], &pack, &pack_size, &filled, reason, sizeof reason);
+        for (unsigned i = 1; i < 7; ++i) if (sheet[i]) release_file(NULL, sheet[i]);
+        if (!refused) fprintf(stderr, "Golden VFS: FACILITY/VELVET01.SPR: the PS2 sprite tables with %u sprites and captions filled from Golden's Velvet Room and camp sheets and its font (%llu bytes; labelled stage-A deviation for the sprites Golden has no art for)%c", filled, (unsigned long long)pack_size, 10);
+        break; }
     case ROUTE_PSMODEL: what = "persona model table"; refused = p4_golden_ps_model_to_ps2(file->data, file->size, &pack, &pack_size, reason, sizeof reason); break;
     case ROUTE_ITEMTBL:
         what = "item table"; refused = p4_golden_itemtbl_to_ps2(file->data, file->size, &pack, &pack_size, reason, sizeof reason);
@@ -1322,12 +1446,32 @@ static int open_file(void *user, const char *key, size_t *size, void **handle,
                 release_file(user, file); return -1;
             }
             if (route && route_convert(vfs, route, file)) { release_file(user, file); return -1; }
-            if (route != ROUTE_FILTER && route != ROUTE_SPR_PASS && route != ROUTE_SF_TIME00 && route != ROUTE_PM && route != ROUTE_MAP_PASS && gate_refuses(file, key)) { release_file(user, file); return 1; }
+            if (route != ROUTE_FILTER && route != ROUTE_SPR_PASS && route != ROUTE_SF_TIME00 && route != ROUTE_PM && route != ROUTE_MAP_PASS && route != ROUTE_GATTAI && route != ROUTE_VELVET_SPR && route != ROUTE_SHOP46_SPR && route != ROUTE_INIT_CAMP && route != ROUTE_METAL_SPR && gate_refuses(file, key)) { release_file(user, file); return 1; }
             if (digest_file(file, sha256) || snprintf(chain, chain_capacity, "%s::%s", archive->name, keys[k]) >= (int)chain_capacity) {
                 release_file(user, file); return -1;
             }
             *size = file->size; *handle = file;
             fprintf(stderr, "Golden VFS: %s -> %s size=%llu sha256=%s\n", key, chain, (unsigned long long)*size, sha256);
+            return 0;
+        }
+    }
+    {
+        /* A battle sound bank (BTL: <anything>.SE under MODEL_BTL/ or SKILL/) that no route above could serve: Golden has no PS2 SE bank (its sound is ACB cue sheets) and the disc itself
+         * carries SE files only for skills (SKILL/NNN.SE), yet Golden's battle scripts reach per-enemy names the disc never had (MODEL_BTL/ENEMY/EM03A.SE, asked when the Avenger Knight
+         * plays skill 0x111). The battle task retries an unreadable bank every frame, so a refusal hung the fight for good (state 8, actor action 32, 15,000+ frames). The bank is the
+         * PS2 shape with nothing in it (768 zero bytes, three bank headers of size 0), the same silent stand-in as the skill banks (labelled stage-A deviation). */
+        const char *plain = strip_label(key);
+        const size_t pn = strlen(plain);
+        if (pn > 3 && upper_equals(plain + pn - 3, ".SE") && (!strncmp(plain, "MODEL_BTL/", 10) || !strncmp(plain, "SKILL/", 6)) && !strncmp(key, "BTL/", 4)) {
+            OpenFile *file = calloc(1, sizeof *file);
+            unsigned char *bank = calloc(1, 768);
+            if (!file || !bank) { free(file); free(bank); return -1; }
+            file->archive = &vfs->archives[0]; file->owned = bank; file->data = bank; file->size = 768;
+            if (digest_file(file, sha256) || snprintf(chain, chain_capacity, "golden-generated::%s", plain) >= (int)chain_capacity) {
+                release_file(user, file); return -1;
+            }
+            fprintf(stderr, "Golden VFS: %s -> generated silent sound bank, 768 bytes (labelled deviation: Golden has no PS2 SE bank for this name)%c", key, 10);
+            *size = file->size; *handle = file;
             return 0;
         }
     }

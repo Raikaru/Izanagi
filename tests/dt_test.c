@@ -3,6 +3,9 @@
  * 30 Hz tick, a long gap is never a step larger than the pinned one, and the deadline grid is fixed. Pure integer arithmetic: no host clock is read. */
 #include "p4pc/dt.h"
 
+extern const char *const p4dt_cont_names[];
+extern const char *const p4dt_ok_names[];
+
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -63,7 +66,7 @@ static void run_rate(uint32_t rate, uint64_t seconds)
     }
     /* No drift: exactly 30 ticks a second (the first update counts one nominal period, the rest are exact). */
     CHECK(ticks == seconds * 30u, "rate %u: %llu ticks over %llu s", (unsigned)rate, (unsigned long long)ticks, (unsigned long long)seconds);
-    CHECK(fabs(dtsum - (double)ticks) < 1e-3 * (double)ticks + 1e-6, "rate %u: dt sums to %.6f for %llu ticks", (unsigned)rate, dtsum, (unsigned long long)ticks);
+    CHECK(fabs(dtsum - ((double)ticks + 1.0 - 30.0 / (double)rate)) < 1e-3 * (double)ticks + 1e-6, "rate %u: dt sums to %.6f for %llu ticks (the first update carries a whole tick)", (unsigned)rate, dtsum, (unsigned long long)ticks);
     if (rate == 30)
         CHECK(sub == 0, "30 has no sub-tick update");
     else
@@ -83,7 +86,8 @@ static void test_rates(void)
     run_rate(144, 3600);
 }
 
-/* At 60 the pattern is sub, tick, sub, tick, and dt is exactly 0.5; at 30 every update is a tick and dt is exactly 1.0f: the pinned values. */
+/* At 60 the pattern is tick, sub, tick, sub (the first update after a reset is a tick: the tick updates stay on the 1/30 s grid of the mode off) and dt is
+ * exactly 0.5; at 30 every update is a tick and dt is exactly 1.0f: the pinned values. */
 static void test_exact_values(void)
 {
     P4DtClock c;
@@ -94,8 +98,8 @@ static void test_exact_values(void)
     p4dtc_reset(&c, 60);
     for (n = 1; n <= 8; n++) {
         p4dtc_begin(&c, 3000000000ull + p4dtc_nominal(60, n), &dt, &t);
-        CHECK(dt == 0.5f, "60: dt %.9g", (double)dt);
-        CHECK(t == (int32_t)(n % 2 == 0), "60: update %llu ticks %d", (unsigned long long)n, (int)t);
+        CHECK(dt == (n == 1 ? 1.0f : 0.5f), "60: dt %.9g", (double)dt);
+        CHECK(t == (int32_t)(n % 2 == 1), "60: update %llu ticks %d", (unsigned long long)n, (int)t);
     }
     p4dtc_reset(&c, 30);
     for (n = 1; n <= 8; n++) {
@@ -105,8 +109,8 @@ static void test_exact_values(void)
     p4dtc_reset(&c, 120);
     for (n = 1; n <= 8; n++) {
         p4dtc_begin(&c, 3000000000ull + p4dtc_nominal(120, n), &dt, &t);
-        CHECK(dt == 0.25f, "120: dt %.9g", (double)dt);
-        CHECK(t == (int32_t)(n % 4 == 0), "120: update %llu ticks %d", (unsigned long long)n, (int)t);
+        CHECK(dt == (n == 1 ? 1.0f : 0.25f), "120: dt %.9g", (double)dt);
+        CHECK(t == (int32_t)(n % 4 == 1), "120: update %llu ticks %d", (unsigned long long)n, (int)t);
     }
 }
 
@@ -119,8 +123,8 @@ static void test_gaps(void)
     uint64_t now = 3000000000ull;
 
     p4dtc_reset(&c, 60);
-    p4dtc_begin(&c, now, &dt, &t); /* the first update: one nominal period */
-    CHECK(dt == 0.5f, "first update dt %.9g", (double)dt);
+    p4dtc_begin(&c, now, &dt, &t); /* the first update: a tick, one nominal period */
+    CHECK(dt == 1.0f && t == 1, "first update is a tick of dt 1: %.9g", (double)dt);
     now += 5 * P4DT_TICK_UNITS; /* five ticks of nothing */
     p4dtc_begin(&c, now, &dt, &t);
     CHECK(dt == 1.0f && t == 1, "five-tick gap: dt %.9g ticks %d", (double)dt, (int)t);
@@ -208,7 +212,7 @@ static void test_animation_clocks(void)
             last_ease = (double)sine;
         }
         CHECK(clock == duration, "rate %u: the turn ends exactly on its duration (%.9g)", (unsigned)rate, (double)clock);
-        CHECK(updates == (uint64_t)duration * rate / 30u || updates == (uint64_t)duration * rate / 30u + 1u,
+        CHECK(updates + rate / 30u >= (uint64_t)duration * rate / 30u && updates <= (uint64_t)duration * rate / 30u + 1u, /* the first update carries a whole tick */
               "rate %u: the 5-tick turn took %llu updates", (unsigned)rate, (unsigned long long)updates);
         CHECK(fabs((double)sum - last_ease) < 1e-5 && fabs(last_ease - 1.0) < 1e-9, "rate %u: the eased steps sum to the whole turn (%.9g)", (unsigned)rate, (double)sum);
         CHECK(first_ease > 0.0 && (rate == 30 || first_ease < 0.5), "rate %u: the first step is a part of the turn (%.5g)", (unsigned)rate, first_ease);
@@ -220,7 +224,106 @@ static void test_animation_clocks(void)
             phase_ticks += (uint64_t)ticks;
             CHECK(phase >= 0.0f && phase < 16.0f, "rate %u: phase %g out of range", (unsigned)rate, (double)phase);
         }
-        CHECK(phase_ticks == 120 && fabs((double)phase - 8.0) < 1e-2, "rate %u: 120 ticks leave the icon at phase 8 (%.5g)", (unsigned)rate, (double)phase);
+        CHECK(phase_ticks == 120 && fabs((double)phase - (8.0 + 1.0 - 30.0 / (double)rate)) < 1e-2, /* the first update carries a whole tick */ "rate %u: 120 ticks leave the icon at phase 8 (%.5g)", (unsigned)rate, (double)phase);
+    }
+}
+
+/* The game's task names: every name a delta-time run has printed (P4PC_DT_PROBE and P4PC_DT_LOG on the retail disc: field, dungeon, events, menus, shops,
+ * title) plus the roster's own, each checked as a whole string in the retail ELF's data (a task name is a string the game passes to kwlnTaskCreate; the
+ * task keeps its first 23 characters, 'delay model(RMD) destro' is the cut 'delay model(RMD) destroy'). A roster entry that is not here is a typo or a name
+ * the task never has: the mode would never admit it. */
+static const char *const kGameTaskNames[] = {
+    "--- showraster ---", "46ShopDraw", "46ShopSystem", "ItemShopSprProc", "155_commu_open", "176_commu_open", "471_001A_TEST", "BootupCheckMemcard", "CalcMsgMng", "Calendar", "DayMonDraw",
+    "DayMonMain", "IconEplDestroyDell", "ItemTblDataRead", "ListProc", "MsgAssist", "SceneManager Draw", "SceneManager Task", "WeaponShopSprProc",
+    "Y_FclShopDrawMainProc", "Y_FclShopMainProc", "YazyDrawBox", "automatic dungeon ", "btlTableReload", "bustup", "campSprRead", "cldDayChange",
+    "cldDayChangeMonth", "cldTimeChange", "clear ot", "cmmActive", "cmmRankUpSequence", "cmpCommuRaceCardDraw", "cmpMain", "cmpMiscPlayerPanelDraw", "cmpMiscSwapAnim", "cmpPartyPanelDraw",
+    "collision controler", "collision update", "delay model(RMD) destro", "draw cylinder", "draw point", "draw scene(linkOt)", "draw spline",
+    "effect_after", "effect_crossfade", "effect_epl", "epl(kosaka)", "evtEditLoad", "evtEvent", "evtFilter", "evtFog", "evtMDL_LOAD",
+    "evtModelMotion", "evtPMFileReader", "evtStartScript", "f006_006_init", "f007_002_init", "f007_003_init", "f008_002_init", "f008_003_init",
+    "f009_001_init", "f010_001_init", "f020_001_init", "fadeCalc", "fadeDraw", "fclBank", "field 2d panel", "field camera controler",
+    "field camera rotation", "field event", "field filter", "field noise", "field root", "fontMan", "gameSequence", "initDataRead", "itfMsgEff",
+    "loadingProc", "logoDrawProc", "logoTMX", "mainDraw(drawOt)", "mcProc", "nLine", "npc control", "player icon draw", "rain",
+    "read mipmap textures", "read startup data", "renderTex for shadow", "rmd fade(kosaka)", "rotate pc", "save_point", "scnIcon",
+    "script shutdown(kosaka)", "sdkSfdPlay", "sdkSndAfsSetProc", "sdl04_16_AM_A", "sdl04_18_AM_A", "sdl04_18_AM_B", "sdl04_18_PM_A", "sdl04_18_PM_B",
+    "sdl04_18_PM_C", "sdlScheduler", "select_ng_horeru", "select_ng_kiku", "sequence observer", "setup field resource", "shadow map camera", "shdEPL",
+    "shdFilter", "shdPersonaDispCtlDraw", "shdPersonaStatusDraw", "shdWNDProc", "smap_read_proc", "titleDrawProc", "upstair_myroom",
+    NULL,
+};
+
+static int in_names(const char *const *table, const char *name)
+{
+    size_t i;
+
+    for (i = 0; table[i] != NULL; i++)
+        if (strcmp(table[i], name) == 0)
+            return 1;
+    return 0;
+}
+
+/* The roster is compared on the first 23 characters of a task name (the name field is 24 bytes with a NUL): an entry of 24 or more can never match, and an entry
+ * that is not a name of the game never matches either. No name is in both lists. */
+static void test_roster_names(void)
+{
+    const char *const *lists[2] = {p4dt_cont_names, p4dt_ok_names};
+    size_t l, i, j;
+
+    for (l = 0; l < 2; l++) {
+        for (i = 0; lists[l][i] != NULL; i++) {
+            const char *n = lists[l][i];
+
+            CHECK(n[0] != '\0' && strlen(n) <= 23, "roster name '%s' is %zu characters (a task keeps 23)", n, strlen(n));
+            CHECK(in_names(kGameTaskNames, n), "roster name '%s' is not a task name of the game", n);
+            for (j = i + 1; lists[l][j] != NULL; j++)
+                CHECK(strcmp(n, lists[l][j]) != 0, "roster name '%s' twice", n);
+            if (l == 0)
+                CHECK(!in_names(p4dt_ok_names, n), "roster name '%s' is in both lists", n);
+        }
+    }
+    CHECK(in_names(p4dt_cont_names, "SceneManager Task") && in_names(p4dt_ok_names, "evtEvent"), "the roster tables are filled");
+}
+
+static void test_phase(void)
+{
+    static const uint32_t rates[] = {30, 60, 90, 120, 144};
+    size_t r;
+
+    /* The phase of a sub-tick update is how far into the tick it is: 0.5 at 60, 0.25/0.5/0.75 at 120; it is below 1 always, rises by dt between two
+     * sub-tick updates and the tick update after the last one starts the next tick's count again. */
+    for (r = 0; r < sizeof rates / sizeof rates[0]; r++) {
+        P4DtClock c;
+        uint64_t n, now = 1;
+        float prev = 0.0f;
+        uint32_t ticks_seen = 0;
+
+        p4dtc_reset(&c, rates[r]);
+        for (n = 0; n < (uint64_t)rates[r] * 10u; n++) {
+            float dt, ph;
+            int32_t ticks;
+
+            now = 1u + p4dtc_nominal(rates[r], n) * 1u;
+            p4dtc_begin(&c, now, &dt, &ticks);
+            ph = p4dtc_phase(&c);
+            CHECK(ph >= 0.0f && ph < 1.0f, "rate %u update %llu: phase %f outside [0,1)", rates[r], (unsigned long long)n, (double)ph);
+            if (ticks == 0 && n > 0)
+                CHECK(ph > prev - 1e-6f, "rate %u update %llu: phase %f fell below %f in the middle of a tick", rates[r], (unsigned long long)n, (double)ph, (double)prev);
+            if (ticks != 0)
+                ticks_seen++;
+            prev = ph;
+        }
+        CHECK(ticks_seen >= rates[r] * 10u / rates[r] * 30u - 1u && ticks_seen <= 301u, "rate %u: %u ticks in ten seconds", rates[r], ticks_seen);
+    }
+    {
+        P4DtClock c;
+        float dt;
+        int32_t ticks;
+
+        p4dtc_reset(&c, 60);
+        p4dtc_begin(&c, 1, &dt, &ticks); /* the first update after a reset is a tick (the clock starts at the end of one): phase 0 */
+        CHECK(ticks == 1 && p4dtc_phase(&c) == 0.0f, "the first update at 60 is a tick: %f", (double)p4dtc_phase(&c));
+        p4dtc_begin(&c, 1 + P4DT_TICK_UNITS / 2u, &dt, &ticks);
+        CHECK(ticks == 0 && fabsf(p4dtc_phase(&c) - 0.5f) < 1e-6f, "the second update at 60 is half a tick in: %f", (double)p4dtc_phase(&c));
+        p4dtc_begin(&c, 1 + P4DT_TICK_UNITS, &dt, &ticks);
+        CHECK(ticks == 1 && p4dtc_phase(&c) == 0.0f, "the third update at 60 crosses the tick, phase back to 0: %f", (double)p4dtc_phase(&c));
     }
 }
 
@@ -233,6 +336,8 @@ int main(void)
     test_gaps();
     test_deadlines();
     test_animation_clocks();
+    test_phase();
+    test_roster_names();
     if (failures != 0) {
         fprintf(stderr, "dt_test: %d failure(s)\n", failures);
         return 1;

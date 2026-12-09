@@ -644,6 +644,10 @@ static Manifest read_manifest(const fs::path &dir, Report &report, const Capabil
  * function that produced the value (p4.d/data.item_names, data.shop, data.dungeons). */
 static const struct { const char *type, *field, *key; } TYPED_USES[] = {
     {"P4ItemEdit", "name", "data.item_names"}, {"P4ItemEdit", "shop", "data.shop"}, {"P4Item", "shop", "data.shop"},
+    {"P4ItemEdit", "element", "data.weapon_element"}, {"P4ItemEdit", "boost", "data.weapon_element"},
+    {"P4Item", "element", "data.weapon_element"}, {"P4Item", "boost", "data.weapon_element"},
+    {"P4ItemEdit", "users", "data.item_users"}, {"P4ItemEdit", "property", "data.item_property"},
+    {"P4Item", "property", "data.item_property"},
     {"P4DataEdit", "floor", "data.dungeons"}, {"P4DataEdit", "formation", "data.dungeons"},
     {"P4DataEdit", "encounters", "data.dungeons"}, {"P4DataEdit", "treasure", "data.dungeons"},
 };
@@ -1001,6 +1005,9 @@ static int command_check(const fs::path &dir, bool quiet_summary = false)
         }
         if (edits.item_names) need("data.item_names", {"item renames", shown, {0, 0}});
         if (edits.shop) need("data.shop", {"item shop fields", shown, {0, 0}});
+        if (edits.weapon_element) need("data.weapon_element", {"weapon element and boost edits", shown, {0, 0}});
+        if (edits.item_users) need("data.item_users", {"item users edits", shown, {0, 0}});
+        if (edits.item_property) need("data.item_property", {"item property edits", shown, {0, 0}});
         if (edits.dungeons) need("data.dungeons", {"dungeon rows", shown, {0, 0}});
         /* game_data_edit.c invariants(): run on the final rows after this mod's edits.xml and
            data.luau, over every row, with the disc's values for fields no layer wrote. */

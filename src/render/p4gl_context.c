@@ -27,7 +27,6 @@
 #include "p4gl_rt.h"
 #include "p4gl_surface.h"
 #include "p4gl_comparison_evidence.h"
-#include "p4gl_dynres.h"
 #include "../viewer/p4png.h"
 
 static P4GlContext sContext;
@@ -133,48 +132,6 @@ static void updateAspect(SDL_Window *window)
     p4gl_aspect_set(mode == P4CFG_ASPECT_4_3 ? 1.0f : aspect * 0.75f);
 }
 
-/* Dynamic resolution (video.dynamic, p4gl_dynres.h): off unless dynresConfigure turned it on for a scale:2..8 run. While on, the scale of the render target is
- * sDyn.milli/1000 instead of video->scale; the GPU's time per frame comes from the render thread's timestamps (p4gl_rt_gpu_timer_read). */
-static int sDynOn;
-static uint64_t sDynBudgetNs; /* the budget the setting asked for; sDyn.targetNs is that, lowered while the device runs hot (p4gl_dynres_thermal) */
-static P4GlDynRes sDyn;
-static unsigned sDynSerial, sDynSkip;
-static unsigned sDynPrevMilli; /* the scale before the resize whose verdict (p4gl_readback_resize_result) is pending */
-static int sDynChecking, sDynSync; /* sDynSync: P4PC_DYNRES_SYNC, the resize waits for the render thread as it used to */
-
-/* The device is hot (status: Android's AThermal scale): keep the GPU's share of the frame smaller, so the controller lowers the scale before the system
- * throttles. Light heat changes nothing; moderate takes 15 % off the budget, severe 30 %, critical and worse 45 %. Only while dynamic resolution is on. */
-void p4gl_dynres_thermal(unsigned status)
-{
-    static const unsigned kPercent[] = {100u, 100u, 85u, 70u, 55u};
-
-    if (!sDynOn || sDynBudgetNs == 0) return;
-    sDyn.targetNs = sDynBudgetNs * kPercent[status > 4u ? 4u : status] / 100u;
-}
-
-__attribute__((noinline)) static void dynresConfigure(const P4CfgVideo *video)
-{
-    const char *ms = getenv("P4PC_DYNRES_MS");
-    double budget = ms != NULL && ms[0] != '\0' ? atof(ms) : 22.0;
-
-    sDynOn = 0;
-    sDynChecking = 0;
-    sDynSync = getenv("P4PC_DYNRES_SYNC") != NULL;
-    if (!video->dynamic) return;
-    if (budget < 4.0 || budget > 100.0) budget = 22.0;
-    if (!p4gl_rt_wanted()) {
-        fprintf(stderr, "p4gl: video.dynamic needs the render thread (it times the GPU there); the resolution stays at scale:%d\n", video->scale);
-        return;
-    }
-    p4gl_dynres_init(&sDyn, 1000u, (unsigned)video->scale * 1000u, (uint64_t)(budget * 1e6));
-    sDynBudgetNs = sDyn.targetNs;
-    sDynOn = 1;
-    sDynSerial = 0;
-    sDynSkip = 4;
-    p4gl_rt_gpu_timer_enable(1);
-    fprintf(stderr, "p4gl: dynamic resolution on: scale 1 to %d, GPU budget %.1f ms per frame\n", video->scale, budget);
-}
-
 static int renderSize(SDL_Window *window, const P4CfgVideo *video, uint32_t *w, uint32_t *h)
 {
     updateAspect(window);
@@ -191,10 +148,8 @@ static int renderSize(SDL_Window *window, const P4CfgVideo *video, uint32_t *w, 
         *w = (uint32_t)video->renderWidth;
         *h = (uint32_t)video->renderHeight;
     } else {
-        const unsigned milli = sDynOn ? sDyn.milli : (unsigned)video->scale * 1000u;
-
-        *w = p4gl_dynres_pixels(p4gl_aspect_native_width(), milli);
-        *h = p4gl_dynres_pixels(448u, milli);
+        *w = p4gl_aspect_native_width() * (unsigned)video->scale;
+        *h = 448u * (unsigned)video->scale;
     }
     return *w > 0 && *h > 0;
 }
@@ -420,7 +375,6 @@ int p4gl_context_open(void)
 
         sTestLossFrame = getenv("P4PC_TEST_CONTEXT_LOSS") != NULL ? (unsigned)atoi(getenv("P4PC_TEST_CONTEXT_LOSS")) : 0u;
         updateAspect(window);
-        dynresConfigure(video);
         if (((want != NULL && want[0] == '1') || sPresentBlit) && p4gl_readback_framebuffer() == 0) {
             if (!renderSize(window, p4cfg_video(), &w, &h) || p4gl_readback_target_create(w, h, 640, 448) != 0) return -1;
             sOffscreen = 1;
@@ -525,78 +479,6 @@ static int context_recover(int adopt)
             (unsigned)((p4_os_now_ns() - began) / 1000u), (unsigned)((loaded - began) / 1000u));
     p4gl_rt_start(window, sContext);
     return 0;
-}
-
-/* Once a frame (dynamic resolution on): feeds the newest GPU time to the controller and, when it moves the scale, resizes the render target as the window
- * resizing of `native` does, between frames. The first results after a resize still describe the old size and are skipped. */
-__attribute__((noinline)) static void dynresFrame(SDL_Window *window)
-{
-    uint64_t ns = 0;
-    unsigned serial = 0;
-    const int got = p4gl_rt_gpu_timer_read(&ns, &serial);
-
-    if (sDynChecking) {
-        /* the render thread's verdict on the last resize (it was recorded, not waited for): a target that is no good is replaced by the previous size, once */
-        int ok = 1;
-        unsigned status = 0, error = 0;
-
-        if (p4gl_readback_resize_result(&ok, &status, &error)) {
-            sDynChecking = 0;
-            if (!ok) {
-                uint32_t w = 0, h = 0;
-
-                fprintf(stderr, "p4gl: the resized render target is not usable (framebuffer status 0x%x, GL error 0x%x)\n", status, error);
-                sDyn.milli = sDynPrevMilli;
-                sDynOn = 0;
-                p4gl_rt_gpu_timer_enable(0);
-                fprintf(stderr, "p4gl: dynamic resolution off: the resized render target failed; back to scale %.3f\n", (double)sDyn.milli * 1e-3);
-                if (renderSize(window, p4cfg_video(), &w, &h) && p4gl_readback_resize_nowait(w, h) == 0) {
-                    p4gl_readback_viewport();
-                }
-                return;
-            }
-        }
-    }
-    if (got < 0 || (got == 0 && !p4gl_rt_active())) {
-        fprintf(stderr, "p4gl: dynamic resolution off: the GPU cannot be timed here; the scale stays at %u/1000\n", sDyn.milli);
-        sDynOn = 0;
-        p4gl_rt_gpu_timer_enable(0);
-        return;
-    }
-    if (got == 0 || serial == sDynSerial) {
-        return;
-    }
-    sDynSerial = serial;
-    if (sDynSkip != 0) {
-        sDynSkip--;
-        return;
-    }
-    {
-        const unsigned before = sDyn.milli;
-        const unsigned windows = sDyn.windows;
-        const int changed = p4gl_dynres_frame(&sDyn, ns);
-
-        if (sDyn.windows != windows && getenv("P4PC_DYNRES_LOG") != NULL) {
-            fprintf(stderr, "p4gl: dynamic resolution window %u: mean GPU %.2f ms at scale %.3f\n", sDyn.windows, (double)sDyn.lastAvgNs * 1e-6, (double)before * 1e-3);
-        }
-        if (changed) {
-            uint32_t w = 0, h = 0;
-            const float previous = p4gl_aspect_width();
-
-            if (renderSize(window, p4cfg_video(), &w, &h) && (sDynSync ? p4gl_readback_configure(1, w, h) : p4gl_readback_resize_nowait(w, h)) == 0) {
-                p4gl_readback_viewport();
-                sDynPrevMilli = before;
-                sDynChecking = !sDynSync;
-                sDynSkip = 4;
-                fprintf(stderr, "p4gl: dynamic resolution %ux%u (scale %.3f, was %.3f): GPU %.1f ms\n", (unsigned)w, (unsigned)h, (double)sDyn.milli * 1e-3,
-                        (double)before * 1e-3, (double)ns * 1e-6);
-            } else {
-                p4gl_aspect_set(previous);
-                sDyn.milli = before;
-                fprintf(stderr, "p4gl: dynamic resolution: cannot resize the render target to %ux%u\n", (unsigned)w, (unsigned)h);
-            }
-        }
-    }
 }
 
 /* P4PC_CAPTURE_FRAMES=a,b,c with P4PC_CAPTURE_PNG=path (a printf pattern with one %d, default
@@ -1104,7 +986,6 @@ static int applySettings(const P4CfgVideo *video, const char *resolution)
     uint32_t w = 0, h = 0;
     const float previousAspect = p4gl_aspect_width();
     if (window == NULL || sContext == NULL) return -1;
-    dynresConfigure(video);
 #if !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_IOS)
     int oldWidth = 0, oldHeight = 0;
     const int oldFullscreen = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
@@ -1129,7 +1010,6 @@ static int applySettings(const P4CfgVideo *video, const char *resolution)
 
 failed:
     p4gl_aspect_set(previousAspect);
-    dynresConfigure(p4cfg_video());
 #if !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_IOS)
     if (oldFullscreen != ((SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0) &&
         !SDL_SetWindowFullscreen(window, oldFullscreen != 0))
@@ -1274,7 +1154,6 @@ void p4gl_context_present(void)
             }
             p4gl_readback_viewport();
         }
-        if (sDynOn && sOffscreen) dynresFrame(window);
         if (sTestLossFrame != 0 && frame == sTestLossFrame) {
             context_recover(0);
         }

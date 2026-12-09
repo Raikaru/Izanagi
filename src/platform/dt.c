@@ -7,6 +7,12 @@
  * battle, a shop) runs at the PS2's own 30 Hz update, exactly as the pinned game. */
 #include "p4pc/dt.h"
 
+/* The roster tables (src/platform/dt_core.c): NULL-terminated lists of task names, compared on their first 23 characters (a task's 24-byte name field keeps a
+ * NUL). CONT tasks run on every update, OK tasks on the tick only. Declared here and not in dt.h: every mirrored unit that includes dt.h would gain two
+ * foreign declarations in the rewriter census. tests/dt_test.c checks every entry against the game's task names. */
+extern const char *const p4dt_cont_names[];
+extern const char *const p4dt_ok_names[];
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -20,6 +26,8 @@
 float p4_dt = 1.0f;
 int32_t p4_dt_ticks = 1;
 int32_t p4_dt_active = 0;
+float p4_dt_phase = 0.0f;
+static uint64_t sGameTicks;
 volatile float p4_dt_swap_hz = 0.0f;
 
 extern int32_t p4pc_pad_peek_packet(uint8_t *out) __attribute__((weak));
@@ -90,28 +98,27 @@ uint32_t p4dt_effective_rate(void)
  * OK:   a task with no drawing that runs on the 30 Hz tick only (its update is skipped on a sub-tick update): a state machine, a loader, a service.
  * Anything else alive turns the mode off for the update. P4PC_DT_CONT / P4PC_DT_OK add names (';' separated), P4PC_DT_ANY=1 admits every task
  * as OK: experiments, never a player. */
-static const char *const kCont[] = {
-    /* the frame itself */
-    "clear ot", "mainDraw(drawOt)", "--- showraster ---", "draw scene(linkOt)", "effect_after", "shadow map camera", "renderTex for shadow",
-    /* the player, the collision world and the camera */
-    "field event", "rotate pc", "collision controler", "collision update", "field camera controler", "SceneManager Task", "SceneManager Draw",
-    /* what the field draws every update */
-    "field filter", "field 2d panel", "player icon draw", "DayMonDraw", "fadeDraw", "CalcMsgMng", "itfMsgEff", "bustup",
-    /* the NPCs of the field: path walks and turns (slice 1b) */
-    "npc control",
-    /* the TV dungeon floors (slice 2): the party HP/SP panel, the L1/R1 camera turn, the static of the TV world (the CHECK icon is converted too: it no longer has an idle predicate) */
-    "cmpPartyPanelDraw", "field camera rotation", "field noise",
-    /* Inaba (8:2): the event markers' debug draws, stateless (they queue a node only while their work flag is set) */
-    "draw spline", "draw point",
-    NULL,
+/* The two tables are in src/platform/dt_core.c (tests/dt_test.c checks their names against the game's task names). */
+
+/* Tasks known by their update function, not their name: the BF script tasks are named by the procedure they run (sdl04_18_AM_A, f006_006_init,
+ * 176_commu_open, ...), so the roster cannot list them. They are tick-only (OK): the script VM runs its commands, waits and timers on the tick, which
+ * is what keeps every BF command on the PS2's tick at every rate. */
+#define TASK_UPDATE_FN 0x30u
+#define SCR_RUN_TASK_STEP 0x0029D870u /* scrRunTaskStep (FUN_0029D870) */
+static const uint32_t kOkFn[] = {
+    SCR_RUN_TASK_STEP,
+    0,
 };
-static const char *const kOk[] = {
-    "fontMan", "MsgAssist", "sequence observer", "loadingProc", "fadeCalc", "effect_crossfade", "effect_epl", "nLine", "fclBank", "DayMonMain",
-    "field root", "draw cylinder", "epl(kosaka)",
-    /* the dungeon floor's loader: a state machine (file copies, the field root), no drawing, no clock */
-    "automatic dungeon ", /* the task name ends in a space */
-    NULL,
-};
+
+static int fnOk(uint32_t fn)
+{
+    int i;
+
+    for (i = 0; kOkFn[i] != 0; i++)
+        if (kOkFn[i] == fn)
+            return 1;
+    return 0;
+}
 
 static int nameIn(const char *const *table, const char *name)
 {
@@ -147,15 +154,8 @@ static uint32_t g32(uint32_t guest, uint32_t off)
     return P4_G32(guest + off);
 }
 
-/* A task on the roster that is only idle part of the time: the mode is on only while it is idle (the fade is not fading, no effect plays). */
-static int idleFade(uint32_t node)
-{
-    uint32_t work = P4_GPDATA(uint32_t, 0xB1CC);
-
-    (void)node;
-    return work == 0 || P4_G32(work) == 0;
-}
-
+/* A task on the roster that is only idle part of the time: the mode is on only while it is idle (no effect plays). The fade controller (fadeCalc) was
+ * here until the events slice: its counter is on the tick and fadeDraw (every update) reads it, so a fade no longer turns the mode off. */
 static int idleEpl(uint32_t node)
 {
     uint32_t work = g32(node, 0x38);
@@ -167,13 +167,12 @@ static const struct {
     const char *name;
     int (*idle)(uint32_t node);
 } kIdle[] = {
-    {"fadeCalc", idleFade},
     {"epl(kosaka)", idleEpl},
 };
 
 static int taskCont(const char *name)
 {
-    return nameIn(kCont, name) || envList("P4PC_DT_CONT", name);
+    return nameIn(p4dt_cont_names, name) || envList("P4PC_DT_CONT", name);
 }
 
 static int taskOk(const char *name)
@@ -182,7 +181,7 @@ static int taskOk(const char *name)
 
     if (any < 0)
         any = getenv("P4PC_DT_ANY") != NULL && getenv("P4PC_DT_ANY")[0] == '1';
-    return any || nameIn(kOk, name) || envList("P4PC_DT_OK", name);
+    return any || nameIn(p4dt_ok_names, name) || envList("P4PC_DT_OK", name);
 }
 
 int p4dt_task_runs_sub(const char *name)
@@ -214,7 +213,8 @@ static int rosterAllows(void)
         while (node != 0 && guard++ < 2048) {
             const char *name = (const char *)P4_G2H(node);
 
-            if (strncmp(name, "field root", 0x18) == 0)
+            /* The mode runs where a converted state lives: the field (its root task) or a shop (the shop controller; the shop loads its own scene and the field root is gone). */
+            if (strncmp(name, "field root", 0x18) == 0 || strncmp(name, "Y_FclShopMainProc", 0x18) == 0 || strncmp(name, "46ShopSystem", 0x18) == 0)
                 field = 1;
             {
                 size_t k;
@@ -228,7 +228,7 @@ static int rosterAllows(void)
                         }
                     }
             }
-            if (!taskCont(name) && !taskOk(name)) {
+            if (!taskCont(name) && !taskOk(name) && !fnOk(g32(node, TASK_UPDATE_FN))) {
                 ok = 0;
                 if (logOn && nseen < 64) {
                     int i;
@@ -240,7 +240,8 @@ static int rosterAllows(void)
                         memcpy(seen[nseen], name, 0x18);
                         seen[nseen][0x18] = 0;
                         nseen++;
-                        fprintf(stderr, "p4pc dt: task \"%.24s\" is not on the roster (flip %u)\n", name, (unsigned)p4pc_flip_count());
+                        fprintf(stderr, "p4pc dt: task \"%.24s\" (update %08x) is not on the roster (flip %u)\n", name, (unsigned)g32(node, TASK_UPDATE_FN),
+                                (unsigned)p4pc_flip_count());
                     }
                 }
             }
@@ -259,23 +260,77 @@ static uint32_t sOnRate; /* the rate the clocks were reset for */
 static uint64_t sUpdates, sSubs, sTicks, sOffUpdates;
 static int sStaleWakeups; /* the mode has run since the CRI handshake last slept */
 
+/* The mode ends: this update is a plain tick update (one tick; dt 1, or the rest of the tick when the mode ends on the tick that completes one). */
+static void goOff(float dt)
+{
+    if (sOn) {
+        sOn = 0;
+        p4pc_dt_carry_slack_ns(0);
+        if (getenv("P4PC_DT_LOG") != NULL)
+            fprintf(stderr, "p4pc dt: off at flip %u after %llu updates (%llu sub-tick)\n", (unsigned)p4pc_flip_count(), (unsigned long long)sUpdates,
+                    (unsigned long long)sSubs);
+    }
+    p4_dt = dt;
+    p4_dt_ticks = 1;
+    p4_dt_active = 0;
+    p4_dt_phase = 0.0f;
+    sGameTicks++;
+    sOffUpdates++;
+}
+
+/* ---- fields a sub-tick update shows between the ticks (the fcl tween engine, src/Yajima/y_draw.c) ----
+ * p4dt_stash keeps the tick's bytes of a field that a sub-tick update is about to overwrite with the tween shown between the ticks; the next update puts them back
+ * before any task runs, so the state machines that read the fields on the tick (a tween that starts where another one is, a flag that waits for one to end) see the PS2's
+ * values and the draw of the sub-tick update has used the shown ones. Every update begins by putting back what the update before it stashed (newest first). */
+#define STASH_MAX 4096
+#define STASH_BYTES 8
+static struct {
+    uint8_t *ptr;
+    uint32_t len;
+    uint8_t bytes[STASH_BYTES];
+} sStash[STASH_MAX];
+static int sStashN;
+
+void p4dt_stash(void *ptr, uint32_t len);
+void p4dt_stash(void *ptr, uint32_t len)
+{
+    if (!p4_dt_active || p4_dt_ticks != 0 || ptr == NULL || len == 0 || len > STASH_BYTES)
+        return;
+    if (sStashN == STASH_MAX)
+        return;
+    sStash[sStashN].ptr = (uint8_t *)ptr;
+    sStash[sStashN].len = len;
+    memcpy(sStash[sStashN].bytes, ptr, len);
+    sStashN++;
+}
+
+static void stashRestore(void)
+{
+    int i;
+
+    /* newest first: a field stashed twice in one update ends with its first (the tick's) bytes */
+    for (i = sStashN - 1; i >= 0; i--)
+        memcpy(sStash[i].ptr, sStash[i].bytes, sStash[i].len);
+    sStashN = 0;
+}
+
 void p4dt_begin_update(void)
 {
     const uint32_t rate = p4dt_effective_rate();
+    int hold = 0;
+
+    stashRestore();
 
     if (rate <= P4DT_RATE_MIN || !rosterAllows()) {
-        if (sOn) {
-            sOn = 0;
-            p4pc_dt_carry_slack_ns(0);
-            if (getenv("P4PC_DT_LOG") != NULL)
-                fprintf(stderr, "p4pc dt: off at flip %u after %llu updates (%llu sub-tick)\n", (unsigned)p4pc_flip_count(), (unsigned long long)sUpdates,
-                        (unsigned long long)sSubs);
+        /* The mode ends on a tick boundary: the plain tick updates after it then begin where the mode's tick updates would have, on the same 1/30 s grid
+         * as a run that never had the mode (an update in the middle of a tick takes the whole tick, and the disc and the sound, which complete on the
+         * scheduler's time, would see it half a tick early: every wait after a switch ended a tick off). A switch in the middle of a tick runs on as a
+         * sub-tick update (its unknown tasks wait for the tick) up to the tick that ends the mode. */
+        if (!(sOn && rate > P4DT_RATE_MIN && rate == sOnRate && p4dtc_phase(&sMeasure) > 0.0f)) {
+            goOff(1.0f);
+            return;
         }
-        p4_dt = 1.0f;
-        p4_dt_ticks = 1;
-        p4_dt_active = 0;
-        sOffUpdates++;
-        return;
+        hold = 1;
     }
     if (sOn && rate != sOnRate)
         sOn = 0; /* the display changed its refresh rate (or the setting did): the clocks start over at the new rate */
@@ -294,7 +349,13 @@ void p4dt_begin_update(void)
             fprintf(stderr, "p4pc dt: on at flip %u (%u/s)\n", (unsigned)p4pc_flip_count(), (unsigned)rate);
     }
     p4dtc_begin(&sMeasure, p4pc_dt_clock_ns() * P4DT_NS_UNITS, &p4_dt, &p4_dt_ticks);
+    if (hold && p4_dt_ticks != 0) {
+        goOff(p4_dt); /* the continuous state is already part of a tick ahead: this update adds the rest of it */
+        return;
+    }
     p4_dt_active = 1;
+    p4_dt_phase = p4_dt_ticks != 0 ? 0.0f : p4dtc_phase(&sMeasure);
+    sGameTicks += (uint64_t)p4_dt_ticks;
     sStaleWakeups = 1;
     sUpdates++;
     sTicks += (uint64_t)p4_dt_ticks;
@@ -302,8 +363,177 @@ void p4dt_begin_update(void)
         sSubs++;
 }
 
+/* RetroAchievements, Casual mode (include/p4pc/p4ra.h, docs/platform/retroachievements.md): the end of every update is where the set is evaluated, after the
+ * update has finished (never inside the game's own code, so the decomp mirror is untouched). 0 unless the player turned it on and nothing refuses it. */
+extern int p4_ra_active;
+extern void p4_ra_after_update(int completed);
+
 void p4dt_end_update(void)
 {
+    if (p4_ra_active) {
+        p4_ra_after_update(1);
+    }
+}
+
+uint64_t p4dt_game_ticks(void)
+{
+    return sGameTicks;
+}
+
+/* ---- speculative draw callbacks (menus slice) ----
+ * A draw callback that steps its own animation (a menu's tweens, a transition's frame counter) cannot be split into a step and a draw. On a sub-tick
+ * update p4dt_spec_begin saves the work block of the callback and the game's random generator, the callback runs one tick ahead (its integer counters
+ * advance, its tweens are evaluated between the tick and the next one: p4dt_spec_frame), and p4dt_spec_end puts everything back, so the state the next tick
+ * reads is the PS2's and the random draws of the speculative step are drawn again, the same, by the real tick. Nothing is saved on a tick update or with the
+ * mode off: the callback is the retail function. */
+#define SPEC_REGIONS 4
+#define RNG_GEN_SLOT 0x00764708u /* iGpffffb618: offset of the current generator in D_008872E0 */
+#define RNG_GEN_TABLE 0x008872E0u
+static struct {
+    uint8_t *work;
+    uint32_t len;
+    uint8_t *saved;
+} sSpecRegion[SPEC_REGIONS];
+static int sSpecDepth;
+static uint32_t sSpecRngAddr;
+static uint8_t sSpecRngSaved[16];
+static uint8_t *sSpecRngTable;
+static uint32_t sSpecRngTableLen;
+static int sSpecDir = 1; /* the direction of the counters the step advances: 1 up, -1 down */
+
+int p4dt_spec_begin(void *work, uint32_t len);
+void p4dt_spec_end(void);
+float p4dt_spec_frame(void);
+void p4dt_spec_direction(int direction);
+
+int p4dt_spec_begin(void *work, uint32_t len)
+{
+    if (!p4_dt_active || p4_dt_ticks != 0 || work == NULL || len == 0 || sSpecDepth >= SPEC_REGIONS)
+        return 0;
+    if (sSpecDepth == 0) {
+        uint32_t gen = P4_G32(RNG_GEN_SLOT);
+        uint32_t st = RNG_GEN_TABLE + gen;
+        uint32_t base = P4_G32(st);
+        uint32_t max = P4_G32(st + 0xC);
+
+        sSpecRngAddr = st;
+        memcpy(sSpecRngSaved, P4_G2H(st), sizeof sSpecRngSaved);
+        sSpecRngTableLen = max > base && max - base <= 0x4000 ? max - base : 0;
+        if (sSpecRngTableLen != 0) {
+            sSpecRngTable = (uint8_t *)realloc(sSpecRngTable, sSpecRngTableLen);
+            memcpy(sSpecRngTable, P4_G2H(base), sSpecRngTableLen);
+        }
+    }
+    sSpecRegion[sSpecDepth].work = (uint8_t *)work;
+    sSpecRegion[sSpecDepth].len = len;
+    sSpecRegion[sSpecDepth].saved = (uint8_t *)realloc(sSpecRegion[sSpecDepth].saved, len);
+    memcpy(sSpecRegion[sSpecDepth].saved, work, len);
+    sSpecDepth++;
+    sSpecDir = 1;
+    return 1;
+}
+
+void p4dt_spec_end(void)
+{
+    if (sSpecDepth == 0)
+        return;
+    sSpecDepth--;
+    memcpy(sSpecRegion[sSpecDepth].work, sSpecRegion[sSpecDepth].saved, sSpecRegion[sSpecDepth].len);
+    if (sSpecDepth == 0) {
+        uint32_t base = *(const uint32_t *)sSpecRngSaved;
+
+        memcpy(P4_G2H(sSpecRngAddr), sSpecRngSaved, sizeof sSpecRngSaved);
+        if (sSpecRngTableLen != 0)
+            memcpy(P4_G2H(base), sSpecRngTable, sSpecRngTableLen);
+    }
+}
+
+/* Where a tween whose counter the speculative step has just advanced is shown: an up-counter minus the tick the step added plus the phase, a down-counter
+ * (a fade out) plus the tick it removed minus the phase. */
+float p4dt_spec_frame(void)
+{
+    if (sSpecDepth == 0)
+        return 0.0f;
+    return sSpecDir >= 0 ? p4_dt_phase - 1.0f : 1.0f - p4_dt_phase;
+}
+
+void p4dt_spec_direction(int direction)
+{
+    sSpecDir = direction;
+}
+
+int p4dt_spec_active(void);
+int p4dt_spec_active(void)
+{
+    return sSpecDepth != 0;
+}
+
+/* ---- P4PC_DT_BFLOG: the BF commands' tick timestamps ---- */
+
+#define SCR_WORK_PC 0x18u /* ScrScriptWork.pc: the first word after the 24-byte procedure name */
+#define TASK_WORK 0x38u
+#define EVT_NODE_TASK_UPDATE 0x002857C0u /* evtNodeTaskUpdate (FUN_002857C0): the update of the "evtEvent" task */
+
+void p4dt_bf_log(const void *task)
+{
+    static int on = -1;
+    static struct {
+        uint32_t work;
+        int32_t pc;
+    } last[512];
+    static int n;
+    const char *name = (const char *)task;
+    uint32_t guest, work;
+    int32_t pc;
+    int i;
+
+    if (on < 0)
+        on = getenv("P4PC_DT_BFLOG") != NULL;
+    if (!on)
+        return;
+    guest = P4_H2G(task);
+    if (g32(guest, TASK_UPDATE_FN) == EVT_NODE_TASK_UPDATE) {
+        /* The event player: its timeline frame (EvtEventWork.frame), which every event command is keyed to. */
+        static int32_t lastFrame = -2;
+        uint32_t evtTask = g32(g32(guest, TASK_WORK), 0x0C); /* EvtEventTask.eventTask */
+        int32_t frame = evtTask != 0 ? (int32_t)g32(g32(evtTask, TASK_WORK), 0x14) : -1;
+
+        if (frame != lastFrame) {
+            fprintf(stderr, "p4pc ev: t=%llu frame %d->%d\n", (unsigned long long)sGameTicks, (int)lastFrame, (int)frame);
+            lastFrame = frame;
+        }
+        {
+            /* EvtEventWork.waitFlags: what the event waits on (message window 0x20, fade 0x2000, tasks 0x200..0x800, the script loader 0x80000, ...) */
+            static uint32_t lastWait = 0xFFFFFFFFu;
+            uint32_t wait = evtTask != 0 ? g32(g32(evtTask, TASK_WORK), 0) : 0;
+
+            if (wait != lastWait) {
+                fprintf(stderr, "p4pc evw: t=%llu wait %08x->%08x\n", (unsigned long long)sGameTicks, (unsigned)(lastWait == 0xFFFFFFFFu ? 0u : lastWait), (unsigned)wait);
+                lastWait = wait;
+            }
+        }
+        return;
+    }
+    if (g32(guest, TASK_UPDATE_FN) != SCR_RUN_TASK_STEP)
+        return;
+    work = g32(guest, TASK_WORK);
+    if (work == 0)
+        return;
+    pc = (int32_t)g32(work, SCR_WORK_PC);
+    for (i = 0; i < n; i++)
+        if (last[i].work == work)
+            break;
+    if (i == n) {
+        if (n == 512)
+            return;
+        last[n].work = work;
+        last[n].pc = -1;
+        n++;
+    }
+    if (last[i].pc != pc) {
+        fprintf(stderr, "p4pc bf: t=%llu %.24s pc %d->%d\n", (unsigned long long)sGameTicks, name, (int)last[i].pc, (int)pc);
+        last[i].pc = pc;
+    }
 }
 
 int p4dt_stale_wakeups(void)
@@ -387,7 +617,7 @@ void p4dt_pad_live(uint8_t *out)
 
 typedef struct {
     char name[0x19];
-    uint32_t prio;
+    uint32_t prio, fn;
     uint64_t calls, nodes, records;
 } ProbeRow;
 
@@ -457,7 +687,7 @@ static void probeReport(void)
             (unsigned)p4pc_flip_count(), sProbeRows);
     for (i = 0; i < sProbeRows; i++) {
         if (sProbe[i].calls != 0)
-            fprintf(stderr, "p4pc dtprobe: prio %5u  %-26s calls %6llu  nodes/call %6.2f  gl/call %7.2f\n", (unsigned)sProbe[i].prio, sProbe[i].name,
+            fprintf(stderr, "p4pc dtprobe: prio %5u  %-26s fn %08x calls %6llu  nodes/call %6.2f  gl/call %7.2f\n", (unsigned)sProbe[i].prio, sProbe[i].name, (unsigned)sProbe[i].fn,
                     (unsigned long long)sProbe[i].calls, (double)sProbe[i].nodes / (double)sProbe[i].calls,
                     (double)sProbe[i].records / (double)sProbe[i].calls);
         sProbe[i].calls = sProbe[i].nodes = sProbe[i].records = 0;
@@ -481,6 +711,7 @@ void p4dt_probe_task_end(const void *task)
         memcpy(sProbe[i].name, name, 0x18);
         sProbe[i].name[0x18] = 0;
         sProbe[i].prio = *(const uint32_t *)(name + TASK_PRIORITY);
+        sProbe[i].fn = *(const uint32_t *)(name + TASK_UPDATE_FN);
         sProbeRows++;
     }
     sProbe[i].calls++;

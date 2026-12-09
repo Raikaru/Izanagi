@@ -80,7 +80,20 @@ else
 fi
 archive="$dl/$name.$ext"
 if [ ! -f "$archive" ]; then
-  curl -fsSL --proto '=https' --retry 6 --retry-all-errors --retry-delay 10 -o "$archive.part" "$url"
+  # the official URL first, then each mirror of cmake/zig/pin.cmake (P4_ZIG_URL_MIRRORS); the SHA-256 check below decides, so a mirror is not trusted
+  mirrors=$(value P4_ZIG_URL_MIRRORS)
+  fetched=0
+  for base in "$url_base" $mirrors; do
+    try=$base/$name.$ext
+    if curl -fsSL --proto '=https' --retry 6 --retry-all-errors --retry-delay 10 -o "$archive.part" "$try"; then
+      fetched=1
+      url=$try
+      break
+    fi
+    rm -f "$archive.part"
+    echo "fetch_zig: $try failed" >&2
+  done
+  [ "$fetched" = 1 ] || { echo "fetch_zig: no source has $name.$ext" >&2; exit 1; }
   mv "$archive.part" "$archive"
 fi
 if command -v sha256sum >/dev/null 2>&1; then

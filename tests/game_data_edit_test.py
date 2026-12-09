@@ -28,8 +28,8 @@ GOOD_ONE = """<p4-edits schema="1">
   </persona>
   <persona name="Rednova"><learn skill="Vexaro" level="3"/><replace skill="Nubo" with="Vexdrix"/></persona>
   <item name="Medixine" price="100" rename="Herbal Tonic" from="4/20"/>
-  <item name="Test Club" sold="true"/>
-  <item name="5-Widget"><unlock slot="1" material="Test Material" count="3"/></item>
+  <item name="Test Club" sold="true" element="fire" boost="electric" yukiko="true"/>
+  <item name="5-Widget" property="41"><unlock slot="1" material="Test Material" count="3"/></item>
   <floor name="Example Castle 33F" spawn="6" chests="4"/>
   <encounters id="1" rare-rate="5"><normal slot="2" formation="17" weight="40"/></encounters>
   <formation id="17"><enemy slot="2" name="Fakelore"/></formation>
@@ -55,6 +55,10 @@ REFUSALS = {
     "gate": ('<item name="Medixine"><unlock slot="1" material="Test Material" count="3"/></item>',
              "only gear has unlock gates; consumables use shop.from"),
     "material": ('<item name="5-Widget"><unlock slot="1" material="Medixine" count="3"/></item>', "not a material"),
+    "wonly": ('<item name="Medixine" element="fire"/>', "only weapons have element"),
+    "users": ('<item name="Test Material" chie="true"/>', "only weapons, armor and accessories have users"),
+    "property": ('<item name="Medixine" property="41"/>', "only weapons and armor have a property word"),
+    "boost": ('<item name="Test Club" boost="almighty"/>', 'boost: "almighty" is not fire, ice, electric, wind or none'),
     "date": ('<item name="Medixine" from="13/1"/>', "shop.from.month: 13 is not a whole number from 1 to 12"),
     "spawn": ('<floor name="Example Castle 33F" spawn="16"/>', "spawn: 16 is not a whole number from 0 to 15"),
     "rates": ('<encounters id="0" normal-rate="0"/>', "the three rates cannot all be 0"),

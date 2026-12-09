@@ -179,7 +179,7 @@ add_test(NAME scene_resolution_field1366 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}
   P4PC_RESOLUTION=1366x768 P4PC_DRAW_WINDOW=4)
 set_tests_properties(scene_resolution_field1366 PROPERTIES SKIP_RETURN_CODE 77 LABELS "gl;scenes" TIMEOUT 600)
 add_test(NAME scene_resolution_fog4k COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/battle_mad.sh" $<TARGET_FILE:p4pc>
-  532 p4-resolution-fog4k-uv-sf-eb 1700 0.5 "cross@360:2/150,start@500:2/300"
+  532 p4-resolution-fog4k-uv-sf-eb-pk 1700 0.5 "cross@360:2/150,start@500:2/300"
   P4PC_RESOLUTION=3840x2160 P4PC_VIRTUAL_CLOCK=1)
 set_tests_properties(scene_resolution_fog4k PROPERTIES SKIP_RETURN_CODE 77 LABELS "gl;scenes" TIMEOUT 300 ENVIRONMENT "P4PC_FOG_SEAM=1")
 

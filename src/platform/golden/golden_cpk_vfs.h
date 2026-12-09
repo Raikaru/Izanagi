@@ -19,6 +19,8 @@ int p4_golden_vm_native_bf_present(void *context, const char *key, unsigned grou
 struct P4GoldenBgmSource;
 typedef int (*P4GoldenVfsBgmBuilder)(const struct P4GoldenBgmSource *source, unsigned track, unsigned char **out, size_t *out_size, char *reason, size_t capacity);
 void p4_golden_cpk_vfs_set_bgm_builder(P4GoldenVfsBgmBuilder builder);
+/* A Golden file or archive member by key, copied into a malloc'd block (the caller frees it): 0 found, 1 absent, -1 failure. */
+int p4_golden_vfs_read_member(const char *key, unsigned char **bytes, size_t *size);
 /* Diagnostic: bytes of the retail heap below its break and its capacity (the portrait lines of the log carry them). */
 void p4_golden_cpk_vfs_set_heap_probe(uint32_t (*probe)(uint32_t *capacity));
 #endif

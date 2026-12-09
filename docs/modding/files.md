@@ -645,6 +645,16 @@ Conflicts:
 With no section declared, the table is empty, and every model takes the
 retail loader path with nothing more than one flag read.
 
+### Model effects
+
+`[resource-effect owner:key]` (capability `manifest.resource-effect@1`) attaches
+an effect block to a disc model, for example a flame on a weapon. It follows
+the same admission rules as `[resource-model]` (owner:key, nonzero `revision`,
+`schema=1`, `replaces`, `when`) and adds `helper`, one of `source=disc:...` or
+`file=`, and `nodeN.colors`/`.texture`/`.life`/`.rate`/`.size` retuning. See
+[models.md](models.md#model-effects) for the fields, what a block may contain
+and the limits.
+
 ## Existing Mod Compendium packages
 
 An existing Persona 4 PS2 data package can stay in its original directory. The

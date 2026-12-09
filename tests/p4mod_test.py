@@ -146,9 +146,10 @@ def main():
             assert re.search(expected + r".*The game refuses the mod", output), (body, output)
         # What the records use maps to the keys it needs: renames, shop fields, dungeon rows.
         edits.write_text('<p4-edits schema="1">\n  <item name="Example Item" rename="Tonic" sold="true"/>\n'
+                         '  <item name="Example Sword" element="fire" boost="wind"/>\n'
                          '  <floor name="Example Castle 1F" spawn="3"/>\n</p4-edits>\n', encoding="utf-8")
         output = p4mod(0, "check", mod)
-        for key in ("data.item_names@1", "data.shop@1", "data.dungeons@1"):
+        for key in ("data.item_names@1", "data.shop@1", "data.dungeons@1", "data.weapon_element@1"):
             assert f"(capability {key})" in output, (key, output)
         # The game's cross-field rules run on the final rows after data.luau: named, not claimed.
         edits.write_text('<p4-edits schema="1">\n  <skill name="Example Skill" hits-min="3"/>\n'

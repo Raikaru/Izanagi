@@ -419,6 +419,43 @@ class MatchContractsTest(unittest.TestCase):
         self.assertEqual(clear.count("memset(state, 0, sizeof(SdkListState));"), 2)
 
 
+    def test_target_frame_sphere_center_holds_the_three_floats_the_getter_writes(self):
+        # btlSelectionDrawTargetFrame gave btlUnitGetAttachedSphereCenter (writes an RwV3d) `f32 sphereCenter[2]`: the third float overwrote the saved rbx.
+        repo = pathlib.Path(__file__).resolve().parents[1]
+        decomp = pathlib.Path(os.environ.get("P4PC_TEST_DECOMP", repo / "decomp"))
+        unit = "src/Battle/btlEffect_inferred_00202c60.c"
+        target = self.mirror / unit
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text((decomp / unit).read_text(encoding="utf-8"), encoding="utf-8")
+        self.assertTrue(gen_port.vec3_out_overflows(target.read_text(encoding="utf-8")),
+                        "the decomp's own text is the overflow the mirror fix repairs")
+        with mock.patch.object(gen_port, "ROOT", repo):
+            fixes = [row for row in gen_port.read_mirror_fixes() if row[1] == unit and "sphereCenter" in row[2]]
+        self.assertEqual(len(fixes), 1)
+        with mock.patch.object(gen_port, "read_mirror_fixes", return_value=fixes):
+            gen_port.apply_mirror_fixes(self.mirror)
+        fixed = target.read_text(encoding="utf-8")
+        self.assertIn("f32 sphereCenter[4];\n    } Frame;", fixed)
+        self.assertEqual(gen_port.vec3_out_overflows(fixed), [])
+        self.assertEqual(gen_port.check_vec3_out_params(self.mirror), 0)
+
+    def test_vec3_out_guard_sees_short_destinations_only(self):
+        short = ("void f(u8 *unit)\n{\n    struct { f32 a[2]; f32 centre[2]; } frame;\n    f32 ok[3];\n"
+                 "    btlUnitGetAttachedSphereCenter(unit, frame.centre);\n"
+                 "    btlUnitGetSphereWorldCenter(unit, ok);\n    btlUnitGetGridSphereCenterTowardTarget(unit, unit, &frame.a[0]);\n}\n")
+        found = gen_port.vec3_out_overflows(short)
+        self.assertEqual([(f[1], f[2]) for f in found], [("btlUnitGetAttachedSphereCenter", "frame.centre"),
+                                                        ("btlUnitGetGridSphereCenterTowardTarget", "&frame.a[0]")])
+        self.assertEqual(found[0][0], 5)
+        # a prototype, a definition and a destination declared in another function are not calls on it
+        other = ("extern void btlUnitGetAttachedSphereCenter(u8 *context, f32 *value);\nvoid g(u8 *u)\n{\n    f32 c[2];\n    c[0] = 0.0f;\n}\n"
+                 "void h(u8 *u)\n{\n    f32 c[4];\n    btlUnitGetAttachedSphereCenter(u, c);\n}\n")
+        self.assertEqual(gen_port.vec3_out_overflows(other), [])
+        (self.mirror / "src").mkdir(exist_ok=True)
+        (self.mirror / "src/short.c").write_text(short, encoding="utf-8")
+        with self.assertRaises(SystemExit):
+            gen_port.check_vec3_out_params(self.mirror)
+
     def test_battle_selector_script_query_uses_one_i386_argument(self):
         repo = pathlib.Path(__file__).resolve().parents[1]
         import re

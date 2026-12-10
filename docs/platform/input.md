@@ -22,7 +22,13 @@ Keyboard defaults (physical keys):
 | L3 / R3 | Left Shift / Right Shift |
 
 `input.kb.<button>` takes up to two comma-separated SDL key names or `none`.
-`input.pad.<button>` takes an SDL gamepad button name or `none`. With no stick deflected,
+`input.pad.<button>` takes an SDL gamepad button name or `none`. The face buttons are named
+`south`, `east`, `west`, `north` (Cross, Circle, Square, Triangle by position); `a`, `b`, `x`, `y` are read
+as the same four, whatever SDL version is bundled (SDL 3.2's own name table has only `a/b/x/y`, newer
+ones only `south/east/west/north`, so the port maps these four itself). The first-run file and the
+settings' button capture write `south/east/west/north`; files written with `a/b/x/y` keep working.
+The other names are SDL's (`back`, `start`, `leftshoulder`, `rightshoulder`, `leftstick`, `rightstick`,
+`dpup`, `dpdown`, `dpleft`, `dpright`, `misc1`, `touchpad`, ...). With no stick deflected,
 the D-pad synthesizes the left stick. Both byte values 127 and 128 count as neutral.
 
 Stick bytes reproduce PCSX2 `PadDualshock2::Set`: divide negative axes by 32768 and

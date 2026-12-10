@@ -21,9 +21,9 @@ case $arch in
 esac
 fetch https://ffmpeg.org/releases/ffmpeg-7.1.1.tar.xz ffmpeg-7.1.1.tar.xz
 echo "733984395e0dbbe5c046abda2dc49a5544e7e0e1e2366bba849222ae9e3a03b1  $cache/ffmpeg-7.1.1.tar.xz" | sha256sum -c -
-fetch https://github.com/libsdl-org/SDL/releases/download/release-3.2.10/SDL3-3.2.10.tar.gz SDL3-3.2.10.tar.gz
-echo "f87be7b4dec66db4098e9c167b2aa34e2ca10aeb5443bdde95ae03185ed513e0  $cache/SDL3-3.2.10.tar.gz" | sha256sum -c -
-cp "$cache/ffmpeg-7.1.1.tar.xz" "$cache/SDL3-3.2.10.tar.gz" "$app/usr/share/p4pc/source/"
+fetch https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz SDL3-3.4.22.tar.gz
+echo "60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427  $cache/SDL3-3.4.22.tar.gz" | sha256sum -c -
+cp "$cache/ffmpeg-7.1.1.tar.xz" "$cache/SDL3-3.4.22.tar.gz" "$app/usr/share/p4pc/source/"
 fetch "https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-$arch" "runtime-$arch"
 echo "$runtime_sha  $cache/runtime-$arch" | sha256sum -c -
 # Pin a versioned release, not the moving continuous build. Use a versioned

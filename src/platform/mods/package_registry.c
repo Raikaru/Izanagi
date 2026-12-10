@@ -666,6 +666,40 @@ const char *p4_package_refusal(P4PackageKind kind, const char *id)
         if (refusals[i].kind == kind && !strcmp(refusals[i].id, id)) return refusals[i].reason;
     return NULL;
 }
+/* Non-fatal findings (a skipped effect), per package id: the MODS menu reads them. */
+#define WARNING_PER_PACKAGE 8
+typedef struct Warning { P4PackageKind kind; char id[64], text[320]; } Warning;
+static Warning warnings[4 * P4_PACKAGE_MAX];
+static size_t warning_count_total;
+int p4_package_warning_record(P4PackageKind kind, const char *id, const char *text)
+{
+    if (!id || !id[0] || !text || !text[0]) return -1;
+    size_t same = 0;
+    for (size_t i = 0; i < warning_count_total; ++i) {
+        if (warnings[i].kind != kind || strcmp(warnings[i].id, id)) continue;
+        if (!strncmp(warnings[i].text, text, sizeof warnings[i].text - 1)) return 0;
+        ++same;
+    }
+    if (same >= WARNING_PER_PACKAGE || warning_count_total == sizeof warnings / sizeof warnings[0]) return 0;
+    Warning *w = &warnings[warning_count_total++];
+    w->kind = kind;
+    snprintf(w->id, sizeof w->id, "%s", id);
+    snprintf(w->text, sizeof w->text, "%s", text);
+    return 0;
+}
+size_t p4_package_warning_count(P4PackageKind kind, const char *id)
+{
+    size_t n = 0;
+    for (size_t i = 0; id && i < warning_count_total; ++i)
+        if (warnings[i].kind == kind && !strcmp(warnings[i].id, id)) ++n;
+    return n;
+}
+const char *p4_package_warning(P4PackageKind kind, const char *id, size_t index)
+{
+    for (size_t i = 0; id && i < warning_count_total; ++i)
+        if (warnings[i].kind == kind && !strcmp(warnings[i].id, id) && !index--) return warnings[i].text;
+    return NULL;
+}
 static int reject_id(const P4PackageClient *client, const char *id, const char *reason)
 {
     fprintf(stderr, "p4pc: %s: refused %s: %s\n", client->diagnostic_name, id, reason);
@@ -1799,6 +1833,13 @@ int p4_package_provider_refuse(const P4PackageProvider *provider, const char *re
 {
     P4PackageProvider *actual = preparing_provider(provider);
     return actual ? reject_provider(actual, reason) : -1;
+}
+int p4_package_provider_warn(const P4PackageProvider *provider, const char *text)
+{
+    P4PackageProvider *actual = preparing_provider(provider);
+    if (!actual || !text || !text[0]) return -1;
+    fprintf(stderr, "p4pc: %s: warning %s: %s\n", actual->registry->client->diagnostic_name, actual->info.id, text);
+    return p4_package_warning_record(actual->registry->client->kind, actual->info.id, text);
 }
 int p4_package_provider_claim(const P4PackageProvider *provider, uint32_t claims)
 {

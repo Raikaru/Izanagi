@@ -43,8 +43,8 @@ export MACOSX_DEPLOYMENT_TARGET=$deployment
 LLVM_MINGW_RELEASE=20261006
 LLVM_MINGW_SHA=a7a19b11048e89372637d26279cdb7c430ed3cf8c1e224310421312bf986ebf6
 LLVM_MINGW_URL=https://github.com/mstorsjo/llvm-mingw/releases/download/$LLVM_MINGW_RELEASE/llvm-mingw-$LLVM_MINGW_RELEASE-ucrt-macos-universal.tar.xz
-SDL_VER=3.2.10
-SDL_SHA=f87be7b4dec66db4098e9c167b2aa34e2ca10aeb5443bdde95ae03185ed513e0
+SDL_VER=3.4.22
+SDL_SHA=60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427
 SDL_URL=https://github.com/libsdl-org/SDL/releases/download/release-$SDL_VER/SDL3-$SDL_VER.tar.gz
 FFMPEG_VER=7.1.1
 FFMPEG_SHA=733984395e0dbbe5c046abda2dc49a5544e7e0e1e2366bba849222ae9e3a03b1
@@ -95,7 +95,8 @@ zig_version=$(sh "$fetch_zig" --print-version)
 P4PC_DL_CACHE=$dl sh "$fetch_zig" "$prefix/zig-$zig_version"
 
 # ---- SDL3
-if [ ! -f "$prefix/lib/libSDL3.0.dylib" ]; then
+if [ ! -f "$prefix/lib/libSDL3.0.dylib" ] || [ "$(cat "$prefix/sdl.version" 2>/dev/null)" != "$SDL_VER" ]; then
+  rm -rf "$prefix"/include/SDL3 "$prefix"/lib/cmake/SDL3 "$prefix"/lib/pkgconfig/sdl3.pc "$prefix"/lib/libSDL3*
   fetch "$SDL_URL" "$SDL_SHA" SDL3-$SDL_VER.tar.gz
   rm -rf "$work/sdl" && mkdir -p "$work/sdl" && tar -xzf "$dl/SDL3-$SDL_VER.tar.gz" -C "$work/sdl" --strip-components=1
   cmake -S "$work/sdl" -B "$work/sdl/build" -G Ninja \
@@ -105,6 +106,7 @@ if [ ! -f "$prefix/lib/libSDL3.0.dylib" ]; then
     -DSDL_DISABLE_INSTALL_DOCS=ON
   cmake --build "$work/sdl/build"
   cmake --install "$work/sdl/build"
+  printf '%s' "$SDL_VER" > "$prefix/sdl.version"
 fi
 
 # ---- nasm (Intel), for FFmpeg's x86 assembly

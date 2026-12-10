@@ -27,8 +27,8 @@ case $triple in
   *) echo "build_deps: unsupported triple $triple" >&2; exit 1 ;;
 esac
 
-SDL_VER=3.2.10
-SDL_SHA=f87be7b4dec66db4098e9c167b2aa34e2ca10aeb5443bdde95ae03185ed513e0
+SDL_VER=3.4.22
+SDL_SHA=60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427
 SDL_URL=https://github.com/libsdl-org/SDL/releases/download/release-$SDL_VER/SDL3-$SDL_VER.tar.gz
 FFMPEG_VER=7.1.1
 FFMPEG_SHA=733984395e0dbbe5c046abda2dc49a5544e7e0e1e2366bba849222ae9e3a03b1
@@ -56,7 +56,9 @@ fetch() { # url sha file
 }
 
 # ---- SDL3
-if [ ! -f "$prefix/$sdl_sentinel" ]; then
+if [ ! -f "$prefix/$sdl_sentinel" ] || [ "$(cat "$prefix/sdl.version" 2>/dev/null)" != "$SDL_VER" ]; then
+  # An earlier SDL release left in the prefix is removed first: its versioned libraries (libSDL3.so.0.2.10) would ship beside the new ones.
+  rm -rf "$prefix"/include/SDL3 "$prefix"/lib/cmake/SDL3 "$prefix"/lib/pkgconfig/sdl3.pc "$prefix"/bin/SDL3.dll "$prefix"/lib/libSDL3* "$prefix"/lib/libSDL3_test*
   fetch "$SDL_URL" "$SDL_SHA" SDL3-$SDL_VER.tar.gz
   rm -rf "$work/sdl" && mkdir -p "$work/sdl" && tar -xzf "$dl/SDL3-$SDL_VER.tar.gz" -C "$work/sdl" --strip-components=1
   if [ $native = 1 ]; then sdl_target="-DCMAKE_C_COMPILER=$cc -DCMAKE_CXX_COMPILER=$cxx"
@@ -72,6 +74,7 @@ if [ ! -f "$prefix/$sdl_sentinel" ]; then
     -DSDL_DISABLE_INSTALL_DOCS=ON
   cmake --build "$work/sdl/build"
   cmake --install "$work/sdl/build"
+  printf '%s' "$SDL_VER" > "$prefix/sdl.version"
 fi
 
 # ---- FFmpeg (LGPL): the decoders the port uses. mpeg2video + its parser (src/movie/mpeg2_dec.c) and

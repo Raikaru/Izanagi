@@ -40,3 +40,35 @@
  
      while (!Android_Destroyed &&
             Android_WaitLifecycleEvent(&event, GetLifecycleEventTimeout(paused, timeoutNS))) {
+--- a/src/core/android/SDL_android.c
++++ b/src/core/android/SDL_android.c
+@@ -1681,6 +1681,11 @@
+ static bool LocalReferenceHolder_Init(struct LocalReferenceHolder *refholder, JNIEnv *env)
+ {
+     const int capacity = 16;
++    /* The adb-shell runner has no JavaVM, so no JNIEnv: SDL 3.4's SDL_InitSubSystem reads the app metadata, which asks for the
++     * package name through JNI (SDL_GetExeName). Fail the call, as the callers already handle, instead of dereferencing NULL. */
++    if (!env) {
++        return SDL_SetError("No JNI environment");
++    }
+     if ((*env)->PushLocalFrame(env, capacity) < 0) {
+         SDL_SetError("Failed to allocate enough JVM local references");
+         return false;
+@@ -2920,6 +2925,17 @@
+ {
+     static char *s_AndroidInternalFilesPath = NULL;
+ 
++    if (!s_AndroidInternalFilesPath && !mJavaVM) {
++        /* The adb-shell runner is no app (no JavaVM, no files directory). SDL 3.4 resolves relative file names against this folder on
++         * Android; here they stay relative to the working directory, as they were in 3.2. */
++        char cwd[4096];
++
++        if (getcwd(cwd, sizeof cwd)) {
++            s_AndroidInternalFilesPath = SDL_strdup(cwd);
++        }
++        return s_AndroidInternalFilesPath;
++    }
++
+     if (!s_AndroidInternalFilesPath) {
+         struct LocalReferenceHolder refs = LocalReferenceHolder_Setup(SDL_FUNCTION);
+         jmethodID mid;

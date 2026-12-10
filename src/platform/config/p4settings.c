@@ -78,6 +78,15 @@ static const char *const fits[] = {"stretch", "4:3", "integer"};
 static const char *const presents[] = {"auto", "blit", "direct"};
 static const char *const vsyncs[] = {"auto", "on", "off"};
 static int save(const char *key, const char *value);
+/* Two binding names for the same input: a gamepad button by its button (so a/b/x/y and south/east/west/north are one), anything else by its text. */
+static int sameBinding(int pad, const char *a, const char *b)
+{
+    if (pad) {
+        const int x = p4pc_pad_button_from_name(a), y = p4pc_pad_button_from_name(b);
+        if (x >= 0 && y >= 0) return x == y;
+    }
+    return !SDL_strcasecmp(a, b);
+}
 /* Audio latency (audio.latency, every platform): the output path the sound device opens with. It is read when the device opens, so a change applies at the next start. */
 static const char *const audioLatencies[] = {"normal", "low", "safe"};
 static int audioLatencyIndex(void)
@@ -284,7 +293,7 @@ static void commitBinding(void)
                     }
                 if (changed)
                     snprintf(values[count], sizeof values[count], "%s, %s", slots[0], slots[1]);
-            } else if (!SDL_strcasecmp(p4cfg_str(key, defaultPad[i - 16]), pending)) {
+            } else if (sameBinding(1, p4cfg_str(key, defaultPad[i - 16]), pending)) {
                 snprintf(values[count], sizeof values[count], "none");
                 changed = 1;
             }
@@ -328,7 +337,7 @@ static void captureBinding(const char *value)
             size_t n = strlen(part);
             while (n && part[n - 1] == ' ')
                 part[--n] = '\0';
-            if (!SDL_strcasecmp(part, pending)) {
+            if (sameBinding(binding >= 16, part, pending)) {
                 conflict = i;
                 break;
             }
@@ -621,7 +630,7 @@ static int mappedPadButton(int index)
 {
     char key[40];
     bindingKey(16 + index, key, sizeof key);
-    return SDL_GetGamepadButtonFromString(p4cfg_str(key, defaultPad[index]));
+    return p4pc_pad_button_from_name(p4cfg_str(key, defaultPad[index]));
 }
 static void captureKey(SDL_Scancode key)
 {
@@ -752,7 +761,7 @@ int p4_settings_event(const SDL_Event *event)
             if (b == mappedPadButton(4)) p4_settings_model_confirm_capture();
             else if (b == mappedPadButton(5)) p4_settings_model_cancel_capture();
         } else if (binding >= 16) {
-            captureBinding(SDL_GetGamepadStringForButton((SDL_GamepadButton)b));
+            captureBinding(p4pc_pad_button_name(b));
         } else if (b == mappedPadButton(5)) {
             p4_settings_model_cancel_capture();
         }

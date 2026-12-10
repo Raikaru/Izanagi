@@ -655,6 +655,12 @@ the same admission rules as `[resource-model]` (owner:key, nonzero `revision`,
 [models.md](models.md#model-effects) for the fields, what a block may contain
 and the limits.
 
+### Borrowed animation sets
+
+`[resource-animation]` lets a party member take another character's animations, weapon grip and hit timing while holding a class of
+weapon, read from the player's own disc (or Golden install) at boot: see [animations.md](animations.md). Declare
+`requires = manifest.resource-animation@1`.
+
 ## Existing Mod Compendium packages
 
 An existing Persona 4 PS2 data package can stay in its original directory. The

@@ -423,6 +423,12 @@ add_executable(support_page_test support_page_test.c "${CMAKE_SOURCE_DIR}/src/pl
 target_link_libraries(support_page_test m ${P4_SDL3_LIB})
 target_compile_definitions(support_page_test PRIVATE ${P4_PORT_DEFINES})
 add_test(NAME support_page COMMAND support_page_test)
+# The Config RETROACHIEVEMENTS page (docs/platform/retroachievements.md, "In the game's Config"): the provider callbacks against a stand-in for the controls.
+add_executable(ra_page_test ra_page_test.c "${CMAKE_SOURCE_DIR}/src/platform/ra/p4ra_page.c")
+target_include_directories(ra_page_test PRIVATE "${CMAKE_SOURCE_DIR}/include")
+target_link_libraries(ra_page_test ${P4_SDL3_LIB})
+target_compile_definitions(ra_page_test PRIVATE ${P4_PORT_DEFINES})
+add_test(NAME ra_page COMMAND ra_page_test)
 # RetroAchievements, Casual mode (docs/platform/retroachievements.md): the whole client against a fake server and a synthetic PS2 disc, with the real rcheevos and
 # the real guest block; no network, no window, no game file.
 set(_p4_ra_test_rc ${P4_RCHEEVOS_SRC})

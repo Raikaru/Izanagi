@@ -23,6 +23,10 @@ void p4ra_init(const char *iso_path);
 /* The end of one update of the game (p4dt_end_update, src/platform/dt.c): the PS2 ticks of the update are p4_dt_ticks (`completed` 0 treats it as none). Runs the set twice per tick. */
 void p4_ra_after_update(int completed);
 
+/* Called by the input pump on every pad read: when the game has not updated for a second (paused, stalled, in the background) it runs rc_client_idle once a second, so the
+ * sign-in, queued unlocks and the session ping carry on. Costs one compare while the game runs; does nothing with RetroAchievements off. */
+void p4_ra_idle_pump(void);
+
 /* One line for the Config > SUPPORT page and the log: "off", "not logged in", "<user>: <game>, N/M achievements"... into buffer. */
 void p4ra_status_line(char *buffer, unsigned capacity);
 

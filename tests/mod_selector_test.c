@@ -70,6 +70,32 @@ int main(void)
     CHECK(installation_adjust(NULL, "enabled", 0) == -1);
     CHECK(!strcmp(p4cfg_get("mods.enabled"), "mod.low,mod.high"));
     installation_closed(NULL);
+    /* Warnings a package's loading recorded (a skipped effect) show on its status row and its details page. */
+    CHECK(select_id("mod.low") == 0);
+    CHECK(installation_row(NULL, 1, &row) == 0 && !strstr(row.label, "WARNING"));
+    CHECK(p4_package_warning_record(P4_PACKAGE_MOD, "mod.low", "resource-effect a:b: bad: skipped, the rest of the mod loads") == 0);
+    CHECK(p4_package_warning_record(P4_PACKAGE_MOD, "mod.low", "resource-effect a:b: bad: skipped, the rest of the mod loads") == 0);
+    CHECK(p4_package_warning_count(P4_PACKAGE_MOD, "mod.low") == 1);
+    CHECK(installation_row(NULL, 1, &row) == 0 && strstr(row.label, ", 1 WARNING") && !strstr(row.label, "WARNINGS"));
+    CHECK(p4_package_warning_record(P4_PACKAGE_MOD, "mod.low", "second \xC3\xA9") == 0);
+    CHECK(installation_row(NULL, 1, &row) == 0 && strstr(row.label, ", 2 WARNINGS") && strstr(row.help, "PACKAGE DETAILS"));
+    CHECK(detail_opened(NULL) == 0);
+    {
+        uint64_t version = 0;
+        const char *body = detail_body(NULL, &version);
+        CHECK(body && strstr(body, "Warnings: 2\n  - resource-effect a:b: bad: skipped, the rest of the mod loads\n  - second \\xC3\\xA9\n"));
+    }
+    detail_closed(NULL);
+    installation_closed(NULL);
+    CHECK(select_id("mod.high") == 0);
+    CHECK(installation_row(NULL, 1, &row) == 0 && !strstr(row.label, "WARNING"));
+    CHECK(detail_opened(NULL) == 0);
+    {
+        uint64_t version = 0;
+        CHECK(strstr(detail_body(NULL, &version), "Warnings: None\n"));
+    }
+    detail_closed(NULL);
+    installation_closed(NULL);
     CHECK(select_id("pack.single") == 0);
     CHECK(current_installation()->info.kind == P4_PACKAGE_ENGINE_PACK);
     CHECK(hub_row(NULL, (int)pending.index, &row) == 0 && !strcmp(row.label, "PACK pack.single"));

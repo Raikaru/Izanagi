@@ -6,6 +6,8 @@
 #include "p4pc/game_side_ailment.h"
 #include "p4pc/game_side_ailment_native.h"
 #include "p4pc/game_elements_native.h"
+#include "p4pc/game_skills.h"
+#include "p4pc/game_tables.h"
 #include "p4pc/gmem.h"
 #include <stddef.h>
 #include <stdint.h>
@@ -17,6 +19,7 @@ extern int8_t datCalcGetBuffLevel(void *unit, int32_t buff);
 extern int32_t datCalcHasSkill(void *unit, int32_t skill);
 extern int32_t datCalcSkillElement(void *unit, uint16_t skill);
 extern uint32_t RpRandom(void);
+extern int16_t datGetEquippedItemByUnit(int16_t unit, int16_t slot);
 extern uint16_t datCalcMaxHp(void *unit);
 extern void datCalcAdvanceSecondaryBuffs(void *unit);
 
@@ -100,12 +103,28 @@ static int32_t rider_rate(uint32_t base, void *source, void *target, uint32_t pe
     return rate > 99 ? 99 : rate < 0 ? 0 : rate;
 }
 
-void p4_side_ailment_native_riders(uint32_t skill_id, void *source, void *target,
-    uint32_t outcome, uint32_t retail_statuses, int32_t options)
+/* A weapon's rider rows (status-rider item=) roll on the party member's Attack hits and the weapon skills that take
+ * their element from the weapon (skill metadata flag 2, the flag Physical Split reads): the pseudo skill id
+ * P4_SIDE_RIDER_ITEM_BASE | the equipped weapon's item id, or 0 for an enemy, another skill or no weapon. */
+static uint32_t weapon_rider_key(void *source, uint32_t skill_id)
 {
-    if (!source || !target || (outcome & 0xFFFFu) != 1u || !p4_side_ailment_active()) return;
+    if ((UNIT_FLAGS(source) & UNIT_ENEMY) || skill_id >= P4_SIDE_RIDER_ITEM_BASE) return 0;
+    const P4GameSkills *skills = p4_game_skills_active();
+    P4GameSkillDefinition definition;
+    if (!skills || p4_game_skills_definition_find(skills, skill_id, &definition) || !definition.active ||
+        !definition.metadata || !(definition.metadata[0] & 2u)) return 0;
+    const uint32_t character = *(const uint16_t *)((const uint8_t *)source + 2);
+    if (character < 1u || character > 10u) return 0;
+    const int16_t item = datGetEquippedItemByUnit((int16_t)character, 0);
+    return item > 0 ? P4_SIDE_RIDER_ITEM_BASE | (uint32_t)item : 0u;
+}
+
+/* Rolls the riders of one rider key (a skill or the equipped weapon) in order. Returns 1 when the hit's rider roll is
+ * over: a rider landed, or the occupied slot or Guard refused every rider. */
+static int roll_riders(uint32_t key, void *source, void *target, uint32_t retail_statuses, int32_t options)
+{
     size_t first, count;
-    if (!p4_side_ailment_riders(skill_id, &first, &count)) return;
+    if (!p4_side_ailment_riders(key, &first, &count)) return 0;
     for (size_t i = first; i < first + count; ++i) {
         const P4SideRiderDesc *rider = p4_side_ailment_rider_at(i);
         p4_side_ailment_use_rider(rider);
@@ -117,7 +136,7 @@ void p4_side_ailment_native_riders(uint32_t skill_id, void *source, void *target
          * 002397D0 and 00238940 do for a retail ailment; a single-slot leaf
          * also yields to a held retail ailment or one this hit inflicts. */
         if (p4_side_ailment_native_occupied(target) || p4_side_ailment_protected(guest(target)) ||
-            datCalcIsGuarding((uint16_t *)target)) return;
+            datCalcIsGuarding((uint16_t *)target)) return 1;
         if ((def->flags & P4_SIDE_SINGLE_SLOT) && ((UNIT_BAD(target) | retail_statuses) & BAD_AILMENTS)) continue;
         const uint32_t word = p4_game_elements_native_affinity_leaf(target, rider->leaf,
             P4_CHANNEL_STATUS, P4_ACTION_COMPONENT_STATUS);
@@ -136,9 +155,19 @@ void p4_side_ailment_native_riders(uint32_t skill_id, void *source, void *target
             /* Analyze learns the landing's pair as it learns an ailment skill's. */
             if ((UNIT_FLAGS(target) & UNIT_ENEMY) && p4_game_elements_native_enabled())
                 p4_game_elements_native_learn_leaf(target, rider->leaf);
-            return;
+            return 1;
         }
     }
+    return 0;
+}
+
+void p4_side_ailment_native_riders(uint32_t skill_id, void *source, void *target,
+    uint32_t outcome, uint32_t retail_statuses, int32_t options)
+{
+    if (!source || !target || (outcome & 0xFFFFu) != 1u || !p4_side_ailment_active()) return;
+    if (roll_riders(skill_id, source, target, retail_statuses, options)) return;
+    const uint32_t weapon = weapon_rider_key(source, skill_id);
+    if (weapon) (void)roll_riders(weapon, source, target, retail_statuses, options);
 }
 
 /* The hit's delivery family: physical for the Phys leaf and Physical Split's

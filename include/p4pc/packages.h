@@ -244,6 +244,15 @@ uint32_t p4_package_provider_claims(const P4PackageProvider *provider);
  * operation. Native prepare must return after refusal, not publish that data.
  * Raw files and typed resources are removed together before the final pass. */
 int p4_package_provider_refuse(const P4PackageProvider *provider, const char *reason);
+/* A non-fatal finding of a package (an effect or resource that was skipped while the rest loads): logged and kept for this
+ * process so the MODS menu can show it on that package's page. Prepare phase only; the text is copied (320 bytes) and
+ * a repeat of the same text is kept once. At most 8 per package. Returns 0, or -1 when refused (not preparing, no text). */
+int p4_package_provider_warn(const P4PackageProvider *provider, const char *text);
+/* The recorded warnings of enabled-or-not package `id` (this process), newest last; NULL past the end. */
+size_t p4_package_warning_count(P4PackageKind kind, const char *id);
+const char *p4_package_warning(P4PackageKind kind, const char *id, size_t index);
+/* The same record without a provider (a menu fixture or a later phase). */
+int p4_package_warning_record(P4PackageKind kind, const char *id, const char *text);
 int p4_package_provider_require_cosmetic(const P4PackageProvider *provider);
 /* This process's most recent admission refusal of an enabled id (copied), or
  * NULL: a later startup message (e.g. a refused save load) can say why. */

@@ -109,6 +109,7 @@ int p4pc_pad_sdl_init(void);
 void p4pc_pad_sdl_read(P4PadSnapshot *out);
 /* Called at each read with the time, the time the events were last pumped and whether this read pumped them (P4PC_LATENCY_TRACE); NULL in every other run. */
 extern void (*p4pc_pad_read_hook)(uint64_t now, uint64_t pump_ns, int pumped);
+extern void (*p4pc_pad_idle_hook)(void);
 /* P4PC_PAD_TRACE: per-game-frame raw SDL input, emitted packet and guest movement state. */
 void p4pc_pad_trace_packet(const uint8_t *packet);
 
@@ -130,6 +131,11 @@ void p4pc_pad_build_packet(const P4PadSnapshot *snap, int analog, uint8_t *out);
 
 /* The SDL window created by p4pc_pad_sdl_init, or NULL before it. Rendering may share it. */
 struct SDL_Window *p4pc_pad_sdl_window(void);
+
+/* A gamepad button by its name in input.pad.*: south/east/west/north or a/b/x/y for the face buttons (every SDL version), else SDL's name; SDL_GAMEPAD_BUTTON_INVALID (-1)
+ * for an unknown one. p4pc_pad_button_name gives the name the port writes (south/east/west/north for the face buttons). */
+int p4pc_pad_button_from_name(const char *name);
+const char *p4pc_pad_button_name(int button);
 /* The refresh rate in Hz of the display under that window, 0 when there is none or SDL does not know it (the delta-time mode's limit: include/p4pc/dt.h). */
 float p4pc_pad_sdl_display_refresh(void);
 

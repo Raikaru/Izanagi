@@ -78,11 +78,14 @@ class Fragments(unittest.TestCase):
         # block to a disc model at load; it creates no action, stock or use either.
         # data.item_users@1 sets character bits of an item's category mask at table build; no action, stock or use.
         # data.item_property@1 sets one equipment property word at table build; no action, stock or use.
+        # manifest.resource-animation@1 only declares the [resource-animation] boot section (a party member's borrowed
+        # animation set, weapon grip and hit timing by equipped weapon class); it adds no script surface, creates no
+        # item action and touches no stock.
         # Other landed paths that do not advertise a surface were read too (see the "Review of
         # later main changes" section of docs/private/challenge_item_boundaries.md).
         index = caps.index(caps.load())
         self.assertEqual(hashlib.sha256(index.encode("utf-8")).hexdigest(),
-                         "db90587413e394cf1fdd532934cec99e74c9a7c7d7ab347981da64515fb366ad")
+                         "ae8fb3fc165438013cfa3408def0e88c1e3eab39debf336e2d91f9d57d965f3a")
 
     def test_cmake_and_python_accept_the_same_headers(self):
         cmake = (ROOT / "cmake/sources/052-capabilities.cmake").read_text(encoding="utf-8")

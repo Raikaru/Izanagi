@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="us-ascii"?>
+<!-- Hard mode's PARTY KIT dive skills (700 Frost Dive, 701 Thunder Dive); inert unless a mod defines those skills. -->
+<p4-tables schema="1">
+<status-rider skill="700" element="24" rate="15" key="p4pc.ailments:freeze-frost-dive"/>
+<status-rider skill="701" element="25" rate="15" key="p4pc.ailments:shock-thunder-dive"/>
+</p4-tables>

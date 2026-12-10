@@ -65,6 +65,10 @@ static const char kImVertexSource[] =
     "    return n.x >= n.y;\n"
     "}\n"
     "#endif\n"
+    "#ifndef P4_AA_LINE\n"
+    "layout(location = 4) in vec4 aUvBounds;\n"
+    "flat out vec4 vUvBounds;\n"
+    "#endif\n"
     "uniform vec2 uViewport;\n"
     "uniform vec4 uCanvas;\n"
     "out vec4 vColor;\n"
@@ -132,6 +136,9 @@ static const char kImVertexSource[] =
     "    vColor = colour / 255.0;\n"
     "    /* textureProj divides by q, which gives perspective-correct UVs. recipZ 0 means none. */\n"
     "    vUVQ = uvq;\n"
+    "#ifndef P4_AA_LINE\n"
+    "    vUvBounds = aUvBounds;\n"
+    "#endif\n"
     "}\n";
 
 /* Rectangle transport is conservative; the fragment shader owns GS coverage.
@@ -192,6 +199,10 @@ static const char kImFragmentSource[] =
     "#ifndef P4_RECT_CELLS\n"
     "in vec4 vColor;\n"
     "in vec3 vUVQ;\n"
+    "#ifndef P4_AA_LINE\n"
+    "flat in vec4 vUvBounds;\n"
+    "uniform int uUvClamp;\n"
+    "#endif\n"
     "#else\n"
     "flat in vec4 vRect, vCells;\n"
     "flat in vec4 vColor0, vColor1, vColor2, vColor3;\n"
@@ -311,6 +322,12 @@ static const char kImFragmentSource[] =
     "         * screen, so the unmoved value at this pixel is the moved one less that much of their slopes */\n"
     "        uvq -= (1.0 / 128.0) * (dFdx(uvq) * uPixelDensity.x - dFdy(uvq) * uPixelDensity.y);\n"
     "#endif\n"
+    "#endif\n"
+    "#if !defined(P4_RECT_CELLS) && !defined(P4_AA_LINE)\n"
+    "        /* video.hud_filter = smooth | sharp: the half-unit shift of the continuous draw (hud_edges_vertices) extrapolates the texture coordinates over the first half cell of the top and left\n"
+    "         * edges, beyond the first texel of a quad; with a wrapping sampler that reads the opposite edge of the texture (the bottom row of a bust appeared as a line above it, the\n"
+    "         * edges of a glow sprite as a rectangle: public issue 38). Never beyond the quad's own coordinates, as the exact cells never sample. */\n"
+    "        if (uUvClamp != 0) uvq.xy = clamp(uvq.xy, vUvBounds.xy * uvq.z, vUvBounds.zw * uvq.z);\n"
     "#endif\n"
     "        uvq.xy *= uUvScale;\n"
     "        vec2 texels = uVirtualTextureSize.x > 0.0 ? uVirtualTextureSize : vec2(textureSize(uTexture, 0));\n"
@@ -616,6 +633,7 @@ typedef struct ImProgram {
     GLint date;
     GLint border;
     GLint sharp;
+    GLint uvClamp;
     GLint linePixelScale;
     GLint lineABE;
 } ImProgram;
@@ -652,6 +670,8 @@ static GLint sSamplerLocation;
 static GLint sDateLocation;
 static GLint sBorderLocation;
 static GLint sSharpLocation;
+static GLint sUvClampLocation;
+static int sHudUvClamp; /* the draw in hand has its quads' texture-coordinate bounds in the unused normal words of its vertices (hud_edges_vertices) */
 static int sHudSharpDraw; /* the draw in hand is a smoothed HUD draw with video.hud_filter = sharp (im2d_draw sets it, im2d_material uploads it) */
 static GLint sLinePixelScaleLocation;
 static GLint sLineABELocation;
@@ -1056,7 +1076,7 @@ static int link_program(const char *vertexText, const char *fragmentText, const 
         static const char *const kNames[] = {"uViewport", "uCanvas", "uPixelDensity", "uVirtualTextureSize", "uCellPhysical", "uCellNative",
                                              "uCellContinuousUV", "uTextured", "uAlphaFunc", "uAlphaRef", "uAlphaInvert", "uTexture", "uDate",
                                              "uBorder", "uLinePixelScale", "uLineABE", "uDest", "uCanvasClip", "uCellInvK", "uUvScale", "uGsBlend", "uSharp",
-                                             "uGsZf", "uGsFix"};
+                                             "uGsZf", "uGsFix", "uUvClamp"};
         GLint loc[sizeof kNames / sizeof kNames[0]];
 
         p4gl_gl_uniform_locations(out->program, (int)(sizeof kNames / sizeof kNames[0]), kNames, loc);
@@ -1083,6 +1103,7 @@ static int link_program(const char *vertexText, const char *fragmentText, const 
         out->sharp = loc[21];
         out->gsZf = loc[22];
         out->gsFix = loc[23];
+        out->uvClamp = loc[24];
         destLocation = loc[16];
     }
     p4gl_glUseProgram(out->program);
@@ -1130,6 +1151,7 @@ static int select_program(int date, int line, int clip, int cells)
     sDateLocation = p->date;
     sBorderLocation = p->border;
     sSharpLocation = p->sharp;
+    sUvClampLocation = p->uvClamp;
     sLinePixelScaleLocation = p->linePixelScale;
     sLineABELocation = p->lineABE;
     return 1;
@@ -1323,6 +1345,9 @@ static int im2d_init(void)
     p4gl_glEnableVertexAttribArray(3);
     p4gl_glVertexAttribPointer(3, 1, GL_FLOAT, GL_FALSE, (GLsizei)sizeof(P4Sky2Vertex),
                                (const void *)offsetof(P4Sky2Vertex, recipZ));
+    p4gl_glEnableVertexAttribArray(4); /* the texture-coordinate bounds of a continuous HUD quad (the normal words, unused by Im2D) */
+    p4gl_glVertexAttribPointer(4, 4, GL_FLOAT, GL_FALSE, (GLsizei)sizeof(P4Sky2Vertex),
+                               (const void *)offsetof(P4Sky2Vertex, nx));
 
     /* Divisors belong to this separate VAO; ordinary triangle draws retain divisor zero. */
     p4gl_glGenVertexArrays(1, &sLineVao);
@@ -1735,8 +1760,32 @@ static void hud_pop(void)
     p4gl_gl_suppress_draw(sHudDepth ? sHudStack[sHudDepth - 1] : 0);
 }
 
+/* video.hud_filter acts on the interface only. The ordering-table queues below the field banner (retail layers 0 to 0x49: 0x00794000 .. 0x00794c2f, the fog and noise strips,
+ * the colour-filter cells, the hit flashes and glows) are scene effects drawn through Im2D, not interface: with smooth or sharp their quads showed the tile edges of their
+ * textures (the rectangles in the glow of a hit, public issue 38) because the filter draws them continuously with the bilinear sampler at the output pixel. The scope is tracked at
+ * every aspect (the filter works at 4:3 too), as a stack that every layout begin pushes and layout_end pops. */
+#define SCENE_QUEUE_FIRST 0x00794000u
+#define SCENE_QUEUE_END 0x00794c30u
+static uint8_t sSceneStack[64];
+static unsigned sSceneDepth;
+static int sSceneDraw; /* the draw in hand is inside an ordering-table queue of the scene (queue-level draws: the key is the queue) */
+
+static void scene_push(void)
+{
+    if (sSceneDepth < sizeof sSceneStack) sSceneStack[sSceneDepth] = (uint8_t)sSceneDraw;
+    sSceneDepth++;
+}
+
+static void scene_pop(void)
+{
+    if (sSceneDepth == 0) return;
+    sSceneDepth--;
+    if (sSceneDepth < sizeof sSceneStack) sSceneDraw = sSceneStack[sSceneDepth];
+}
+
 void p4gl_layout_begin(uint32_t callback, unsigned command)
 {
+    scene_push();
     if (hud_active()) hud_push(sHudPending);
     sHudPending = 0;
     if (p4gl_aspect_width() == 1.0f) return;
@@ -1791,9 +1840,14 @@ int p4gl_layout_model_scope_take(void)
 
 void p4gl_layout_queue_begin(uint32_t queue)
 {
-    if (p4gl_aspect_width() == 1.0f && !hud_active()) return;
+    if (p4gl_aspect_width() == 1.0f && !hud_active()) {
+        scene_push(); /* the scope still counts: layout_end pops it */
+        sSceneDraw = queue >= SCENE_QUEUE_FIRST && queue < SCENE_QUEUE_END;
+        return;
+    }
     sHudPending = hud_active() && hud_queue_hidden(queue);
     p4gl_layout_begin(0, 0);
+    sSceneDraw = queue >= SCENE_QUEUE_FIRST && queue < SCENE_QUEUE_END;
     if (p4gl_aspect_width() == 1.0f) return;
     sLayoutKey = queue;
     sLayoutCommand = 0;
@@ -1819,7 +1873,10 @@ void p4gl_layout_node_begin(const void *node)
     const uint8_t *packet = (const uint8_t *)node;
     uint32_t callback, argument;
     uint16_t command;
-    if (p4gl_aspect_width() == 1.0f && !hud_active()) return;
+    if (p4gl_aspect_width() == 1.0f && !hud_active()) {
+        scene_push(); /* a node inside a scene queue stays in it */
+        return;
+    }
     memcpy(&callback, packet + 8, sizeof callback);
     memcpy(&argument, packet + 16, sizeof argument);
     memcpy(&command, packet + 24, sizeof command);
@@ -1833,6 +1890,7 @@ void p4gl_layout_node_begin(const void *node)
 
 void p4gl_layout_end(void)
 {
+    scene_pop();
     hud_pop();
     if (p4gl_aspect_width() == 1.0f) return;
     if (sLayoutDepth == 0) {
@@ -2746,7 +2804,7 @@ static void dest_snapshot_rect_unit(GLenum unit, int width, int height, const in
 static struct {
     int valid;
     P4GlStateSnap state;
-    int layout, layoutKey, layoutCmd, modelFit, movieFit;
+    int layout, layoutKey, layoutCmd, modelFit, movieFit, scene;
     P4Sky2Vertex verts[6];
     int32_t numVerts;
     GLenum mode;
@@ -2779,7 +2837,7 @@ typedef struct QuadBatch {
     int count;
     int isGsBlend;
     P4GlStateSnap state;
-    int layout, layoutKey, layoutCmd, modelFit, movieFit;
+    int layout, layoutKey, layoutCmd, modelFit, movieFit, scene;
     int width, height, pw, ph;
     float unionBox[4];
     P4Sky2Vertex verts[NB_MAX_QUADS * 6];
@@ -2832,13 +2890,13 @@ static int nb_box_overlaps_pad(const float a[4], const float b[4], float pad)
 static void nb_flush_quad_batch(void)
 {
     P4GlStateSnap cur;
-    int oL, oK, oC, oM, oMv, nOpen;
+    int oL, oK, oC, oM, oMv, oS, nOpen;
 
     if (sOpenCount == 0) return;
     nOpen = sOpenCount;
     sOpenCount = 0;
     p4gl_state_save(&cur);
-    oL = sLayout; oK = sLayoutKey; oC = sLayoutCommand; oM = sModelFit; oMv = sMovieFit;
+    oL = sLayout; oK = sLayoutKey; oC = sLayoutCommand; oM = sModelFit; oMv = sMovieFit; oS = sSceneDraw;
     for (int b = 0; b < nOpen; b++) {
         QuadBatch *qb = &sOpenBatches[b];
         const int count = qb->count;
@@ -2847,17 +2905,17 @@ static void nb_flush_quad_batch(void)
         qb->count = 0;
         p4gl_state_restore(&qb->state);
         sLayout = qb->layout; sLayoutKey = qb->layoutKey; sLayoutCommand = qb->layoutCmd;
-        sModelFit = qb->modelFit; sMovieFit = qb->movieFit;
+        sModelFit = qb->modelFit; sMovieFit = qb->movieFit; sSceneDraw = qb->scene;
         im2d_draw(GL_TRIANGLES, qb->verts, count * 6, NULL, 0);
     }
     p4gl_state_restore(&cur);
-    sLayout = oL; sLayoutKey = oK; sLayoutCommand = oC; sModelFit = oM; sMovieFit = oMv;
+    sLayout = oL; sLayoutKey = oK; sLayoutCommand = oC; sModelFit = oM; sMovieFit = oMv; sSceneDraw = oS;
 }
 
 static void nb_flush_pend_mask(void)
 {
     P4GlStateSnap cur;
-    int oL, oK, oC, oM, oMv;
+    int oL, oK, oC, oM, oMv, oS;
 
     if (!sPendMask.valid) return;
     sPendMask.valid = 0;
@@ -2867,13 +2925,13 @@ static void nb_flush_pend_mask(void)
         return;
     }
     p4gl_state_save(&cur);
-    oL = sLayout; oK = sLayoutKey; oC = sLayoutCommand; oM = sModelFit; oMv = sMovieFit;
+    oL = sLayout; oK = sLayoutKey; oC = sLayoutCommand; oM = sModelFit; oMv = sMovieFit; oS = sSceneDraw;
     p4gl_state_restore(&sPendMask.state);
     sLayout = sPendMask.layout; sLayoutKey = sPendMask.layoutKey; sLayoutCommand = sPendMask.layoutCmd;
-    sModelFit = sPendMask.modelFit; sMovieFit = sPendMask.movieFit;
+    sModelFit = sPendMask.modelFit; sMovieFit = sPendMask.movieFit; sSceneDraw = sPendMask.scene;
     im2d_draw(sPendMask.mode, sPendMask.verts, sPendMask.numVerts, NULL, 0);
     p4gl_state_restore(&cur);
-    sLayout = oL; sLayoutKey = oK; sLayoutCommand = oC; sModelFit = oM; sMovieFit = oMv;
+    sLayout = oL; sLayoutKey = oK; sLayoutCommand = oC; sModelFit = oM; sMovieFit = oMv; sSceneDraw = oS;
 }
 
 static void nb_flush_halo_batch(void)
@@ -3244,6 +3302,7 @@ static int im2d_material(int width, int height, int pw, int ph, int nw, int nh, 
     p4gl_glUniform1i(sTexturedLocation, texture->textured);
     p4gl_glUniform1i(sBorderLocation, texture->border);
     if (sSharpLocation >= 0) p4gl_glUniform1i(sSharpLocation, sHudSharpDraw && texture->textured && !texture->border && !texture->nearest);
+    if (sUvClampLocation >= 0) p4gl_glUniform1i(sUvClampLocation, sHudUvClamp && texture->textured);
     if (texture->textured) {
         p4gl_glUniform2f(sVirtualTextureSizeLocation, texture->virtualWidth, texture->virtualHeight);
         p4gl_glUniform2f(sUvScaleLocation, texture->uvScaleX, texture->uvScaleY);
@@ -3373,6 +3432,19 @@ static const P4Sky2Vertex *hud_edges_vertices(GLenum mode, const P4Sky2Vertex *v
                 dv = ((w1 * e2y - w2 * e1y) + (w2 * e1x - w1 * e2x)) / det;
             }
         }
+        if (textured) {
+            /* the triangle's own texture-coordinate bounds, for the shader's clamp (the normal words of an Im2D vertex are unused): the quads of the game are two triangles that
+             * each span the rectangle, and the shifted coordinates of the top and left edges must not run beyond them */
+            const float lo_u = fminf(v[0].u, fminf(v[1].u, v[2].u)), hi_u = fmaxf(v[0].u, fmaxf(v[1].u, v[2].u));
+            const float lo_v = fminf(v[0].v, fminf(v[1].v, v[2].v)), hi_v = fmaxf(v[0].v, fmaxf(v[1].v, v[2].v));
+
+            for (int i = 0; i < 3; i++) {
+                v[i].nx = lo_u;
+                v[i].ny = lo_v;
+                v[i].nz = hi_u;
+                v[i].pad2 = hi_v;
+            }
+        }
         for (int i = 0; i < 3; i++) {
             v[i].x -= 0.5f;
             v[i].y -= 0.5f;
@@ -3458,14 +3530,16 @@ static int32_t im2d_draw(GLenum mode, const P4Sky2Vertex *vertices, int32_t numV
         im2d_prewarm(pw, ph, nw, nh);
     }
     sHudSharpDraw = 0;
+    sHudUvClamp = 0;
     if (!line && (pw != nw || ph != nh)) {
         int smooth = 0;
         if (!im2d_prepare_texture(&texture)) return 0;
         prepared = 1;
         /* video.hud_filter = smooth | sharp: the interface of the 640x448 canvas is drawn continuously at the physical size (the game's own sampler and coverage) instead of
-         * through the exact GS cells. A copy of the frame or the camera (afterimage, haze, blur) keeps the cells: it is an effect, not interface. A movie keeps its path.
+         * through the exact GS cells. A copy of the frame or the camera (afterimage, haze, blur) keeps the cells: it is an effect, not interface; so does a draw of the scene's own
+         * ordering-table queues (sSceneDraw: glows, fog and noise strips). A movie keeps its path.
          * No effect where the target is the native grid (this branch is not taken). */
-        if (width == 640 && height == 448 && sMovieFit < 0 && !(sTargetOverrideW > 0 && sTargetOverrideH > 0) && !texture.continuous && p4cfg_video()->hudFilter != P4CFG_HUD_PIXEL) {
+        if (width == 640 && height == 448 && sMovieFit < 0 && !(sTargetOverrideW > 0 && sTargetOverrideH > 0) && !texture.continuous && !sSceneDraw && p4cfg_video()->hudFilter != P4CFG_HUD_PIXEL) {
             smooth = 1;
             sHudSharpDraw = p4cfg_video()->hudFilter == P4CFG_HUD_SHARP;
             {
@@ -3473,6 +3547,7 @@ static int32_t im2d_draw(GLenum mode, const P4Sky2Vertex *vertices, int32_t numV
                 const P4Sky2Vertex *edges = hud_edges_vertices(mode, vertices, numVertices, indices, numIndices, texture.textured != 0, &shifted);
 
                 if (edges != NULL) { /* the cells' own edges, not half a cell to the right and down of them */
+                    sHudUvClamp = texture.textured != 0;
                     vertices = edges;
                     uploadVertices = edges;
                     numVertices = uploadCount = shifted;
@@ -3681,7 +3756,7 @@ static int nb_open_batch_push(const P4GlStateSnap *curSt, int isGsFetch, int all
         const int same = (qb->isGsBlend == isGsFetch) &&
                          (qb->width == width && qb->height == height && qb->pw == pw && qb->ph == ph) &&
                          (qb->layout == sLayout && qb->layoutKey == sLayoutKey && qb->layoutCmd == sLayoutCommand &&
-                          qb->modelFit == sModelFit && qb->movieFit == sMovieFit) &&
+                          qb->modelFit == sModelFit && qb->movieFit == sMovieFit && qb->scene == sSceneDraw) &&
                          nb_state_same(&qb->state, curSt);
 
         if (same && qb->count < NB_MAX_QUADS) {
@@ -3725,7 +3800,7 @@ static int nb_open_batch_push(const P4GlStateSnap *curSt, int isGsFetch, int all
             nb_copy_state(&qb->state, curSt);
             qb->isGsBlend = isGsFetch;
             qb->layout = sLayout; qb->layoutKey = sLayoutKey; qb->layoutCmd = sLayoutCommand;
-            qb->modelFit = sModelFit; qb->movieFit = sMovieFit;
+            qb->modelFit = sModelFit; qb->movieFit = sMovieFit; qb->scene = sSceneDraw;
             qb->width = width; qb->height = height; qb->pw = pw; qb->ph = ph;
             nb_copy_f4(qb->unionBox, box);
         }
@@ -3828,7 +3903,7 @@ static int32_t im2d_submit(GLenum mode, const P4Sky2Vertex *vertices, int32_t nu
                         sPendMask.valid = 1;
                         p4gl_state_save(&sPendMask.state);
                         sPendMask.layout = sLayout; sPendMask.layoutKey = sLayoutKey; sPendMask.layoutCmd = sLayoutCommand;
-                        sPendMask.modelFit = sModelFit; sPendMask.movieFit = sMovieFit;
+                        sPendMask.modelFit = sModelFit; sPendMask.movieFit = sMovieFit; sPendMask.scene = sSceneDraw;
                         nb_quad_to_tris(mode, vertices, indices, sPendMask.verts);
                         sPendMask.numVerts = 6;
                         sPendMask.mode = GL_TRIANGLES;

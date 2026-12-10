@@ -9,7 +9,7 @@
  *   F11 or Alt+Enter: fullscreen on and off (when the picture is drawn offscreen and fitted: p4cfg_video()->blit).
  * Every binding can be changed in the settings file (src/platform/config/p4cfg.c, [input]).
  *
- * Gamepad (SDL names; SDL's south/east/west/north are Cross/Circle/Square/Triangle, the DualShock layout by position on any pad):
+ * Gamepad (SDL names; SDL's south/east/west/north (a/b/x/y in SDL 3.2's tables; both are read) are Cross/Circle/Square/Triangle, the DualShock layout by position on any pad):
  *   Face buttons, Start, Back (Select), shoulders, stick clicks, D-pad, both sticks (PCSX2 sensitivity, optional extra dead zone),
  *   and the triggers as L2/R2 with pressure. The first pad found is used; one plugged in later is picked up, and when it is
  *   unplugged another connected pad takes over.
@@ -142,6 +142,8 @@ int p4pc_pad_sdl_take_device_reset(void)
 
 /* The latency trace (src/platform/diag/p4latency.c): a pad read's time and when the events were last pumped for it. NULL, and never called, in every other run. */
 void (*p4pc_pad_read_hook)(uint64_t now, uint64_t pump_ns, int pumped);
+/* RetroAchievements (src/platform/ra/p4ra.c): called on every pad read, game thread; it does its work once a second and only while the game does not update. NULL with RA off. */
+void (*p4pc_pad_idle_hook)(void);
 static uint64_t sLastPumpNs;
 
 static void pumpEvents(void)
@@ -237,6 +239,9 @@ static void pumpEvents(void)
 
 void p4_settings_pump(void)
 {
+    if (p4pc_pad_idle_hook != NULL) {
+        p4pc_pad_idle_hook();
+    }
     pumpEvents();
 #if defined(SDL_PLATFORM_ANDROID)
     extern void p4_android_pad_layout_pump(void);
@@ -459,6 +464,35 @@ static PadBinding kPad[] = {
     { P4PC_PAD_R2, SDL_GAMEPAD_BUTTON_INVALID },
 };
 
+/* Gamepad button names (input.pad.*). SDL's own string table differs by version (3.2 names the face buttons a/b/x/y, later ones south/east/west/north), so the
+ * four face buttons are named here, both spellings on every SDL; the other names are SDL's (identical in every version). The port writes south/east/west/north. */
+int p4pc_pad_button_from_name(const char *name)
+{
+    static const struct { const char *name; SDL_GamepadButton button; } face[] = {
+        { "south", SDL_GAMEPAD_BUTTON_SOUTH }, { "a", SDL_GAMEPAD_BUTTON_SOUTH },
+        { "east", SDL_GAMEPAD_BUTTON_EAST }, { "b", SDL_GAMEPAD_BUTTON_EAST },
+        { "west", SDL_GAMEPAD_BUTTON_WEST }, { "x", SDL_GAMEPAD_BUTTON_WEST },
+        { "north", SDL_GAMEPAD_BUTTON_NORTH }, { "y", SDL_GAMEPAD_BUTTON_NORTH },
+    };
+    size_t i;
+
+    if (name == NULL) return SDL_GAMEPAD_BUTTON_INVALID;
+    for (i = 0; i < sizeof face / sizeof face[0]; i++)
+        if (SDL_strcasecmp(name, face[i].name) == 0) return face[i].button;
+    return SDL_GetGamepadButtonFromString(name);
+}
+
+const char *p4pc_pad_button_name(int button)
+{
+    switch (button) {
+    case SDL_GAMEPAD_BUTTON_SOUTH: return "south";
+    case SDL_GAMEPAD_BUTTON_EAST: return "east";
+    case SDL_GAMEPAD_BUTTON_WEST: return "west";
+    case SDL_GAMEPAD_BUTTON_NORTH: return "north";
+    default: return SDL_GetGamepadStringForButton((SDL_GamepadButton)button);
+    }
+}
+
 static int sStickDead = P4PC_STICK_DEAD_PERCENT * 32767 / 100; /* raw axis units */
 
 /* PCSX2 PadDualshock2::Set: default AxisScale 1.33, saturating each half-axis
@@ -653,7 +687,7 @@ static void loadBindings(void)
                 if (SDL_strcasecmp(v, "none") == 0) {
                     kPad[i].button = SDL_GAMEPAD_BUTTON_INVALID;
                 } else {
-                    const SDL_GamepadButton b = SDL_GetGamepadButtonFromString(v);
+                    const SDL_GamepadButton b = (SDL_GamepadButton)p4pc_pad_button_from_name(v);
 
                     if (b == SDL_GAMEPAD_BUTTON_INVALID) {
                         fprintf(stderr, "p4pc pad: %s: unknown gamepad button '%s'\n", key, v);

@@ -9,8 +9,11 @@
 #include <string.h>
 #include <math.h>
 
+#include <SDL3/SDL_gamepad.h>
 #include <SDL3/SDL_scancode.h>
+#include <SDL3/SDL_version.h>
 
+#include "../src/platform/config/p4cfg.h"
 #include "../src/platform/pad/pad_sdl.h"
 #include "p4pc/hostmath.h"
 
@@ -266,6 +269,43 @@ int main(void)
         p4pc_pad_touch_stick(0.0f, 0.0f); /* released */
         startSnapshot(&s);
         CHECK(!p4pc_pad_touch_stick_apply(&s, 0, 0) && s.lx == 0x80 && s.ly == 0x80);
+    }
+
+    /* Gamepad button names (input.pad.*): the face buttons read as south/east/west/north and as a/b/x/y on every SDL version (SDL 3.2's own table knows only a/b/x/y,
+     * later ones only south/east/west/north), in any case; the port writes south/east/west/north; the rest are SDL's names; unknown and none are invalid. */
+    {
+        static const struct { const char *name; int button; } names[] = {
+            { "south", SDL_GAMEPAD_BUTTON_SOUTH }, { "east", SDL_GAMEPAD_BUTTON_EAST }, { "west", SDL_GAMEPAD_BUTTON_WEST }, { "north", SDL_GAMEPAD_BUTTON_NORTH },
+            { "a", SDL_GAMEPAD_BUTTON_SOUTH }, { "b", SDL_GAMEPAD_BUTTON_EAST }, { "x", SDL_GAMEPAD_BUTTON_WEST }, { "y", SDL_GAMEPAD_BUTTON_NORTH },
+            { "South", SDL_GAMEPAD_BUTTON_SOUTH }, { "EAST", SDL_GAMEPAD_BUTTON_EAST }, { "A", SDL_GAMEPAD_BUTTON_SOUTH }, { "Y", SDL_GAMEPAD_BUTTON_NORTH },
+            { "back", SDL_GAMEPAD_BUTTON_BACK }, { "start", SDL_GAMEPAD_BUTTON_START }, { "leftstick", SDL_GAMEPAD_BUTTON_LEFT_STICK },
+            { "rightstick", SDL_GAMEPAD_BUTTON_RIGHT_STICK }, { "leftshoulder", SDL_GAMEPAD_BUTTON_LEFT_SHOULDER },
+            { "rightshoulder", SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER }, { "dpup", SDL_GAMEPAD_BUTTON_DPAD_UP }, { "dpdown", SDL_GAMEPAD_BUTTON_DPAD_DOWN },
+            { "dpleft", SDL_GAMEPAD_BUTTON_DPAD_LEFT }, { "dpright", SDL_GAMEPAD_BUTTON_DPAD_RIGHT },
+            { "none", SDL_GAMEPAD_BUTTON_INVALID }, { "cross", SDL_GAMEPAD_BUTTON_INVALID }, { "", SDL_GAMEPAD_BUTTON_INVALID }, { NULL, SDL_GAMEPAD_BUTTON_INVALID },
+        };
+        static const char *const keys[] = { "cross", "circle", "square", "triangle", "start", "select", "l1", "r1", "l3", "r3", "up", "down", "left", "right" };
+        for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) CHECK(p4pc_pad_button_from_name(names[i].name) == names[i].button);
+        CHECK(strcmp(p4pc_pad_button_name(SDL_GAMEPAD_BUTTON_SOUTH), "south") == 0 && strcmp(p4pc_pad_button_name(SDL_GAMEPAD_BUTTON_EAST), "east") == 0);
+        CHECK(strcmp(p4pc_pad_button_name(SDL_GAMEPAD_BUTTON_WEST), "west") == 0 && strcmp(p4pc_pad_button_name(SDL_GAMEPAD_BUTTON_NORTH), "north") == 0);
+        for (int b = 0; b < SDL_GAMEPAD_BUTTON_COUNT; b++) {
+            const char *n = p4pc_pad_button_name(b);
+            CHECK(n != NULL && p4pc_pad_button_from_name(n) == b); /* what the settings write reads back as the same button */
+        }
+        /* The first-run file (what a new player gets) names every pad button in a spelling the parser reads. */
+        {
+            const int v = SDL_GetVersion();
+            printf("pad_keyboard_test: SDL %d.%d.%d's own table: south=%d a=%d (port: %d %d)\n", SDL_VERSIONNUM_MAJOR(v), SDL_VERSIONNUM_MINOR(v), SDL_VERSIONNUM_MICRO(v),
+                   SDL_GetGamepadButtonFromString("south"), SDL_GetGamepadButtonFromString("a"), p4pc_pad_button_from_name("south"), p4pc_pad_button_from_name("a"));
+        }
+        p4cfg_clear();
+        p4cfg_parse_text(p4cfg_template());
+        for (size_t i = 0; i < sizeof keys / sizeof keys[0]; i++) {
+            char key[32];
+            snprintf(key, sizeof key, "input.pad.%s", keys[i]);
+            CHECK(p4cfg_get(key) != NULL && p4pc_pad_button_from_name(p4cfg_get(key)) != SDL_GAMEPAD_BUTTON_INVALID);
+        }
+        p4cfg_clear();
     }
 
     if (failures) {

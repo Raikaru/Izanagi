@@ -1,8 +1,10 @@
 /* 002bc0e0: PS2 new-ID descriptions bypass retail bank indexing; its complete
- * switch (including kind2's quantity-derived ID) remains. Golden refuses the
- * unbound native bank before authored descriptions or legacy selection. */
+ * switch (including kind2's quantity-derived ID) remains. In Golden mode the
+ * banks are Golden's own MSG1 help banks (HELP/DATMSG.PAK) selected as on the
+ * PS2; the window manager admits each record before it draws. */
 #include "p4pc/game_items_native.h"
 #include "p4pc/golden_message_native.h"
+#include "p4pc/game_mode.h"
  s32 fclMesWindowDrawItemEntry(f32 x, f32 y, f32 depth, s32 color, s32 font, s32 mode, s32 flags, s32 kind, s32 item)
 {
     extern s32 datItemCount(s16 itemId);
@@ -31,14 +33,12 @@
     u32 itemId;
     s32 entryIndex;
 
-    p4_golden_message_native_unbound_require("fclMesWindowDrawItemEntry:bank-unbound");
-
-    if (kind == 0 && p4_game_tables_items_native_id_is_new((u32)item)) {
+    if (p4_game_mode() != P4_GAME_MODE_GOLDEN && kind == 0 && p4_game_tables_items_native_id_is_new((u32)item)) {
         p4_game_tables_text_draw(p4_game_tables_items_native_description((u32)item),
             x, y, depth, (u32)color, (u32)font, (u32)mode, (u32)flags, 1);
         return 0;
     }
-    if (kind == 1 && p4_game_tables_items_native_id_is_new((u32)(item & 0xffff))) {
+    if (p4_game_mode() != P4_GAME_MODE_GOLDEN && kind == 1 && p4_game_tables_items_native_id_is_new((u32)(item & 0xffff))) {
         itemId = item & 0xffff;
         itemLevel = item >> 16;
         if ((u32)itfMesWindowRecordCount(D_0063F2C0[0]) < (u32)itemLevel) return 0;
@@ -75,19 +75,23 @@
         } else {
             category = (s32)datEntryGetFlags((s16)item);
         }
+        if (p4_game_mode() == P4_GAME_MODE_GOLDEN && (u32)category >= 6) return 0;
         tableIndex = itemTables[category];
         item = (s16)datItemBankOffset((s16)item);
         goto block_23;
     case 1:
         itemId = item & 0xFFFF;
+        if (p4_game_mode() == P4_GAME_MODE_GOLDEN && datEntryGetFlags((s16)itemId) >= 6) return 0;
         tableIndex = itemTables[datEntryGetFlags((s16)itemId)];
         messageTable = D_0063F2B0[tableIndex];
         entryIndex = (s16)datItemBankOffset((s16)itemId);
-        if ((u32)itfMesWindowRecordCount(messageTable) < (u32)entryIndex) {
+        if ((u32)itfMesWindowRecordCount(messageTable) < (u32)entryIndex ||
+            (p4_game_mode() == P4_GAME_MODE_GOLDEN && (u32)itfMesWindowRecordCount(messageTable) <= (u32)entryIndex)) {
             return 0;
         }
         itemLevel = item >> 16;
-        if ((u32)itfMesWindowRecordCount(D_0063F2C0[0]) < (u32)itemLevel) {
+        if ((u32)itfMesWindowRecordCount(D_0063F2C0[0]) < (u32)itemLevel ||
+            (p4_game_mode() == P4_GAME_MODE_GOLDEN && (u32)itfMesWindowRecordCount(D_0063F2C0[0]) <= (u32)itemLevel)) {
             return 0;
         }
         itfMesWindowDrawPair(x, y, depth,
@@ -96,14 +100,17 @@
         return 0;
     case 2:
         itemId = datItemCount((s16)item) & 0xFF;
+        if (p4_game_mode() == P4_GAME_MODE_GOLDEN && datEntryGetFlags((s16)itemId) >= 6) return 0;
         tableIndex = itemTables[datEntryGetFlags((s16)itemId)];
         messageTable = D_0063F2B0[tableIndex];
         entryIndex = (s16)datItemBankOffset((s16)itemId);
-        if ((u32)itfMesWindowRecordCount(messageTable) < (u32)entryIndex) {
+        if ((u32)itfMesWindowRecordCount(messageTable) < (u32)entryIndex ||
+            (p4_game_mode() == P4_GAME_MODE_GOLDEN && (u32)itfMesWindowRecordCount(messageTable) <= (u32)entryIndex)) {
             return 0;
         }
         recordCount = itfMesWindowRecordCount(D_0063F2C0[0]);
-        if (recordCount < (u32)(datItemCount((s16)item) & 0xFF)) {
+        if (recordCount < (u32)(datItemCount((s16)item) & 0xFF) ||
+            (p4_game_mode() == P4_GAME_MODE_GOLDEN && recordCount <= (u32)(datItemCount((s16)item) & 0xFF))) {
             return 0;
         }
         itfMesWindowDrawPair(x, y, depth,
@@ -111,12 +118,14 @@
                       D_0063F2C0[0], datItemCount((s16)item) & 0xFF);
         return 0;
     default:
+        if (p4_game_mode() == P4_GAME_MODE_GOLDEN && (u32)kind >= 9) return 0;
         tableIndex = entryTables[kind];
         goto block_23;
     }
 block_23:
     messageTable = D_0063F2B0[tableIndex];
-    if ((u32)itfMesWindowRecordCount(messageTable) < (u32)item) {
+    if ((u32)itfMesWindowRecordCount(messageTable) < (u32)item ||
+        (p4_game_mode() == P4_GAME_MODE_GOLDEN && (u32)itfMesWindowRecordCount(messageTable) <= (u32)item)) {
         return 0;
     }
     itfMesWindowDrawEntry(x, y, depth,

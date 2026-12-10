@@ -2,7 +2,7 @@
 # Edge coverage of the full-screen effects widescreen mode carries past the 4:3 canvas (issue #12): the forecast window's
 # noise and corner ring, the memory-card screen's circles and the TV-entry tunnel. Real save/walk runs, retained window
 # captures (side margins included), statistics from tests/effect_edges.py; no reference image, so it holds on any renderer.
-# Usage: widescreen_effect_gate.sh <p4pc> forecast|card-screen|tv-tunnel|battle-frame|calendar 16:9|21:9
+# Usage: widescreen_effect_gate.sh <p4pc> forecast|card-screen|tv-tunnel|battle-frame|calendar|loading 16:9|21:9
 . "$(dirname "$0")/input_guard.sh"
 prog=$1 scene=$2 aspect=$3
 if [ -z "${P4PC_ISO:-}" ] || [ -z "${P4PC_ELF:-}" ]; then
@@ -15,6 +15,7 @@ case "$scene" in
     tv-tunnel) frames=$(seq -s, 2926 2985); seed=story0421; walk=school_to_tv.walk ;;
     battle-frame) frames=6060,6100; seed=story0523tv; walk=save0523tv_to_bathhouse_5f.walk ;;
     calendar) frames=1612,1620,1644; seed=story0417; walk=repro_0417_night.walk ;;
+    loading) frames=100,110,120,130,140,150; seed=story0415; walk=widescreen_loading.walk ;;
     *) echo "widescreen_effect_gate: unknown scene $scene" >&2; exit 2 ;;
 esac
 case "$aspect" in

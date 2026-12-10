@@ -235,8 +235,8 @@ static void test_animation_clocks(void)
 static const char *const kGameTaskNames[] = {
     "--- showraster ---", "46ShopDraw", "46ShopSystem", "ItemShopSprProc", "155_commu_open", "176_commu_open", "471_001A_TEST", "BootupCheckMemcard", "CalcMsgMng", "Calendar", "DayMonDraw",
     "DayMonMain", "IconEplDestroyDell", "ItemTblDataRead", "ListProc", "MsgAssist", "SceneManager Draw", "SceneManager Task", "WeaponShopSprProc",
-    "Y_FclShopDrawMainProc", "Y_FclShopMainProc", "YazyDrawBox", "automatic dungeon ", "btlTableReload", "bustup", "campSprRead", "cldDayChange",
-    "cldDayChangeMonth", "cldTimeChange", "clear ot", "cmmActive", "cmmRankUpSequence", "cmpCommuRaceCardDraw", "cmpMain", "cmpMiscPlayerPanelDraw", "cmpMiscSwapAnim", "cmpPartyPanelDraw",
+    "WShopMaterialTalkProc", "WeaponShopTalkProc", "ItemShopTalkProc", "Y_FclShopDrawMainProc", "Y_FclShopMainProc", "YazyDrawBox", "automatic dungeon ", "btlTableReload", "bustup", "campSprRead", "cldDayChange",
+    "cldDayChangeMonth", "cldTimeChange", "clear ot", "cmmActive", "cmmCardEffect", "cmmRankUp", "cmmRankUpSequence", "cmpCommuRaceCardDraw", "cmpMain", "cmpMiscPlayerPanelDraw", "cmpMiscSwapAnim", "cmpPartyPanelDraw",
     "collision controler", "collision update", "delay model(RMD) destro", "draw cylinder", "draw point", "draw scene(linkOt)", "draw spline",
     "effect_after", "effect_crossfade", "effect_epl", "epl(kosaka)", "evtEditLoad", "evtEvent", "evtFilter", "evtFog", "evtMDL_LOAD",
     "evtModelMotion", "evtPMFileReader", "evtStartScript", "f006_006_init", "f007_002_init", "f007_003_init", "f008_002_init", "f008_003_init",

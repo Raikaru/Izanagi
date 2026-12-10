@@ -84,7 +84,7 @@ class EffectBoot(unittest.TestCase):
         self.env = dict(os.environ, P4PC_OVERRIDE_DIR=str(self.root / "developer"))
         self.env.pop("P4PC_ISO", None)
 
-    def package(self, ident, lines, block=None, minor=None, section=True, file="effects/flame.epl"):
+    def package(self, ident, lines, block=None, minor=None, section=True, file="effects/flame.epl", extra=""):
         minor = MINOR if minor is None else minor
         folder = self.packages / ident
         shutil.rmtree(folder, ignore_errors=True)  # a test may declare the same package twice
@@ -94,6 +94,7 @@ class EffectBoot(unittest.TestCase):
         if section:
             manifest += "requires=manifest.resource-effect@1\n"
             manifest += f"[resource-effect {ident}:flame]\nschema=1\nrevision=1\n" + "\n".join(lines) + "\n"
+            manifest += extra
         (folder / "mod.ini").write_text(manifest, encoding="ascii")
 
     def run_driver(self, mode, enabled, key=KEY):
@@ -102,10 +103,17 @@ class EffectBoot(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         return run.stdout, run.stderr
 
-    def refused(self, lines, *fragments, **package):
+    def skipped(self, lines, *fragments, **package):
+        """A declaration that cannot be applied drops only that effect: the package still publishes (nothing else refused it),
+        no effect is in the table and the log names the reason."""
         self.package("boot.a", lines, **package)
         out, err = self.run_driver("refused", "boot.a")
-        self.assertIn("publish -1", out)
+        self.assertIn("publish 0", out)
+        self.assertIn("active 0", out)
+        self.assertIn("effect none", out)
+        self.assertIn("warning boot.a: resource-effect boot.a:flame", err)
+        self.assertIn(": skipped, the rest of the mod loads", err)
+        self.assertIn("warnings 1", out)
         for fragment in fragments:
             self.assertIn(fragment, err)
 
@@ -123,6 +131,7 @@ class EffectBoot(unittest.TestCase):
         self.assertIn(f"effect {KEY} boot.a:flame boot.a 1136 first 101 last 101 flags 0 "
                       "node0 D6500A 6E0E0A tex 8 life 22 node1 tex 0", out)
         self.assertIn(f"on {KEY} helper 101", err)
+        self.assertIn("warnings 0", out)
 
     def test_disc_source_block_with_patches(self):
         self.package("boot.a", [f"replaces={KEY}", "helper=100", f"source=disc:{SOURCE}", "block=1",
@@ -146,29 +155,29 @@ class EffectBoot(unittest.TestCase):
                       "life 22 node1 tex 2", out)
         self.assertIn("from provider boot.b overrides boot.a:flame", err)
 
-    def test_missing_target_refused(self):
-        self.refused(["replaces=DATA/MODEL/WEAPON/WP999.RMD", "helper=101", "file=effects/flame.epl"],
+    def test_missing_target_skipped(self):
+        self.skipped(["replaces=DATA/MODEL/WEAPON/WP999.RMD", "helper=101", "file=effects/flame.epl"],
                      "DATA/MODEL/WEAPON/WP999.RMD: not on the disc")
 
-    def test_missing_source_member_refused(self):
-        self.refused([f"replaces={KEY}", "helper=101", "source=disc:DATA/MODEL/PACK/EM00A.PAC#nothere.RMD"],
+    def test_missing_source_member_skipped(self):
+        self.skipped([f"replaces={KEY}", "helper=101", "source=disc:DATA/MODEL/PACK/EM00A.PAC#nothere.RMD"],
                      "the pack has no member nothere.RMD")
 
-    def test_missing_block_number_refused(self):
-        self.refused([f"replaces={KEY}", "helper=101", f"source=disc:{SOURCE}", "block=2"],
+    def test_missing_block_number_skipped(self):
+        self.skipped([f"replaces={KEY}", "helper=101", f"source=disc:{SOURCE}", "block=2"],
                      "no effect block with that block= number")
 
     def test_source_must_be_disc(self):
-        self.refused([f"replaces={KEY}", "helper=101", "source=http://x"], "source must be disc:")
+        self.skipped([f"replaces={KEY}", "helper=101", "source=http://x"], "source must be disc:")
 
     def test_needs_exactly_one_source(self):
-        self.refused([f"replaces={KEY}", "helper=101"], "exactly one of source=disc:")
-        self.refused([f"replaces={KEY}", "helper=101", "file=effects/flame.epl", f"source=disc:{SOURCE}"],
+        self.skipped([f"replaces={KEY}", "helper=101"], "exactly one of source=disc:")
+        self.skipped([f"replaces={KEY}", "helper=101", "file=effects/flame.epl", f"source=disc:{SOURCE}"],
                      "exactly one of source=disc:")
 
-    def test_helper_range_refused(self):
-        self.refused([f"replaces={KEY}", "helper=4096", "file=effects/flame.epl"], "helper=0..4095")
-        self.refused([f"replaces={KEY}", "file=effects/flame.epl"], "helper=0..4095")
+    def test_helper_range_skipped(self):
+        self.skipped([f"replaces={KEY}", "helper=4096", "file=effects/flame.epl"], "helper=0..4095")
+        self.skipped([f"replaces={KEY}", "file=effects/flame.epl"], "helper=0..4095")
 
     def test_helper_zero_is_the_model_matrix(self):
         self.package("boot.a", [f"replaces={KEY}", "helper=0", "file=effects/flame.epl"])
@@ -180,9 +189,9 @@ class EffectBoot(unittest.TestCase):
         out, err = self.run_driver("valid", "boot.a")
         self.assertIn("first 101 last 105", out, err)
         self.assertIn(f"on {KEY} helper 101..105", err)
-        self.refused([f"replaces={KEY}", "helper=105..101", "file=effects/flame.epl"], "helper=0..4095")
-        self.refused([f"replaces={KEY}", "helper=100..108", "file=effects/flame.epl"], "helper=0..4095")
-        self.refused([f"replaces={KEY}", "helper=1..", "file=effects/flame.epl"], "helper=0..4095")
+        self.skipped([f"replaces={KEY}", "helper=105..101", "file=effects/flame.epl"], "helper=0..4095")
+        self.skipped([f"replaces={KEY}", "helper=100..108", "file=effects/flame.epl"], "helper=0..4095")
+        self.skipped([f"replaces={KEY}", "helper=1..", "file=effects/flame.epl"], "helper=0..4095")
 
     def test_placement_knobs_publish(self):
         self.package("boot.a", [f"replaces={KEY}", "helper=0", "file=effects/flame.epl", "node0.local=true", "node0.offset=0,24,-2.5",
@@ -191,34 +200,61 @@ class EffectBoot(unittest.TestCase):
         out, err = self.run_driver("valid", "boot.a")
         self.assertIn("active 1", out, err)
 
-    def test_unknown_field_and_scope_refused(self):
-        self.refused([f"replaces={KEY}", "helper=101", "file=effects/flame.epl", "speed=3"], "unknown declaration field")
-        self.refused([f"replaces={KEY}", "helper=101", "file=effects/flame.epl", "scope=slot"], "scope, when given, is model")
+    def test_unknown_field_and_scope_skipped(self):
+        self.skipped([f"replaces={KEY}", "helper=101", "file=effects/flame.epl", "speed=3"], "unknown declaration field")
+        self.skipped([f"replaces={KEY}", "helper=101", "file=effects/flame.epl", "scope=slot"], "scope, when given, is model")
 
-    def test_invalid_epl_refused(self):
-        self.refused([f"replaces={KEY}", "helper=101", "file=effects/flame.epl"], "texture index 22 is out of range",
+    def test_invalid_epl_skipped(self):
+        self.skipped([f"replaces={KEY}", "helper=101", "file=effects/flame.epl"], "texture index 22 is out of range",
                      block=epl(22, 0))
-        self.refused([f"replaces={KEY}", "helper=101", "file=effects/flame.epl"], "must be", block=b"\0" * 64)
+        self.skipped([f"replaces={KEY}", "helper=101", "file=effects/flame.epl"], "must be", block=b"\0" * 64)
 
-    def test_bad_patches_refused(self):
+    def test_bad_patches_skipped(self):
         base = [f"replaces={KEY}", "helper=101", "file=effects/flame.epl"]
-        self.refused(base + ["node0.colors=ZZZZZZ"], "one to four RRGGBB")
-        self.refused(base + ["node0.texture=22"], "texture index from 0 to 21")
-        self.refused(base + ["node0.life=0"], "1 to 240 frames")
-        self.refused(base + ["node0.size=5"], "10 to 400 percent")
-        self.refused(base + ["node0.rate=9"], "1 to 8 particles per frame")
-        self.refused(base + ["node0.local=maybe"], "nodeN.local is true")
-        self.refused(base + ["node0.offset=1,2"], "x,y,z in centimetres")
-        self.refused(base + ["node0.offset=1,2,300"], "each axis is -200 to 200")
-        self.refused(base + ["node0.axis=z"], "nodeN.axis is y or -y")
-        self.refused(base + ["node0.blend=mul"], "nodeN.blend is alpha or add")
-        self.refused(base + ["node0.alpha=256"], "nodeN.alpha is 0 to 255")
-        self.refused(base + ["node0.speed=401"], "percents from 0 to 400")
-        self.refused(base + ["node0.duration=0"], "endless or 1 to 3600 frames")
-        self.refused(base + ["node0.duration=3601"], "endless or 1 to 3600 frames")
-        self.refused(base + ["node2.life=5"], "names a node the effect does not have")
-        self.refused(base + ["node0.colors=010203,040506,070809"], "node has 2 colour keys")
-        self.refused(base + ["node0.shape=1"], "unknown declaration field")
+        self.skipped(base + ["node0.colors=ZZZZZZ"], "one to four RRGGBB")
+        self.skipped(base + ["node0.texture=22"], "texture index from 0 to 21")
+        self.skipped(base + ["node0.life=0"], "1 to 240 frames")
+        self.skipped(base + ["node0.size=5"], "10 to 400 percent")
+        self.skipped(base + ["node0.rate=9"], "1 to 8 particles per frame")
+        self.skipped(base + ["node0.local=maybe"], "nodeN.local is true")
+        self.skipped(base + ["node0.offset=1,2"], "x,y,z in centimetres")
+        self.skipped(base + ["node0.offset=1,2,300"], "each axis is -200 to 200")
+        self.skipped(base + ["node0.axis=z"], "nodeN.axis is y or -y")
+        self.skipped(base + ["node0.blend=mul"], "nodeN.blend is alpha or add")
+        self.skipped(base + ["node0.alpha=256"], "nodeN.alpha is 0 to 255")
+        self.skipped(base + ["node0.speed=401"], "percents from 0 to 400")
+        self.skipped(base + ["node0.duration=0"], "endless or 1 to 3600 frames")
+        self.skipped(base + ["node0.duration=3601"], "endless or 1 to 3600 frames")
+        self.skipped(base + ["node2.life=5"], "names a node the effect does not have")
+        self.skipped(base + ["node0.colors=010203,040506,070809"], "node has 2 colour keys")
+        self.skipped(base + ["node0.shape=1"], "unknown declaration field")
+
+    GOOD = f"[resource-effect boot.a:good]\nschema=1\nrevision=1\nreplaces={KEY}\nhelper=101\nfile=effects/flame.epl\n"
+
+    def test_bad_effect_drops_only_itself(self):
+        """The bad declaration comes first and a good one after it in the same package: the good one is published, with
+        its own patches, and the log names the bad one."""
+        self.package("boot.a", [f"replaces={KEY}", "helper=101", "file=effects/flame.epl", "node0.life=0"],
+                     extra=self.GOOD + "node0.texture=3\n")
+        out, err = self.run_driver("valid", "boot.a")
+        self.assertIn("publish 0", out)
+        self.assertIn("active 1", out)
+        self.assertIn(f"effect {KEY} boot.a:good boot.a 1136 first 101 last 101 flags 0 node0 D6500A 6E0E0A tex 3 life 22 node1 tex 0", out)
+        self.assertIn("warnings 1", out)
+        self.assertIn("warning 0 resource-effect boot.a:flame: nodeN.life is a particle lifetime of 1 to 240 frames: skipped, the rest of the mod loads", out)
+        self.assertIn("warning boot.a: resource-effect boot.a:flame: nodeN.life is a particle lifetime of 1 to 240 frames: skipped, the rest of the mod loads", err)
+
+    def test_bad_effect_after_a_good_one_leaves_it_alone(self):
+        self.package("boot.a", [f"replaces={KEY}", "helper=101", "file=effects/flame.epl"],
+                     extra="[resource-effect boot.a:bad]\nschema=1\nrevision=1\nreplaces=DATA/MODEL/WEAPON/WP999.RMD\nhelper=101\n"
+                           "file=effects/flame.epl\n")
+        out, err = self.run_driver("valid", "boot.a")
+        self.assertIn("publish 0", out)
+        self.assertIn("active 1", out)
+        self.assertIn(f"effect {KEY} boot.a:flame boot.a 1136 first 101 last 101", out)
+        self.assertIn("warnings 1", out)
+        self.assertIn("warning 0 resource-effect boot.a:bad (effects/flame.epl)", out)
+        self.assertIn("warning boot.a: resource-effect boot.a:bad (effects/flame.epl): DATA/MODEL/WEAPON/WP999.RMD: not on the disc: skipped, the rest of the mod loads", err)
 
     def test_old_api_can_use_effect_capability(self):
         self.package("boot.a", [f"replaces={KEY}", "helper=101", "file=effects/flame.epl"], minor=1)

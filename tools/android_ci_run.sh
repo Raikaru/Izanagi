@@ -135,7 +135,7 @@ case $abi in
   x86_64) runtime_target=x86_64-linux-android ;;
 esac
 sh "$src/tools/package_runtime_provenance.sh" android "$runtime_target" "$assets/source/runtime-provenance.txt"
-cp "$cache/dl/ffmpeg-7.1.1.tar.xz" "$cache/dl/SDL3-3.2.10.tar.gz" "$assets/source/"
+cp "$cache/dl/ffmpeg-7.1.1.tar.xz" "$cache/dl/SDL3-3.4.22.tar.gz" "$assets/source/"
 mkdir -p "$assets/source/ci/android"
 cp "$src/ci/android/build_deps.sh" "$assets/source/ci/android/"
 cp "$src/ci/ffmpeg-7.1.1-hca-window-alignment.patch" "$assets/source/ci/"

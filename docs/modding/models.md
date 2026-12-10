@@ -607,8 +607,13 @@ particle emitter (kind 4: smoke, spark, spiral or hit spark, source ids 1, 2, 3
 and 5, with the parameter block size each has) and a texture index below 22,
 colour and size key modes of 0 to 2, every offset inside the block, emission and
 lifetime within bounds, at most 16 KiB. Anything else (other effect families,
-shared sources, child nodes) is refused with the reason, and the provider is
-refused before raw files publish. An effect block from a retail P4 model that
+shared sources, child nodes) is refused with the reason. A declaration that cannot be applied (a knob out of range, a
+missing source or target, a block that fails this check) drops only that effect: the reason is logged
+(`p4pc: mods: warning <id>: resource-effect <owner:key>: <reason>: skipped, the rest of the mod loads`) and listed on
+the mod's page in the MODS menu (its status row reads `ACTIVE PACKAGE, 1 WARNING`, and PACKAGE DETAILS lists the
+reasons under `Warnings:`), and the rest of the package, its other effects, data edits and scripts included, loads as
+usual. Only a failure that is not the declaration's own (memory, the
+package's claim) refuses the package. An effect block from a retail P4 model that
 only uses these emitters, such as the two-emitter spiral of `EM00A.PAC`, works
 as a source.
 

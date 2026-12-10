@@ -2085,6 +2085,8 @@ fn frag220(r: *Registry) void {
         r.props(&.{ "widescreen_effect_battle_frame_21_9_64" }, .{ .skip = 77, .labels = &.{ "gl", "scenes64", "widescreen", "port64" }, .timeout = 900 });
         r.add("widescreen_effect_calendar_16_9_64", &.{ lit("sh"), src("tests/widescreen_effect_gate.sh"), tf("p4pc64"), lit("calendar"), lit("16:9") });
         r.props(&.{ "widescreen_effect_calendar_16_9_64" }, .{ .skip = 77, .labels = &.{ "gl", "scenes64", "widescreen", "port64" }, .timeout = 900 });
+        r.add("widescreen_effect_loading_16_9_64", &.{ lit("sh"), src("tests/widescreen_effect_gate.sh"), tf("p4pc64"), lit("loading"), lit("16:9") });
+        r.props(&.{ "widescreen_effect_loading_16_9_64" }, .{ .skip = 77, .labels = &.{ "gl", "scenes64", "widescreen", "port64" }, .timeout = 900 });
         r.add("widescreen_scene_fov_16_9_64", &.{ lit("sh"), src("tests/widescreen_scene_fov_gate.sh"), tf("p4pc64"), lit("16:9") });
         r.props(&.{ "widescreen_scene_fov_16_9_64" }, .{ .skip = 77, .labels = &.{ "gl", "scenes64", "widescreen", "port64" }, .timeout = 900 });
         r.add("widescreen_scene_fov_21_9_64", &.{ lit("sh"), src("tests/widescreen_scene_fov_gate.sh"), tf("p4pc64"), lit("21:9") });

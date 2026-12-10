@@ -10,14 +10,14 @@ versions, pins and local changes.
 | Component | Where | Licence | Licence text |
 |---|---|---|---|
 | FFmpeg 7.1.1 (libavcodec, libavutil, libswscale) | not vendored; pinned release tarball with HCA-only 32-byte window alignment patch, replaceable shared libraries; MPEG-2/parser, VP9, ADX and Golden HCA only (no avformat); exact tarball, recipe and `ci/ffmpeg-7.1.1-hca-window-alignment.patch` ship in `source/` in every package; [audio review](docs/golden_mode/audio.md), [USM review](docs/golden_mode/movies.md) | LGPL-2.1-or-later; GPL/nonfree/version3 disabled, packaging requires the unchanged LGPL licence checks | [FFmpeg-LGPL-2.1.txt](third_party/licenses/FFmpeg-LGPL-2.1.txt) |
-| SDL 3.2.10 | not vendored; built from the pinned release tarball (Windows, Linux packages) or Debian's packages (development builds) | Zlib | [SDL3-zlib.txt](third_party/licenses/SDL3-zlib.txt) |
+| SDL 3.4.22 | not vendored; built from the pinned release tarball (Windows, Linux packages) or Debian's packages (development builds) | Zlib | [SDL3-zlib.txt](third_party/licenses/SDL3-zlib.txt) |
 | Luau 0.744 and inherited Lua | `third_party/luau/`; the Zig port in `luau-zig/src/` and pinned conformance sources in `luau-zig/tests/upstream-0.744/` | MIT (including inherited Lua notices); see the specific exceptions below | [Luau-MIT.txt](third_party/licenses/Luau-MIT.txt), [Lua-MIT.txt](third_party/licenses/Lua-MIT.txt) |
 | doctest 2.4.9, including portions from Catch and lest | `luau-zig/tests/upstream-0.744/extern/doctest.h` | MIT and Boost-1.0; the header names the reused portions | [doctest MIT](luau-zig/tests/upstream-0.744/extern/doctest_LICENSE.txt), [Boost-1.0](LICENSES/BSL-1.0.txt) |
 | Unicode 10.0.0 confusables data | `third_party/luau/Ast/src/Confusables.cpp` and its Zig translation `luau-zig/src/compiler/confusables.zig` | Unicode data terms and MIT for the Luau code | [Unicode-DFS-2016](LICENSES/Unicode-DFS-2016.txt), [Luau-MIT.txt](third_party/licenses/Luau-MIT.txt) |
 | miniz 3.0.2 | `third_party/miniz/` | MIT | [third_party/miniz/LICENSE](third_party/miniz/LICENSE) |
 | LodePNG | `third_party/lodepng/` | Zlib | [LodePNG-zlib.txt](third_party/licenses/LodePNG-zlib.txt) |
 | bcdec 0.985 (BC7 only) | `third_party/bcdec/bcdec.h`, static-inline Golden CPU texture decoder | MIT option selected | [bcdec-MIT.txt](third_party/licenses/bcdec-MIT.txt) |
-| rcheevos 12.5.0 | `third_party/rcheevos/` | MIT | [rcheevos-MIT.txt](third_party/licenses/rcheevos-MIT.txt) |
+| rcheevos 12.5.0 (RetroAchievements support powered by RetroAchievements, retroachievements.org) | `third_party/rcheevos/` | MIT | [rcheevos-MIT.txt](third_party/licenses/rcheevos-MIT.txt) |
 | yxml | `third_party/yxml/` | MIT | [yxml-MIT.txt](third_party/licenses/yxml-MIT.txt) |
 | cgltf 1.15 | `third_party/cgltf/cgltf.h` | MIT (the header also bundles jsmn, whose MIT notice is inside the same file) | [cgltf-MIT.txt](third_party/licenses/cgltf-MIT.txt) |
 | fdlibm (Sun Microsystems), via the retail newlib libm | translated in `src/platform/ee_libm.c` and `src/platform/ee_dlibm.c` | fdlibm notice (permission to use, copy, modify and distribute, provided the notice is kept) | [fdlibm-Sun.txt](third_party/licenses/fdlibm-Sun.txt) |

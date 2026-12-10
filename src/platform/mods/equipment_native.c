@@ -19,6 +19,7 @@
 #include "p4pc/game_items.h"
 #include "p4pc/game_items_native.h"
 #include "p4pc/guest.h"
+#include "p4pc/anim_kit_hooks.h"
 #include "game_items_internal.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -160,6 +161,8 @@ int p4_mod_equipment_apply_pending(void)
     datItemSetCount((int16_t)e->item, datItemCount((int16_t)e->item) - 1);
     fprintf(stderr, "p4pc: mods: equip by owner %zu: character %u slot %u item %u (replaced %d)\n",
         done.owner, e->character, e->slot, e->item, e->previous > 0 ? e->previous : 0);
+    /* a party member with animation kits (docs/modding/animations.md): the models that exist take the weapon prop and the kit of the new weapon */
+    if (p4_anim_kits_on) p4_anim_kit_equipment_changed(e->character);
     done.outcome = P4_MOD_EQUIP_EQUIPPED;
     done.reason[0] = 0;
     *out = done;

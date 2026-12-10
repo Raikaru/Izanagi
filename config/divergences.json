@@ -482,6 +482,21 @@
       "status": "accepted"
     },
     {
+      "id": "DIV-MOD-AILMENTS",
+      "area": "mods",
+      "title": "Bundled mod: Freeze and Shock library",
+      "ps2": "No Freeze or Shock.",
+      "port": "A shared library of two side ailments, Freeze and Shock, that hard mode and the weapon mods use. It changes nothing by itself.",
+      "switches": ["mod:p4pc.ailments"],
+      "mod": "p4pc.ailments",
+      "default": "off",
+      "game_state": true,
+      "shows": "Nothing until a mod that uses the ailments is enabled.",
+      "code": ["mods/p4pc.ailments/mod.ini"],
+      "docs": ["docs/modding/tables.md"],
+      "status": "accepted"
+    },
+    {
       "id": "DIV-MOD-PRACTICE",
       "area": "mods",
       "title": "Bundled mod: Practice tools",

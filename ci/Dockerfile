@@ -15,7 +15,7 @@ RUN dpkg --add-architecture i386 \
       clang lld llvm binutils gdb \
       gcc-multilib \
       libc6-dev-i386 libc6-i386 \
-      libsdl3-dev:i386 libsdl3-0:i386 \
+      libsdl3-dev:i386 libsdl3-0:i386 libxtst-dev:i386 \
       libavcodec-dev:i386 libavutil-dev:i386 libswscale-dev:i386 \
       libgl1-mesa-dri:i386 libglx-mesa0:i386 libegl-mesa0:i386 libgl1:i386 libegl1:i386 \
       xvfb xauth \
@@ -46,10 +46,17 @@ RUN sh /usr/local/share/p4pc/ci/win32/build_deps.sh /opt/p4win32 /opt/llvm-mingw
 # has the layers above rebuilds only this one.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      libsdl3-dev libsdl3-0 \
+      libsdl3-dev libsdl3-0 libxtst-dev \
       libavcodec-dev libavutil-dev libswscale-dev \
       libgl1-mesa-dri libglx-mesa0 libegl-mesa0 libgl1 libegl1 \
  && rm -rf /var/lib/apt/lists/*
+
+# Debian 13 ships SDL 3.2.10. The Linux builds link, and the macOS census reads the headers of, the release every other platform's build_deps.sh pins:
+# it is built from the same SHA-checked tarball over the package's files in /usr, for x86_64 and i386 (ci/win32/install_linux_sdl.sh).
+COPY win32/install_linux_sdl.sh /usr/local/share/p4pc/ci/win32/install_linux_sdl.sh
+RUN sh /usr/local/share/p4pc/ci/win32/install_linux_sdl.sh x86_64-linux-gnu \
+ && sh /usr/local/share/p4pc/ci/win32/install_linux_sdl.sh i386-linux-gnu \
+ && rm -rf /tmp/p4pc-sdl-dl
 
 # SDL3 and FFmpeg for x86_64-w64-mingw32 (the Windows x64 build, docs/port64.md 2.13) and the 64-bit Wine that runs its tests. Layers of their
 # own, like the x86_64 Linux libraries above.
@@ -79,11 +86,18 @@ RUN apt-get update \
 # The pinned Zig nightly of the battle simulator (cmake/zig/pin.cmake: keep the version and the x86_64-linux SHA-256 equal to it;
 # CMake refuses another version), the official ziglang.org/builds archive whose file name carries the version's "+". It
 # cross-compiles every profile's Zig objects (i386, x86_64, AArch64 Linux; i686/x86_64 mingw-w64, UCRT headers). Last, so the cached
-# toolchain and SDL/FFmpeg layers above survive a Zig update. ziglang.org/builds keeps only recent nightlies: the built image keeps
-# this one. A host overrides it without rebuilding the image: -DP4_ZIG=<zig> or P4_ZIG in the environment.
+# toolchain and SDL/FFmpeg layers above survive a Zig update. ziglang.org/builds keeps only recent nightlies (this one is gone):
+# the archive comes from our release asset first, then the community mirrors, ziglang.org last (ci/zig/sources.txt's order; the SHA-256 decides), and the built image keeps
+# it. A host overrides it without rebuilding the image: -DP4_ZIG=<zig> or P4_ZIG in the environment.
 ARG ZIG_VERSION=0.18.0-dev.935+ead8f5a7a
 ARG ZIG_SHA256=76258449f1088b6f80359944f9735a4c96e94246e553111155f0af6457ff8de4
-RUN curl -fsSL --proto '=https' --retry 6 --retry-all-errors --retry-delay 10 -o /tmp/zig.tar.xz https://ziglang.org/builds/zig-x86_64-linux-${ZIG_VERSION}.tar.xz \
+ARG ZIG_URL_BASES="https://github.com/Raikaru/Izanagi/releases/download/toolchain-zig-0.18.0-dev.935 https://zig.squirl.dev https://zig.tilok.dev https://pkg.alexrp.com/zig https://zig.vortan.dev/zig https://zig.mirror.mschae23.de/zig https://ziglang.org/builds"
+RUN for base in ${ZIG_URL_BASES}; do \
+      curl -fsSL --proto '=https' --retry 3 --retry-all-errors --retry-delay 5 -o /tmp/zig.tar.xz "${base}/zig-x86_64-linux-${ZIG_VERSION}.tar.xz" \
+        && echo "${ZIG_SHA256}  /tmp/zig.tar.xz" | sha256sum -c - && break; \
+      echo "zig: ${base} failed or has other bytes" >&2; rm -f /tmp/zig.tar.xz; \
+    done \
+ && test -s /tmp/zig.tar.xz \
  && echo "${ZIG_SHA256}  /tmp/zig.tar.xz" | sha256sum -c - \
  && mkdir -p /opt/zig-${ZIG_VERSION} \
  && tar -xJf /tmp/zig.tar.xz -C /opt/zig-${ZIG_VERSION} --strip-components=1 \

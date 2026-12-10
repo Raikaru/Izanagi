@@ -171,13 +171,33 @@ static int decimal(const char *text, uint32_t *out)
     return 1;
 }
 
+/* A declaration that cannot be applied (a knob out of range, a missing source, an invalid block) drops only that effect:
+ * refuse() records the reason in soft_message, prepare() logs it and goes on with the rest of the package. Only a
+ * failure that is not the declaration's fault (memory, the package's own capability claim) refuses the whole package
+ * (refuse_hard). */
+static char soft_message[640];
+static int hard_refusal;
+
+static void refusal_text(char message[640], const char *key, const char *file, const char *why)
+{
+    if (file)
+        snprintf(message, 640, "resource-effect %.95s (%.160s): %.360s", key ? key : "?", file, why);
+    else
+        snprintf(message, 640, "resource-effect %.95s: %.360s", key ? key : "?", why);
+}
+
 static int refuse(const P4PackageProvider *provider, const char *key, const char *file, const char *why)
 {
+    (void)provider;
+    refusal_text(soft_message, key, file, why);
+    return -1;
+}
+
+static int refuse_hard(const P4PackageProvider *provider, const char *key, const char *file, const char *why)
+{
     char message[640];
-    if (file)
-        snprintf(message, sizeof message, "resource-effect %.95s (%.160s): %.360s", key ? key : "?", file, why);
-    else
-        snprintf(message, sizeof message, "resource-effect %.95s: %.360s", key ? key : "?", why);
+    refusal_text(message, key, file, why);
+    hard_refusal = 1;
     p4_package_provider_refuse(provider, message);
     return -1;
 }
@@ -480,7 +500,7 @@ static int prepare_effect(const P4PackageProvider *provider, const P4PackageFiel
         input.epl = malloc(length);
         if (!input.epl) {
             free(data);
-            return refuse(provider, key, source, "resource metadata budget exhausted");
+            return refuse_hard(provider, key, source, "resource metadata budget exhausted");
         }
         memcpy(input.epl, payload, length);
         input.length = length;
@@ -517,7 +537,7 @@ static int prepare_effect(const P4PackageProvider *provider, const P4PackageFiel
     input.last = (uint16_t)helper_last;
     if (p4_package_provider_claim(provider, P4_PACKAGE_CLAIM_COSMETIC)) {
         input_release(&input);
-        return refuse(provider, key, file, "cannot claim the selected cosmetic source");
+        return refuse_hard(provider, key, file, "cannot claim the selected cosmetic source");
     }
     char helper_text[24];
     if (helper_last == helper_number) snprintf(helper_text, sizeof helper_text, "%u", (unsigned)helper_number);
@@ -540,7 +560,7 @@ static int prepare_effect(const P4PackageProvider *provider, const P4PackageFiel
         EffectInput *grown = realloc(prepared, next * sizeof *grown);
         if (!grown) {
             input_release(&input);
-            return refuse(provider, key, file, "resource metadata budget exhausted");
+            return refuse_hard(provider, key, file, "resource metadata budget exhausted");
         }
         prepared = grown;
         prepared_capacity = next;
@@ -565,8 +585,14 @@ static int prepare(void *unused)
             if (!strcmp(fields[first].section, "resource-effect")) {
                 char reason[192];
                 const int gate = p4_mod_setting_section_gate(provider, fields + first, last - first, reason, sizeof reason);
-                if (gate < 0) return refuse(provider, fields[first].argument, NULL, reason);
-                if (gate && prepare_effect(provider, fields + first, last - first)) return -1;
+                if (gate < 0) return refuse_hard(provider, fields[first].argument, NULL, reason);
+                if (gate && prepare_effect(provider, fields + first, last - first)) {
+                    if (hard_refusal) return -1;
+                    /* Logged and listed on the mod's MODS menu page (p4_package_warning). */
+                    char warning[320];
+                    snprintf(warning, sizeof warning, "%.250s: skipped, the rest of the mod loads", soft_message);
+                    p4_package_provider_warn(provider, warning);
+                }
             }
             first = last;
         }
@@ -582,9 +608,9 @@ static int finalize_prepare(void *unused)
         for (size_t p = 0; p < input->plan_count; ++p) {
             P4PackageFile *check = NULL;
             if (p4_package_file_plan_open(input->plans[p], &check))
-                return refuse(input->provider, input->key, input->file, "selected source changed before publication");
+                return refuse_hard(input->provider, input->key, input->file, "selected source changed before publication");
             if (p4_package_file_close(check))
-                return refuse(input->provider, input->key, input->file, "selected source failed final identity check");
+                return refuse_hard(input->provider, input->key, input->file, "selected source failed final identity check");
         }
     }
     return 0;

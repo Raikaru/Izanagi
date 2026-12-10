@@ -10,12 +10,17 @@
 # fails, so pick an unused directory (a version-named one keeps older installs usable). The archive is unpacked beside <dir> and
 # renamed into place only once it is complete and reports the pinned version, so an interrupted run leaves no <dir> behind.
 # The archive is cached in $P4PC_DL_CACHE when set (ziglang.org/builds drops old nightlies: a cached archive outlives that; it is
-# checked against the pinned SHA-256 on every use). A checksum mismatch or an unknown host fails; nothing falls back.
+# checked against the pinned SHA-256 on every use). Sources, in order (ci/zig/sources.txt, cmake/zig/pin.cmake): our own release asset
+# (P4_ZIG_URL_OWN), the community mirrors (P4_ZIG_URL_MIRRORS, P4_ZIG_URL_MORE_MIRRORS), ziglang.org (P4_ZIG_URL_BASE); a source that fails or whose bytes differ from the pinned SHA-256 is
+# skipped for the next one, and the run fails only when none is left. Environment: P4_ZIG_URL_BASES (the whole list, space separated),
+# P4PC_ZIG_CURL_RETRY / P4PC_ZIG_CURL_RETRY_DELAY (per source, default 3 / 5 s), P4PC_ZIG_CURL_PROTO (default =https). An unknown host fails.
 # Needs: curl, tar and xz (unzip on Windows), and sha256sum or shasum.
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 pin="$root/cmake/zig/pin.cmake"
+sources="$root/ci/zig/sources.txt"
 value() { sed -n "s/^set($1 *\"\\([^\"]*\\)\")\$/\\1/p" "$pin"; }
+source_value() { sed -n "s/^set($1 *\"\\([^\"]*\\)\")\$/\\1/p" "$sources" 2>/dev/null || :; }
 version=$(value P4_ZIG_VERSION)
 [ -n "$version" ] || { echo "fetch_zig: no P4_ZIG_VERSION in $pin" >&2; exit 1; }
 url_base=$(value P4_ZIG_URL_BASE)
@@ -79,32 +84,43 @@ else
   dl=$tmp_dl
 fi
 archive="$dl/$name.$ext"
+sha_of() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | cut -d' ' -f1
+  else
+    shasum -a 256 "$1" | cut -d' ' -f1
+  fi
+}
+# a cached archive is used only when it matches the pin; a damaged one is dropped and fetched again
+if [ -f "$archive" ] && [ "$(sha_of "$archive")" != "$sha" ]; then
+  echo "fetch_zig: cached $archive does not match the pinned SHA-256; fetching it again" >&2
+  rm -f "$archive"
+fi
 if [ ! -f "$archive" ]; then
-  # the official URL first, then each mirror of cmake/zig/pin.cmake (P4_ZIG_URL_MIRRORS); the SHA-256 check below decides, so a mirror is not trusted
-  mirrors=$(value P4_ZIG_URL_MIRRORS)
+  # Our own release asset first (P4_ZIG_URL_OWN), then each community mirror (P4_ZIG_URL_MIRRORS), ziglang.org last (it deleted this
+  # nightly); P4_ZIG_URL_BASES (space separated) replaces that whole list. A source that fails or serves bytes with another SHA-256
+  # is skipped for the next: the pin decides, so no source is trusted.
+  bases=${P4_ZIG_URL_BASES:-"$(source_value P4_ZIG_URL_OWN) $(value P4_ZIG_URL_MIRRORS) $(source_value P4_ZIG_URL_MORE_MIRRORS) $url_base"}
+  retry=${P4PC_ZIG_CURL_RETRY:-3}
   fetched=0
-  for base in "$url_base" $mirrors; do
+  for base in $bases; do
     try=$base/$name.$ext
-    if curl -fsSL --proto '=https' --retry 6 --retry-all-errors --retry-delay 10 -o "$archive.part" "$try"; then
-      fetched=1
-      url=$try
-      break
+    if curl -fsSL --proto "${P4PC_ZIG_CURL_PROTO:-=https}" --retry "$retry" --retry-all-errors --retry-delay "${P4PC_ZIG_CURL_RETRY_DELAY:-5}" -o "$archive.part" "$try"; then
+      got=$(sha_of "$archive.part")
+      if [ "$got" = "$sha" ]; then
+        fetched=1
+        url=$try
+        break
+      fi
+      echo "fetch_zig: $try has SHA-256 $got, pinned $sha" >&2
+    else
+      echo "fetch_zig: $try failed" >&2
     fi
     rm -f "$archive.part"
-    echo "fetch_zig: $try failed" >&2
   done
-  [ "$fetched" = 1 ] || { echo "fetch_zig: no source has $name.$ext" >&2; exit 1; }
+  [ "$fetched" = 1 ] || { echo "fetch_zig: no source has $name.$ext with the pinned SHA-256" >&2; exit 1; }
   mv "$archive.part" "$archive"
-fi
-if command -v sha256sum >/dev/null 2>&1; then
-  got=$(sha256sum "$archive" | cut -d' ' -f1)
-else
-  got=$(shasum -a 256 "$archive" | cut -d' ' -f1)
-fi
-if [ "$got" != "$sha" ]; then
-  rm -f "$archive"
-  echo "fetch_zig: $url has SHA-256 $got, pinned $sha" >&2
-  exit 1
+  echo "fetch_zig: $url"
 fi
 
 stage=$(mktemp -d "$parent/.fetch_zig.XXXXXX")

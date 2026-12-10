@@ -17,7 +17,13 @@ typedef struct P4RaGateInput {
     int has_user;       /* a user name is configured */
     int has_token;      /* a token is stored */
     int has_disc;       /* the player's disc image path is known */
+    int hard_mode;      /* the bundled Hard mode mod is among the staged mods (named in the reason) */
 } P4RaGateInput;
+
+/* The mod policy (docs/platform/retroachievements.md, "Mods and packs"): a staged mod or pack counts as `mods_staged`/`packs_staged` unless its capability claims
+ * (p4_package_provider_claims, packages.h P4_PACKAGE_CLAIM_*) say it can only change how the game looks: a cosmetic claim and none of files, script, semantic, tables or
+ * native. 1 when `claims` is cosmetic only. Everything that touches game rules, data, files or code is not. */
+int p4ra_gate_claims_cosmetic_only(unsigned claims);
 
 /* NULL when RetroAchievements may start; otherwise the reason, a short sentence for the log and the notice. An unset `enabled` returns "" (silently off). */
 const char *p4ra_gate_reason(const P4RaGateInput *input);

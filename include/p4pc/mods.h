@@ -23,6 +23,12 @@ int p4_mods_set_refusal_handler(P4ModRefusalFn callback, void *user);
 size_t p4_mods_count(void);
 const P4PackageInfo *p4_mods_info(size_t index);
 int p4_mods_installations_scan(const char *root, P4PackageInstallationVisitor visitor, void *user);
+/* The configured mods plus the bundled mods they require that are not listed (mods_config.c): returns `enabled`, or `out`
+ * with the additions (also saved as mods.enabled, with the settings the requirements name written to the library's
+ * settings file). p4_mods_auto_notices_record then leaves the "enabled automatically" notice on each added mod's page. */
+const char *p4_mods_auto_enable_required(const char *root, const char *bundled_root, const char *enabled,
+                                         char *out, size_t capacity);
+void p4_mods_auto_notices_record(void);
 int p4_mods_installations_scan_bundled(const char *root, const char *bundled_root,
                                        P4PackageInstallationVisitor visitor, void *user);
 /* One mod folder against startup's own rules (p4_package_check_directory), for installers; changes nothing. */

@@ -33,6 +33,9 @@ struct P4RaCore {
     unsigned unmapped_seen_count;
     P4RaLoginDone login_done;
     void *login_done_user;
+    int login_by_token;       /* the sign-in in flight (or the last one) used the stored token */
+    int not_found_told;       /* GAME_NOT_FOUND is raised once per client */
+    int disconnected;
 };
 
 static P4RaCore *core_of(const rc_client_t *client)
@@ -55,11 +58,27 @@ static void say(P4RaCore *core, const char *format, ...)
     core->config.on_log(core->config.user, text);
 }
 
-static void notice(P4RaCore *core, P4RaNoticeKind kind, const char *title, const char *text, unsigned points)
+static void notice(P4RaCore *core, P4RaNoticeKind kind, unsigned id, const char *title, const char *text, unsigned points, const char *image_url)
 {
-    if (core->config.on_notice != NULL) {
-        core->config.on_notice(core->config.user, kind, title != NULL ? title : "", text != NULL ? text : "", points);
+    P4RaNotice n;
+
+    if (core->config.on_notice == NULL) {
+        return;
     }
+    n.kind = kind;
+    n.id = id;
+    n.title = title != NULL ? title : "";
+    n.text = text != NULL ? text : "";
+    n.image_url = image_url != NULL ? image_url : "";
+    n.points = points;
+    core->config.on_notice(core->config.user, &n);
+}
+
+static rc_clock_t clock_ms(const rc_client_t *client)
+{
+    P4RaCore *core = core_of(client);
+
+    return (rc_clock_t)core->config.now_ms(core->config.user);
 }
 
 /* ---- the memory view -------------------------------------------------------------------------------------------------------------------- */
@@ -182,38 +201,57 @@ static void event_handler(const rc_client_event_t *event, rc_client_t *client)
 {
     P4RaCore *core = core_of(client);
     char text[64];
+    char url[128];
 
     switch (event->type) {
     case RC_CLIENT_EVENT_ACHIEVEMENT_TRIGGERED:
         core->stats.unlocks++;
         core->stats.achievements_unlocked++;
+        core->stats.points_unlocked += event->achievement->points;
         say(core, "p4ra: achievement %u unlocked", (unsigned)event->achievement->id);
-        notice(core, P4RA_NOTICE_UNLOCK, event->achievement->title, event->achievement->description, event->achievement->points);
+        url[0] = '\0';
+        (void)rc_client_achievement_get_image_url(event->achievement, RC_CLIENT_ACHIEVEMENT_STATE_UNLOCKED, url, sizeof url);
+        notice(core, P4RA_NOTICE_UNLOCK, event->achievement->id, event->achievement->title, event->achievement->description, event->achievement->points, url);
         break;
     case RC_CLIENT_EVENT_GAME_COMPLETED:
-        notice(core, P4RA_NOTICE_MASTERY, rc_client_get_game_info(client) != NULL ? rc_client_get_game_info(client)->title : "", "All achievements earned", 0);
+        notice(core, P4RA_NOTICE_COMPLETED, 0, rc_client_get_game_info(client) != NULL ? rc_client_get_game_info(client)->title : "", "All achievements earned", 0, "");
         break;
     case RC_CLIENT_EVENT_SUBSET_COMPLETED:
-        notice(core, P4RA_NOTICE_MASTERY, event->subset != NULL ? event->subset->title : "", "All achievements of the subset earned", 0);
+        notice(core, P4RA_NOTICE_COMPLETED, 0, event->subset != NULL ? event->subset->title : "", "All achievements of the subset earned", 0, "");
         break;
     case RC_CLIENT_EVENT_ACHIEVEMENT_PROGRESS_INDICATOR_SHOW:
     case RC_CLIENT_EVENT_ACHIEVEMENT_PROGRESS_INDICATOR_UPDATE:
         snprintf(text, sizeof text, "%s", event->achievement->measured_progress);
-        notice(core, P4RA_NOTICE_PROGRESS, event->achievement->title, text, 0);
+        notice(core, P4RA_NOTICE_PROGRESS, event->achievement->id, event->achievement->title, text, 0, "");
+        break;
+    case RC_CLIENT_EVENT_ACHIEVEMENT_PROGRESS_INDICATOR_HIDE:
+        notice(core, P4RA_NOTICE_PROGRESS_HIDE, 0, "", "", 0, "");
+        break;
+    case RC_CLIENT_EVENT_ACHIEVEMENT_CHALLENGE_INDICATOR_SHOW:
+        notice(core, P4RA_NOTICE_CHALLENGE_SHOW, event->achievement->id, event->achievement->title, event->achievement->description, 0, "");
+        break;
+    case RC_CLIENT_EVENT_ACHIEVEMENT_CHALLENGE_INDICATOR_HIDE:
+        notice(core, P4RA_NOTICE_CHALLENGE_HIDE, event->achievement->id, event->achievement->title, "", 0, "");
         break;
     case RC_CLIENT_EVENT_SERVER_ERROR:
         say(core, "p4ra: server error (%s): %s", event->server_error->api != NULL ? event->server_error->api : "?",
             event->server_error->error_message != NULL ? event->server_error->error_message : "?");
-        notice(core, P4RA_NOTICE_ERROR, "RetroAchievements server error", event->server_error->error_message, 0);
+        notice(core, P4RA_NOTICE_SERVER_ERROR, 0, "", event->server_error->error_message, 0, "");
         break;
     case RC_CLIENT_EVENT_DISCONNECTED:
-        notice(core, P4RA_NOTICE_INFO, "RetroAchievements offline", "Unlocks are sent when the connection returns", 0);
+        core->disconnected = 1;
+        core->stats.offline_pending = 1;
+        say(core, "p4ra: offline: unlocks are kept and sent when the connection returns");
+        notice(core, P4RA_NOTICE_DISCONNECTED, 0, "", "Offline: unlocks are sent later", 0, "");
         break;
     case RC_CLIENT_EVENT_RECONNECTED:
-        notice(core, P4RA_NOTICE_INFO, "RetroAchievements online", "Pending unlocks were sent", 0);
+        core->disconnected = 0;
+        core->stats.offline_pending = 0;
+        say(core, "p4ra: back online: the waiting unlocks were sent");
+        notice(core, P4RA_NOTICE_RECONNECTED, 0, "", "Back online: unlocks sent", 0, "");
         break;
     default:
-        /* Leaderboards, challenge indicators and hardcore resets: leaderboards exist only in Hardcore, which this port never enables. */
+        /* Leaderboards exist only in Hardcore, which this port never enables; a RESET event can only follow hardcore being switched on. */
         break;
     }
 }
@@ -251,6 +289,9 @@ P4RaCore *p4ra_core_create(const P4RaConfig *config)
     rc_client_set_hardcore_enabled(core->client, 0);
     rc_client_set_event_handler(core->client, event_handler);
     rc_client_enable_logging(core->client, RC_CLIENT_LOG_LEVEL_WARN, log_message);
+    if (config->now_ms != NULL) {
+        rc_client_set_get_time_millisecs_function(core->client, clock_ms);
+    }
     if (config->host != NULL && config->host[0] != '\0') {
         rc_client_set_host(core->client, config->host);
     }
@@ -300,25 +341,34 @@ static void login_result(int result, const char *error_message, rc_client_t *cli
 {
     P4RaCore *core = (P4RaCore *)userdata;
     const rc_client_user_t *user = rc_client_get_user_info(client);
+    const char *why = error_message != NULL ? error_message : rc_error_str(result);
 
     enforce_casual(core);
+    core->stats.signing_in = 0;
+    if (result == RC_ABORTED) {
+        return; /* signed out while the request was in flight */
+    }
     if (result == RC_OK && user != NULL) {
         core->stats.logged_in = 1;
         snprintf(core->stats.user, sizeof core->stats.user, "%s", user->display_name != NULL ? user->display_name : user->username);
-        notice(core, P4RA_NOTICE_LOGIN, core->stats.user, "Logged in to RetroAchievements (Casual mode)", 0);
-        say(core, "p4ra: logged in as %s", core->stats.user);
+        notice(core, P4RA_NOTICE_SIGNED_IN, 0, core->stats.user, "Signed in to RetroAchievements (casual)", 0, "");
+        say(core, "p4ra: signed in as %s", core->stats.user);
     } else {
         core->stats.logged_in = 0;
-        notice(core, P4RA_NOTICE_ERROR, "RetroAchievements login failed", error_message != NULL ? error_message : rc_error_str(result), 0);
-        say(core, "p4ra: login failed: %s", error_message != NULL ? error_message : rc_error_str(result));
+        /* A stored token that RetroAchievements refuses must be replaced by a sign-in; anything else (wrong password, no connection) is a failure to show next to the sign-in boxes. */
+        if (core->login_by_token && (result == RC_EXPIRED_TOKEN || result == RC_INVALID_CREDENTIALS || result == RC_ACCESS_DENIED)) {
+            notice(core, P4RA_NOTICE_SIGN_IN_AGAIN, 0, "", "Sign in again: Config > RETROACHIEVEMENTS", 0, "");
+        } else {
+            notice(core, P4RA_NOTICE_SIGN_IN_FAILED, 0, "", why, 0, "");
+        }
+        say(core, "p4ra: sign-in failed: %s", why);
     }
     if (core->login_done != NULL) {
         P4RaLoginDone done = core->login_done;
         void *done_user = core->login_done_user;
 
         core->login_done = NULL;
-        done(done_user, result == RC_OK && user != NULL, user != NULL ? user->username : "", user != NULL && user->token != NULL ? user->token : "",
-             error_message != NULL ? error_message : rc_error_str(result));
+        done(done_user, result == RC_OK && user != NULL, user != NULL ? user->username : "", user != NULL && user->token != NULL ? user->token : "", why);
     }
 }
 
@@ -327,6 +377,8 @@ int p4ra_core_login_token(P4RaCore *core, const char *user, const char *token)
     if (user == NULL || user[0] == '\0' || token == NULL || token[0] == '\0') {
         return -1;
     }
+    core->login_by_token = 1;
+    core->stats.signing_in = 1;
     rc_client_begin_login_with_token(core->client, user, token, login_result, core);
     return 0;
 }
@@ -338,6 +390,8 @@ int p4ra_core_login_password(P4RaCore *core, const char *user, const char *passw
     }
     core->login_done = done;
     core->login_done_user = user_data;
+    core->login_by_token = 0;
+    core->stats.signing_in = 1;
     rc_client_begin_login_with_password(core->client, user, password, login_result, core);
     return 0;
 }
@@ -346,8 +400,13 @@ void p4ra_core_logout(P4RaCore *core)
 {
     rc_client_logout(core->client);
     core->stats.logged_in = 0;
+    core->stats.signing_in = 0;
+    core->stats.loading = 0;
     core->stats.game_loaded = 0;
+    core->stats.game_id = 0;
+    core->stats.achievements = core->stats.achievements_unlocked = 0;
     core->stats.user[0] = '\0';
+    core->not_found_told = 0;
 }
 
 static void load_result(int result, const char *error_message, rc_client_t *client, void *userdata)
@@ -358,13 +417,21 @@ static void load_result(int result, const char *error_message, rc_client_t *clie
     char text[96];
 
     enforce_casual(core);
+    core->stats.loading = 0;
+    if (result == RC_ABORTED) {
+        return;
+    }
     if (result != RC_OK || game == NULL || game->id == 0) {
         core->stats.game_loaded = 0;
         core->stats.game_id = 0;
         if (result == RC_NO_GAME_LOADED || (result == RC_OK && (game == NULL || game->id == 0))) {
-            notice(core, P4RA_NOTICE_INFO, "RetroAchievements", "This disc has no achievement set", 0);
-        } else {
-            notice(core, P4RA_NOTICE_ERROR, "RetroAchievements could not load the game", error_message != NULL ? error_message : rc_error_str(result), 0);
+            /* No set for this copy: told once, quietly, and the RetroAchievements part stays silent for the session. */
+            if (!core->not_found_told) {
+                core->not_found_told = 1;
+                notice(core, P4RA_NOTICE_GAME_NOT_FOUND, 0, "", "No achievement set for this copy", 0, "");
+            }
+        } else if (result != RC_LOGIN_REQUIRED) {
+            notice(core, P4RA_NOTICE_SERVER_ERROR, 0, "", error_message != NULL ? error_message : rc_error_str(result), 0, "");
         }
         say(core, "p4ra: no set loaded: %s", error_message != NULL ? error_message : rc_error_str(result));
         return;
@@ -375,10 +442,15 @@ static void load_result(int result, const char *error_message, rc_client_t *clie
     core->stats.game_id = game->id;
     core->stats.achievements = summary.num_promoted_achievements;
     core->stats.achievements_unlocked = summary.num_unlocked_achievements;
+    core->stats.points = summary.points_available;
+    core->stats.points_unlocked = summary.points_unlocked;
     snprintf(core->stats.game_title, sizeof core->stats.game_title, "%s", game->title != NULL ? game->title : "");
-    snprintf(text, sizeof text, "%u of %u achievements, %u of %u points", (unsigned)summary.num_unlocked_achievements,
-             (unsigned)summary.num_promoted_achievements, (unsigned)summary.points_unlocked, (unsigned)summary.points_available);
-    notice(core, P4RA_NOTICE_GAME, core->stats.game_title, text, 0);
+    if (summary.num_promoted_achievements == 0) {
+        snprintf(text, sizeof text, "No achievements yet");
+    } else {
+        snprintf(text, sizeof text, "%u of %u achievements unlocked (casual)", (unsigned)summary.num_unlocked_achievements, (unsigned)summary.num_promoted_achievements);
+    }
+    notice(core, P4RA_NOTICE_GAME_READY, 0, core->stats.game_title, text, 0, game->badge_url);
     say(core, "p4ra: game %u loaded: %s (%u achievements)", (unsigned)game->id, core->stats.game_title, core->stats.achievements);
 }
 
@@ -387,6 +459,7 @@ int p4ra_core_load_iso(P4RaCore *core, const char *iso_path)
     if (iso_path == NULL || iso_path[0] == '\0') {
         return -1;
     }
+    core->stats.loading = 1;
     rc_client_begin_identify_and_load_game(core->client, RC_CONSOLE_PLAYSTATION_2, iso_path, NULL, 0, load_result, core);
     return 0;
 }
@@ -396,6 +469,7 @@ int p4ra_core_load_hash(P4RaCore *core, const char *hash)
     if (hash == NULL) {
         return -1;
     }
+    core->stats.loading = 1;
     rc_client_begin_load_game(core->client, hash, load_result, core);
     return 0;
 }
@@ -424,4 +498,93 @@ void p4ra_core_tick(P4RaCore *core, int ticks)
         core->stats.frames++;
         rc_client_do_frame(core->client);
     }
+}
+
+P4RaStatus p4ra_core_status(const P4RaCore *core)
+{
+    if (core->stats.game_loaded) {
+        return P4RA_STATUS_ACTIVE;
+    }
+    if (core->stats.loading) {
+        return P4RA_STATUS_LOADING;
+    }
+    if (core->stats.logged_in) {
+        return core->not_found_told ? P4RA_STATUS_NO_GAME : P4RA_STATUS_SIGNED_IN;
+    }
+    return core->stats.signing_in ? P4RA_STATUS_SIGNING_IN : P4RA_STATUS_SIGNED_OUT;
+}
+
+void p4ra_core_reset(P4RaCore *core)
+{
+    if (rc_client_is_game_loaded(core->client)) {
+        rc_client_reset(core->client);
+        core->stats.resets++;
+    }
+}
+
+void p4ra_core_idle(P4RaCore *core)
+{
+    if (core->config.transport.poll != NULL) {
+        core->config.transport.poll(core->config.transport.user, core);
+    }
+    deliver_failed(core);
+    core->stats.idles++;
+    rc_client_idle(core->client);
+}
+
+static const char *group_of(const rc_client_achievement_bucket_t *bucket)
+{
+    switch (bucket->bucket_type) {
+    case RC_CLIENT_ACHIEVEMENT_BUCKET_ALMOST_THERE:
+        return "Almost There";
+    case RC_CLIENT_ACHIEVEMENT_BUCKET_UNLOCKED:
+    case RC_CLIENT_ACHIEVEMENT_BUCKET_RECENTLY_UNLOCKED:
+        return "Unlocked";
+    case RC_CLIENT_ACHIEVEMENT_BUCKET_UNSUPPORTED:
+        return "Unsupported";
+    default:
+        return "Locked"; /* locked, an active challenge, not yet synced */
+    }
+}
+
+int p4ra_core_list(P4RaCore *core, P4RaListFn fn, void *user)
+{
+    static const char *const order[] = {"Almost There", "Locked", "Unlocked", "Unsupported"};
+    rc_client_achievement_list_t *list;
+    unsigned pass, count = 0;
+    uint32_t b, i;
+
+    if (!rc_client_is_game_loaded(core->client)) {
+        return 0;
+    }
+    list = rc_client_create_achievement_list(core->client, RC_CLIENT_ACHIEVEMENT_CATEGORY_PROMOTED, RC_CLIENT_ACHIEVEMENT_LIST_GROUPING_PROGRESS);
+    if (list == NULL) {
+        return 0;
+    }
+    for (pass = 0; pass < sizeof order / sizeof order[0]; pass++) {
+        for (b = 0; b < list->num_buckets; b++) {
+            const rc_client_achievement_bucket_t *bucket = &list->buckets[b];
+            const char *group = group_of(bucket);
+
+            if (strcmp(group, order[pass]) != 0) {
+                continue;
+            }
+            for (i = 0; i < bucket->num_achievements; i++) {
+                const rc_client_achievement_t *a = bucket->achievements[i];
+                P4RaAchievement out;
+
+                out.group = group;
+                out.id = a->id;
+                out.title = a->title != NULL ? a->title : "";
+                out.description = a->description != NULL ? a->description : "";
+                out.points = a->points;
+                out.unlocked = a->unlocked != 0;
+                out.progress = a->measured_progress;
+                fn(&out, user);
+                count++;
+            }
+        }
+    }
+    rc_client_destroy_achievement_list(list);
+    return (int)count;
 }

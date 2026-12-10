@@ -2136,8 +2136,11 @@ ailment: an ailment held per battle unit outside `DatUnit.bad`, so retail's
 ailment bits are never widened. `table-source.status@2` adds `status-rider`
 rows, the `transfer` attribute and the `P4_SIDE_BREAK_ON_HIT` flag;
 `table-source.status@3` adds the `enemy-scale` attribute. Hard mode's
-Freeze and Shock are the first users (leaves 24 and 25 are reserved for
-`p4pc.hardmode`; their affinity-only rows use separate `[element-header]` art).
+Freeze and Shock are the first users; leaves 24 and 25 are owned by the bundled
+library mod `p4pc.ailments` (hard mode and the weapon mods `[require]` it, and a
+rider must have the same owner as its leaf, so the Ice and Elec skill riders
+are the library's too, behind its `riders` setting; its affinity-only rows use
+separate `[element-header]` art). Leaf 26, Burn, stays hard mode's.
 Revision `table-source.status@4` adds end-of-turn ticks (flag 16) and the
 enemy-to-party rider refusal (flag 32). A tick is 10% of max HP, floored,
 nonlethal, and expires after two ticks; the hard-mode boss entity set uses
@@ -2145,10 +2148,10 @@ nonlethal, and expires after two ticks; the hard-mode boss entity set uses
 the immutable hit snapshot.
 
 ```xml
-<element id="24" flags="4" family="24" order="24" key="p4pc.hardmode:freeze"
+<element id="24" flags="4" family="24" order="24" key="p4pc.ailments:freeze"
     display-name="Freeze" short-name="Frz"/>
 <status-ailment element="24" flags="7" cure-mask="0x16" default-from="2"
-    crit-bonus="100" key="p4pc.hardmode:freeze-ailment"/>
+    crit-bonus="100" key="p4pc.ailments:freeze-ailment"/>
 ```
 
 - `element` is a leaf above the retail 0..18 that the row's owner declares with
@@ -2234,7 +2237,11 @@ ailment (the Freeze and Shock of hard mode's Ice and Elec skills):
 <status-rider skill="0x1A" element="24" rate="10" key="p4pc.hardmode:freeze-bufu"/>
 ```
 
-`rate` (1..100) is the base chance; one row per (skill, leaf), at most
+`item="N"` in place of `skill` makes a weapon's rider: it rolls (same arithmetic) on a party member's hits of a
+weapon skill (Attack and the skills that take their element from the weapon) while item N is the equipped weapon,
+after the skill's own riders, and ends the hit's rider rolls the same way when one lands.
+
+`rate` (1..100) is the base chance; one row per (skill or item, leaf), at most
 `P4_SIDE_RIDER_LIMIT` (256); the leaf must be a side ailment of the same
 owner. Rows join the catalog identity under `P4_TABLE_SOURCE_SIDE_RIDER`.
 

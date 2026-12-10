@@ -168,11 +168,11 @@ High-bit speaker IDs identify window-owned substitution slots, not
 auxiliary speaker-table indices; their unresolved producer/lifetime uses
 the named T0 refusal instead of dereferencing a guessed string.
 
-Direct item/count and category-help wrappers have no admitted native bank/
-selector binding yet. They refuse Q0 before authored PS2 descriptions or
-legacy flag-indexed/six-category selection, rather than guessing a bank
-from Golden flags. `UINT32_MAX` in that diagnostic denotes an unbound
-message, not an item ID relabelled as a BMD record.
+Direct item/count and category-help wrappers (`fclMesWindowDrawItemEntry`,
+`fclMesWindowDrawItemCategory`) select Golden's own help banks as the PS2 does
+(the row's kind and bank offset) and the window manager admits each record;
+a record the bank does not hold and the Golden-only item kinds 6..9 are no
+draw (see the stage-A deviations list). They no longer refuse Q0.
 
 The required core capability `expanded entity names and descriptions`
 remains unregistered while these runtime bindings are OPEN. This is the

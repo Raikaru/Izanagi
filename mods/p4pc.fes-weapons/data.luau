@@ -4,11 +4,13 @@
 -- attacks" effect multiplies that element's damage by 1.25 like a Boost skill, at the price of a lower hit rate. P4 keeps
 -- the same two fields on its weapon rows (capability data.weapon_element) and who can equip a row in its category mask
 -- (capability data.item_users). Setting (restart): weapon-effects (see mod.ini).
---   YU_ALL_ENABLED (below, no setting, off): Yu could equip the swords, fans, shields, claws and revolvers of the whole
---           party. Not boots (a Chie boots item is a whole Chie body model, which Yu would hold upside down) and not
+--   YU_ALL_ENABLED (below, no setting, on): Yu equips the fans, shields and revolvers of the whole party besides his
+--           swords. Not boots (a Chie boots item is a whole Chie body model, which Yu would hold upside down), not
 --           kunai (Yosuke's kunai only exist as left/right pairs; Yu's hand has no model for them and the screen goes
---           black). It stays off, unreachable to players, until Yu borrows the class owners' attack animations (with
---           his own he swings every class like a sword); the animation work flips this constant.
+--           black) and not claws yet. With his own animations he would swing every class like a sword, so each class
+--           he may take comes with a borrowed animation kit ([resource-animation] sections in mod.ini: he moves and
+--           hits like the class owner while he holds one of its weapons; docs/modding/animations.md). The claws
+--           stay Teddie's until the claws kit (Golden's animations) is declared.
 --   FES elemental weapons, always on with the mod: the strongest weapon of its class without a property of its own
 --   (so the Boost replaces nothing) below the final tier, by FES's class pairing:
 --     Fire     El Caliente   sword     (Laevateinn, the FES flame)
@@ -17,7 +19,7 @@
 --     Wind     Pieta         fan       (Gae Bolg's reach)
 -- Attack power, price and names stay as in the retail game; the hit rate falls to FES's 85%.
 local FES_HIT = 85
-local YU_ALL_ENABLED = false
+local YU_ALL_ENABLED = true
 
 local ELEMENTAL: { { id: number, expected: number, element: string } } = {
     { id = 28, expected = 302, element = "fire" },       -- El Caliente
@@ -26,12 +28,12 @@ local ELEMENTAL: { { id: number, expected: number, element: string } } = {
     { id = 101, expected = 300, element = "wind" },      -- Pieta
 }
 
--- Item ids of the weapon classes Yu may take (the rows a player can ever hold have attack above 1).
+-- Item ids of the weapon classes Yu may take (the rows a player can ever hold have attack above 1). Each range has its
+-- animation kit in mod.ini (the same ids).
 local YU_CLASSES: { { first: number, last: number } } = {
     { first = 77, last = 111 },   -- Yukiko's fans
     { first = 150, last = 182 },  -- Kanji's shields
     { first = 183, last = 216 },  -- Naoto's revolvers
-    { first = 217, last = 255 },  -- Teddie's claws
 }
 
 p4.data.edit(function(d: P4DataEdit)

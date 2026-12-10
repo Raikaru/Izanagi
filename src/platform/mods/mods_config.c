@@ -5,6 +5,7 @@
 #include "../config/p4cfg.h"
 #include "p4pc/hostpath.h"
 #include "p4pc/os.h"
+#include "p4pc/packages.h"
 #include <SDL3/SDL.h>
 #include <errno.h>
 #include <stdio.h>
@@ -90,6 +91,141 @@ int p4_mods_configured_installations_scan(P4PackageInstallationVisitor visitor, 
     }
     return p4_mods_installations_scan_bundled(root, p4_mods_bundled_root(bundled), visitor, user);
 }
+/* A mod that [require]s a mod shipped with the game must keep working after an update that adds the requirement (hard mode
+ * began to require the bundled Freeze and Shock library; a player's p4pc.ini lists only hard mode). Before staging, every
+ * enabled mod's requirement that is not enabled but is a valid bundled mod of a satisfying version is enabled too, with
+ * the settings the requirement names written the way the MODS hub writes them, and the new list is saved to p4pc.ini
+ * (best effort: this run uses it either way). Anything else (not installed, too old, a player copy) is left to admission,
+ * which refuses the dependent with its reason. Each automatic enable leaves a notice on the library's MODS page. */
+#define AUTO_MAX 64
+typedef struct AutoInstall {
+    char id[64], name[64], version[32];
+    int bundled;
+    P4PackageRequirement *requires;
+    size_t requireCount;
+    P4ModSettingDecl *decls;
+    size_t declCount;
+} AutoInstall;
+typedef struct AutoScan { AutoInstall items[AUTO_MAX]; size_t count; } AutoScan;
+static AutoScan *autoScan;
+static struct { char id[64], dependent[64]; } autoNotices[AUTO_MAX];
+static size_t autoNoticeCount;
+static int auto_collect(const P4PackageInstallation *source, void *user)
+{
+    AutoScan *scan = user;
+    if (!source->info || scan->count == AUTO_MAX) return 0;
+    AutoInstall *item = &scan->items[scan->count];
+    memset(item, 0, sizeof *item);
+    snprintf(item->id, sizeof item->id, "%s", source->info->id);
+    snprintf(item->name, sizeof item->name, "%s", source->info->name[0] ? source->info->name : source->info->id);
+    snprintf(item->version, sizeof item->version, "%s", source->info->version);
+    item->bundled = source->bundled;
+    char reason[256];
+    P4PackageRequirement *requires = malloc(P4_PACKAGE_REQUIRES_MAX * sizeof *requires);
+    if (!requires) return 0;
+    if (p4_package_requirements(source->info, source->fields, source->field_count, requires, &item->requireCount,
+                                reason, sizeof reason)) item->requireCount = 0;
+    if (item->requireCount) item->requires = requires;
+    else free(requires);
+    if (p4_mod_setting_declarations(source->fields, source->field_count, &item->decls, &item->declCount,
+                                    reason, sizeof reason)) { item->decls = NULL; item->declCount = 0; }
+    ++scan->count;
+    return 0;
+}
+static const AutoInstall *auto_find(const AutoScan *scan, const char *id)
+{
+    for (size_t i = 0; i < scan->count; ++i)
+        if (!strcmp(scan->items[i].id, id)) return &scan->items[i];
+    return NULL;
+}
+static int auto_listed(char ids[][64], size_t count, const char *id)
+{
+    for (size_t i = 0; i < count; ++i)
+        if (!strcmp(ids[i], id)) return 1;
+    return 0;
+}
+static void auto_free(AutoScan *scan)
+{
+    for (size_t i = 0; i < scan->count; ++i) {
+        free(scan->items[i].requires);
+        free(scan->items[i].decls);
+    }
+    free(scan);
+}
+/* Returns `enabled`, or `out` holding the extended list (the extended list is also saved as mods.enabled). */
+const char *p4_mods_auto_enable_required(const char *root, const char *bundled_root, const char *enabled,
+                                        char *out, size_t capacity)
+{
+    static char ids[AUTO_MAX][64];
+    size_t count = 0;
+    autoNoticeCount = 0;
+    for (const char *p = enabled; *p;) {
+        while (*p == ' ' || *p == '\t') ++p;
+        const char *end = strchr(p, ',');
+        if (!end) end = p + strlen(p);
+        const char *trim = end;
+        while (trim > p && (trim[-1] == ' ' || trim[-1] == '\t')) --trim;
+        if (trim == p || (size_t)(trim - p) >= sizeof ids[0] || count == AUTO_MAX) return enabled;
+        memcpy(ids[count], p, (size_t)(trim - p));
+        ids[count][trim - p] = 0;
+        ++count;
+        if (!*end) break;
+        p = end + 1;
+    }
+    AutoScan *scan = calloc(1, sizeof *scan);
+    if (!scan) return enabled;
+    if (p4_mods_installations_scan_bundled(root, bundled_root, auto_collect, scan)) { auto_free(scan); return enabled; }
+    size_t before = count;
+    for (size_t i = 0; i < count; ++i) { /* newly listed libraries are checked for their own requirements too */
+        const AutoInstall *dependent = auto_find(scan, ids[i]);
+        for (size_t r = 0; dependent && r < dependent->requireCount; ++r) {
+            const P4PackageRequirement *need = &dependent->requires[r];
+            if (need->companion || auto_listed(ids, count, need->id)) continue;
+            const AutoInstall *library = auto_find(scan, need->id);
+            if (!library || !library->bundled || count == AUTO_MAX ||
+                p4_package_version_satisfies(library->version, need->major, need->minor) <= 0) continue;
+            for (size_t s = 0; s < need->setting_count; ++s) {
+                const P4ModSettingDecl *decl = p4_mod_setting_find(library->decls, library->declCount, need->settings[s].key);
+                char stored[P4_MOD_SETTING_VALUE_MAX], reason[192];
+                if (!decl) continue;
+                int found = p4_mod_setting_stored(library->id, need->settings[s].key, stored, sizeof stored, reason, sizeof reason);
+                if (found >= 0 && !strcmp(decl->choices[p4_mod_setting_choice(decl, found > 0 ? stored : NULL)],
+                                          need->settings[s].value)) continue;
+                if (p4_mod_setting_store(library->id, need->settings[s].key, need->settings[s].value, reason, sizeof reason))
+                    fprintf(stderr, "p4pc: mods: cannot write %s setting %s for %s: %s\n", library->id,
+                            need->settings[s].key, dependent->name, reason);
+            }
+            snprintf(ids[count], sizeof ids[0], "%s", library->id);
+            ++count;
+            if (autoNoticeCount < AUTO_MAX) {
+                snprintf(autoNotices[autoNoticeCount].id, sizeof autoNotices[0].id, "%s", library->id);
+                snprintf(autoNotices[autoNoticeCount].dependent, sizeof autoNotices[0].dependent, "%s", dependent->name);
+                ++autoNoticeCount;
+            }
+            fprintf(stderr, "p4pc: mods: enabled %s automatically: %s requires it\n", library->id, dependent->id);
+        }
+    }
+    auto_free(scan);
+    if (count == before) return enabled;
+    size_t used = 0;
+    for (size_t i = 0; i < count; ++i) {
+        int n = snprintf(out + used, capacity - used, "%s%s", i ? "," : "", ids[i]);
+        if (n < 0 || (size_t)n >= capacity - used) { autoNoticeCount = 0; return enabled; }
+        used += (size_t)n;
+    }
+    if (p4cfg_set_str("mods.enabled", out))
+        fprintf(stderr, "p4pc: mods: the automatic enable could not be saved to the settings file\n");
+    return out;
+}
+void p4_mods_auto_notices_record(void)
+{
+    for (size_t i = 0; i < autoNoticeCount; ++i) {
+        char text[160];
+        snprintf(text, sizeof text, "Enabled automatically because %s requires it.", autoNotices[i].dependent);
+        p4_package_warning_record(P4_PACKAGE_MOD, autoNotices[i].id, text);
+    }
+    autoNoticeCount = 0;
+}
 int p4_mods_init(void)
 {
     if (p4_mod_witness_validate()) return -1;
@@ -115,7 +251,12 @@ int p4_mods_init(void)
     settings_root();
     char path[1200], bundled[1200];
     const char *root = configured_root(path);
-    if (!root || p4_mods_stage_bundled(root, p4_mods_bundled_root(bundled), enabled)) return -1;
+    if (!root) return -1;
+    char expanded[4096];
+    const char *bundledRoot = p4_mods_bundled_root(bundled);
+    enabled = p4_mods_auto_enable_required(root, bundledRoot, enabled, expanded, sizeof expanded);
+    if (p4_mods_stage_bundled(root, bundledRoot, enabled)) return -1;
+    p4_mods_auto_notices_record();
     const char *order = p4cfg_get("mods.load_order");
     if (order && order[0] && p4_mods_set_load_order(order)) {
         fprintf(stderr, "p4pc: mods: invalid load_order selector\n");

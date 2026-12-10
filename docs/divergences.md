@@ -44,6 +44,7 @@ Defaults differ between a player run and a test or harness run: gates and tests 
 | [DIV-MOD-HARDMODE](#div-mod-hardmode) | Bundled mod: Hard mode | `mod:p4pc.hardmode` | yes | accepted |
 | [DIV-MOD-PHYSSPLIT](#div-mod-physsplit) | Bundled mod: Physical Split | `mod:p4pc.physsplit` | yes | accepted |
 | [DIV-MOD-FES-WEAPONS](#div-mod-fes-weapons) | Bundled mod: FES Weapons | `mod:p4pc.fes-weapons` | yes | accepted |
+| [DIV-MOD-AILMENTS](#div-mod-ailments) | Bundled mod: Freeze and Shock library | `mod:p4pc.ailments` | yes | accepted |
 | [DIV-MOD-PRACTICE](#div-mod-practice) | Bundled mod: Practice tools | `mod:p4pc.practice` | yes | accepted |
 | [DIV-MOD-QOL](#div-mod-qol) | Bundled mod: Quality of life | `mod:p4pc.qol` | no | accepted |
 | [DIV-MOD-QOL-CAMERA-WALL-TURN](#div-mod-qol-camera-wall-turn) | QoL WALL TURN: the field camera at a wall pushes in without turning | `mod:p4pc.qol`, `camera_wall_turn` | no | accepted |
@@ -547,6 +548,20 @@ Defaults differ between a player run and a test or harness run: gates and tests 
 - **Status:** accepted
 - **Code:** [`mods/p4pc.fes-weapons/mod.ini`](../mods/p4pc.fes-weapons/mod.ini)
 - **Docs:** [`docs/modding/models.md`](modding/models.md)
+
+### DIV-MOD-AILMENTS
+
+**Bundled mod: Freeze and Shock library**
+
+- **PS2:** No Freeze or Shock.
+- **Port:** A shared library of two side ailments, Freeze and Shock, that hard mode and the weapon mods use. It changes nothing by itself.
+- **Switch:** `mod:p4pc.ailments`
+- **Default:** off
+- **Game state:** can change
+- **How it shows:** Nothing until a mod that uses the ailments is enabled.
+- **Status:** accepted
+- **Code:** [`mods/p4pc.ailments/mod.ini`](../mods/p4pc.ailments/mod.ini)
+- **Docs:** [`docs/modding/tables.md`](modding/tables.md)
 
 ### DIV-MOD-PRACTICE
 

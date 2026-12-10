@@ -4,7 +4,9 @@
  *
  *   mod_effects_boot <mode> <packages root> <enabled ids> <target key>
  *
- * Prints "publish <rc>", then for a published admission "runtime <rc>", "active <0|1>" and
+ * A declaration that cannot be applied is skipped (publish 0, "effect none", the reason on stderr); only a refusal of the package
+ * itself makes publish nonzero.
+ * Prints "publish <rc>", "warnings <n>" and "warning <i> <text>" lines, then for a published admission "runtime <rc>", "active <0|1>" and
  * "effect <key> <name> <provider> <length> first <n> last <n> flags <n> node0 <colour0 hex> <colour1 hex> tex <n> life <n>
  * node1 tex <n>" or "effect none". */
 #include "p4pc/mod_effects.h"
@@ -39,6 +41,10 @@ int main(int argc, char **argv)
     assert(!p4_package_registry_load(&registry, &client, argv[2], argv[3]));
     int result = p4_package_registry_publish();
     printf("publish %d\n", result);
+    /* Non-fatal findings the MODS menu lists on the package's page. */
+    printf("warnings %u\n", (unsigned)p4_package_warning_count(P4_PACKAGE_MOD, "boot.a"));
+    for (size_t i = 0; p4_package_warning(P4_PACKAGE_MOD, "boot.a", i); ++i)
+        printf("warning %u %s\n", (unsigned)i, p4_package_warning(P4_PACKAGE_MOD, "boot.a", i));
     if (result) {
         assert(!p4_model_effects_active());
         fflush(stdout);

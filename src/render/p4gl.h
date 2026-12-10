@@ -289,6 +289,8 @@ int p4gl_texture_samples_border(void);
 
 /* Camera whose RwCameraBeginUpdate is open, NULL outside one (src/render/p4gl_camera.c). */
 const void *p4gl_camera_current(void);
+/* One 3D primitive (atomic, Im3D or PTank draw) was drawn (src/render/p4gl_camera.c: the widescreen void fill needs a camera update that drew some). */
+void p4gl_world_draw_note(void);
 
 /* Object-to-camera matrix m and column-major clip matrix mvpCol under the camera; NULL ltm is the
  * identity. Returns 0 for a degenerate camera (src/render/p4gl_camera.c). */

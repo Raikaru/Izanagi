@@ -2663,6 +2663,8 @@ int p4gl_fog_state(float *start, float *end, float rgb[3])
 int p4gl_atomic_draw(void *atomic)
 {
     P4GeomView gv;
+
+    p4gl_world_draw_note();
     const void *camera;
     const void *frame;
     P4AtomicCacheEntry *e;

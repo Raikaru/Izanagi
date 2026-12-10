@@ -40,18 +40,60 @@ def crc16(data):
     return crc
 
 
-def hca(cipher=0, loop=False, channels=1, rate=44100, blocks=4):
+def _hca56_table(keycode):
+    """HCA cipher type 56: the byte substitution table of a (non-zero) key and subkey 0, as FFmpeg's hcadec (cipher_init56) and
+    vgmstream build it. The decoder maps every stored byte of a packet through it before the CRC check."""
+    def create(key):
+        mul = ((key & 1) << 3) | 5
+        add = (key & 0xE) | 1
+        key >>= 4
+        out = []
+        for _ in range(16):
+            key = (key * mul + add) & 0xF
+            out.append(key)
+        return out
+    keycode -= 1
+    kc = [(keycode >> (8 * r)) & 0xFF for r in range(7)]
+    seed = [kc[1], kc[1] ^ kc[6], kc[2] ^ kc[3], kc[2], kc[2] ^ kc[1], kc[3] ^ kc[4], kc[3], kc[3] ^ kc[2],
+            kc[4] ^ kc[5], kc[4], kc[4] ^ kc[3], kc[5] ^ kc[6], kc[5], kc[5] ^ kc[4], kc[6] ^ kc[1], kc[6]]
+    base_r = create(kc[0])
+    base = []
+    for r in range(16):
+        base_c = create(seed[r])
+        base += [(base_r[r] << 4) | c for c in base_c]
+    table = [0] * 256
+    x = 0; pos = 1
+    for _ in range(256):
+        x = (x + 17) & 0xFF
+        if base[x] not in (0, 0xFF):
+            table[pos] = base[x]; pos += 1
+    table[0xFF] = 0xFF
+    return table
+
+
+def hca(cipher=0, loop=False, channels=1, rate=44100, blocks=4, key=0x123456789abcdef0):
+    """A synthetic one-channel silent HCA. cipher=56 makes a real keyed file: the stored packet is the plain one run through the inverse
+    of the key's table (the decoder decrypts, then checks the CRC of the plain packet, as the format says) and the header carries a
+    'dec' chunk: FFmpeg before 7.1.6 skipped two reserved bytes too few after a 'comp' chunk and so never saw the 'ciph' chunk behind it."""
     size = 96
     block_size = 32
     header = bytearray(b'HCA\0' + struct.pack('>HH', 0x200, size))
     header += b'fmt\0' + bytes([channels]) + rate.to_bytes(3, 'big') + struct.pack('>IHH', blocks, 128, 64)
-    header += b'comp' + struct.pack('>H', block_size) + bytes([1, 15, 1, 0, 1, 1, 0, 0, 0, 0])
+    if cipher == 56:
+        header += b'dec\0' + struct.pack('>H', block_size) + bytes([1, 15, 0, 0, channels << 4, 0])
+    else:
+        header += b'comp' + struct.pack('>H', block_size) + bytes([1, 15, 1, 0, 1, 1, 0, 0, 0, 0])
     if loop: header += b'loop' + struct.pack('>IIHH', 1, blocks - 2, 0, 0)
     header += b'ciph' + struct.pack('>H', cipher) + b'pad\0'
     header = header.ljust(size - 2, b'\0')
     header += struct.pack('>H', crc16(header))
     block = b'\xff\xff' + bytes(block_size - 4)
     block += struct.pack('>H', crc16(block))
+    if cipher == 56:
+        table = _hca56_table(key)
+        inverse = [0] * 256
+        for plain, stored in enumerate(table): inverse[stored] = plain
+        block = bytes(inverse[b] for b in block)
     return bytes(header) + block * blocks
 
 

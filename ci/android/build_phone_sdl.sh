@@ -6,11 +6,11 @@ base=${1:?existing Android deps prefix required}
 cache=${2:?phone cache required}
 patch_file=${3:?SDL patch required}
 ndk=${ANDROID_NDK_HOME:?ANDROID_NDK_HOME is required}
-tarball=${P4PC_DL_CACHE:?P4PC_DL_CACHE is required}/SDL3-3.2.10.tar.gz
+tarball=${P4PC_DL_CACHE:?P4PC_DL_CACHE is required}/SDL3-3.4.22.tar.gz
 [ -f "$base/arm64-v8a/lib/libSDL3.so" ] && [ -f "$tarball" ] || {
   echo 'phone SDL: build the normal arm64 Android dependencies first' >&2; exit 1;
 }
-printf '%s  %s\n' f87be7b4dec66db4098e9c167b2aa34e2ca10aeb5443bdde95ae03185ed513e0 "$tarball" | sha256sum -c - >/dev/null
+printf '%s  %s\n' 60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427 "$tarball" | sha256sum -c - >/dev/null
 # Inputs name an immutable cache entry; the normal app dependencies are never modified.
 key=$({ cat "$patch_file" "$ndk/source.properties" "$0"; sha256sum "$tarball"; \
   (cd "$base/arm64-v8a" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum; \

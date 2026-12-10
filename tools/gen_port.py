@@ -2331,6 +2331,80 @@ def apply_mirror_fixes(mirror):
     return applied
 
 
+# The btlUnit* centre/point getters write an RwV3d (three floats, 12 bytes) through their out-pointer. A decomp caller that gives them a two-float
+# local (btlSelectionDrawTargetFrame's `f32 sphereCenter[2]`) is a stack overflow: on the PS2 the third float lands in the frame's padding, in the PC
+# build it overwrote the caller's saved rbx (the Windows build crashed when the target frame was drawn). Table: function -> index of the out parameter.
+VEC3_OUT_WRITERS = {
+    "btlUnitGetAnimBoundsWorldCenter": 1, "btlUnitGetAnimBoundsWorldCenterTowardUnit": 2, "btlUnitGetAttachedSphereCenter": 1,
+    "btlUnitGetGridSphereCenter": 1, "btlUnitGetGridSphereCenterTowardTarget": 2, "btlUnitGetHudAnchor": 1, "btlUnitGetSlotPose": 4,
+    "btlUnitGetSphereCenterTowardTarget": 2, "btlUnitGetSphereWorldCenter": 1, "btlUnitGetStatusMarkerPoint": 1,
+}
+
+
+def _split_call_args(text):
+    args, depth, cur = [], 0, ""
+    for ch in text:
+        if ch in "([":
+            depth += 1
+        elif ch in ")]":
+            depth -= 1
+        if ch == "," and depth == 0:
+            args.append(cur.strip())
+            cur = ""
+        else:
+            cur += ch
+    args.append(cur.strip())
+    return args
+
+
+def vec3_out_overflows(text):
+    """(line, callee, destination, declaration) for each call of a VEC3_OUT_WRITERS function whose out argument is a local array (or struct member array) of
+    fewer than 12 bytes declared in the same function (the text between two lines that start with a closing brace)."""
+    found = []
+    pos = 0
+    for chunk in re.split(r"(?m)^\}[^\n]*$", text):
+        for name, index in VEC3_OUT_WRITERS.items():
+            for m in re.finditer(r"\b" + name + r"\(", chunk):
+                before = chunk[chunk.rfind("\n", 0, m.start()) + 1:m.start()]
+                if before.strip() and re.match(r"\s*(extern\s+)?[A-Za-z_][\w \*]*\s$", before):
+                    continue                                    # a prototype or a definition, not a call
+                depth, j = 1, m.end()
+                while j < len(chunk) and depth:
+                    depth += (chunk[j] == "(") - (chunk[j] == ")")
+                    j += 1
+                args = _split_call_args(chunk[m.end():j - 1])
+                if index >= len(args):
+                    continue
+                dest = re.sub(r"\(\s*(?:u8|f32|float|void|RwV3d)\s*\*\s*\)", "", args[index]).strip().lstrip("&").strip()
+                member = re.fullmatch(r"([\w\.]+)(?:\[0\])?", dest)
+                if not member:
+                    continue
+                leaf = member.group(1).split(".")[-1]
+                line = text.count("\n", 0, pos + m.start()) + 1
+                for d in re.finditer(r"\b(?:f32|float|s32|u32)\s+" + re.escape(leaf) + r"\[(\d+)\]", chunk):
+                    if int(d.group(1)) * 4 < 12:
+                        found.append((line, name, args[index], d.group(0)))
+                for d in re.finditer(r"\bu8\s+" + re.escape(leaf) + r"\[(0x[0-9A-Fa-f]+|\d+)\]", chunk):
+                    if int(d.group(1), 0) < 12:
+                        found.append((line, name, args[index], d.group(0)))
+        pos += len(chunk) + 1
+    return found
+
+
+def check_vec3_out_params(mirror):
+    """Dies if a mirrored unit hands a btlUnit* three-float getter a destination smaller than 12 bytes (see VEC3_OUT_WRITERS)."""
+    errors = []
+    for path in sorted(Path(mirror).rglob("*.c")):
+        text = path.read_text(encoding="utf-8", errors="surrogateescape")
+        if "btlUnitGet" not in text:
+            continue
+        for line, name, dest, decl in vec3_out_overflows(text):
+            errors.append(f"{path.relative_to(mirror).as_posix()}:{line}: {name}({dest}) writes 12 bytes into `{decl}`")
+    if errors:
+        die("three-float out-parameter overflow (widen the local in config/mirror_fixes.txt):\n  " + "\n  ".join(errors))
+    return 0
+
+
 # ---------------------------------------------------------------- soft-double helpers
 # The EE has no double hardware: the retail soft-double helpers (and the double libm cores behind them) take and return the 64-bit double BIT PATTERN
 # (MIPS passes it in a register pair; the port's natives in src/platform/ps2_fpbit.c, overrides/0044b310.c, src/platform/ps2_libc.c and the decomp's own
@@ -3980,6 +4054,7 @@ def generate_mirror(a):
     print(f"gen_port: mirror: lowered {synced} EE sync barriers to compiler barriers in {synced_files} files")
     fixes = contracts.run(apply_mirror_fixes, stage)
     print(f"gen_port: mirror: applied {fixes} mirror fixes (config/mirror_fixes.txt)")
+    check_vec3_out_params(stage)
     aligned_structs, aligned_files = contracts.run(align_matrix_structs, stage)
     print(f"gen_port: mirror: aligned {aligned_structs} matrix-shaped local structs to 16 bytes in {aligned_files} files")
     changed = contracts.run(apply_overrides, ROOT, stage, units)

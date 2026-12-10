@@ -132,6 +132,7 @@ const tests = [_]Test{
     .{ .name = "land_github", .file = "land_github_test.py", .timeout = 300, .group = .private_orchestrator },
     .{ .name = "land_pc_lane", .file = "land_pc_lane_test.py", .timeout = 300, .group = .private_orchestrator },
     .{ .name = "ci_publish_images", .file = "ci_publish_images_test.py", .timeout = 60, .tools = true, .group = .private_orchestrator },
+    .{ .name = "zig_fetch", .file = "zig_fetch_test.py", .timeout = 120, .tools = true, .group = .private_orchestrator },
     .{ .name = "lockstep_native_job", .file = "lockstep_native_job_test.py", .timeout = 90, .tools = true, .group = .private_orchestrator },
     .{ .name = "land_client_wait", .file = "land_client_wait_test.py", .timeout = 300, .tools = true, .fragment = "253-client-wait.cmake" },
     .{ .name = "land_client_wait_api", .file = "land_client_wait_api_test.py", .timeout = 300, .tools = true, .fragment = "253-client-wait.cmake" },

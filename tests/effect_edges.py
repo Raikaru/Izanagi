@@ -201,9 +201,31 @@ def calendar(paths):
     return ok, f"margin_row_pixels={total} over {len(paths)} frames (need >=800; the 4:3-only calendar had 47)"
 
 
+def loading(paths):
+    """The loading screen is black with the spinner turning at its right corner (the corner is anchored to the right edge of the wide picture, RIGHT layout). The widescreen void
+    fill extended the spinner's pixels across the right margin to the edge of the picture (public issue 43): the last 2.5 % of the columns must stay black on every frame, the
+    centre of the picture is black, and the spinner itself (the corner, 88 % to 97.5 % of the width, the lower quarter) is there on most frames."""
+    worst_strip = spinner_frames = 0
+    for path in paths:
+        width, height, channels, pixels = read_png(path)
+        cl = margin(width, height)
+        if cl < 40:
+            return False, f"no side margin ({cl}px): not a widescreen capture"
+
+        def lit(x0, x1, y0, y1, step):
+            return sum(1 for y in range(y0, y1, step) for x in range(x0, x1, step) if max(pixels[(y * width + x) * channels:(y * width + x) * channels + 3]) > 12)
+
+        if lit(cl, width - cl, 0, height, 8):
+            return False, f"{path}: the centre of the picture is not black: not a loading frame"
+        worst_strip = max(worst_strip, lit(int(width * .975), width, 0, height, 1))
+        spinner_frames += lit(int(width * .88), int(width * .975), int(height * .75), height, 1) >= 200
+    ok = worst_strip == 0 and spinner_frames * 2 >= len(paths)
+    return ok, (f"right_strip_pixels={worst_strip} (need 0: the smeared spinner had ~2,600 per frame), frames_with_spinner={spinner_frames} of {len(paths)} (need at least half)")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("surface", choices=("forecast", "card-screen", "tv-tunnel", "battle-frame", "calendar"))
+    parser.add_argument("surface", choices=("forecast", "card-screen", "tv-tunnel", "battle-frame", "calendar", "loading"))
     parser.add_argument("images", nargs="+")
     args = parser.parse_args()
     if args.surface == "forecast":
@@ -214,6 +236,8 @@ def main():
         ok, detail = tunnel(args.images)
     elif args.surface == "battle-frame":
         ok, detail = battle_frame(args.images)
+    elif args.surface == "loading":
+        ok, detail = loading(args.images)
     else:
         ok, detail = calendar(args.images)
     print(f"effect_edges: {args.surface}: {detail}: {'PASS' if ok else 'FAIL'}")

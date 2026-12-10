@@ -334,7 +334,14 @@ static int record(Parser *parser)
         entry.domain = P4_TABLE_SOURCE_SIDE_AILMENT; entry.ids[0] = value.leaf; strcpy(entry.key, value.key);
     } else if (!strcmp(node->name, "status-rider")) {
         P4SideRiderDesc value = {.schema = 1, .revision = target->source_revision};
-        if (!field(node, "skill", &value.skill_id) || !field(node, "element", &value.leaf) ||
+        /* skill= a skill's rider; item= a weapon's rider (rolled on the equipped weapon's Attack hits). */
+        const char *weapon = take(node, "item");
+        if (weapon) {
+            if (take(node, "skill") || !number(weapon, &value.skill_id) || !value.skill_id || value.skill_id >= P4_SIDE_RIDER_ITEM_BASE)
+                return fail(parser, "Invalid status-rider fields");
+            value.skill_id |= P4_SIDE_RIDER_ITEM_BASE;
+        }
+        if ((!weapon && !field(node, "skill", &value.skill_id)) || !field(node, "element", &value.leaf) ||
             !field(node, "rate", &value.rate) || !text(node, "key", value.key, sizeof value.key))
             return fail(parser, "Invalid status-rider fields");
         if (!all_used(node)) return fail(parser, "Unknown status-rider attribute");

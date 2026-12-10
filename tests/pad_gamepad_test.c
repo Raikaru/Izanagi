@@ -7,8 +7,10 @@
 
 #include <SDL3/SDL.h>
 
+#include "../src/platform/config/p4cfg.h"
 #include "../src/platform/pad/pad_sdl.h"
 #include "p4pc/os.h"
+#include "p4pc/settings.h"
 
 static int failures;
 #define CHECK(c)                                                         \
@@ -128,6 +130,35 @@ int main(int argc, char **argv)
     CHECK(snap.buttons == (P4PC_PAD_CIRCLE | P4PC_PAD_SQUARE | P4PC_PAD_TRIANGLE | P4PC_PAD_UP | P4PC_PAD_L1 | P4PC_PAD_START));
     for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; i++) {
         SDL_SetJoystickVirtualButton(a, i, false);
+    }
+
+    /* A fresh profile's file (the first-run template) and an older one that spells the face buttons a/b/x/y bind the same Cross/Circle/Square/Triangle, and a changed
+     * binding is followed: the pad layer reads both spellings whatever SDL's own table knows. The fixed state is restored after. */
+    {
+        static const struct { const char *ini; SDL_GamepadButton cross, circle, square, triangle; } cases[] = {
+            { NULL, SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_BUTTON_WEST, SDL_GAMEPAD_BUTTON_NORTH },
+            { "[input]\npad.cross = a\npad.circle = b\npad.square = x\npad.triangle = y\n", SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_BUTTON_WEST, SDL_GAMEPAD_BUTTON_NORTH },
+            { "[input]\npad.cross = east\npad.circle = South\npad.square = NORTH\npad.triangle = x\n", SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_NORTH, SDL_GAMEPAD_BUTTON_WEST },
+            { "[input]\npad.cross = b\npad.circle = a\npad.square = y\npad.triangle = west\n", SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_NORTH, SDL_GAMEPAD_BUTTON_WEST },
+        };
+        for (size_t c = 0; c < sizeof cases / sizeof cases[0]; c++) {
+            const SDL_GamepadButton pressed[4] = { cases[c].cross, cases[c].circle, cases[c].square, cases[c].triangle };
+            const uint16_t bits[4] = { P4PC_PAD_CROSS, P4PC_PAD_CIRCLE, P4PC_PAD_SQUARE, P4PC_PAD_TRIANGLE };
+            p4cfg_clear();
+            p4cfg_parse_text(cases[c].ini ? cases[c].ini : p4cfg_template());
+            p4pc_pad_reload_bindings();
+            for (int k = 0; k < 4; k++) {
+                SDL_SetJoystickVirtualButton(a, pressed[k], true);
+                readPad(&snap);
+                CHECK(snap.buttons == bits[k] && snap.pressure[k == 0 ? P4PC_PRESS_CROSS : k == 1 ? P4PC_PRESS_CIRCLE : k == 2 ? P4PC_PRESS_SQUARE : P4PC_PRESS_TRIANGLE] == 0xFF);
+                SDL_SetJoystickVirtualButton(a, pressed[k], false);
+            }
+        }
+        p4cfg_clear();
+        p4cfg_parse_text(p4cfg_template());
+        p4pc_pad_reload_bindings();
+        readPad(&snap);
+        CHECK(snap.buttons == 0);
     }
 
     /* Small motion and saturated endpoints under PCSX2 sensitivity; trigger pressure. */

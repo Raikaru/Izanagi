@@ -2,7 +2,7 @@ Third-party software in the Android package
 ==========================================
 No Persona 4 disc data is included. Supply your own USA PS2 disc image.
 
-SDL 3.2.10: https://libsdl.org, zlib licence (licenses/SDL3-zlib.txt).
+SDL 3.4.22: https://libsdl.org, zlib licence (licenses/SDL3-zlib.txt).
 LodePNG 20261006: zlib licence (licenses/LodePNG-zlib.txt).
 bcdec 0.985 (Sergii Kudlai), BC7 decoding: MIT option (licenses/bcdec-MIT.txt).
 cgltf 1.15 (Johannes Kuhlmann): MIT licence (licenses/cgltf-MIT.txt).

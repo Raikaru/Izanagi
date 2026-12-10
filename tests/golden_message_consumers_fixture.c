@@ -51,11 +51,14 @@ void p4_game_tables_text_queue(uint32_t stream,float x,float y,float depth,uint3
 { assert(stream==88 && x==10 && y==20 && depth==19 && color==123 && style==1 && effect==8 && flags==1 && multiline==1 && queue==0x00793ee0); ++queued; }
 void p4_game_tables_text_draw_pair(uint32_t stream,float x,float y,float depth,uint32_t color,uint32_t style,uint32_t effect,uint32_t flags,uint32_t multiline,int32_t bank,int32_t record)
 { assert(stream==88 && x==10 && y==20 && depth==19 && color==123 && style==1 && effect==8 && flags==1 && multiline==1 && bank==7 && record==3); ++direct_item_pairs; }
-int32_t datItemCount(int16_t id) { (void)id; assert(mode==P4_GAME_MODE_PS2); return 0; }
-uint32_t datEntryGetFlags(int16_t id) { (void)id; assert(mode==P4_GAME_MODE_PS2); return 0; }
-uint32_t datEntryGetKind(int16_t id) { (void)id; assert(mode==P4_GAME_MODE_PS2); return 0; }
+static uint32_t item_flags_value,item_kind_value;
+static int32_t item_count_value;
+int32_t datItemCount(int16_t id) { (void)id; return item_count_value; }
+uint32_t datEntryGetFlags(int16_t id) { (void)id; return item_flags_value; }
+uint32_t datEntryGetKind(int16_t id) { (void)id; return item_kind_value; }
+static unsigned golden_pairs;
 int32_t itfMesWindowDrawPair(float x,float y,float depth,int32_t color,int32_t font,int32_t effect,int32_t flags,int32_t bank,int32_t record,int32_t second_bank,int32_t second_record)
-{ (void)x; (void)y; (void)depth; (void)color; (void)font; (void)effect; (void)flags; (void)bank; (void)record; (void)second_bank; (void)second_record; abort(); }
+{ assert(x==10 && y==20 && depth==19 && color==123 && font==1 && effect==8 && flags==1 && bank==7 && second_bank==7); (void)record; (void)second_record; ++golden_pairs; return 0; }
 /*@@CONSUMERS@@*/
 int main(void)
 {
@@ -87,16 +90,57 @@ int main(void)
     fclMesWindowDrawItemEntry(10,20,19,123,1,8,1,1,(3<<16)|2000);
     fclMesWindowDrawItemCategory(19,2000,10,20,123,1,8);
     assert(direct_item_draws==2 && direct_item_pairs==1 && item_streams==4);
+    /* Golden: the item help consumers no longer refuse an unbound bank; they draw the retail bank/offset selection of Golden's own help banks (handle 7 here),
+     * never the mod-authored description stream, and a record the bank does not hold (or a Golden-only item kind) is no draw. */
     mode=P4_GAME_MODE_GOLDEN;
-    for(int id_index=0;id_index<2;++id_index) {
-        int id=id_index?2000:10;
-        for(int kind=0;kind<9;++kind) {
-            if(!setjmp(escape)) { fclMesWindowDrawItemEntry(10,20,19,123,1,8,1,kind,id); assert(!"unbound item bank admitted"); }
-            assert(strstr(reason,"pending:BMD-Q0-native-window") && strstr(reason,"fclMesWindowDrawItemEntry:bank-unbound"));
+    for(unsigned i=0;i<8;++i) D_0063F2B0[i]=7;
+    { static const s32 selectors[6]={0,1,2,3,5,6}; static const s32 kinds[9]={0,1,2,3,4,5,6,7,0}; memcpy(D_0063F2F0,selectors,sizeof selectors); memcpy(D_0063F310,kinds,sizeof kinds); }
+    {
+        const unsigned streams=item_streams,pairs=direct_item_pairs,direct=direct_item_draws,before_queued=queued;
+        unsigned before;
+        count=608;
+        /* the category detail: Golden's help kinds 0..5 draw record id + 3 (the stub's bank offset); the Golden-only kinds 6..9 and a record past the bank do not */
+        for(expected=10;expected<=2000;expected+=1990)
+            for(item_kind_value=0;item_kind_value<10;++item_kind_value) {
+                before=draws;
+                fclMesWindowDrawItemCategory(19,(int16_t)expected,10,20,123,1,8);
+                const int drawn=item_kind_value<6 && expected+3<count;
+                assert(draws==before+(unsigned)drawn);
+                if(drawn) assert(selected==(int32_t)expected+3);
+            }
+        /* the entry: kind 0 selects the bank by the row's category (6 and above, and an item id of 0x400 and above that reaches no record, are no draw) */
+        expected=10; item_kind_value=0;
+        for(item_flags_value=0;item_flags_value<9;++item_flags_value) {
+            before=draws;
+            fclMesWindowDrawItemEntry(10,20,19,123,1,8,1,0,10);
+            assert(draws==before+(item_flags_value<6));
+            if(item_flags_value<6) assert(selected==13);
         }
-        if(!setjmp(escape)) { fclMesWindowDrawItemCategory(19,(int16_t)id,10,20,123,1,8); assert(!"unbound category bank admitted"); }
-        assert(strstr(reason,"pending:BMD-Q0-native-window") && strstr(reason,"fclMesWindowDrawItemCategory:bank-unbound"));
+        expected=2000; before=draws; item_flags_value=0;
+        fclMesWindowDrawItemEntry(10,20,19,123,1,8,1,0,2000);
+        assert(draws==before);
+        /* kinds 3..8 draw the record itself from their entry table; 9 and above are no draw; the record equal to the count is one past the bank end */
+        for(int kind=3;kind<11;++kind) {
+            before=draws;
+            fclMesWindowDrawItemEntry(10,20,19,123,1,8,1,kind,10);
+            assert(draws==before+(kind<9));
+            if(kind<9) assert(selected==10);
+        }
+        before=draws; fclMesWindowDrawItemEntry(10,20,19,123,1,8,1,3,608); assert(draws==before);
+        /* the item + level pairs (kind 1: the level in the high half; kind 2: the quantity) */
+        expected=10; item_flags_value=0; item_count_value=10;
+        for(int kind=1;kind<3;++kind) {
+            const unsigned before_pairs=golden_pairs;
+            fclMesWindowDrawItemEntry(10,20,19,123,1,8,1,kind,kind==1?(3<<16)|10:10);
+            assert(golden_pairs==before_pairs+1);
+            item_flags_value=6;
+            fclMesWindowDrawItemEntry(10,20,19,123,1,8,1,kind,kind==1?(3<<16)|10:10);
+            assert(golden_pairs==before_pairs+1);
+            item_flags_value=0;
+        }
+        { const unsigned before_pairs=golden_pairs; fclMesWindowDrawItemEntry(10,20,19,123,1,8,1,1,(608<<16)|10); assert(golden_pairs==before_pairs); }
+        /* none of it reaches the mod-authored descriptions or the unbound refusal */
+        assert(item_streams==streams && direct_item_pairs==pairs && direct_item_draws==direct && queued==before_queued);
     }
-    assert(direct_item_draws==2 && direct_item_pairs==1 && item_streams==4 && bank_indices==2 && queued==3);
     puts("golden_message_consumers: passed"); return 0;
 }

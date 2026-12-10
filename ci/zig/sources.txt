@@ -1,0 +1,9 @@
+# Where the archives of the pinned Zig (cmake/zig/pin.cmake: version, SHA-256 of each host) come from. ziglang.org/builds deleted this nightly
+# (HTTP 404 from 2026-12-08), so every fetch site tries, in this order: P4_ZIG_URL_OWN (the byte-identical archives of all five hosts, the release
+# toolchain-zig-0.18.0-dev.935 of Raikaru/Izanagi), the community mirrors of pin.cmake (P4_ZIG_URL_MIRRORS) and P4_ZIG_URL_MORE_MIRRORS below (space
+# separated; same file names; the entries of https://ziglang.org/download/community-mirrors.txt that serve this nightly, x86_64-macos included),
+# then ziglang.org (P4_ZIG_URL_BASE of pin.cmake). Every archive is checked against the SHA-256 of pin.cmake: no source is trusted.
+# Read by ci/zig/fetch_zig.sh. ci/Dockerfile and ci/android/Dockerfile repeat the list as ZIG_URL_BASES and tools/pc_lane.py as ZIG["url"] and
+# ZIG["fallback_urls"]: keep them equal (tests/zig_fetch_test.py checks it).
+set(P4_ZIG_URL_OWN "https://github.com/Raikaru/Izanagi/releases/download/toolchain-zig-0.18.0-dev.935")
+set(P4_ZIG_URL_MORE_MIRRORS "https://zig.tilok.dev https://pkg.alexrp.com/zig https://zig.vortan.dev/zig https://zig.mirror.mschae23.de/zig")

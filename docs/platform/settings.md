@@ -52,7 +52,7 @@ mapping. Other player keys are:
   `0` never connects; it is always off when `RECOMPLAUNCHER=1` (the launcher installs the releases). One request, no identifier, no telemetry: see [diagnostics](diagnostics.md#update-check) and its [privacy note](diagnostics.md#privacy). The
   **SUPPORT** page (player runs only) also saves a crash report and has this setting as a toggle ([crash reports](diagnostics.md#crash-reports)).
 - `[retroachievements] enabled` / `P4PC_RA`, `user`, `token`: RetroAchievements in Casual mode, off by default; `p4pc --ra-login` stores the user and the connect token (never the password). The token is private: the generic
-  getters and the logs show `[redacted]`. It runs only in plain PS2 mode with no mod or pack. See [RetroAchievements](retroachievements.md).
+  getters and the logs show `[redacted]`. It runs only in plain PS2 mode with no gameplay-changing mod or pack. **Config > RETROACHIEVEMENTS** signs in (user name and password typed with the controller), signs out, switches it on and off and lists the achievements. See [RetroAchievements](retroachievements.md).
 - `audio.volume` / `P4PC_VOLUME`: 0..100, default 100, applied to the device stream via
   `p4snd_set_user_volume`. Offline test renders do not observe device volume.
 - `audio.latency` / `P4PC_AUDIO_LATENCY`: `normal` (default), `low` or `safe`; read when the output device opens. `normal` is the ordinary output path with the system's own buffer
@@ -67,7 +67,7 @@ mapping. Other player keys are:
 - `input.deadzone` / `P4PC_STICK_DEADZONE`: 0..50 percent, default 0.
 - `input.axis_scale` / `P4PC_AXIS_SCALE`: stick sensitivity, 0.5..2.0, default 1.33 (PCSX2's `AxisScale`, the full stick range at 75 percent of the physical travel). 1.0 is a DualShock 2's linear range: the game's |48| camera threshold is then crossed at 37.5 percent of the travel (29 percent at 1.33).
 - `input.kb.<button>`: two SDL key-name slots, comma separated, or `none`.
-- `input.pad.<button>`: one SDL gamepad button name, or `none`.
+- `input.pad.<button>`: one SDL gamepad button name (`south/east/west/north`, also read as `a/b/x/y`, for the face buttons; see [input](input.md#player-controls)), or `none`.
 - `input.touch_scroll`: mobile menu swiping, 0/1, default 1.
 
 Input defaults and axis invariants are in [input](input.md#player-controls).

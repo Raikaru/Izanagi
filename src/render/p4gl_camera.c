@@ -60,8 +60,18 @@ static struct {
     void *camera;
     float viewX, recipX;
     int changed;
+    uint32_t worldDraws; /* sWorldDraws at BEGIN */
 } sAspectStack[P4_CAMERA_STACK];
 static unsigned sAspectDepth;
+
+/* The 3D draws (atomics, Im3D and PTank primitives) the renderer has made: the widescreen void fill runs after a camera update only if the update drew some of them (a loading
+ * screen's camera update draws none, and what the fill would find in its margins is the interface of the frame, public issue 43). */
+static uint32_t sWorldDraws;
+
+void p4gl_world_draw_note(void)
+{
+    sWorldDraws++;
+}
 
 void p4gl_aspect_set(float relativeWidth)
 {
@@ -170,6 +180,7 @@ void p4gl_aspect_camera_begin(void *camera)
     }
     sAspectStack[sAspectDepth].camera = camera;
     sAspectStack[sAspectDepth].changed = 0;
+    sAspectStack[sAspectDepth].worldDraws = sWorldDraws;
     memcpy(&frameBuffer, (uint8_t *)camera + P4_CAMERA_FRAMEBUFFER, sizeof frameBuffer);
     memcpy(&projection, (uint8_t *)camera + P4_CAMERA_PROJECTION, sizeof projection);
     raster = P4_G2H(frameBuffer);
@@ -192,8 +203,10 @@ static int sClearValid;
 
 /* Widescreen void fill after the world pass of a widened camera: in the two margins outside the 4:3 picture, the pixels no draw wrote take the colour of the nearest
  * written pixel towards the middle of the row (src/render/p4gl_gl.c). A picture at 4:3 is never touched. A cut-in drawn as a screen model keeps its black margins
- * (p4gl_layout_model_scope_take). P4PC_VOID_FILL=0 turns it off. */
-static void camera_void_fill(void)
+ * (p4gl_layout_model_scope_take). A camera update that drew no 3D primitive has no geometry whose end the fill could extend: the margins' "written" pixels are then
+ * interface drawn earlier (the loading screen's spinner, which the fill smeared to the edge of the wide picture: public issue 43), so it does nothing.
+ * P4PC_VOID_FILL=0 turns it off. */
+static void camera_void_fill(uint32_t worldDraws)
 {
     static int enabled = -1;
     uint32_t w, h;
@@ -201,6 +214,7 @@ static void camera_void_fill(void)
     int margin;
 
     if (enabled < 0) enabled = p4gl_gl_feature("P4PC_VOID_FILL");
+    if (worldDraws == 0) return;
     if (p4gl_layout_model_scope_take() || !enabled || !sClearValid || sAspectWidth <= 1.0f) return;
     fb = p4gl_readback_framebuffer();
     p4gl_readback_pixel_size(&w, &h);
@@ -223,7 +237,7 @@ void p4gl_aspect_camera_end(void *camera)
             memcpy((uint8_t *)camera + 104, &sAspectStack[sAspectDepth].viewX, sizeof(float));
             memcpy((uint8_t *)camera + 112, &sAspectStack[sAspectDepth].recipX, sizeof(float));
             camera_dirty(camera);
-            camera_void_fill();
+            camera_void_fill(sWorldDraws - sAspectStack[sAspectDepth].worldDraws);
         }
     }
 #if defined(P4_MOD_GAME_BINDINGS) && defined(P4_MOD_LUAU)

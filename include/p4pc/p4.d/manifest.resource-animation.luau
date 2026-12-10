@@ -1,0 +1,3 @@
+--!capability manifest.resource-animation@1
+--!covers section:resource-animation
+-- Borrowed animation sets: a party member takes another character's animations, weapon grip and hit timing while holding a class of weapon.

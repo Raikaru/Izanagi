@@ -92,8 +92,10 @@ class AudioTest(unittest.TestCase):
         env = dict(self.env,P4PC_CONFIG=config)
         decoded = self.run_cli('--decode',path,out,env=env)
         self.assertEqual(decoded['frames'],3904)
-        # The synthetic zero/FF spectral packet is invariant under HCA's key
-        # permutation; this exercises extradata, not a game key or key recovery.
+        # The fixture's packet is encrypted with a synthetic key (tests/golden_audio_fixtures.py); the key
+        # exercises extradata, not a game key or key recovery.
+        wrong = self.put('wrong.ini',b'[golden]\nhca_key=0x1111\n')
+        self.run_cli('--decode',path,self.root/'wrong.wav',good=False,env=dict(env,P4PC_CONFIG=wrong))
         config = self.put('private.ini',b'[golden]\nhca_key=invalid-private-fixture\n')
         result = self.run_cli('--decode',path,self.root/'invalid.wav',good=False,env=dict(env,P4PC_CONFIG=config))
         self.assertNotIn(b'invalid-private-fixture',result.stderr+result.stdout)

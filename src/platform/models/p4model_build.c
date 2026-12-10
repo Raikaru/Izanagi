@@ -64,6 +64,7 @@ extern void *RwStreamOpen(int32_t type, int32_t access, const void *memory);
 extern int32_t RwStreamClose(void *stream, void *data);
 extern void *RpGeometryStreamRead(void *stream);
 extern uint8_t *func_003d53c0(int32_t stream);                                          /* RtAnimAnimationStreamRead (guest stream) */
+extern int32_t func_003d5300(void *animation);                                         /* RtAnimAnimationDestroy */
 /* RenderWare skin and HAnim plugins (decomp/src/rw); those taking or returning s32 work on guest addresses. */
 extern uint32_t RpHAnimFrameGetHierarchy(int32_t frame);
 extern int32_t func_003b83d0(int32_t atomic, int32_t hierarchy);                        /* RpSkinAtomicSetHAnimHierarchy */
@@ -580,6 +581,30 @@ done:
 static void *read_animation(void *stream)
 {
     return func_003d53c0((int32_t)P4_H2G(stream));
+}
+
+/* The animation kit runtime's seams (p4model_kit_rt.c): an RtAnimAnimation read from its chunk bytes, the destroy of one
+ * the kit built, and a clump's HAnim node ids. */
+void *p4_model_animation_object(const uint8_t *chunk, size_t size)
+{
+    /* the stream reads guest memory: the chunk goes through the RenderWare heap, as the glTF path's does */
+    uint8_t *guest = rw_malloc(size);
+    if (!guest) return NULL;
+    memcpy(guest, chunk, size);
+    void *object = read_chunk(guest, size, read_animation);
+    rw_free(guest);
+    return object;
+}
+
+void p4_model_animation_destroy(void *animation)
+{
+    func_003d5300(animation);
+}
+
+uint32_t p4_model_clump_node_ids(void *clump, int32_t ids[255])
+{
+    void *hierarchy;
+    return clump ? clump_hierarchy(clump, &hierarchy, ids) : 0;
 }
 
 /* A slot animation is built the way retail ones are: RtAnimAnimationStreamRead reads its RtAnimAnimation

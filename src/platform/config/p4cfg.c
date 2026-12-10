@@ -126,7 +126,7 @@ const char *p4cfg_template(void)
            "kb.l3 = Left Shift\n"
            "kb.r3 = Right Shift\n"
            "# Gamepad: the SDL button for each PS2 button (south, east, west, north, back, start, leftshoulder, rightshoulder, leftstick, rightstick, dpup, dpdown,\n"
-           "# dpleft, dpright, misc1, touchpad ...). L2 and R2 are the analog triggers (pad.l2 / pad.r2 = none keeps them there). Defaults shown.\n"
+           "# dpleft, dpright, misc1, touchpad ...; a, b, x, y are read as south, east, west, north). L2 and R2 are the analog triggers (pad.l2 / pad.r2 = none keeps them there). Defaults shown.\n"
            "pad.cross = south\n"
            "pad.circle = east\n"
            "pad.square = west\n"

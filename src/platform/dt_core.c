@@ -168,6 +168,10 @@ const char *const p4dt_cont_names[] = {
     /* the item shops (Shiroku Store): the draw task redraws its bands, list and prices on every update (the state machine steps on the tick), the panels show their own
      * position tween between the ticks */
     "46ShopDraw", "ItemShopSprProc",
+    /* the community rank-up: the sequence's update queues the node of its draw callback on every update (the callback steps the renderer one tick ahead on a copy and shows the
+     * counters between the ticks), its state machine and fade counter step on the tick; the card effect queues the entries' steps and the sparkles as one speculative callback;
+     * the effect tasks (shdEPL) only advance and flush their effect, which sub-tick updates already show at the last tick's state */
+    "cmmRankUpSequence", "cmmCardEffect", "shdEPL",
     NULL,
 };
 const char *const p4dt_ok_names[] = {
@@ -188,5 +192,10 @@ const char *const p4dt_ok_names[] = {
     "shdPersonaDispCtlDraw",
     /* the shop's state machine (the fade in and out, the stock) and the list rebuild requests: nothing drawn */
     "Y_FclShopMainProc", "ListProc", "46ShopSystem",
+    /* the rank-up's card task (a state machine over the sprite pack, the portraits and the confirm; its node is an empty callback) and the portrait loaders */
+    "cmmRankUp", "cmpCommuRaceCardDraw",
+    /* the shops' Talk menu: the weapon shop's talk, the item shop's talk and the weapon shop's material talk are state machines over a message window slot (the windows
+     * are drawn by CalcMsgMng): nothing drawn, nothing continuous */
+    "WeaponShopTalkProc", "ItemShopTalkProc", "WShopMaterialTalkProc",
     NULL,
 };

@@ -57,6 +57,21 @@ class EffectEdges(unittest.TestCase):
         self.assertFalse(effect_edges.card_screen([self.png("b.png", clipped)])[0])
         self.assertFalse(effect_edges.card_screen([self.png("c.png", decorated), self.png("d.png", clipped)])[0])
 
+    def test_loading_needs_the_spinner_clear_of_the_right_edge(self):
+        right = int(WIDTH * .93)
+
+        def spinner(smear):
+            def fill(x, y):
+                corner = y >= int(HEIGHT * .8) and right - 6 <= x < right + 6
+                tail = smear and y >= int(HEIGHT * .85) and right - 6 <= x < WIDTH
+                return (230, 230, 230) if corner or tail else (0, 0, 0)
+            return fill
+
+        self.assertTrue(effect_edges.loading([self.png("a.png", spinner(False))])[0])
+        self.assertFalse(effect_edges.loading([self.png("b.png", spinner(True))])[0])            # the smear to the right edge
+        self.assertFalse(effect_edges.loading([self.png("c.png", lambda x, y: (0, 0, 0))])[0])   # no spinner at all
+        self.assertFalse(effect_edges.loading([self.png("d.png", lambda x, y: (90, 90, 90))])[0])  # not a loading frame
+
     def test_card_screen_refuses_blocks_where_circles_belong(self):
         margin = effect_edges.margin(WIDTH, HEIGHT)
 

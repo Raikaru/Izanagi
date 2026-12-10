@@ -17,7 +17,7 @@ set(P4_RCHEEVOS_SRC
   third_party/rcheevos/src/util/md5.c third_party/rcheevos/src/util/rc_compat.c third_party/rcheevos/src/util/rc_util.c third_party/rcheevos/src/util/rc_version.c)
 set(P4_RCHEEVOS_DEFINES RC_NO_THREADS=1 RC_CLIENT_SUPPORTS_HASH=1 RC_HASH_NO_ROM=1 RC_HASH_NO_ZIP=1 RC_HASH_NO_ENCRYPTED=1)
 target_sources(p4port PRIVATE
-  src/platform/ra/p4ra.c src/platform/ra/p4ra_core.c src/platform/ra/p4ra_gate.c src/platform/ra/p4ra_net.c src/platform/ra/p4ra_ui.c
+  src/platform/ra/p4ra.c src/platform/ra/p4ra_core.c src/platform/ra/p4ra_gate.c src/platform/ra/p4ra_net.c src/platform/ra/p4ra_page.c src/platform/ra/p4ra_ui.c
   ${P4_RCHEEVOS_SRC})
 target_include_directories(p4port PRIVATE "${CMAKE_SOURCE_DIR}/third_party/rcheevos/include")
 target_compile_definitions(p4port PRIVATE ${P4_RCHEEVOS_DEFINES})

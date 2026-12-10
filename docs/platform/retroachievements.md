@@ -29,14 +29,16 @@ RA's Hardcore policy for native ports is "currently evolving". This port therefo
 
 ## Turning it on
 
-1. Make sure no mod or pack is enabled (Hard mode, Challenge, Randomizer, QoL ... are mods) and the game mode is the plain PS2 one.
+The easiest way is the game's own Config: **Config > RETROACHIEVEMENTS** ([below](#in-the-games-config)); it works with a controller alone, and no terminal is needed. The command line way:
+
+1. Make sure no gameplay-changing mod or pack is enabled (Hard mode, Challenge, Randomizer, QoL ... are mods; a purely cosmetic one is fine, see [mods and packs](#mods-and-packs)) and the game mode is the plain PS2 one.
 2. Run `p4pc --ra-login` (Windows: `p4pc64w.exe --ra-login | more` from a terminal, which makes the shell wait for the windowed program; started with a double click it
    opens a console of its own and waits for Enter at the end). It asks for your RA user name and password, logs in
    once, and stores `[retroachievements] user`, `token` and `enabled = 1` in `p4pc.ini`. **The password is sent once to retroachievements.org and is never
    stored or printed.** The token is RA's long-lived connect token: it acts as your login, so do not share `p4pc.ini` (the generic settings getters and
    the logs show it as `[redacted]`, like the Golden audio key).
 3. Start the game as usual. The log (`p4pc.log`) says `p4ra: on, Casual mode, user ...`, a plate on the screen names the game and your progress, and an
-   unlock shows a plate with ACHIEVEMENT UNLOCKED, its points and its title for five seconds, over menus, battles and events.
+   unlock shows a plate with RETROACHIEVEMENT UNLOCKED, its points and its title for five seconds, over menus, battles and events ([on screen](#on-screen)).
 
 Turn it off with `[retroachievements] enabled = 0` or `P4PC_RA=0`.
 
@@ -45,6 +47,28 @@ Turn it off with `[retroachievements] enabled = 0` or `P4PC_RA=0`.
 | `retroachievements.enabled` / `P4PC_RA` | `0` (default) or `1` |
 | `retroachievements.user` | your RA user name (written by `--ra-login`) |
 | `retroachievements.token` | the connect token (written by `--ra-login`; redacted by `p4cfg_get`, read only by `p4cfg_ra_token`) |
+
+## In the game's Config
+
+**Config > RETROACHIEVEMENTS** (a player run; the row is there even while RetroAchievements is off, so you can see why) is a page of the game's own Config, drawn and navigated like the other pages, with the controller alone:
+
+| Row | What it does |
+|---|---|
+| Status | Off / Off in Hard mode (or Golden mode, or "while mods are on", or in test runs: the help line has the full reason) / Signed out / Sign-in failed (the help line says why) / Signing in / Signed in / Loading the set / Active ("N of M achievements unlocked, P of Q points (casual)" in the help line) / No set for this copy |
+| Mode | "Casual only": achievements are Casual, Hardcore is never used |
+| RetroAchievements | the on/off switch (`[retroachievements] enabled`); takes effect at once, no restart |
+| User name, Password | open a small typing page; see below. The user name is kept in the settings file with the token; the password is never kept |
+| Sign In | signs in with the typed user name and password, turns RetroAchievements on and loads the game's set. Disabled until both are typed |
+| Signed in as <user>, Sign Out | when signed in: the account, and a Sign Out that forgets the stored token and user name on this device |
+| Achievements | the list of every achievement of the set by group: **Almost There**, **Locked**, **Unlocked** (and **Unsupported**: an achievement that reads memory the port does not represent, for example the kernel area, is switched off by rcheevos), each with title, points, progress (for a measured one) and description, paged like any long text |
+| Powered by RetroAchievements / retroachievements.org | the credit; the help line is "Powered by RetroAchievements (retroachievements.org)" |
+
+**Typing with a controller.** The typing page has the text so far (the password as stars), **Characters** (Left/Right: a-z, A-Z, 0-9, symbols), **Pick** (Left/Right: the character), **Add character**,
+**Delete last character**, **Clear** and **Done**. It is slow on purpose (no keyboard needed); a real password is typed once, because the stored token signs you in from then on. The password lives in memory
+for the one sign-in request: it is wiped right after Sign In is pressed (whatever the answer) and when the page closes, shown only as stars, never written to the settings file or the log.
+Keyboard typing is not wired into the page.
+
+The token that Sign In stores is the same private token `--ra-login` stores (`[retroachievements] token`), redacted in the generic getters and the logs.
 
 ## When it refuses
 
@@ -55,11 +79,24 @@ Turn it off with `[retroachievements] enabled = 0` or `P4PC_RA=0`.
 | `enabled` is 0 | the default: nothing runs, nothing is created, nothing connects |
 | not a player run (a test, gate, capture, lockstep or harness switch in the environment, a run started with an executable path, the battle simulator) | those runs must stay bit-identical and offline |
 | `[game] mode` is not `ps2` (Golden mode) | RA's set is for the original PS2 game |
-| any mod staged (`p4_mods_count() != 0`) | mods, including the bundled Hard mode, Challenge and Randomizer, change the game; the rule is strict because no mod can be proven harmless |
-| any engine pack staged (`p4_packs_count() != 0`) | the same |
+| the bundled Hard mode (`p4pc.hardmode`) is staged | it changes the game; the log and the status line say "Hard mode" |
+| any other mod or engine pack staged that is not cosmetic only ([below](#mods-and-packs)) | mods, including the bundled Challenge and Randomizer, change the game |
 | scripted input, a mod-witness run | not a person playing |
 | the platform has no transport yet (Android, iOS: see below) | |
-| no user or token stored, or no disc path | run `--ra-login` |
+| no disc path | the player's disc image is `P4PC_ISO` / `[game] iso` |
+| no user or token stored | not a refusal: RetroAchievements starts signed out and waits for Sign In in Config (or `--ra-login`) |
+
+## Mods and packs
+
+A staged mod or engine pack blocks RetroAchievements unless the port's own capability data says it can only change how the game looks. Every package carries the capability
+claims its handlers reported while it was admitted (`p4_package_provider_claims`, `include/p4pc/packages.h`: raw files, Luau script, semantic, tables, native, and cosmetic).
+**A package is cosmetic only when it has a cosmetic claim and none of the others**; `src/platform/ra/p4ra_gate.c` (`p4ra_gate_claims_cosmetic_only`, covered by `ra_test`) is
+the one place that decides. So:
+
+- a mod that only adds models, textures or effects through the cosmetic handlers does not block, and the log says `p4ra: N cosmetic-only packages do not block RetroAchievements`;
+- anything with a script, a raw file replacement, a table or semantic edit, or a native gameplay claim blocks, and so does a package with no claim at all (nothing proves it harmless);
+- Hard mode is a mod like the others and is named in the reason (log line);
+- settings are not mods: the display options (video size, fit, framerate, renderer choices, audio, controls) never block, they do not change what the game's rules read.
 
 ## How the set reads the game
 
@@ -97,7 +134,41 @@ The set's logic is RA's data (it needs an RA account to download: `dorequest.php
 PCSX2 calls `rc_client_do_frame` once per vsync (60 a second) while the game updates every second vsync. Hit counts and "for N frames" conditions are written
 against that cadence, so the port evaluates the set **twice per PS2 tick**, after the update has finished, from `p4dt_end_update` (`src/platform/dt.c`, which `kwlnMainLoop` calls after every
 update; port code, so the decomp mirror and its contracts are untouched; `p4_dt_ticks` says whether the update crossed a tick). A sub-tick update of the 60 to 144 fps
-mode runs `rc_client_idle` instead. When the game quits, requests still in flight (an unlock earned in the last second) get up to four seconds to be answered. With RA off, `p4_ra_active` is 0 and the loop does nothing extra.
+mode runs `rc_client_idle` instead.
+
+**Reset.** When the title screen task (`titleDrawProc`) appears again, the game went back to the title, which is the closest thing the port has to the console's reset button:
+`rc_client_reset` runs, so half-done hit counts and "for N frames" conditions start again (looked at twice a second of game time; the first sighting at boot resets nothing).
+
+**While the game does not update.** The input pump calls `p4_ra_idle_pump` on every pad read; when the game has not updated for a second (paused, stalled, a phone app in the background where the
+thread still pumps events) it runs `rc_client_idle` once a second, so the sign-in, the queued unlocks and the session ping carry on. A running game never takes that path.
+
+**Offline unlocks.** rcheevos keeps an unlock the server could not take (no connection, 502/503/504) and retries it itself: at once, then after 1, 2, 4 ... up to 120 seconds, on every
+update or idle pass, with the seconds since the unlock. The popup is not delayed; a notice says "Offline: unlocks are sent later", and "Back online: unlocks sent" when the queue is empty.
+`ra_test` proves it against a fake server that goes down and comes back (one award, `h=0`, sent once). The queue lives in memory: an unlock still waiting when the game exits while the
+connection is down is lost (rcheevos has no persistent queue; the exit path gives requests in flight four seconds). When the game quits, requests still in flight (an unlock earned in the last second) get up to four seconds to be answered. With RA off, `p4_ra_active` is 0 and the loop does nothing extra.
+
+## On screen
+
+Every kind of rc_client event is drawn by the port's own overlay (the SCREEN context: the game's font calls over the status plate, over menus, battles and events) and labelled
+RetroAchievements, so it cannot be taken for a game message. At most three of the overlay's four text lines per context are used. Colours: gold for unlocks, cyan for information, red for
+errors, orange for offline and challenges.
+
+| Event | What the player sees |
+|---|---|
+| signed in | "RETROACHIEVEMENTS / Signed in as <user>" for five seconds |
+| sign-in failed | "RETROACHIEVEMENTS SIGN-IN FAILED" and why (wrong password, no connection) |
+| sign in again | the stored token was refused (expired or revoked): "Sign in again: Config > RETROACHIEVEMENTS" |
+| game ready | "N of M achievements unlocked (casual)" at the start of play ("No achievements yet" for an empty set) |
+| game not found | "No achievement set for this copy", once per run, dim, three seconds; the rest stays silent |
+| unlock | "RETROACHIEVEMENT UNLOCKED (points)" and the title, five seconds |
+| set completed (game or subset) | "RETROACHIEVEMENTS: SET COMPLETED" and the title, bigger, eight seconds |
+| progress ("12/30") | one small line, bottom right, "Title 12/30", until rcheevos' hide event (or five seconds) |
+| challenge show / hide | one small line, bottom left, "CHALLENGE: title" (or "CHALLENGES: 2") while any challenge is under way |
+| server error | "RETROACHIEVEMENTS ERROR" and what the server refused |
+| offline / back online | "RETROACHIEVEMENTS OFFLINE: unlocks are sent later" / "ONLINE: unlocks sent" |
+
+Toasts queue (twelve at most; a burst drops the newest, the log has every unlock). Badge and game icons are **not drawn**: the overlay has no network image, and downloading and decoding PNGs from
+a server into a sprite is not cheap or small enough to carry here; rcheevos' badge URL travels with the notice (`P4RaNotice.image_url`) for a later step. The unlock sound is not played.
 
 ## Game identification
 
@@ -129,4 +200,12 @@ RA's protocol carries (your user name and token, the game's hash, which achievem
 every request, `h=0` on `startsession` and `awardachievement`, Casual mode after create, login, load and a forced `rc_client_set_hardcore_enabled(1)`, the disc hash
 against a value computed outside the program, byte, word and 120-hit conditions on System RAM addresses (a 120-hit condition triggers on the 60th tick), the refusal of
 kernel, scratchpad and past-the-top reads, no evaluation on a sub-tick update, a wrong password and a right one (neither is logged), every row of the gate, and
-the toast text and its five seconds.
+the toast text and its five seconds, every event kind of the table above reaching the sink (sign-in failed, sign in again, game ready, game not found once, unlock, completed, progress
+show/hide through rcheevos' own timer on a fake clock, challenge show/hide, server error, offline, online), the offline queue (one `awardachievement` with `h=0`, sent once after the server is back), `rc_client_reset`
+making a 60-tick hit count start again, the achievement list grouped as Locked / Unlocked / Unsupported (an achievement that reads the kernel area is switched off by rcheevos itself), the status values, and the
+cosmetic-only classification of package claims.
+
+`ra_page_test` (`tests/ra_page_test.c`, `ctest -R '^ra_page$'`): the Config page through the provider callbacks the native Config calls, against a stand-in for the controls: signed out (the boxes,
+Sign In disabled until both are typed, the Casual line, the credit), typing with Left/Right and Add exactly as a controller types, the password shown only as stars, handed to the sign-in call once and wiped right after
+it and when the page closes, every state's status text (off, refused with a reason, signed out, sign-in failed, signing in, loading, signed in, active, no set), the switch, Sign Out, and the achievements page
+by group in the order Almost There, Locked, Unlocked folded to the game's glyphs. Every string the page gives the native layer is printable ASCII within the layer's bounds.

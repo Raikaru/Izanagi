@@ -8,6 +8,7 @@
 #include "p4pc/game_side_ailment_native.h"
 #include "p4pc/game_elements_native.h"
 #include "p4pc/game_table_use.h"
+#include "p4pc/game_skills.h"
 #include "p4pc/package_boot.h"
 #include "guest_test.h"
 #include <assert.h>
@@ -66,6 +67,19 @@ uint32_t p4_game_elements_native_affinity_leaf(void *unit, uint32_t leaf, uint32
     assert((leaf == 24 || leaf == 25 || leaf == 26) && channel == P4_CHANNEL_STATUS && component == P4_ACTION_COMPONENT_STATUS);
     return affinity[index_of(unit)];
 }
+/* Weapon riders: skill 0x30 is a weapon skill (metadata flag 2), 0x31 is not; the equipped weapon of character 1 is scripted. */
+static int16_t equipped_weapon;
+static uint8_t weapon_metadata[0x40];
+int16_t datGetEquippedItemByUnit(int16_t unit, int16_t slot) { assert(unit == 1 && slot == 0); return equipped_weapon; }
+P4GameSkills *p4_game_skills_active(void) { return (P4GameSkills *)weapon_metadata; }
+int p4_game_skills_definition_find(const P4GameSkills *skills, uint32_t id, P4GameSkillDefinition *out)
+{
+    (void)skills;
+    if (id != 0x30 && id != 0x31) return P4_TABLE_NOT_FOUND;
+    weapon_metadata[0] = id == 0x30 ? 2 : 0;
+    *out = (P4GameSkillDefinition){.id = id, .active = 1, .metadata = weapon_metadata};
+    return P4_TABLE_OK;
+}
 static void script(uint32_t value) { rolls[0] = value; roll_count = 1; roll_next = 0; }
 static unsigned drawn(void) { return roll_next; }
 
@@ -90,6 +104,11 @@ static P4GameTables *tables_with_riders(void)
     const P4SideRiderDesc rider_c = {0x36, 25, 100, 1, 1, "test:rider-c-shock"};
     const P4SideRiderDesc rider_d = {0x37, 24, 100, 1, 1, "test:rider-d-freeze"};
     const P4SideRiderDesc rider_e = {1, 26, 100, 1, 1, "test:rider-e-burn"};
+    /* Weapon 7's rider: Freeze 100 (no roll). Weapon 8's: Shock 10. */
+    const P4SideRiderDesc weapon_freeze = {P4_SIDE_RIDER_ITEM_BASE | 7, 24, 100, 1, 1, "test:weapon-7-freeze"};
+    const P4SideRiderDesc weapon_shock = {P4_SIDE_RIDER_ITEM_BASE | 8, 25, 10, 1, 1, "test:weapon-8-shock"};
+    assert(p4_game_tables_side_rider(tables, "test", &weapon_freeze) == P4_TABLE_OK);
+    assert(p4_game_tables_side_rider(tables, "test", &weapon_shock) == P4_TABLE_OK);
     /* One skill with two riders: Freeze (single slot) first, then Shock. */
     const P4SideRiderDesc both_freeze = {0x38, 24, 50, 1, 1, "test:both-freeze"};
     const P4SideRiderDesc both_shock = {0x38, 25, 50, 1, 1, "test:both-shock"};
@@ -210,6 +229,29 @@ int main(void)
     assert(!drawn());
     p4_side_ailment_native_action_begin();
     assert(!p4_side_ailment_native_occupied(target));
+
+    /* Weapon riders: only a party member's weapon skill (Attack) with that weapon equipped rolls them. */
+    *(uint16_t *)source = 0; *(uint16_t *)(source + 2) = 1;
+    equipped_weapon = 7;
+    script(99);
+    p4_side_ailment_native_riders(0x31, source, target, 1, 0, 0);   /* not a weapon skill */
+    assert(!drawn() && !p4_side_ailment_landed(gtarget, &leaf));
+    p4_side_ailment_native_riders(0x30, source, target, 1, 0, 0);   /* Freeze 100: lands without a roll */
+    assert(!drawn() && p4_side_ailment_landed(gtarget, &leaf) && leaf == 24);
+    p4_side_ailment_native_action_begin();
+    equipped_weapon = 9;                                             /* a weapon with no rider */
+    p4_side_ailment_native_riders(0x30, source, target, 1, 0, 0);
+    assert(!drawn() && !p4_side_ailment_landed(gtarget, &leaf));
+    equipped_weapon = 8;                                             /* Shock 10 x 120/110 -> 10: roll 9 lands */
+    script(9);
+    p4_side_ailment_native_riders(0x30, source, target, 1, 0, 0);
+    assert(drawn() == 1 && p4_side_ailment_landed(gtarget, &leaf) && leaf == 25);
+    p4_side_ailment_native_action_begin();
+    equipped_weapon = 7;
+    *(uint16_t *)source = 4;                                         /* an enemy's attack never reads a weapon */
+    p4_side_ailment_native_riders(0x30, source, target, 1, 0, 0);
+    assert(!p4_side_ailment_landed(gtarget, &leaf));
+    p4_side_ailment_native_action_begin();
 
     /* Enemy source x0.8: 10 x 120/110 x 0.8 -> 8. */
     *(uint16_t *)source = 4;

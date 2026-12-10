@@ -18,6 +18,7 @@ extern const char *const p4dt_ok_names[];
 #include <string.h>
 
 #include "p4pc/gmem.h"
+#include "p4pc/hostpath.h"
 #include "p4pc/os.h"
 #include "p4pc/platform.h"
 #include "config/p4cfg.h"
@@ -368,8 +369,11 @@ void p4dt_begin_update(void)
 extern int p4_ra_active;
 extern void p4_ra_after_update(int completed);
 
+static void p4dtStateLog(void);
+
 void p4dt_end_update(void)
 {
+    p4dtStateLog();
     if (p4_ra_active) {
         p4_ra_after_update(1);
     }
@@ -466,6 +470,53 @@ int p4dt_spec_active(void);
 int p4dt_spec_active(void)
 {
     return sSpecDepth != 0;
+}
+
+/* ---- P4PC_DT_STATELOG=<file>: the battle gate (docs/platform/delta_time.md, "The battle gate") ----
+ * After every tick update (every update at 30) while a battle is alive, one line of the battle's discrete state and the random generator, keyed by the tick since
+ * the battle began. A converted battle must write the same lines at every frame rate: its sim is the PS2's, on the tick. */
+#define BTL_CTX_PTR 0x0076449Cu /* gp-0x4C54: the battle context (btlTaskCreate) */
+
+static void p4dtStateLog(void)
+{
+    static int init;
+    static FILE *out;
+    static uint64_t first = 0;
+    static int began;
+    uint32_t ctx, gen, st, base, max, i;
+    uint64_t h = 1469598103934665603ull;
+
+    if (!init) {
+        const char *e = p4_host_getenv("P4PC_DT_STATELOG");
+
+        init = 1;
+        if (e != NULL && e[0] != '\0')
+            out = p4_host_fopen(e, "w");
+    }
+    if (out == NULL || (p4_dt_active && p4_dt_ticks == 0))
+        return;
+    ctx = P4_G32(BTL_CTX_PTR);
+    if (ctx < 0x100000u || ctx > 0x02000000u || (P4_G32(ctx + 0xC) & 1u) == 0) {
+        began = 0;
+        return;
+    }
+    if (!began) {
+        began = 1;
+        first = sGameTicks;
+    }
+    gen = P4_G32(RNG_GEN_SLOT);
+    st = RNG_GEN_TABLE + gen;
+    base = P4_G32(st);
+    max = P4_G32(st + 0xC);
+    for (i = 0; i < 16; i++)
+        h = (h ^ ((const uint8_t *)P4_G2H(st))[i]) * 1099511628211ull;
+    if (max > base && max - base <= 0x4000u)
+        for (i = 0; i < max - base; i++)
+            h = (h ^ ((const uint8_t *)P4_G2H(base))[i]) * 1099511628211ull;
+    fprintf(out, "t=%llu state=%u flags=%08x bflags=%08x end=%d turns=%d queue=%04x acount=%d rng=%016llx\n", (unsigned long long)(sGameTicks - first), P4_G32(ctx + 0x2FC),
+            P4_G32(ctx + 0xC), P4_G32(ctx + 0x10), (int)(int16_t)(P4_G32(ctx + 0x1C) & 0xFFFFu), (int)P4_G32(ctx + 0x20), P4_G32(ctx + 0x290) & 0xFFFFu, (int)P4_G32(ctx + 0x294),
+            (unsigned long long)h);
+    fflush(out);
 }
 
 /* ---- P4PC_DT_BFLOG: the BF commands' tick timestamps ---- */

@@ -23,6 +23,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "p4pc/gmem.h"
+#include "p4pc/dt.h"
 
 extern void *kwlnTaskGetTaskByName(const void *name);
 extern void p4pc_pad_inject(unsigned bits, unsigned frames);
@@ -72,14 +73,23 @@ static int ownsPad(void)
     return owns;
 }
 
-void p4pc_battle_driver_frame(unsigned flip)
+void p4pc_battle_driver_frame(unsigned flipNo)
 {
+    unsigned flip;
     static int32_t seen = -2;
-    static unsigned stateStart, waitSince, startAt, step, nextSkip;
+    static unsigned stateStart, waitSince, startAt, step, nextSkip, lastTick = ~0u;
     static int acted, lastWaiting, first;
     const uint8_t *c;
     int32_t state;
 
+    /* The driver's timings are game ticks, not flips (the battle gate, docs/platform/delta_time.md): every update is a tick update with the mode off (one present per
+     * update, so ticks and flips advance together and nothing changes at 30), and at the display rate of the mode a press falls on the same tick at every rate. It runs
+     * once per tick: a sub-tick update's present is not a game moment. */
+    flip = (unsigned)p4dt_game_ticks();   /* the timings below; the log lines keep the present's flip number (tests/walk_digest_expected.txt) */
+    if (flip == lastTick) {
+        return;
+    }
+    lastTick = flip;
     if (planLen < 0) {
         const char *e;
 
@@ -113,7 +123,7 @@ void p4pc_battle_driver_frame(unsigned flip)
     state = *(const int32_t *)(c + 0x2FC);
     if (state != seen) {
         if (logOn) {
-            fprintf(stderr, "p4pc: battle driver: flip %u btlMain state %d -> %d\n", flip, (int)seen, (int)state);
+            fprintf(stderr, "p4pc: battle driver: flip %u btlMain state %d -> %d\n", flipNo, (int)seen, (int)state);
         }
         seen = state;
         stateStart = flip;
@@ -136,7 +146,7 @@ void p4pc_battle_driver_frame(unsigned flip)
         waiting = state == CMD_STATE && partyIndex >= 0 && !(flags & ACTION_RUNNING) && flip - stateStart >= skipFlips;
         if (waiting != lastWaiting) {
             if (logOn) {
-                fprintf(stderr, "p4pc: battle driver: flip %u command menu %s (actor %08x party %d flags %08x)\n", flip, waiting ? "up" : "gone", (unsigned)actor,
+                fprintf(stderr, "p4pc: battle driver: flip %u command menu %s (actor %08x party %d flags %08x)\n", flipNo, waiting ? "up" : "gone", (unsigned)actor,
                         partyIndex, (unsigned)flags);
             }
             lastWaiting = waiting;
@@ -168,7 +178,7 @@ void p4pc_battle_driver_frame(unsigned flip)
             if (acted && step < (unsigned)len && flip >= startAt + step * 14u) {
                 p4pc_pad_inject(bits[step], 5);
                 if (logOn) {
-                    fprintf(stderr, "p4pc: battle driver: flip %u press %u of %d (%04x)\n", flip, step + 1, len, bits[step]);
+                    fprintf(stderr, "p4pc: battle driver: flip %u press %u of %d (%04x)\n", flipNo, step + 1, len, bits[step]);
                 }
                 step++;
             }

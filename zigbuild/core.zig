@@ -951,7 +951,7 @@ const p4port_sources_tail = [_][]const u8{
     "src/platform/config/support_page.c",
     // 191-retroachievements
     "src/platform/ra/p4ra.c",                      "src/platform/ra/p4ra_core.c",                "src/platform/ra/p4ra_gate.c",
-    "src/platform/ra/p4ra_net.c",                  "src/platform/ra/p4ra_ui.c",
+    "src/platform/ra/p4ra_net.c",                  "src/platform/ra/p4ra_page.c",                "src/platform/ra/p4ra_ui.c",
     "third_party/rcheevos/src/api/rc_api_common.c", "third_party/rcheevos/src/api/rc_api_editor.c", "third_party/rcheevos/src/api/rc_api_info.c",
     "third_party/rcheevos/src/api/rc_api_runtime.c", "third_party/rcheevos/src/api/rc_api_user.c", "third_party/rcheevos/src/client/rc_client.c",
     "third_party/rcheevos/src/client/rc_client_async.c", "third_party/rcheevos/src/client/rc_client_do_frame.c", "third_party/rcheevos/src/client/rc_client_external.c",
@@ -1059,6 +1059,9 @@ const content_sources = [_][]const u8{
 const model_sources = [_][]const u8{
     "src/platform/models/p4model_cook.c", "src/platform/models/p4model_cache.c",
     "src/platform/models/p4model_stream.c", "src/platform/models/p4model_build.c", "src/platform/mods/mod_models_boot.c",
+    "src/platform/models/p4model_rmd.c", "src/platform/models/p4model_retarget.c", "src/platform/models/p4model_kit.c",
+    "src/platform/models/p4model_donor.c", "src/platform/models/p4model_donor_golden.c", "src/platform/models/p4model_kit_rt.c",
+    "src/platform/mods/mod_anim_boot.c",
 };
 const package_boot_sources = [_][]const u8{ "src/platform/mods/package_boot.c", "src/platform/mods/failure_native.c", "src/platform/mods/failure_config.c", "src/platform/mods/boot_health.c" };
 /// 191-retroachievements P4_RCHEEVOS_DEFINES: one thread calls rc_client; only the PS2 disc hash is compiled.
@@ -1074,7 +1077,7 @@ const package_boot_providers = [_][]const u8{
     "p4_mod_settings_boot_provider",       "p4_game_tables_sources_boot_provider", "p4_game_tables_items_ui_boot_provider",
     "p4_game_data_boot_provider",          "p4_game_knowledge_boot_provider",      "p4_game_elements_ai_boot_provider",
     "p4_game_elements_ui_boot_provider",   "p4_resources_images_boot_provider",
-    "p4_resources_models_boot_provider",  "p4_package_tables_completion_boot_provider",
+    "p4_resources_models_boot_provider",  "p4_resources_animations_boot_provider", "p4_package_tables_completion_boot_provider",
 };
 const mod_core_sources = [_][]const u8{ "src/platform/mods/hooks.c", "src/platform/mods/events.c", "src/platform/mods/failure.c", "src/platform/mods/numbers.c", "src/platform/mods/memory_policy.c" };
 const mod_binding_units = [_][]const u8{ "lua_api", "lua_runtime", "lua_memory", "lua_hooks", "lua_events", "lua_input", "lua_files", "lua_settings", "lua_lifecycle", "lua_contract", "lua_artifacts", "lua_save", "failure_script" };

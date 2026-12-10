@@ -1,0 +1,12 @@
+# From a retail-made checkpoint (story0415), loaded through the title (P4PC_AUTOPRESS_LOAD=0: LOAD GAME, the slot, Yes), then the load itself: the black screen
+# with the loading spinner at its right corner (public issue 43: the widescreen void fill smeared the spinner across the right margin). The gate
+# (tests/widescreen_effect_gate.sh loading) captures the spinner's frames (flips 100 to 150 at the 16:9 window) and stops.
+timeout:6000
+wait:140
+press:cross
+wait:140
+press:cross
+wait:140
+press:cross
+wait:300
+exit

@@ -75,7 +75,7 @@ Keys in API 1.6:
 | `ui.page`, `ui.status` | hosted MODS pages; the Camp/HUD status line |
 | `authorize.fusion`, `authorize.encounter` | one `p4.authorize.on` operation each |
 | `battle.formation` | the battle-start party projector |
-| `manifest.setting`, `manifest.table-source`, `manifest.resource-image`, `manifest.element-ui` | one `mod.ini` section family each |
+| `manifest.setting`, `manifest.table-source`, `manifest.resource-image`, `manifest.resource-animation`, `manifest.element-ui` | one `mod.ini` section family each |
 | `manifest.require`, `mods.required` | `[require <id>]` sections and `p4.mods.required` ([files](files.md#requirements-api-16)) |
 | `manifest.companion`, `contract` | `[companion <id>]` sections and `p4.contract.publish`/`read` |
 | `advanced` | raw `p4.hook`, `p4.call`, `p4.fn`, `p4.describe`, `p4.mem`: build-specific addresses that may break on port updates |

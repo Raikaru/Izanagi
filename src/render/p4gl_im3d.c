@@ -775,6 +775,8 @@ int p4gl_im3d_draw(int32_t primType, const uint16_t *indices, int32_t numIndices
     P4ClipDrawParams dp;
     int32_t i;
 
+    p4gl_world_draw_note();
+
     if (mode == 0) {
         return 0;
     }

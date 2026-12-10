@@ -143,10 +143,12 @@ def main():
     witness = {"id": PACKAGE, "directory": str(package)}
     hardmode = {"id": "p4pc.hardmode", "directory": str(ROOT / "mods" / "p4pc.hardmode")}
     physsplit = {"id": "p4pc.physsplit", "directory": str(ROOT / "mods" / "p4pc.physsplit")}
+    ailments = {"id": "p4pc.ailments", "directory": str(ROOT / "mods" / "p4pc.ailments")}
     legs = {
         "base": ([], {}, False, False),
         "focus": ([witness], {PACKAGE: {}}, True, False),
-        "hard": ([physsplit, hardmode, witness], {"p4pc.physsplit": {"split": "on"},
+        "hard": ([physsplit, ailments, hardmode, witness], {"p4pc.physsplit": {"split": "on"},
+                 "p4pc.ailments": {"riders": "on", "dive_riders": "on"},
                  "p4pc.hardmode": {"mode": "Hard", "adopt_on_load": "on"}, PACKAGE: {}}, True, True),
     }
     results = {}

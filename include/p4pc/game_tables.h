@@ -178,6 +178,7 @@ typedef struct P4SideAilmentDef {
  * original ailment arithmetic of 00238940 using rate (1..100) as the base
  * chance in place of the skill row's +0x19 byte. One row per (skill, leaf). */
 #define P4_SIDE_RIDER_LIMIT 256u
+#define P4_SIDE_RIDER_ITEM_BASE 0x10000u /* a rider row's skill id for an equipped weapon: BASE | item id (status-rider item=) */
 typedef struct P4SideRiderDesc {
     uint32_t skill_id, leaf, rate, schema, revision;
     char key[P4_TABLE_KEY_SIZE];

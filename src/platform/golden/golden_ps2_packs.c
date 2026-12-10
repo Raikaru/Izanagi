@@ -2827,7 +2827,7 @@ typedef struct PsFill { uint16_t ps2; uint8_t file; uint16_t golden; int16_t src
 /* How a Golden sprite is placed into a PS2 rectangle: FILL_FIT = the ink (pixels with alpha above 24) of the Golden rectangle is scaled to fit the PS2 rectangle with its aspect kept and centred;
  * FILL_INK = the ink is stretched over the whole PS2 rectangle; FILL_FLIP = mirrored; FILL_TINT = the colour is replaced by `tint` (white art of Golden drawn in the colour the PS2 file's art has);
  * FILL_REL = `dst` is relative to the PS2 rectangle (several fills may share one PS2 sprite: icon and word). The result is composed over what the canvas holds. */
-enum { FILL_FIT = 1, FILL_INK = 2, FILL_FLIP = 4, FILL_TINT = 8, FILL_REL = 16, FILL_BOARD = 32, FILL_DISC = 64, FILL_RECT = 128, FILL_RINGS = 256, FILL_CUT = 512, FILL_BOX = 1024 };
+enum { FILL_FIT = 1, FILL_INK = 2, FILL_FLIP = 4, FILL_TINT = 8, FILL_REL = 16, FILL_BOARD = 32, FILL_DISC = 64, FILL_RECT = 128, FILL_RINGS = 256, FILL_CUT = 512, FILL_BOX = 1024, FILL_NATIVE = 2048 };
 /* FILL_DISC / FILL_RECT / FILL_RINGS: no Golden art (the shop's plain discs, dark bars and rainbow quarter rings are drawn by its own geometry; measured on the PS2 file): an ellipse of colour `tint`
  * filling the PS2 rectangle, a rounded rectangle of colour `tint`, and the quarter rainbow of the item shop (centre at the rectangle's bottom right corner; the radial bands of the PS2 sprite: pale
  * yellow to 133, orange to 153, white to 165, lime to 169, pale yellow to 197, orange to 220, white to 227). Labelled deviation; every use is a row of the sprite tables below. */
@@ -2949,6 +2949,14 @@ static void place_sprite(const Img *src, const int s_in[4], Img *dst, const int 
         int box[4];
         if (ink_box(src, s, box)) return;
         memcpy(s, box, sizeof s);
+    }
+    if (mode & FILL_NATIVE) {
+        /* FILL_NATIVE: the whole Golden rectangle (its own margins kept), at the scale of Golden's 960-wide screen space (the rectangle is in texels of its doubled texture: half a texel per unit) into the PS2 640-wide space (2/3, so a third of the texel size), centred in the PS2 rectangle: the
+         * PS2 code draws a sprite at its rectangle's size, so art that fills the rectangle is the size the PS2 designed, art with Golden's margins is the size Golden designed. */
+        int w = (s[2] - s[0] + 1) / 3, h = (s[3] - s[1] + 1) / 3, dw = d[2] - d[0], dh = d[3] - d[1];
+        if (w < 1) w = 1;
+        if (h < 1) h = 1;
+        d[0] += (dw - w) / 2; d[1] += (dh - h) / 2; d[2] = d[0] + w; d[3] = d[1] + h;
     }
     if (mode & FILL_FIT) {
         int sw = s[2] - s[0], sh = s[3] - s[1], dw = d[2] - d[0], dh = d[3] - d[1];
@@ -4020,6 +4028,42 @@ static int build_ctop(const uint8_t *camp_sheet, size_t camp_size, uint8_t **out
     if (!camp_sheet || gspr_open(camp_sheet, camp_size, &gold)) return refuse(reason, capacity, "camp money glyphs: Golden's c_main01x2.spr is not an SPR0");
     return build_ps2_spr(ctop_tex, 4, ctop_spr, ctop_extra, 76, ctop_fill, sizeof ctop_fill / sizeof ctop_fill[0], &gold, 1, NULL, 0, NULL, out, out_size, NULL, reason, capacity);
 }
+/* ---- INIT/CAMP.BIN's fld_01.spr: the field HUD (date, weekday, time of day, weather) ---------------------------------------------------------------
+ * The PS2 field draws its date/time HUD from init/fld_01.spr (11 textures, 38 sprites). Golden's camp sheet (c_main01x2.spr) carries the same pieces under the same developer names (sprite names are in the
+ * SPR0 records: the weekday words `◆SUN◆`.., the digits `●0●`.. and `●/●`, the time-of-day words `時間帯◆朝`.., the weather icons `fld_sunny`/`fld_cloudy`/`fld_rainy`/`fld_snow`, the icon base `fld_base`, the
+ * rainbow `fld_Stripe`), so each PS2 slot is filled from the Golden sprite of the same role (table shapes: the owner's disc); the icons are drawn in the PS2 icon yellow (Golden's white silhouettes are tinted by vertex colour). The date plate's end cap (7) is a plain
+ * rounded cap (Golden's 下地fld bars are another shape). Left clear: the gradient plate (37); fog (36) has no Golden icon, the cloudy one stands in. Labelled deviation: the PS2 layout draws the pieces. */
+static const PsTex fld_tex[11] = {
+    {128, 64, 4, 1}, {64, 64, 4, 0}, {128, 256, 4, 0}, {128, 128, 4, 0}, {128, 128, 4, 0}, {128, 64, 4, 0}, {64, 64, 4, 0}, {64, 64, 4, 0}, {64, 64, 4, 0}, {64, 64, 4, 0}, {64, 64, 4, 0}
+};
+static const PsSpr fld_spr[38] = {
+    {0, 4, 46, 31, 90, 45}, {0, 4, 1, 1, 45, 15}, {0, 4, 1, 16, 45, 30}, {0, 4, 1, 31, 45, 45}, {0, 4, 1, 46, 45, 60}, {0, 4, 46, 2, 90, 16}, {0, 4, 46, 16, 90, 30}, {0, 4, 91, 1, 104, 15}, {0, 5, 91, 1, 104, 15}, {0, 4, 110, 1, 124, 15}, {0, 4, 91, 16, 105, 30}, {0, 4, 110, 16, 124, 30}, {0, 4, 91, 31, 105, 45}, {0, 4, 110, 31, 124, 45}, {0, 4, 46, 46, 60, 60}, {0, 4, 61, 46, 75, 60}, {0, 4, 76, 46, 90, 60}, {0, 4, 91, 46, 105, 60}, {0, 4, 110, 46, 124, 60}, {5, 4, 93, 1, 103, 15}, {2, 4, 1, 4, 128, 32}, {2, 4, 2, 40, 88, 68}, {2, 4, 1, 79, 108, 103}, {2, 4, 2, 143, 104, 167}, {2, 4, 2, 206, 125, 230}, {2, 4, 1, 111, 82, 139}, {2, 4, 3, 172, 86, 200}, {5, 4, 1, 31, 124, 57}, {5, 4, 1, 2, 86, 30}, {3, 4, 1, 1, 127, 127}, {4, 4, 1, 1, 127, 127}, {1, 4, 1, 1, 42, 43}, {6, 4, 1, 1, 42, 43}, {7, 4, 1, 1, 42, 43}, {8, 4, 1, 1, 42, 43}, {9, 4, 1, 1, 42, 43}, {10, 4, 1, 1, 42, 43}, {0, 12, 0, 0, 66, 66}
+};
+static const PsExtra fld_extra[38] = {
+    {{0,0,0,0},{0,0,0,0,0,0}}, {{0,0,0,0},{0,0,0,0,0,0}}, {{0,0,0,0},{0,0,0,0,0,0}}, {{0,0,0,0},{0,0,0,0,0,0}}, {{0,0,0,0},{0,0,0,0,0,0}}, {{0,0,0,0},{0,0,0,0,0,0}}, {{0,0,0,0},{0,0,0,0,0,0}}, {{0,0,0,0},{0,0,0,119,0,0}}, {{0,0,0,0},{0,0,0,0,0,0}}, {{0,0,0,0},{0,0,0,0,0,0}}, {{0,0,0,0},{0,0,0,0,0,0}}, {{0,0,0,0},{0,0,0,0,0,0}}, {{0,0,0,0},{0,0,0,0,0,0}}, {{0,0,0,0},{0,0,0,0,0,0}}, {{0,0,0,0},{0,0,0,0,0,0}}, {{0,0,0,0},{0,0,0,0,0,0}}, {{0,0,0,0},{0,0,0,0,0,0}}, {{0,0,0,0},{0,0,0,0,0,0}}, {{0,0,0,0},{0,0,0,0,0,0}}, {{0,0,0,0},{0,0,0,0,0,0}}, {{0,0,0,0},{0,0,0,0,4294967211u,0}}, {{0,0,0,0},{0,0,0,0,4294967253u,0}}, {{0,0,0,0},{0,0,0,0,4294967233u,0}}, {{0,0,0,0},{0,0,0,0,4294967240u,0}}, {{0,0,0,0},{0,0,0,0,4294967217u,0}}, {{0,0,0,0},{0,0,0,0,4294967259u,0}}, {{0,0,0,0},{0,0,0,0,4294967256u,0}}, {{0,0,0,0},{0,0,0,0,4294967217u,0}}, {{0,0,0,0},{0,0,0,0,4294967256u,0}}, {{0,0,0,0},{0,0,0,0,0,0}}, {{0,0,0,0},{0,0,0,0,0,0}}, {{0,0,0,0},{0,0,0,0,0,0}}, {{0,0,0,0},{0,0,0,0,0,0}}, {{0,0,0,0},{0,0,0,0,0,0}}, {{0,0,0,0},{0,0,0,0,0,0}}, {{0,0,0,0},{0,0,0,0,0,0}}, {{0,0,0,0},{0,0,0,0,0,0}}, {{1786314496u,1786314496u,1786314624u,1786314624u},{1,0,0,0,0,0}}
+};
+/* Golden sprite indices of c_main01x2.spr (names in the SPR0 records): weekdays 170..176 (SUN..SAT), digits 227..236 and the slash 237, time words 208 Morning, 209 Early Morning, 210 Afternoon, 211 Lunchtime,
+ * 212 Evening, 213 After School, 214 Daytime, icon base 259, sunny 260, cloudy 261, rainy 262, snow 264, rainbow 255 / 256. */
+static const PsFill fld_fill[] = {
+    {0, 0, 170, {0}, {0}, FILL_NATIVE, {0, 0, 0}}, {1, 0, 171, {0}, {0}, FILL_NATIVE, {0, 0, 0}}, {2, 0, 172, {0}, {0}, FILL_NATIVE, {0, 0, 0}}, {3, 0, 173, {0}, {0}, FILL_NATIVE, {0, 0, 0}},
+    {4, 0, 174, {0}, {0}, FILL_NATIVE, {0, 0, 0}}, {5, 0, 175, {0}, {0}, FILL_NATIVE, {0, 0, 0}}, {6, 0, 176, {0}, {0}, FILL_NATIVE, {0, 0, 0}},
+    {9, 0, 227, {0}, {0}, FILL_NATIVE, {0, 0, 0}}, {10, 0, 228, {0}, {0}, FILL_NATIVE, {0, 0, 0}}, {11, 0, 229, {0}, {0}, FILL_NATIVE, {0, 0, 0}}, {12, 0, 230, {0}, {0}, FILL_NATIVE, {0, 0, 0}},
+    {13, 0, 231, {0}, {0}, FILL_NATIVE, {0, 0, 0}}, {14, 0, 232, {0}, {0}, FILL_NATIVE, {0, 0, 0}}, {15, 0, 233, {0}, {0}, FILL_NATIVE, {0, 0, 0}}, {16, 0, 234, {0}, {0}, FILL_NATIVE, {0, 0, 0}},
+    {17, 0, 235, {0}, {0}, FILL_NATIVE, {0, 0, 0}}, {18, 0, 236, {0}, {0}, FILL_NATIVE, {0, 0, 0}}, {19, 0, 237, {0}, {0}, FILL_NATIVE, {0, 0, 0}},
+    {20, 0, 209, {0}, {0}, FILL_NATIVE, {0, 0, 0}}, {21, 0, 208, {0}, {0}, FILL_NATIVE, {0, 0, 0}}, {22, 0, 211, {0}, {0}, FILL_NATIVE, {0, 0, 0}}, {23, 0, 210, {0}, {0}, FILL_NATIVE, {0, 0, 0}},
+    {24, 0, 213, {0}, {0}, FILL_NATIVE, {0, 0, 0}}, {25, 0, 212, {0}, {0}, FILL_NATIVE, {0, 0, 0}}, {26, 0, 214, {0}, {0}, FILL_NATIVE, {0, 0, 0}}, {27, 0, 213, {0}, {0}, FILL_NATIVE, {0, 0, 0}},
+    {28, 0, 214, {0}, {0}, FILL_NATIVE, {0, 0, 0}},
+    {29, 0, 255, {0}, {0}, FILL_FIT, {0, 0, 0}}, {30, 0, 256, {0}, {0}, FILL_FIT, {0, 0, 0}},
+    {7, 0, 0, {0}, {0}, FILL_RECT, {255, 255, 255}},
+    {31, 0, 259, {0}, {0}, FILL_NATIVE, {0, 0, 0}}, {32, 0, 260, {0}, {0}, FILL_TINT|FILL_NATIVE, {244, 254, 58}}, {33, 0, 262, {0}, {0}, FILL_TINT|FILL_NATIVE, {244, 254, 58}},
+    {34, 0, 261, {0}, {0}, FILL_TINT|FILL_NATIVE, {244, 254, 58}}, {35, 0, 264, {0}, {0}, FILL_TINT|FILL_NATIVE, {244, 254, 58}}, {36, 0, 261, {0}, {0}, FILL_TINT|FILL_NATIVE, {244, 254, 58}},
+};
+static int build_fld(const uint8_t *camp_sheet, size_t camp_size, uint8_t **out, size_t *out_size, char *reason, size_t capacity)
+{
+    GoldSpr gold;
+    if (!camp_sheet || gspr_open(camp_sheet, camp_size, &gold)) return refuse(reason, capacity, "field HUD: Golden's c_main01x2.spr is not an SPR0");
+    return build_ps2_spr(fld_tex, 11, fld_spr, fld_extra, 38, fld_fill, sizeof fld_fill / sizeof fld_fill[0], &gold, 1, NULL, 0, NULL, out, out_size, NULL, reason, capacity);
+}
 int p4_golden_init_camp_to_ps2(const uint8_t *camp_sheet, size_t camp_size, uint8_t **out, size_t *out_size, char *reason, size_t capacity)
 {
     static const char *const names[6] = {"c_equip_01.spr", "c_equip_help_02.spr", "c_tittle_01.spr", "c_top_01.spr", "fld_01.spr", "noiz.spr"};
@@ -4033,6 +4077,7 @@ int p4_golden_init_camp_to_ps2(const uint8_t *camp_sheet, size_t camp_size, uint
     for (unsigned i = 0; i < 6; ++i) {
         size_t n = 0;
         if (i == 3) { if (build_ctop(camp_sheet, camp_size, made + i, &n, reason, capacity)) goto done; }
+        else if (i == 4) { if (build_fld(camp_sheet, camp_size, made + i, &n, reason, capacity)) goto done; }
         else made[i] = blank_spr(shapes[i][0], shapes[i][1], &n);
         if (!made[i]) { refuse(reason, capacity, "out of memory"); goto done; }
         pieces[i] = (Piece){names[i], made[i], n};

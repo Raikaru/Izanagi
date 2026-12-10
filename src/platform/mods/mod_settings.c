@@ -779,6 +779,16 @@ static int installation_count(void *unused, uint64_t *version)
     *version = revision;
     return count;
 }
+static char statusLabel[P4_SETTINGS_PAGE_LABEL_MAX];
+/* Warnings the package's own loading recorded (a skipped effect): said on the status row, read on PACKAGE DETAILS. */
+static void status_warnings(const HubInstallation *item, P4SettingsPageRow *out)
+{
+    size_t n = item->valid ? p4_package_warning_count(item->info.kind, item->info.id) : 0;
+    if (!n) return;
+    snprintf(statusLabel, sizeof statusLabel, "%s, %u WARNING%s", out->label, (unsigned)n, n == 1 ? "" : "S");
+    out->label = statusLabel;
+    out->help = "Something in this package was skipped. Open PACKAGE DETAILS to read the warnings.";
+}
 static int installation_row(void *unused, int index, P4SettingsPageRow *out)
 {
     (void)unused;
@@ -799,6 +809,7 @@ static int installation_row(void *unused, int index, P4SettingsPageRow *out)
             out->label = !item->valid ? "INVALID MANIFEST" : item->active ? "ACTIVE PACKAGE" : "NOT ACTIVE";
             if (!item->valid) out->help = invalid_help(item);
             out->kind = P4_SETTINGS_PAGE_INFO;
+            status_warnings(item, out);
         } else if (index == 2) {
             out->label = "ENABLED AFTER RESTART";
             out->kind = P4_SETTINGS_PAGE_TOGGLE;
@@ -836,6 +847,7 @@ static int installation_row(void *unused, int index, P4SettingsPageRow *out)
             out->label = !item->valid ? "INVALID MANIFEST" : item->active ? "ACTIVE PACKAGE" : "NOT ACTIVE";
             if (!item->valid) out->help = invalid_help(item);
             out->kind = P4_SETTINGS_PAGE_INFO;
+            status_warnings(item, out);
         } else if (index == 2) {
             out->label = "ENABLED AFTER RESTART";
             out->kind = P4_SETTINGS_PAGE_TOGGLE;
@@ -924,6 +936,10 @@ static int detail_opened(void *unused)
     (void)unused;
     HubInstallation *item = current_installation();
     if (!item || detailDepth == P4_SETTINGS_PAGE_DEPTH_MAX) return error("Package detail is unavailable.");
+    const size_t warningCount = item->valid ? p4_package_warning_count(item->info.kind, item->info.id) : 0;
+    char warningHead[16];
+    if (warningCount) snprintf(warningHead, sizeof warningHead, "%u", (unsigned)warningCount);
+    else snprintf(warningHead, sizeof warningHead, "None");
     const char *values[] = {
         item->info.kind == P4_PACKAGE_ENGINE_PACK ? "Engine pack" : "Player mod",
         item->valid ? item->info.id : "Invalid metadata",
@@ -932,14 +948,17 @@ static int detail_opened(void *unused)
         item->active ? "Active" : "Not active",
         item->info.directory,
         item->bundled ? "Shipped with the game (read-only)" : item->shadows[0] ? item->shadows : "Player installation",
-        item->diagnostic ? item->diagnostic : "None"
+        item->diagnostic ? item->diagnostic : "None",
+        warningHead
     };
     static const char *labels[] = {"Kind: ", "ID: ", "Name: ", "Version: ", "State: ", "Directory: ", "Source: ",
-        "Diagnostic: "};
+        "Diagnostic: ", "Warnings: "};
     static const char suffix[] = "\nMetadata discovery does not activate a package or qualify its payload. Non-ASCII bytes are shown as \\xNN.";
     size_t size = sizeof suffix;
     for (unsigned i = 0; i < sizeof values / sizeof values[0]; ++i)
         size += strlen(labels[i]) + escaped_size(values[i]) + 1;
+    for (size_t w = 0; w < warningCount; ++w)
+        size += 4 + escaped_size(p4_package_warning(item->info.kind, item->info.id, w)) + 1;
     if (size > P4_SETTINGS_PAGE_DETAIL_MAX) return error("Package detail exceeds native page bounds.");
     char *body = malloc(size);
     if (!body) return error("Package detail allocation failed.");
@@ -948,6 +967,11 @@ static int detail_opened(void *unused)
         size_t labelSize = strlen(labels[i]);
         memcpy(out, labels[i], labelSize);
         out = append_escaped(out + labelSize, values[i]);
+        *out++ = '\n';
+    }
+    for (size_t w = 0; w < warningCount; ++w) {
+        memcpy(out, "  - ", 4);
+        out = append_escaped(out + 4, p4_package_warning(item->info.kind, item->info.id, w));
         *out++ = '\n';
     }
     memcpy(out, suffix, sizeof suffix);

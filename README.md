@@ -114,6 +114,10 @@ The original code in this repository (the platform layer, renderer, tools and te
 is released under the [MIT licence](LICENSE). Third-party components keep their own
 licences ([THIRD_PARTY.md](THIRD_PARTY.md)).
 
+RetroAchievements support powered by RetroAchievements (retroachievements.org): the optional,
+Casual-mode achievements ([docs](docs/platform/retroachievements.md)) use the open-source
+[rcheevos](https://github.com/RetroAchievements/rcheevos) client library.
+
 Code that reproduces or translates the retail game's machine code, including
 `overrides/`, `drafts/` and the CRI middleware translations in `src/cri/`, is a
 reconstruction of software owned by its original rights holders. No licence to that

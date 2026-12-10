@@ -67,6 +67,9 @@ void datAssignEquippedItem(int16_t id, int16_t slot, int16_t item)
     equipped[id][slot] = item;
     trace("assign %d<-%d;", id, item);
 }
+/* the animation-kit seam (include/p4pc/anim_kit_hooks.h): off until a test turns it on, then it runs after the commit */
+int p4_anim_kits_on;
+void p4_anim_kit_equipment_changed(uint32_t unit) { trace("kits %d;", (int)unit, 0); }
 void *kwlnTaskGetTaskByName(const void *name) { (void)name; return battle ? (void *)&battle : NULL; }
 const uint8_t *p4_game_tables_items_native_metadata(uint32_t id)
 {
@@ -226,6 +229,18 @@ int main(void)
     CHECK(p4_mod_equipment_apply_pending() == 0);
     CHECK(!strcmp(calls, "assign 1<-513;count 513=0;") && equipped[1][2] == 0x201);
     CHECK(p4_mod_equipment_take_result(9, &seen, NULL, 0) == P4_MOD_EQUIP_EQUIPPED && seen.previous == 0);
+
+    /* With animation kits declared the models that exist run the weapon setup again, after the whole commit. */
+    reset();
+    p4_anim_kits_on = 1;
+    equipped[1][2] = 0;
+    row(0x201, 2, 1);
+    counts[0x201] = 1;
+    CHECK(!p4_mod_equipment_queue(9, &ring, reason, sizeof reason));
+    CHECK(p4_mod_equipment_apply_pending() == 0);
+    CHECK(!strcmp(calls, "assign 1<-513;count 513=0;kits 1;"));
+    CHECK(p4_mod_equipment_take_result(9, NULL, NULL, 0) == P4_MOD_EQUIP_EQUIPPED);
+    p4_anim_kits_on = 0;
 
     /* The owner's teardown drops a queued request. */
     reset();

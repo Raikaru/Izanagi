@@ -49,8 +49,11 @@ The build context is `ci/`. The image downloads the pinned llvm-mingw and Zig re
 The Zig modules implement the battle simulator and party policies against the existing
 C game ABI. To use an already installed pinned compiler, pass `-DP4_ZIG=/path/to/zig`;
 outside the container, `sh ci/zig/fetch_zig.sh /unused/install/path` installs it.
-The nightly download may disappear upstream; set `P4PC_DL_CACHE` to retain the
-checksum-verified archive for reproducible installs.
+ziglang.org no longer serves this nightly, so the archives of every host are also
+attached to the `toolchain-zig-0.18.0-dev.935` release of the Izanagi repository. The images and
+`ci/zig/fetch_zig.sh` try that release first, then community mirrors, then ziglang.org
+(`ci/zig/sources.txt`); the pinned SHA-256 decides, so no source is trusted. Set
+`P4PC_DL_CACHE` to retain the checksum-verified archive for reproducible installs.
 
 The pinned nightly was published **2026-11-07**. Its x86_64 Linux archive SHA-256 is
 `76258449f1088b6f80359944f9735a4c96e94246e553111155f0af6457ff8de4`;

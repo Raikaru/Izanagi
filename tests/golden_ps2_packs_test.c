@@ -1196,6 +1196,20 @@ static int test_init_camp(void)
         }
         CHECK(ink > 20);
     }
+    /* the field HUD (fld_01.spr: 11 textures, 38 sprites): every slot with a Golden counterpart (weekdays, digits, time words, rainbows, icon base and weather) holds ink; the gradient plate (37) stays clear */
+    CHECK(rd16_(payload[4] + 0x14) == 11 && rd16_(payload[4] + 0x16) == 38);
+    for (unsigned k = 0; k < 38; ++k) {
+        if (k == 8 || k == 37) continue;
+        const uint8_t *sp = payload[4] + r32(payload[4] + 0x20 + 8 * (11 + k) + 4);
+        uint32_t t = r32(sp + 0x14), x0 = r32(sp + 0x54), y0 = r32(sp + 0x58), x1 = r32(sp + 0x5C), y1 = r32(sp + 0x60);
+        const uint8_t *tx = payload[4] + r32(payload[4] + 0x20 + 8 * t + 4);
+        unsigned w = rd16_(tx + 0x12), ink = 0;
+        for (uint32_t y = y0; y < y1; ++y) for (uint32_t x = x0; x < x1; ++x) {
+            uint8_t cell = tx[0x80 + ((size_t)y * w + x) / 2];
+            if (((x & 1) ? cell >> 4 : cell & 15) != 0) ++ink;
+        }
+        CHECK(ink > 10);
+    }
     free(out); out = NULL;
     CHECK(p4_golden_init_camp_to_ps2(NULL, 0, &out, &out_size, reason, sizeof reason) && !out && strstr(reason, "SPR0"));
     return 0;

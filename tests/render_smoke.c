@@ -4215,6 +4215,35 @@ static void hud_filter_frame(void)
         /* a nearest-filtered texture is not blended by sharp */
         if (memcmp(big[1][1], big[2][1], (size_t)W * H * 4)) fail("sharp does not change a nearest-filtered texture");
     }
+    /* public issue 38: the filter acts on the interface only. A draw inside an ordering-table queue of the scene (below the field banner, 0x00794000..0x00794c2f: the glows and
+     * fog strips) keeps the exact cells in every mode (the frames are equal to the pixel mode's), a draw of an interface queue (the conversation bust's 0x00796460) does not */
+    {
+        uint8_t *scoped[3] = {malloc((size_t)W * H * 4), malloc((size_t)W * H * 4), malloc((size_t)W * H * 4)};
+        uint8_t *hud = malloc((size_t)W * H * 4);
+
+        if (!scoped[0] || !scoped[1] || !scoped[2] || !hud) fail("hud filter scene scope allocation");
+        else {
+            for (int m = 0; m < 3; m++) {
+                hud_filter_mode(modes[m]);
+                if (p4gl_readback_configure(1, W, H)) { fail("hud filter scene scope target"); break; }
+                p4gl_layout_queue_begin(0x00794ba0u);
+                hud_filter_scene(texture, SMOKE_FILTER_LINEAR);
+                p4gl_layout_end();
+                if (p4gl_readback_rgba(W, H, scoped[m])) { fail("hud filter scene scope readback"); break; }
+            }
+            hud_filter_mode("sharp");
+            if (!p4gl_readback_configure(1, W, H)) {
+                p4gl_layout_queue_begin(0x00796460u);
+                hud_filter_scene(texture, SMOKE_FILTER_LINEAR);
+                p4gl_layout_end();
+                if (p4gl_readback_rgba(W, H, hud) == 0 && !memcmp(hud, scoped[0], (size_t)W * H * 4)) fail("an interface queue's draw takes the HUD filter (sharp differs from pixel)");
+            }
+            if (memcmp(scoped[0], scoped[1], (size_t)W * H * 4) || memcmp(scoped[0], scoped[2], (size_t)W * H * 4))
+                fail("a draw in a scene queue keeps the exact cells in smooth and sharp");
+            if (memcmp(scoped[0], big[0][0], (size_t)W * H * 4)) fail("a scene queue's draw in pixel mode is the unscoped pixel frame");
+        }
+        free(scoped[0]); free(scoped[1]); free(scoped[2]); free(hud);
+    }
 done:
     p4_os_setenv("P4PC_HUD_FILTER", "", 1);
     p4cfg_clear();
@@ -4266,6 +4295,110 @@ static int hud_edge_transitions(const uint8_t *frame, unsigned W, unsigned H, in
     for (unsigned x = 1; x < W && n < 32; x++)
         if (abs((int)row[x * 4] - (int)row[(x - 1) * 4]) > 128 || abs((int)row[x * 4 + 1] - (int)row[(x - 1) * 4 + 1]) > 128) out[n++] = (int)x;
     return n;
+}
+
+/* Public issue 38: the continuous draw of smooth and sharp moves a rectangle half a cell up and left and its texture coordinates with it, which put the first half cell of the top and
+ * left edges beyond the first texel; with a wrapping sampler that read the opposite edge of the texture (the bottom row of a bust over its top, the edges of a glow sprite as a
+ * rectangle). The first and last covered rows and columns of a wrapped texture must show the texture's own first and last texels in every mode. */
+static void hud_filter_overshoot(void)
+{
+    static const char *const modes[3] = {"pixel", "smooth", "sharp"};
+    static const unsigned sizes[][2] = {{1366, 768}, {1920, 1080}, {1280, 720}};
+    static const unsigned filters[2] = {SMOKE_FILTER_NEAREST, SMOKE_FILTER_LINEAR};
+    uint8_t texels[8 * 8 * 4];
+    P4RwRaster *texture = p4t_galloc(sizeof *texture, 16);
+    P4TmxImage image = {8, 8, texels};
+    uint8_t *frame = NULL;
+    const uint32_t address0 = p4gl_render_state_or(P4GL_RS_TEXTUREADDRESS, 0u);
+    int uploaded = 0;
+
+    for (unsigned y = 0; y < 8; y++) for (unsigned x = 0; x < 8; x++) {
+        uint8_t *p = texels + (y * 8 + x) * 4;
+        p[0] = p[1] = p[2] = 255; p[3] = 255;                                      /* white */
+        if (y == 0) { p[0] = 255; p[1] = 0; p[2] = 0; }                           /* top row red */
+        else if (y == 7) { p[0] = 0; p[1] = 255; p[2] = 0; }                      /* bottom row green */
+        else if (x == 0) { p[0] = 255; p[1] = 255; p[2] = 0; }                    /* left column yellow */
+        else if (x == 7) { p[0] = 255; p[1] = 0; p[2] = 255; }                    /* right column magenta */
+    }
+    if (!texture || !(uploaded = raster_upload(texture, &image))) { fail("hud overshoot texture"); goto done; }
+    func_003f5070(P4GL_RS_ZTESTENABLE, 0);
+    func_003f5070(P4GL_RS_ZWRITEENABLE, 0);
+    func_003f5070(P4GL_RS_VERTEXALPHAENABLE, 0);
+    RpSkyRenderStateSet(2, 0x44);
+    RpSkyRenderStateSet(3, 0);
+    p4gl_frame_mask_set(0);
+    for (size_t sz = 0; sz < sizeof sizes / sizeof *sizes; sz++) {
+        const unsigned W = sizes[sz][0], H = sizes[sz][1];
+
+        free(frame);
+        frame = malloc((size_t)W * H * 4);
+        if (!frame) { fail("hud overshoot allocation"); goto done; }
+        for (int f = 0; f < 2; f++) {
+            uint8_t edge[3][4][3]; /* per mode: the top, bottom, left and right covered texel's colour */
+
+            for (int m = 0; m < 3; m++) {
+                /* the rectangle 100.4..180.4 x 200.4..280.4: edges inside the cells, so the first covered row and column are cells' own */
+                P4Sky2Vertex v[4];
+                const float cx[4] = {100.4f, 180.4f, 100.4f, 180.4f}, cy[4] = {200.4f, 200.4f, 280.4f, 280.4f};
+                const float us[4] = {0, 1, 0, 1}, vs[4] = {0, 0, 1, 1};
+                int top = -1, bottom = -1, left = -1, right = -1;
+                const unsigned midY = 240 * H / 448, midX = 140 * W / 640;
+
+                hud_filter_mode(modes[m]);
+                if (p4gl_readback_configure(1, W, H)) { fail("hud overshoot target"); goto done; }
+                p4gl_glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+                p4gl_glClearColor(0, 0, 0, 1);
+                p4gl_glClear(GL_COLOR_BUFFER_BIT);
+                func_003f5070(P4GL_RS_TEXTURERASTER, P4_H2G(texture));
+                func_003f5070(P4GL_RS_TEXTUREFILTER, filters[f]);
+                func_003f5070(P4GL_RS_TEXTUREADDRESS, 1); /* wrap: the sampler that read the opposite edge */
+                memset(v, 0, sizeof v);
+                for (int i = 0; i < 4; i++) {
+                    v[i].x = cx[i]; v[i].y = cy[i]; v[i].camZ = 1.0f; v[i].u = us[i]; v[i].v = vs[i]; v[i].recipZ = 1.0f;
+                    v[i].r = v[i].g = v[i].b = v[i].a = 255.0f;
+                }
+                if (func_0040c0f0(SMOKE_PRIM_TRISTRIP, (uint8_t *)v, 4) != 1) fail("hud overshoot rect");
+                func_003f5070(P4GL_RS_TEXTURERASTER, 0);
+                if (p4gl_readback_rgba(W, H, frame)) { fail("hud overshoot readback"); goto done; }
+                for (unsigned y = 0; y < H && top < 0; y++) { const uint8_t *p = frame + ((size_t)y * W + midX) * 4; if (p[0] | p[1] | p[2]) top = (int)y; }
+                for (unsigned y = H; y-- > 0 && bottom < 0;) { const uint8_t *p = frame + ((size_t)y * W + midX) * 4; if (p[0] | p[1] | p[2]) bottom = (int)y; }
+                for (unsigned x = 0; x < W && left < 0; x++) { const uint8_t *p = frame + ((size_t)midY * W + x) * 4; if (p[0] | p[1] | p[2]) left = (int)x; }
+                for (unsigned x = W; x-- > 0 && right < 0;) { const uint8_t *p = frame + ((size_t)midY * W + x) * 4; if (p[0] | p[1] | p[2]) right = (int)x; }
+                if (top < 0 || bottom < 0 || left < 0 || right < 0) { fail("hud overshoot: the rectangle is not drawn"); goto done; }
+                memcpy(edge[m][0], frame + ((size_t)top * W + midX) * 4, 3);
+                memcpy(edge[m][1], frame + ((size_t)bottom * W + midX) * 4, 3);
+                memcpy(edge[m][2], frame + ((size_t)midY * W + left) * 4, 3);
+                memcpy(edge[m][3], frame + ((size_t)midY * W + right) * 4, 3);
+            }
+            /* the continuous draw shows the texels the exact cells show at the first and last covered row and column: a nearest texture exactly; a linear one is the texel's own colour
+             * (sharp keeps a texel interior pure) or the cells' blend with the wrapped neighbour (smooth), never nearer the opposite edge's colour than its own (a texel boundary sampled exactly blends them evenly) */
+            for (int m = 1; m < 3; m++) for (int e = 0; e < 4; e++) {
+                static const uint8_t own[4][3] = {{255, 0, 0}, {0, 255, 0}, {255, 255, 0}, {255, 0, 255}};  /* top, bottom, left, right texels */
+                static const uint8_t wrapped[4][3] = {{0, 255, 0}, {255, 0, 0}, {255, 0, 255}, {255, 255, 0}};
+                int bad = 0, nearOwn = 0, nearWrapped = 0;
+
+                for (int c = 0; c < 3; c++) {
+                    nearOwn += abs((int)edge[m][e][c] - (int)own[e][c]);
+                    nearWrapped += abs((int)edge[m][e][c] - (int)wrapped[e][c]);
+                    if (!f && abs((int)edge[m][e][c] - (int)edge[0][e][c]) > 8) bad = 1;
+                }
+                if (f && nearOwn > nearWrapped + 16) bad = 1;
+                if (bad) {
+                    fprintf(stderr, "hud overshoot %ux%u %s %s: edge %d is %d,%d,%d against %d,%d,%d in pixel\n", W, H, modes[m], f ? "linear" : "nearest", e,
+                            edge[m][e][0], edge[m][e][1], edge[m][e][2], edge[0][e][0], edge[0][e][1], edge[0][e][2]);
+                    fail("the first and last covered row and column of a wrapped texture show the texels the exact cells show");
+                }
+            }
+        }
+    }
+done:
+    free(frame);
+    func_003f5070(P4GL_RS_TEXTUREADDRESS, address0);
+    p4_os_setenv("P4PC_HUD_FILTER", "", 1);
+    p4cfg_clear();
+    p4cfg_parse_text("");
+    func_003f5070(P4GL_RS_TEXTURERASTER, 0);
+    if (uploaded) func_003fb830(NULL, texture, 0);
 }
 
 static void hud_filter_edges(void)
@@ -4825,6 +4958,7 @@ static int test_main(int argc, char **argv)
             untextured_texcoord_frame();
             hud_filter_frame();
             hud_filter_edges();
+            hud_filter_overshoot();
             resolution_frame(png);
             movie_fit_frames();
             func_003fb830(NULL, tex, 0);

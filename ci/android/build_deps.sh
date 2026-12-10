@@ -19,8 +19,8 @@ ndk=${ANDROID_NDK_HOME:?ANDROID_NDK_HOME is not set}
 api=24
 dl=${P4PC_DL_CACHE:-$prefix/../dl-cache}
 
-SDL_VER=3.2.10
-SDL_SHA=f87be7b4dec66db4098e9c167b2aa34e2ca10aeb5443bdde95ae03185ed513e0
+SDL_VER=3.4.22
+SDL_SHA=60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427
 SDL_URL=https://github.com/libsdl-org/SDL/releases/download/release-$SDL_VER/SDL3-$SDL_VER.tar.gz
 FFMPEG_VER=7.1.1
 FFMPEG_SHA=733984395e0dbbe5c046abda2dc49a5544e7e0e1e2366bba849222ae9e3a03b1
@@ -51,7 +51,8 @@ fetch() { # url sha file
 }
 
 # ---- SDL3
-if [ ! -f "$out/lib/libSDL3.so" ]; then
+if [ ! -f "$out/lib/libSDL3.so" ] || [ "$(cat "$out/sdl.version" 2>/dev/null)" != "$SDL_VER" ]; then
+  rm -rf "$out"/include/SDL3 "$out"/lib/cmake/SDL3 "$out"/lib/pkgconfig/sdl3.pc "$out"/lib/libSDL3*
   fetch "$SDL_URL" "$SDL_SHA" SDL3-$SDL_VER.tar.gz
   rm -rf "$work/sdl" && mkdir -p "$work/sdl" && tar -xzf "$dl/SDL3-$SDL_VER.tar.gz" -C "$work/sdl" --strip-components=1
   cmake -S "$work/sdl" -B "$work/sdl/build" -G Ninja \
@@ -61,6 +62,7 @@ if [ ! -f "$out/lib/libSDL3.so" ]; then
   cmake --build "$work/sdl/build"
   cmake --install "$work/sdl/build"
   rm -rf "$prefix/sdl-java" && cp -r "$work/sdl/android-project" "$prefix/sdl-java"
+  printf '%s' "$SDL_VER" > "$out/sdl.version"
 fi
 
 # ---- FFmpeg (LGPL): MPEG-2/parser, VP9, ADX, Golden HCA, libswscale; no libavformat.

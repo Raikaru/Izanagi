@@ -180,7 +180,7 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
     endforeach()
     # Full-screen effects that one producer draws with ordinary 4:3 interface (issue #12): statistics on the retained
     # window capture's side margins, no reference image, so any renderer may judge them (widescreen_effect_gate.sh).
-    foreach(wideEffect IN ITEMS forecast card-screen tv-tunnel battle-frame calendar)
+    foreach(wideEffect IN ITEMS forecast card-screen tv-tunnel battle-frame calendar loading)
       string(REPLACE "-" "_" wideEffectName "${wideEffect}")
       add_test(NAME widescreen_effect_${wideEffectName}_16_9_64 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/widescreen_effect_gate.sh"
         $<TARGET_FILE:p4pc64> ${wideEffect} 16:9)

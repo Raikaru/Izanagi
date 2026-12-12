@@ -256,6 +256,60 @@ function(p4_luau_profile suffix)
       WINEDEBUG=-all "WINEPREFIX=${CMAKE_BINARY_DIR}/tests/wine64prefix")
     p4_wine_scale_timeouts(mod_qol_wallturn${suffix})
   endif()
+  # Every bundled mod script (main.luau, data.luau) loads in the real VM through the game loader's own bridge call (public
+  # issue 52): a compiler refusal such as "Out of local registers" fails the build. Nothing is run.
+  add_test(NAME mod_bundled_load${suffix} COMMAND "${Python3_EXECUTABLE}"
+    "${P4_LUAU_ROOT}/tests/mod_bundled_load_test.py" -- ${emulator} "$<TARGET_FILE:luau_script_runner${suffix}>")
+  set_tests_properties(mod_bundled_load${suffix} PROPERTIES LABELS "host" TIMEOUT 120
+    ENVIRONMENT "P4PC_INPUT=script;P4PC_MODS=0;P4PC_PACKS=0")
+  if(suffix STREQUAL "64")
+    set_property(TEST mod_bundled_load${suffix} APPEND PROPERTY LABELS port64)
+  elseif(suffix STREQUAL "64w")
+    set_tests_properties(mod_bundled_load${suffix} PROPERTIES LABELS "host;port64win"
+      FIXTURES_REQUIRED wine64_ready)
+    set_property(TEST mod_bundled_load${suffix} APPEND PROPERTY ENVIRONMENT
+      WINEDEBUG=-all "WINEPREFIX=${CMAKE_BINARY_DIR}/tests/wine64prefix")
+    p4_wine_scale_timeouts(mod_bundled_load${suffix})
+  endif()
+  # The same load, as the runner itself and one command (no Python): it is also an executable of the build tree, so the
+  # Android phone runner (tools/phone_units.py) loads every bundled script in the arm64 VM of the phone. The scripts are
+  # found at configure time, so a new bundled mod is covered without editing this list.
+  file(GLOB P4_LUAU_BUNDLED_SCRIPTS CONFIGURE_DEPENDS "${P4_LUAU_ROOT}/mods/*/main.luau" "${P4_LUAU_ROOT}/mods/*/data.luau")
+  list(SORT P4_LUAU_BUNDLED_SCRIPTS)
+  if(P4_LUAU_BUNDLED_SCRIPTS)
+    if(suffix STREQUAL "64w")
+      add_test(NAME mod_bundled_load_vm${suffix} COMMAND "${P4_LUAU_WINE}" "$<TARGET_FILE:luau_script_runner${suffix}>"
+        --load-only ${P4_LUAU_BUNDLED_SCRIPTS})
+    else()
+      add_test(NAME mod_bundled_load_vm${suffix} COMMAND luau_script_runner${suffix} --load-only ${P4_LUAU_BUNDLED_SCRIPTS})
+    endif()
+    set_tests_properties(mod_bundled_load_vm${suffix} PROPERTIES LABELS "host" TIMEOUT 60
+      ENVIRONMENT "P4PC_INPUT=script;P4PC_MODS=0;P4PC_PACKS=0")
+    if(suffix STREQUAL "64")
+      set_property(TEST mod_bundled_load_vm${suffix} APPEND PROPERTY LABELS port64)
+    elseif(suffix STREQUAL "64w")
+      set_tests_properties(mod_bundled_load_vm${suffix} PROPERTIES LABELS "host;port64win"
+        FIXTURES_REQUIRED wine64_ready)
+      set_property(TEST mod_bundled_load_vm${suffix} APPEND PROPERTY ENVIRONMENT
+        WINEDEBUG=-all "WINEPREFIX=${CMAKE_BINARY_DIR}/tests/wine64prefix")
+      p4_wine_scale_timeouts(mod_bundled_load_vm${suffix})
+    endif()
+  endif()
+  # The whole real p4pc.qol main.luau loaded and driven through its callbacks against a synthetic p4, with the game's
+  # safepoint budgets enforced (public issue 52: a tenth Persona stopped FUSION RESULTS); not a gameplay witness.
+  add_test(NAME mod_qol_budget${suffix} COMMAND "${Python3_EXECUTABLE}"
+    "${P4_LUAU_ROOT}/tests/mod_qol_budget_test.py" -- ${emulator} "$<TARGET_FILE:luau_script_runner${suffix}>")
+  set_tests_properties(mod_qol_budget${suffix} PROPERTIES LABELS "host" TIMEOUT 300
+    ENVIRONMENT "P4PC_INPUT=script;P4PC_MODS=0;P4PC_PACKS=0")
+  if(suffix STREQUAL "64")
+    set_property(TEST mod_qol_budget${suffix} APPEND PROPERTY LABELS port64)
+  elseif(suffix STREQUAL "64w")
+    set_tests_properties(mod_qol_budget${suffix} PROPERTIES LABELS "host;port64win"
+      FIXTURES_REQUIRED wine64_ready)
+    set_property(TEST mod_qol_budget${suffix} APPEND PROPERTY ENVIRONMENT
+      WINEDEBUG=-all "WINEPREFIX=${CMAKE_BINARY_DIR}/tests/wine64prefix")
+    p4_wine_scale_timeouts(mod_qol_budget${suffix})
+  endif()
   # Hard mode's run lifecycle (save block reset/load, Camp badge), its
   # window-boss weakness rule and its one-way step-down and in-place boss retry
   # (the p4.battle.defeat handler) in the real VM over a synthetic p4 provider;

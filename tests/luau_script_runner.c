@@ -5,7 +5,10 @@
  * native digest p4.sha256 uses), safepoints() (the VM's interrupt count, to
  * emulate the game's interpreter budget) and heap() (allocated bytes, against
  * the game's mod memory limit); there is no game,
- * no p4 provider and no budget. Scripts supply their own synthetic p4 fixture. */
+ * no p4 provider and no budget. Scripts supply their own synthetic p4 fixture.
+ * --load-only (first argument) compiles and loads every chunk through the same
+ * bridge call the game's loader uses (p4_luau_load_source) without running it:
+ * a compiler refusal such as "Out of local registers" exits 1 with its text. */
 #include "p4pc/luau_c.h"
 #include "p4pc/content_digest.h"
 #include <stdio.h>
@@ -108,8 +111,17 @@ static void initialize(lua_State *L, void *user)
 int main(int argc, char **argv)
 {
     if (argc < 2) {
-        fprintf(stderr, "usage: luau_script_runner script.luau... [-- argument...]\n");
+        fprintf(stderr, "usage: luau_script_runner [--load-only] script.luau... [-- argument...]\n");
         return 2;
+    }
+    int load_only = !strcmp(argv[1], "--load-only");
+    if (load_only) {
+        ++argv;
+        --argc;
+        if (argc < 2) {
+            fprintf(stderr, "luau_script_runner: --load-only needs a script\n");
+            return 2;
+        }
     }
     p4_luau_config config = {256u * 1024u * 1024u, interrupt, NULL, initialize, 4u * 1024u * 1024u};
     p4_luau *vm = p4_luau_create(&config);
@@ -139,6 +151,10 @@ int main(int argc, char **argv)
         if (status != LUA_OK) {
             fprintf(stderr, "luau_script_runner: %s\n", p4_luau_error(vm));
             return 1;
+        }
+        if (load_only) {
+            lua_pop(L, 1);
+            continue;
         }
         lua_insert(L, base + 1);
         if (p4_luau_run(vm, carried, LUA_MULTRET) != LUA_OK) {

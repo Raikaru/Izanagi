@@ -1437,56 +1437,96 @@ local function recompute_fusions()
     if not fusion.scratch then fusion.scratch = p4.mem.alloc(0x30) end
     local out = (fusion.scratch :: P4GuestBuffer).address
     local results: {Fusion} = {}
-    local tasks: {{number}} = {}
-    for a = 1, #entries do
-        for b = a + 1, #entries do table.insert(tasks, {a, b}) end
-    end
-    for first = 1, #entries do
-        for b = 1, #entries do
-            for c = b + 1, #entries do
-                if b ~= first and c ~= first then table.insert(tasks, {first, b, c}) end
+    -- The combinations are generated as the job fuses them (every pair, then every triangle with each Persona
+    -- as the first pick), never listed up front: a roster of 12 has 726 and listing them was most of this
+    -- callback's budget (public issue 52).
+    local pa, pb = 1, 2
+    local first, tb, tc = 1, 1, 2
+    local function next_task(): {number}?
+        while pa <= #entries do
+            if pb <= #entries then
+                local task = {pa, pb}
+                pb += 1
+                return task
             end
+            pa += 1
+            pb = pa + 1
         end
+        while first <= #entries do
+            while tb <= #entries do
+                while tc <= #entries do
+                    local c = tc
+                    tc += 1
+                    if tb ~= first and c ~= first then return {first, tb, c} end
+                end
+                tb += 1
+                tc = tb + 1
+            end
+            first += 1
+            tb, tc = 1, 2
+        end
+        return nil
     end
-    local next_ = 1
+    local combinations, fused = 0, false
+    -- The finishing work is sliced like the fusing: a roster of 12 holds 726 combinations, and ranking
+    -- that many results with a Lua comparator alone spent more than a callback's whole safepoint budget
+    -- (public issue 52: with a tenth Persona the mod stopped itself, "Interpreter safepoint budget
+    -- exhausted"). The ranking key is one number per result, so the sort itself is native.
+    local keys: {number} = {}
+    local ranked, started = 1, false
+    local hero, carried = 0, {} :: {[number]: boolean}
     schedule(function(): boolean
-        local stop = math.min(#tasks, next_ + 23)
-        for i = next_, stop do
-            local task = tasks[i]
-            local kind
-            if #task == 2 then
-                kind = p4.call(FUSE_PAIR, "ipHH", out, entries[task[1]].record.id, entries[task[2]].record.id) :: number
-            else
-                kind = p4.call(FUSE_TRIPLE, "ipppp", out, ROSTER + entries[task[1]].slot * 0x30,
-                    ROSTER + entries[task[2]].slot * 0x30, ROSTER + entries[task[3]].slot * 0x30) :: number
+        if not fused then
+            for _ = 1, 24 do
+                local task = next_task()
+                if not task then
+                    fused = true
+                    break
+                end
+                combinations += 1
+                local kind
+                if #task == 2 then
+                    kind = p4.call(FUSE_PAIR, "ipHH", out, entries[task[1]].record.id, entries[task[2]].record.id) :: number
+                else
+                    kind = p4.call(FUSE_TRIPLE, "ipppp", out, ROSTER + entries[task[1]].slot * 0x30,
+                        ROSTER + entries[task[2]].slot * 0x30, ROSTER + entries[task[3]].slot * 0x30) :: number
+                end
+                local result = read("u16", out + 2)
+                if kind ~= 0 and result ~= 0 then
+                    local recipe: {number} = {}
+                    for _, at in task do table.insert(recipe, entries[at].record.id) end
+                    table.insert(results, {result = result, level = read("u8", out + 4), recipe = recipe, special = kind == 2})
+                end
             end
-            local result = read("u16", out + 2)
-            if kind ~= 0 and result ~= 0 then
-                local recipe: {number} = {}
-                for _, at in task do table.insert(recipe, entries[at].record.id) end
-                table.insert(results, {result = result, level = read("u8", out + 4), recipe = recipe, special = kind == 2})
-            end
+            return false
         end
-        next_ = stop + 1
-        if next_ <= #tasks then return false end
         -- Results the protagonist can fuse now come first; the fusion menu
         -- refuses a level above his and a Persona he already carries.
-        local hero = read("u8", HERO_LEVEL)
-        local carried = {}
-        for _, entry in entries do carried[entry.record.id] = true end
-        for _, f in results do
-            f.blocked = f.level > hero and string.format("Needs Lv %d.", f.level) or
-                carried[f.result] and "Already carried." or nil
+        if not started then
+            started = true
+            hero = read("u8", HERO_LEVEL)
+            for _, entry in entries do carried[entry.record.id] = true end
         end
-        table.sort(results, function(x: Fusion, y: Fusion): boolean
-            if (x.blocked == nil) ~= (y.blocked == nil) then return x.blocked == nil end
-            if x.level ~= y.level then return x.level > y.level end
-            if x.result ~= y.result then return x.result < y.result end
-            return #x.recipe < #y.recipe
-        end)
-        fusion.results, fusion.key, fusion.busy = results, key, false
+        if ranked <= #results then
+            local stop = math.min(#results, ranked + 127)
+            for i = ranked, stop do
+                local f = results[i]
+                f.blocked = f.level > hero and string.format("Needs Lv %d.", f.level) or
+                    carried[f.result] and "Already carried." or nil
+                -- Fusable first, then the higher level, the lower result, the shorter recipe; ties keep
+                -- the order they were found in. The index is below 4096 (726 combinations at most).
+                keys[i] = ((((f.blocked and 1 or 0) * 256 + (255 - f.level)) * 65536 + f.result) * 4 + #f.recipe)
+                    * 4096 + i
+            end
+            ranked = stop + 1
+            return false
+        end
+        table.sort(keys)
+        local ordered: {Fusion} = {}
+        for i, rank in keys do ordered[i] = results[rank % 4096] end
+        fusion.results, fusion.key, fusion.busy = ordered, key, false
         touched.fusion_results = true
-        p4.log(string.format("QOL_FUSIONS roster=%d combinations=%d results=%d", #entries, #tasks, #results))
+        p4.log(string.format("QOL_FUSIONS roster=%d combinations=%d results=%d", #entries, combinations, #results))
         return true
     end)
 end
@@ -1554,18 +1594,37 @@ local function plan_target(target: number)
     local out = (fusion.scratch :: P4GuestBuffer).address
     local plans: {Plan} = {}
     local a, b = 1, 2
+    local ordered: {Plan}? = nil
+    local priced = 1
     schedule(function(): boolean
         for _ = 1, 64 do
             if a >= #ids then
-                table.sort(plans, function(x: Plan, y: Plan): boolean return x.registered < y.registered end)
-                for _, plan in plans do
-                    for _, id in plan.recipe do
-                        if not carried[id] then table.insert(plan.summons, {id = id, price = summon_price(id)}) end
+                -- Ordering and pricing are sliced: a popular target has hundreds of recipes, and a
+                -- comparator sort plus a native price quote each would exceed a callback's budget (public
+                -- issue 52). Both are cheap per plan, so a slice is 32 plans.
+                local list = ordered
+                if not list then
+                    list = {}
+                    for want = 0, 2 do
+                        for _, plan in plans do
+                            if plan.registered == want then table.insert(list, plan) end
+                        end
                     end
+                    ordered = list
+                    return false
                 end
-                planner.plans, planner.target, planner.busy = plans, target, false
+                if priced <= #list then
+                    for i = priced, math.min(#list, priced + 31) do
+                        for _, id in list[i].recipe do
+                            if not carried[id] then table.insert(list[i].summons, {id = id, price = summon_price(id)}) end
+                        end
+                    end
+                    priced += 32
+                    return false
+                end
+                planner.plans, planner.target, planner.busy = list, target, false
                 touched.fusion_planner = true
-                p4.log(string.format("QOL_PLAN target=%d candidates=%d recipes=%d", target, #ids, #plans))
+                p4.log(string.format("QOL_PLAN target=%d candidates=%d recipes=%d", target, #ids, #list))
                 local page = planner.page
                 if page then page:refresh() end
                 return true

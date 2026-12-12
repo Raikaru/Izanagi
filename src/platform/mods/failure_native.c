@@ -11,6 +11,20 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* The recovery choice and the logs are already written when the process leaves after Quit. On Android exit() would
+ * run the static destructors of this process's libraries while the game thread, the audio callback and the UI's
+ * RenderThread still run: public issue 52 ended its Quit in "FORTIFY: pthread_mutex_lock called on a destroyed
+ * mutex" in libhwui and a native crash report for a handled failure. Flush the streams and end the process
+ * without them. Other platforms keep exit(): the drained exit the comment in recover() relies on. */
+static _Noreturn void leave_process(int code)
+{
+#ifdef __ANDROID__
+    fflush(NULL);
+    _Exit(code);
+#else
+    exit(code);
+#endif
+}
 static int message(const char *title,const char *text)
 {
     fprintf(stderr,"p4pc: %s: %s\n",title,text);
@@ -144,7 +158,7 @@ static _Noreturn void recover(const P4PackageProvider *provider,const char *reas
     }
     /* No fake rollback/early destructor: native work may still retain these
      * VMs, provider pins, handles and guest allocations. Drain owns their exit. */
-    exit(EXIT_FAILURE);
+    leave_process(EXIT_FAILURE);
 }
 _Noreturn void p4_mod_native_runtime_failed(const P4PackageProvider *provider,const char *reason)
 {

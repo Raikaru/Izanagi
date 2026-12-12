@@ -101,6 +101,8 @@ int p4_game_elements_ai_native_script_check(uint32_t header, int32_t procedure)
         if (script->native_header == header)
             return procedure >= 0 && (uint32_t)procedure < script->procedure_count ? P4_TABLE_OK : P4_TABLE_INVALID;
     }
+    /* The encounter's boss-pak script is outside the product on purpose (see p4_game_elements_ai_native_formation_script). */
+    if (p4_game_elements_ai_native_formation_script(header)) return procedure >= 0 ? P4_TABLE_OK : P4_TABLE_INVALID;
     return P4_TABLE_NOT_FOUND;
 }
 int p4_game_elements_ai_native_script_bind(void *work, void *source)
@@ -114,7 +116,8 @@ int p4_game_elements_ai_native_script_bind(void *work, void *source)
     size_t program;
     for (program = 0; program < product->script_count; ++program)
         if (product->scripts[program].native_header == header) break;
-    if (program == product->script_count) return P4_TABLE_NOT_FOUND;
+    /* The encounter's boss-pak script runs natively (see p4_game_elements_ai_native_formation_script): no VM metadata, vm_enter answers 0. */
+    if (program == product->script_count) return p4_game_elements_ai_native_formation_script(header) ? P4_TABLE_OK : P4_TABLE_NOT_FOUND;
     if (++vm->generation == 0u) abort();
     vm->choice_valid = 0u;
     vm->work_guest = guest; vm->program = (uint32_t)program; vm->owner = carrier->owner;

@@ -22,6 +22,11 @@ static uint8_t definition[1508];
 static void *clumps[32];
 static struct { uint32_t (*fn)(int32_t,void *); void *arg; } alarms[32];
 P4GameMode p4_game_mode(void) { return mode; }
+static unsigned se_requests; static int16_t se_animation; static uint16_t se_frame; static const uint8_t *se_state;
+static int se_take;   /* emulate the PS2 4 / 5 branch that creates the pending start: MdlMotionState.animation (+4) becomes the request */
+void mdlRequestMotionAnim(uint8_t *state, int16_t animation, uint16_t frame) { ++se_requests; se_state = state; se_animation = animation; se_frame = frame; if (se_take && (animation == 4 || animation == 5)) memcpy(state + 4, &animation, 2); }
+static const char *boss_model; static char boss_asked[8];
+unsigned p4_golden_enemy_se_anim_sequences(const char *model, unsigned animation, unsigned *first) { snprintf(boss_asked, sizeof boss_asked, "%s", model); if (!boss_model || animation != 0x0b) return 0; *first = 2; return 3; }
 _Noreturn void p4_game_table_admission_golden_fail(const char *reason,int result)
 { (void)result; snprintf(refused,sizeof refused,"%s",reason); longjmp(failure,1); }
 int32_t p4pc_set_frame_boundary_alarm(uint32_t (*fn)(int32_t,void *),void *arg)
@@ -191,6 +196,45 @@ int main(void)
     assert(p4_golden_game_model_node_missing(c)==1 && p4_golden_game_model_motion_noop(c,3)==1);
     assert(p4_golden_game_model_node_missing(&refused)==0 && p4_golden_game_model_motion_noop(&refused,3)==0);
     assert(!refused[0]);
+    /* the PS2 motion code gates on mdlLayerIsPresent (the event motion choice, the setup idle): layer 0 of an owned in-game model counts as present (it has no PS2 animation table: +0x120 and +0x234 are 0), layer 1 and an unowned model do not */
+    { uint32_t table=0; memcpy((uint8_t *)c+0x120,&table,4); memcpy((uint8_t *)c+0x234,&table,4);
+      assert(p4_golden_game_layer_present(c,0)==1 && p4_golden_game_layer_present(c,1)==0 && p4_golden_game_layer_present(&refused,0)==0);
+      table=0x1000; memcpy((uint8_t *)c+0x120,&table,4); assert(p4_golden_game_layer_present(c,0)==0);                  /* a model with a PS2 table keeps the PS2 answer */
+      table=0; memcpy((uint8_t *)c+0x120,&table,4); }
+    /* the model sound request of the PS2 dispatch tail: only an owned enemy model (type 2) with a sound state (+0x2D0), base layer, no flag 0x40; the 0x20 bit of +0x2E0 follows flag 0x100 */
+    {
+        uint8_t *m=(uint8_t *)c;
+        uint16_t type2=2, type4=4, bits;
+        uint32_t state=0x1234; uint8_t saved[0x30];
+        memcpy(saved,m+0x2D0,0x30); uint16_t saved_type; memcpy(&saved_type,m+0xD4,2);
+        memcpy(m+0xD4,&type2,2); memcpy(m+0x2D0,&state,4); bits=0; memcpy(m+0x2E0,&bits,2);
+        p4_golden_game_model_se_request(c,0,4,9,0);
+        assert(se_requests==1 && se_state==m+0x2D0 && se_animation==4 && se_frame==9);
+        memcpy(&bits,m+0x2E0,2); assert(bits==0x20);
+        p4_golden_game_model_se_request(c,0,5,0,0x100);
+        assert(se_requests==2 && se_animation==5); memcpy(&bits,m+0x2E0,2); assert(bits==0);
+        p4_golden_game_model_se_request(c,1,4,0,0); p4_golden_game_model_se_request(c,0,4,0,0x40);   /* second layer, flag 0x40 */
+        p4_golden_game_model_se_request(&refused,0,4,0,0);                                            /* not owned */
+        assert(se_requests==2);
+        memcpy(m+0xD4,&type4,2); p4_golden_game_model_se_request(c,0,4,0,0); assert(se_requests==2);   /* not an enemy */
+        memcpy(m+0xD4,&type2,2); state=0; memcpy(m+0x2D0,&state,4); p4_golden_game_model_se_request(c,0,4,0,0); assert(se_requests==2);   /* no sound state */
+        /* a boss model (a bank built from cues named after the animation ids): an id with cues makes the PS2 request 4 and replaces its sequence (+0x22) by one of the id's sequences, the id lands in +4 */
+        boss_model="em100"; se_take=1; state=0x1234; memcpy(m+0x2D0,&state,4); memcpy(m+0xD4,&type2,2);
+        {   unsigned seen[8]={0}, before=se_requests;
+            for (unsigned i=0;i<60;++i) {
+                int16_t kind=-1, anim=-1;
+                p4_golden_game_model_se_request(c,0,0x0b,3,0);
+                memcpy(&kind,m+0x2D0+0x22,2); memcpy(&anim,m+0x2D0+4,2);
+                assert(anim==0x0b && kind>=2 && kind<5 && se_animation==4 && se_frame==3); seen[kind]=1;
+            }
+            assert(seen[2] && seen[3] && seen[4] && se_requests==before+60);
+            assert(boss_asked[0]=='e' && boss_asked[1]=='m');
+            p4_golden_game_model_se_request(c,0,0x0c,0,0);                                 /* no cue for 0x0c: the plain request */
+            assert(se_requests==before+61 && se_animation==0x0c);
+        }
+        boss_model=NULL; se_take=0;
+        memcpy(m+0x2D0,saved,0x30); memcpy(m+0xD4,&saved_type,2);
+    }
     /* the layer clock (stage A): a request records the animation and flag bit 0 on layer 0's record (+0xEC), clock 0; an unowned model and a negative id change nothing */
     {
         uint8_t *m=(uint8_t *)c;

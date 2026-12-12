@@ -161,8 +161,12 @@ static int parse_items(const char *text, Range *out, uint32_t *count)
     return *count != 0;
 }
 
+/* p4_anim_kit_probe runs prepare_kit's availability checks (the inputs readable, the donor row present) without cooking, refusing
+ * or logging: data.luau asks it while the tables build, before the resources phase cooks the kits. */
+static int probing, probe_available;
 static int refuse(const P4PackageProvider *provider, const char *key, const char *why)
 {
+    if (probing) return -1;
     char message[640];
     snprintf(message, sizeof message, "resource-animation %.95s: %.480s", key ? key : "?", why);
     p4_package_provider_refuse(provider, message);
@@ -410,6 +414,11 @@ static int prepare_kit(const P4PackageProvider *provider, const P4PackageField *
                    (status = source_read(grip_spec, &grip, why, sizeof why)) != 0))
         goto unavailable;
     if ((status = row_read(golden, row, row_bytes, golden ? 382 : 332, why, sizeof why)) != 0) goto unavailable;
+    if (probing) {
+        probe_available = 1;
+        result = 0;
+        goto done;
+    }
     /* The identity of the cook: the cooker and every input byte */
     char hex[P4_CONTENT_DIGEST_HEX + 1], cache_dir[1200];
     P4ContentDigest digest;
@@ -496,7 +505,8 @@ static int prepare_kit(const P4PackageProvider *provider, const P4PackageField *
 unavailable:
     /* Not a refusal: the player lacks the donor (or it cannot drive the host); the character keeps their own animations. */
     kit_release(&kit);
-    fprintf(stderr, "p4pc: resource-animation %s: unavailable (%s); the character keeps their own animations\n", key, why);
+    if (!probing)
+        fprintf(stderr, "p4pc: resource-animation %s: unavailable (%s); the character keeps their own animations\n", key, why);
     result = 0;
 done:
     source_free(&host);
@@ -504,6 +514,46 @@ done:
     source_free(&reference);
     source_free(&grip);
     return result;
+}
+
+/* Whether the declaration `key` (owner:name, a selected mod's [resource-animation]) can be cooked from the inputs this player has: the
+ * answer data.luau's p4.data.kit gives while the tables build (a malformed or gated-off declaration is "no"; its refusal comes
+ * with the resources phase). Answers are kept for the process. */
+int p4_anim_kit_probe(const char *key)
+{
+    static struct { char key[128]; int available; } known[16];
+    static size_t known_count;
+    if (!key || !key[0] || strlen(key) >= sizeof known[0].key) return 0;
+    for (size_t i = 0; i < known_count; ++i)
+        if (!strcmp(known[i].key, key)) return known[i].available;
+    int available = 0;
+    for (size_t i = 0, n = p4_packages_count(); i < n && !available; ++i) {
+        const P4PackageProvider *provider = p4_packages_provider(i);
+        size_t count = 0;
+        const P4PackageField *fields = p4_package_provider_fields(provider, &count);
+        for (size_t first = 0; first < count;) {
+            size_t last = first + 1;
+            while (last < count && !strcmp(fields[first].section, fields[last].section) &&
+                   !strcmp(fields[first].argument, fields[last].argument))
+                ++last;
+            if (!strcmp(fields[first].section, "resource-animation") && !strcmp(fields[first].argument, key)) {
+                char reason[192];
+                if (p4_mod_setting_section_gate(provider, fields + first, last - first, reason, sizeof reason) > 0) {
+                    probing = 1;
+                    probe_available = 0;
+                    (void)prepare_kit(provider, fields + first, last - first);
+                    probing = 0;
+                    available = probe_available;
+                }
+            }
+            first = last;
+        }
+    }
+    if (known_count < sizeof known / sizeof known[0]) {
+        snprintf(known[known_count].key, sizeof known[0].key, "%s", key);
+        known[known_count++].available = available;
+    }
+    return available;
 }
 
 static int prepare(void *unused)

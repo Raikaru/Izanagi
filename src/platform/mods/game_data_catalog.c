@@ -528,8 +528,11 @@ const char *p4_data_catalog_name(P4DataKind kind, size_t index, char *out, size_
         if (seal) {
             const uint32_t width = seal->skill_name_stride ? seal->skill_name_stride : 19;
             if ((row = bank_row(SLOT_SKILL_NAME, width, id))) { fixed_name(row, width, out, capacity); name = out; }
-        } else if (p4_game_mode() == P4_GAME_MODE_GOLDEN)
+        } else if (p4_game_mode() == P4_GAME_MODE_GOLDEN) {
             name = guest_string(p4_golden_skill_name(id), out, capacity);
+            /* A mod-added skill (an id above Golden's name bank) keeps its name in the registry. */
+            if (!name && id >= P4_SKILL_RETAIL_COUNT) name = guest_string(p4_game_skills_name(p4_game_skills_active(), id), out, capacity);
+        }
         else if ((row = bank_row(SLOT_SKILL_NAME, 19, id))) { fixed_name(row, 19, out, capacity); name = out; }
         else name = guest_string(p4_game_skills_name(p4_game_skills_active(), id), out, capacity);
         break;

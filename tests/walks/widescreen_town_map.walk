@@ -1,0 +1,21 @@
+# From saves/story0418 (04/18 after school, Class 2-2): load through the title, open the Square menu and Go into town (three Down, Cross). The map of the districts
+# is on the screen from frame ~2000 on: the ring around the preview photograph and the list of districts hang from the left edge of the 4:3 screen, and the wide picture
+# keeps them there (public issue 44: the map interface in the middle of the wide picture, the ring cut at the 4:3 canvas). Frames 2100..2260 show the map.
+timeout:6000
+wait:140
+press:cross               # the slot
+wait:140
+press:cross               # Yes
+wait:140
+press:cross               # Load successful
+skipmsg                   # the load's Help window, until the player is free
+timeout:6000
+press:square
+wait:300
+press:down
+press:down
+press:down
+press:cross               # Go into town
+wait:600
+wait:120
+exit

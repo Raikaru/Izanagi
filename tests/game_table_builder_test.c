@@ -14,6 +14,8 @@
 static P4GameTablesDefinitionBuilder builder;
 static unsigned prepared, published;
 static const char *fusion_mode, *fusion_xml, *fusion_catalog;
+static int gear_mode; /* --gear: hard mode's CHARACTER GEAR items over synthetic anchors */
+static int severe_mode; /* --severe: hard mode's severe-tier skill rows (data/severe.xml) over synthetic anchors */
 /* This fixture requests no authored images. Abort if the UI tries to resolve,
  * pin or release one rather than retaining native anchor sources. */
 uint32_t p4_resources_revision(const P4Resources *resources)
@@ -137,6 +139,120 @@ static int prepare_fusion(void)
     p4_game_tables_items_ui_destroy(ui);
     return 0;
 }
+/* p4pc.hardmode CHARACTER GEAR (mods/p4pc.hardmode/data/chargear.xml, items and strings only: the action, offensive and rider
+ * rows belong to the element tables). Catalog lines: id anchor slot(0 weapon, 1 armor, 2 accessory) mask(the owner's equip bit) price attack value
+ * granted-skill gate(hex, 0: the anchor's) name. Each derived row must equal its synthetic anchor row with exactly the authored overrides. */
+static int prepare_gear(void)
+{
+    assert(!p4_game_tables_builder_init(&builder, NULL, 9));
+    uint32_t source = 0;
+    assert(!p4_game_table_sources_native(builder.sources, "fixture:gear", 1, 7, &source));
+    P4GameTableXmlTarget target = {&builder, "p4pc.hardmode", source, 7};
+    size_t size;
+    uint8_t *xml = read_file(fusion_xml, &size);
+    char error[256];
+    int result = p4_game_tables_source_xml(&target, xml, size, error, sizeof error);
+    free(xml);
+    if (result) fprintf(stderr, "Gear XML refused: %s (%d)\n", error, result);
+    assert(!result);
+    const P4PackageProvider *failed = (const P4PackageProvider *)1;
+    result = p4_game_tables_builder_seal(&builder, &failed);
+    if (result) fprintf(stderr, "Gear builder seal refused: %s (%d)\n", p4_game_tables_error(result), result);
+    assert(!result && !failed && builder.sealed);
+    assert(p4_game_table_sources_validate_view(builder.sources, builder.items) == P4_TABLE_OK);
+    const P4GameTableInput *input = p4_game_tables_builder_input(&builder, P4_TABLE_INPUT_ITEM);
+    assert(input && p4_game_table_input_size(input) == P4_ITEM_RETAIL_FILE_SIZE);
+    const uint8_t *retail = p4_game_table_input_bytes(input);
+    FILE *catalog = fopen(fusion_catalog, "rb"); assert(catalog);
+    char line[200], name[64], key[96];
+    unsigned id, anchor, slot, mask, price, attack, value, granted, gate, count = 0;
+    while (fgets(line, sizeof line, catalog)) {
+        assert(sscanf(line, "%u %u %u %x %u %u %u %u %x %63[^\r\n]", &id, &anchor, &slot, &mask, &price, &attack, &value, &granted, &gate, name) == 10);
+        assert(id == 1706u + count && anchor < 1536 && slot <= 2 && (slot || anchor < 256));
+        const P4GameItemView *row = p4_game_tables_items_find(builder.items, id);
+        assert(row && row->id == id && row->revision == 7 && !strcmp(row->owner, "p4pc.hardmode"));
+        assert(p4_game_table_sources_validate_view(builder.sources, builder.items) == P4_TABLE_OK);
+        P4ItemRow expected;
+        memcpy(&expected, retail + P4_ITEM_FILE_HEADER_SIZE + anchor * P4_ITEM_ROW_SIZE, sizeof expected);
+        expected.price = price;
+        if (gate) { expected.first_moon_gate = gate; expected.second_moon_gate = 0x50000u; }
+        expected.category_mask = mask; /* every piece names its owner (a weapon's own mask equals its anchor's here) */
+        if (slot == 0) {
+            assert(row->icon_anchor_plus_one == anchor + 1 && !row->icon.owner[0] && row->models_registered);
+            expected.primary_value = (uint16_t)attack;
+            expected.value = (uint16_t)value;
+        } else {
+            assert(!row->icon_anchor_plus_one && !strcmp(row->icon.owner, "p4pc.physsplit") && row->icon.revision == 1);
+            if (granted) expected.granted_skill = granted;
+        }
+        assert(!memcmp(&row->metadata, &expected, sizeof expected));
+        P4GameTextDefinition text;
+        assert(p4_game_tables_text_definition_find(builder.names, P4_TEXT_ITEM, id, P4_TEXT_NAME, &text) == P4_TABLE_OK);
+        assert(text.size == strlen(name) + 1 && !memcmp(text.bytes, name, text.size));
+        assert(p4_game_tables_text_definition_find(builder.descriptions, P4_TEXT_ITEM, id, P4_TEXT_DESCRIPTION, &text) == P4_TABLE_OK);
+        assert(text.size > 1);
+        snprintf(key, sizeof key, "%s", row->key); assert(!strncmp(key, "p4pc.hardmode:gear-", 19));
+        ++count;
+    }
+    assert(!ferror(catalog) && !fclose(catalog) && count == p4_game_tables_items_count(builder.items) && count > 0);
+    return 0;
+}
+/* p4pc.hardmode's severe tier (mods/p4pc.hardmode/data/severe.xml, skills and strings only plus a stand-in for physical-split's leaf 19: the
+ * action, offensive-effect and rider rows belong to the element tables). Catalog lines: id active(1 derived, 0 passive) anchor
+ * power cost accuracy critical effect-source name. Each derived row must equal its synthetic anchor row with exactly the authored
+ * overrides and take the anchor's presentation; each passive row carries exact zero battle data and the legacy 0xFF-element marker. */
+static int prepare_severe(void)
+{
+    assert(!p4_game_tables_builder_init(&builder, NULL, 9));
+    uint32_t source = 0;
+    assert(!p4_game_table_sources_native(builder.sources, "fixture:severe", 1, 7, &source));
+    P4GameTableXmlTarget target = {&builder, "p4pc.hardmode", source, 7};
+    size_t size;
+    uint8_t *xml = read_file(fusion_xml, &size);
+    char error[256];
+    int result = p4_game_tables_source_xml(&target, xml, size, error, sizeof error);
+    free(xml);
+    if (result) fprintf(stderr, "Severe XML refused: %s (%d)\n", error, result);
+    assert(!result);
+    const P4PackageProvider *failed = (const P4PackageProvider *)1;
+    result = p4_game_tables_builder_seal(&builder, &failed);
+    if (result) fprintf(stderr, "Severe builder seal refused: %s (%d)\n", p4_game_tables_error(result), result);
+    assert(!result && !failed && builder.sealed);
+    const P4GameTableInput *input = p4_game_tables_builder_input(&builder, P4_TABLE_INPUT_SKILL);
+    assert(input);
+    const P4GameTableInputSpan *metadata = p4_game_table_input_span(input, 1);
+    assert(metadata && p4_game_table_input_span_size(metadata) == 440u * P4_SKILL_ROW_SIZE);
+    const uint8_t *retail = p4_game_table_input_span_bytes(metadata);
+    FILE *catalog = fopen(fusion_catalog, "rb"); assert(catalog);
+    char line[200], name[64];
+    unsigned id, active, anchor, power, cost, accuracy, critical, effect, count = 0;
+    while (fgets(line, sizeof line, catalog)) {
+        assert(sscanf(line, "%u %u %x %u %u %u %u %x %63[^\r\n]", &id, &active, &anchor, &power, &cost, &accuracy, &critical, &effect, name) == 9);
+        const P4GameSkillView *row = p4_game_skills_find(builder.skills, id);
+        assert(row && row->desc.id == id && row->desc.active == active && !strcmp(row->owner, "p4pc.hardmode"));
+        assert(row->desc.inheritance_rate == 0 && row->desc.effect_source == (active ? effect : 0u));
+        uint8_t expected[P4_SKILL_ROW_SIZE] = {0}, presentation[4] = {0};
+        if (active) {
+            assert(anchor > 0 && anchor < 440);
+            memcpy(expected, retail + anchor * P4_SKILL_ROW_SIZE, sizeof expected);
+            expected[0x12] = (uint8_t)power; expected[0x13] = (uint8_t)(power >> 8);
+            expected[0x04] = (uint8_t)cost; expected[0x05] = (uint8_t)(cost >> 8);
+            expected[0x0E] = (uint8_t)accuracy; expected[0x25] = (uint8_t)critical;
+            const P4GameTableInputSpan *effects = p4_game_table_input_span(p4_game_tables_builder_input(&builder, P4_TABLE_INPUT_EFFECT), 0);
+            memcpy(presentation, p4_game_table_input_span_bytes(effects) + anchor * 4u, 4);
+            assert(row->desc.derive == anchor);
+        } else assert(!row->desc.derive && row->desc.element_aux == 1 && row->desc.inheritance_group == 18);
+        assert(!memcmp(row->desc.metadata, expected, sizeof expected) && !memcmp(row->desc.presentation, presentation, 4));
+        P4GameTextDefinition text;
+        assert(p4_game_tables_text_definition_find(builder.names, P4_TEXT_SKILL, id, P4_TEXT_NAME, &text) == P4_TABLE_OK);
+        assert(text.size == strlen(name) + 1 && !memcmp(text.bytes, name, text.size) && text.size <= 19u);
+        assert(p4_game_tables_text_definition_find(builder.descriptions, P4_TEXT_SKILL, id, P4_TEXT_DESCRIPTION, &text) == P4_TABLE_OK);
+        assert(text.size > 1 && text.size <= 37u && text.bytes[text.size - 1] == 0);
+        ++count;
+    }
+    assert(!ferror(catalog) && !fclose(catalog) && count == p4_game_skills_count(builder.skills) && count > 0);
+    return 0;
+}
 _Noreturn void p4_package_boot_runtime_failed(const char *reason)
 { fprintf(stderr, "Unexpected builder runtime failure: %s\n", reason); abort(); }
 _Noreturn void p4_package_boot_source_failed(const P4PackageProvider *provider, const char *reason)
@@ -144,6 +260,8 @@ _Noreturn void p4_package_boot_source_failed(const P4PackageProvider *provider, 
 static int prepare(void *user)
 {
     assert(!user && !prepared++);
+    if (gear_mode) return prepare_gear();
+    if (severe_mode) return prepare_severe();
     if (fusion_mode) return prepare_fusion();
     assert(!p4_game_tables_builder_init(&builder, NULL, 9));
     uint32_t source = 0;
@@ -187,6 +305,10 @@ int main(int argc, char **argv)
 {
     if (argc == 5 && !strcmp(argv[1], "--fusion")) {
         fusion_mode = argv[2]; fusion_xml = argv[3]; fusion_catalog = argv[4];
+    } else if (argc == 4 && !strcmp(argv[1], "--gear")) {
+        gear_mode = 1; fusion_xml = argv[2]; fusion_catalog = argv[3];
+    } else if (argc == 4 && !strcmp(argv[1], "--severe")) {
+        severe_mode = 1; fusion_xml = argv[2]; fusion_catalog = argv[3];
     } else assert(argc == 1);
     static const P4PackageHandler handler = {.name = "builder-fixture", .prepare = prepare,
         .publish = publish, .boot_phase = P4_PACKAGE_BOOT_TABLES};
@@ -207,7 +329,9 @@ int main(int argc, char **argv)
     assert(!p4_game_tables_builder_destroy(&incomplete));
     p4_package_registry_retire();
     assert(!p4_packages_memory_usage().resident && !p4_packages_memory_usage().reserved);
-    puts(fusion_mode ? "game_table_builder: Fusion CPU fixture passed; no native gameplay claim" :
+    puts(severe_mode ? "game_table_builder: hard mode severe-tier skill rows over synthetic anchors passed; no native gameplay claim" :
+        gear_mode ? "game_table_builder: hard mode CHARACTER GEAR rows over synthetic anchors passed; no native gameplay claim" :
+        fusion_mode ? "game_table_builder: Fusion CPU fixture passed; no native gameplay claim" :
         "game_table_builder: real selected synthetic item/skill input seal and exact source bindings passed; no native gameplay claim");
     return 0;
 }

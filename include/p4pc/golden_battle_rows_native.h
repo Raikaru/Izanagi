@@ -6,6 +6,17 @@
 extern "C" {
 #endif
 int p4_golden_battle_rows_enabled(void);
+/* A skill a mod added (port id above Golden's own rows, so no Golden SKILL1/EFFECT0 row) resolves through a
+ * resolver the mod layer binds: anchor is the retail skill whose widened Golden rows a derived skill borrows (0
+ * for an authored one); an authored skill supplies its PS2-shaped 40-byte metadata and 4-byte presentation.
+ * Return nonzero for a mod skill, zero for any other id. */
+typedef struct P4GoldenAddedSkill {
+    uint32_t anchor;
+    int have_metadata;
+    uint8_t metadata[40], presentation[4];
+} P4GoldenAddedSkill;
+typedef int (*P4GoldenAddedSkillFn)(uint32_t port_skill, P4GoldenAddedSkill *out);
+void p4_golden_added_skills_bind(P4GoldenAddedSkillFn resolver);
 uint32_t p4_golden_skill_flags(uint32_t port_skill);
 uint32_t p4_golden_skill_selector(uint32_t port_skill);
 /* Nonzero n chooses logical unit-array element n-1, unchecked against the PS2

@@ -189,5 +189,6 @@
     "windows": { "graphics": { "opengl": "3.3" } },
     "linux": { "glibc": "2.41", "graphics": { "opengl": "3.3" } },
     "macos": { "version": "12" }
-  }
+  },
+  "retroachievements": true
 }

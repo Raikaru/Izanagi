@@ -21,7 +21,7 @@ On Windows, Linux and macOS, player startup redirects stdout/stderr to sibling `
 as `p4pc.prev.log` (and as `p4pc.unclean.log` when that run did not end by itself) instead of being truncated. Android
 uses internal `boot.log` (with `boot.prev.log` and `boot.unclean.log`) plus logcat; its launcher has **Export logs**. Fatal native
 signals on Linux, macOS and Android also retain `p4pc-crash.log` beside it; attach it too. What the logs hold, and how a player
-sends them: [diagnostics](diagnostics.md). After a run that did not end by itself, **Config > SUPPORT** offers a crash report zip (desktop; the Android launcher has a banner) and
+sends them: [diagnostics](diagnostics.md). On the desktop, **F12** in the game writes one zip for a bug report (logs, settings, mod versions, graphics card, a picture of the last frame) and tells you where it is. After a run that did not end by itself, **Config > SUPPORT** offers a crash report zip (desktop; the Android launcher has a banner) and
 tells you when a newer release exists ([crash reports](diagnostics.md#crash-reports), [update check](diagnostics.md#update-check), [privacy](diagnostics.md#privacy)).
 The log's first line, and the first lines of every native crash report, name the build: `p4pc: build 49eee0d109ab` (12 hex digits of the
 git commit; `-dirty` when the tree had uncommitted changes, `unknown` when no commit was known). The id comes from the source tree alone

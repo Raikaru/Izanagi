@@ -5,6 +5,7 @@
 
 extern const char *const p4dt_cont_names[];
 extern const char *const p4dt_ok_names[];
+float p4dt_keep_step(float keep, float dt); /* src/platform/dt_core.c, declared where it is used: dt.h is included by every converted unit */
 
 #include <math.h>
 #include <stdio.h>
@@ -114,6 +115,26 @@ static void test_exact_values(void)
     }
 }
 
+/* A start time truncated to the nanosecond (3 units) that falls up to 3 units short of a tick boundary is the boundary: the tick is not seen an update late. */
+static void test_boundary_within_a_nanosecond(void)
+{
+    P4DtClock c;
+    float dt;
+    int32_t t;
+    uint64_t now = 3000000000ull;
+
+    p4dtc_reset(&c, 144);
+    p4dtc_begin(&c, now, &dt, &t); /* the first update is a tick */
+    CHECK(t == 1, "first update is a tick");
+    now += P4DT_TICK_UNITS - 3u; /* a whole tick later, 3 units short */
+    p4dtc_begin(&c, now, &dt, &t);
+    CHECK(t == 1, "a boundary 3 units short is a tick (acc %llu)", (unsigned long long)c.acc);
+    CHECK(c.acc == 0, "the remainder of a short boundary is dropped, not wrapped: %llu", (unsigned long long)c.acc);
+    now += P4DT_TICK_UNITS - 4u; /* 4 units short: not yet */
+    p4dtc_begin(&c, now, &dt, &t);
+    CHECK(t == 0, "a boundary 4 units short is not a tick");
+}
+
 /* A hitch, a load, a slow frame: never a step larger than a tick, and one tick (the game runs slow, as the PS2 does). */
 static void test_gaps(void)
 {
@@ -165,6 +186,41 @@ static void test_deadlines(void)
     now = d + 10u * (3000000000ull / 144u);
     d = p4dtc_deadline(&c, now);
     CHECK(d == now + p4dtc_nominal(144, 1), "a long stall restarts the grid at now: %llu", (unsigned long long)(d - now));
+}
+
+/* Every tick boundary is a deadline on a virtual clock, at any rate: the tick update starts exactly on the 30 Hz grid (what the scheduler completes before it is what a run at
+ * 30 sees), and the update count is the rate's. */
+static void test_aligned_grid(void)
+{
+    static const uint32_t rates[] = {30, 45, 60, 90, 100, 120, 144};
+    size_t r;
+
+    for (r = 0; r < sizeof rates / sizeof rates[0]; r++) {
+        P4DtClock grid, meas;
+        uint64_t origin = 7000000000ull, now = origin, due;
+        uint64_t updates = 0, ticks = 0, first_tick = 0;
+        float dt;
+        int32_t t;
+
+        p4dtc_reset(&grid, rates[r]);
+        p4dtc_reset(&meas, rates[r]);
+        while (now < origin + 3000000000ull * 20u) { /* twenty seconds */
+            p4dtc_begin(&meas, now, &dt, &t);
+            updates++;
+            if (t != 0) {
+                if (ticks == 0)
+                    first_tick = now;
+                CHECK((now - first_tick) % P4DT_TICK_UNITS == 0, "rate %u: tick %llu starts %llu units off the 30 Hz grid", (unsigned)rates[r], (unsigned long long)ticks,
+                      (unsigned long long)((now - first_tick) % P4DT_TICK_UNITS));
+                ticks++;
+            }
+            CHECK(dt > 0.0f && dt <= 1.0f, "rate %u: dt %.9g", (unsigned)rates[r], (double)dt);
+            now = p4dtc_deadline_aligned(&grid, now);
+        }
+        CHECK(ticks >= 599 && ticks <= 601, "rate %u: %llu ticks in 20 s", (unsigned)rates[r], (unsigned long long)ticks);
+        CHECK(updates + 3u >= 20ull * rates[r] && updates <= 20ull * rates[r] + 3u, "rate %u: %llu updates in 20 s", (unsigned)rates[r], (unsigned long long)updates);
+        (void)due;
+    }
 }
 
 /* The clocks of converted animations (the camera turn of 5 ticks, the CHECK icon's 16-tick loop): exact at 30 (the integer counter as a float), and at every
@@ -233,8 +289,8 @@ static void test_animation_clocks(void)
  * task keeps its first 23 characters, 'delay model(RMD) destro' is the cut 'delay model(RMD) destroy'). A roster entry that is not here is a typo or a name
  * the task never has: the mode would never admit it. */
 static const char *const kGameTaskNames[] = {
-    "--- showraster ---", "46ShopDraw", "46ShopSystem", "ItemShopSprProc", "155_commu_open", "176_commu_open", "471_001A_TEST", "BootupCheckMemcard", "CalcMsgMng", "Calendar", "DayMonDraw",
-    "DayMonMain", "IconEplDestroyDell", "ItemTblDataRead", "ListProc", "MsgAssist", "SceneManager Draw", "SceneManager Task", "WeaponShopSprProc",
+    "--- showraster ---", "L map", "panel pos", "read pict", "symbol pos", "46ShopDraw", "46ShopSystem", "ItemShopSprProc", "155_commu_open", "176_commu_open", "471_001A_TEST", "BootupCheckMemcard", "CalcMsgMng", "Calendar", "DayMonDraw",
+    "DayMonMain", "IconEplDestroyDell", "ItemTblDataRead", "ListProc", "MsgAssist", "SceneManager Draw", "SceneManager Task", "WeaponShopSprProc", "YazySMapDraw", "YazySMapMaskDraw", "Y_SymbolDraw", "Y_OtherSymbolDraw", "Y_EneSymbolDraw", "y_spr_draw_proc", "draw position", "party ai", "traest proc", "enemy pop scheduler", "enemy ai", "enemy material anim", "supporter proc", "battle", "battle_draw_2d", "battle_draw_3d", "battle_encount_fade", "battle_panel",
     "WShopMaterialTalkProc", "WeaponShopTalkProc", "ItemShopTalkProc", "Y_FclShopDrawMainProc", "Y_FclShopMainProc", "YazyDrawBox", "automatic dungeon ", "btlTableReload", "bustup", "campSprRead", "cldDayChange",
     "cldDayChangeMonth", "cldTimeChange", "clear ot", "cmmActive", "cmmCardEffect", "cmmRankUp", "cmmRankUpSequence", "cmpCommuRaceCardDraw", "cmpMain", "cmpMiscPlayerPanelDraw", "cmpMiscSwapAnim", "cmpPartyPanelDraw",
     "collision controler", "collision update", "delay model(RMD) destro", "draw cylinder", "draw point", "draw scene(linkOt)", "draw spline",
@@ -327,17 +383,58 @@ static void test_phase(void)
     }
 }
 
+/* The look-at smoothing of a model's head (mdlUpdateHierarchyPose) keeps (1 - blend) of the remaining turn per tick: the updates of a tick keep the same share whatever
+ * the rate, and the share is the pinned game's exactly at dt = 1.0f. */
+static void test_look_keep(void)
+{
+    const float blends[] = {0.05f, 0.1f, 0.25f, 0.5f, 0.9f};
+    const uint32_t rates[] = {30, 45, 60, 90, 120, 144};
+    unsigned b, r;
+
+    for (b = 0; b < sizeof blends / sizeof blends[0]; b++) {
+        float keep = 1.0f - blends[b];
+
+        CHECK(memcmp(&(float){p4dt_keep_step(keep, 1.0f)}, &keep, sizeof keep) == 0, "dt 1.0 keeps %g exactly", (double)keep);
+        CHECK(p4dt_keep_step(0.0f, 0.5f) == 0.0f, "a zero keep stays zero");
+        for (r = 0; r < sizeof rates / sizeof rates[0]; r++) {
+            double remaining = 1.0, ticks = 30.0 / (double)rates[r];
+            unsigned n;
+
+            for (n = 0; n < rates[r]; n++)
+                remaining *= (double)p4dt_keep_step(keep, (float)ticks);
+            CHECK(fabs(remaining - pow((double)keep, 30.0)) < 1e-4 * pow((double)keep, 30.0) + 1e-12,
+                  "blend %g at %u updates a second keeps %.9g of the turn in a second, 30 ticks keep %.9g", (double)blends[b], (unsigned)rates[r], remaining, pow((double)keep, 30.0));
+        }
+    }
+}
+
+/* The layers that run on the ticks only: a prop's (a scene object or a field resource model with a few nodes), never a character's. */
+static void test_layer_ticks_only(void)
+{
+    CHECK(p4dt_layer_ticks_only(5u, 6) == 1, "layer rule");  /* the Midnight Channel's TV */
+    CHECK(p4dt_layer_ticks_only(4u, 2) == 1, "layer rule");
+    CHECK(p4dt_layer_ticks_only(5u, P4DT_PROP_NODES) == 1, "layer rule");
+    CHECK(p4dt_layer_ticks_only(5u, P4DT_PROP_NODES + 1) == 0, "layer rule");
+    CHECK(p4dt_layer_ticks_only(5u, 76) == 0, "layer rule"); /* an NPC */
+    CHECK(p4dt_layer_ticks_only(9u, 1) == 0, "layer rule");  /* another class */
+    CHECK(p4dt_layer_ticks_only(5u, 0) == 0, "layer rule");  /* no hierarchy */
+}
+
 int main(void)
 {
+    test_look_keep();
     test_rate_settings();
     test_rate_limit();
     test_rates();
     test_exact_values();
     test_gaps();
     test_deadlines();
+    test_boundary_within_a_nanosecond();
+    test_aligned_grid();
     test_animation_clocks();
     test_phase();
     test_roster_names();
+    test_layer_ticks_only();
     if (failures != 0) {
         fprintf(stderr, "dt_test: %d failure(s)\n", failures);
         return 1;

@@ -121,6 +121,7 @@ int p4_game_tables_battle_prepare(void)
         if (!participants[i].prepare) continue;
         int result = participants[i].prepare(participants[i].user);
         if (result) {
+            fprintf(stderr, "p4pc: native table completion: participant %s refused (%d)\n", participant_keys[i], result);
             completion_error = result;
             completion_running = 0;
             return result;

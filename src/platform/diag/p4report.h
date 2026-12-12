@@ -5,7 +5,8 @@
  * (the acknowledged stamp is kept in p4pc.report.ack beside the settings). Nothing is sent anywhere and no window opens: the in-game Config offers it
  * (src/platform/config/support_page.c) and the zip goes to <profile>/crash-reports/. The zip holds report.txt (version, build, system, graphics card and
  * driver, as the log's own header says), the logs (the end of each, redacted of the user's folder and name), the settings without the lines that name a
- * path or hold a private key, the mod list, and any dump. Never the disc image; the saves only when the caller asks (include_saves).
+ * path or hold a private key, the mod list with versions, and any dump. Never the disc image; the saves only when the caller asks (include_saves).
+ * F12 in the game (src/platform/config/support_page.c, src/platform/diag/p4f12_glue.c) makes the same zip on demand with the last frame as screenshot.png.
  *
  * The same content as Android's "Export logs" (android/app/src/main/java/org/p4pc/game/LogExport.java). No SDL, no game memory: a unit test drives it. */
 #ifndef P4PC_DIAG_P4REPORT_H
@@ -17,6 +18,7 @@
 #define P4REPORT_FOLDER "crash-reports"
 #define P4REPORT_ACK "p4pc.report.ack"
 #define P4REPORT_LOG_TAIL (2u << 20) /* a log longer than this is cut to its end */
+#define P4REPORT_SHOT_MAX (16u << 20) /* a picture larger than this is left out */
 
 typedef struct P4ReportOptions {
     const char *profile_dir;          /* the folder of p4pc.ini and the logs (required) */
@@ -27,6 +29,11 @@ typedef struct P4ReportOptions {
     const char *build;                /* the build id, or NULL */
     int64_t now;                      /* the report's time (seconds since the epoch), 0 for the clock */
     size_t log_tail;                  /* 0: P4REPORT_LOG_TAIL */
+    /* the player's own report (F12), as against the one offered after a crash */
+    int player_requested;             /* 1: report.txt says the player asked for it, and the facts come from the current run's log before the crashed run's */
+    const char *context;              /* lines about where in the game the player is (the area, the frame rate), or NULL; redacted like the rest */
+    const char *screenshot_path;      /* a PNG of the game's last frame, stored as screenshot.png (at most 16 MiB), or NULL */
+    const char *bundled_mods_dir;     /* the mods that ship with the game, listed beside the installed ones (names and versions), or NULL */
 } P4ReportOptions;
 
 /* The newest modification time (seconds) of the crash artifacts in `dir`, 0 when there are none. */

@@ -266,13 +266,20 @@ def main():
         outside.unlink()
 
         ini = (mod / "mod.ini").read_text(encoding="utf-8")
-        (mod / "mod.ini").write_text(ini.replace("api = 1.", "api = 1.9") + "author = me\nrequires = nope.thing@1\n"
+        (mod / "mod.ini").write_text(ini.replace("api = 1.", "api = 1.9") + "author = me\norder = 1\n"
                                      "[frobnicate]\nx = 1\n", encoding="utf-8")
         output = p4mod(1, "check", mod)
         assert re.search(r"mod\.ini:5:1: error: api 1\.9\d+ is newer than this game's API 1\.\d+", output), output
         assert re.search(r'mod\.ini:9:1: error: unknown \[mod\] key "author"', output), output
-        assert re.search(r'mod\.ini:10:1: error: "requires" appears twice', output), output
+        assert re.search(r'mod\.ini:10:1: error: "order" appears twice', output), output
         assert re.search(r"mod\.ini:11:1: error: \[frobnicate\] is not a section this build reads", output), output
+        # requires may repeat: the lists join in order, and every entry of every line is checked; the count is bounded
+        (mod / "mod.ini").write_text(ini.replace("priority", "requires = ui.status@1\nrequires = events.save@1, nope.thing@1\npriority", 1), encoding="utf-8")
+        output = p4mod(1, "check", mod)
+        assert "requires nope.thing@1, which this build does not provide" in output and "appears twice" not in output, output
+        (mod / "mod.ini").write_text(ini.replace("priority", "requires = ui.status@1\n" * 17 + "priority", 1), encoding="utf-8")
+        output = p4mod(1, "check", mod)
+        assert "more than 16 requires lines" in output, output
         (mod / "mod.ini").write_text(ini.replace("events.battle_start@1", "nope.thing@1, ui.status@99"), encoding="utf-8")
         output = p4mod(1, "check", mod)
         assert "requires nope.thing@1, which this build does not provide" in output, output

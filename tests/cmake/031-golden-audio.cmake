@@ -55,6 +55,13 @@ target_link_libraries(golden_bgm_route_test ${P4_AVCODEC_LIB} ${P4_AVUTIL_LIB} m
 p4_target_command(golden_bgm_route_command golden_bgm_route_test)
 add_test(NAME golden_bgm_route COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/golden_bgm_route_test.py" ${golden_bgm_route_command})
 set_tests_properties(golden_bgm_route PROPERTIES TIMEOUT 120)
+# Enemy model sounds (src/platform/golden/golden_enemy_se.c): slot rules, SPU ADPCM encoder, .hd/.sq read back by the port's SE parsers; synthetic data only.
+add_executable(golden_enemy_se_test golden_enemy_se_test.c "${CMAKE_SOURCE_DIR}/src/platform/sound/hd_bank.c")
+target_include_directories(golden_enemy_se_test PRIVATE "${CMAKE_SOURCE_DIR}/include" "${CMAKE_SOURCE_DIR}/src/platform/golden" "${CMAKE_SOURCE_DIR}/src/platform/sound" "${CMAKE_SOURCE_DIR}/src")
+target_link_libraries(golden_enemy_se_test m)
+set_target_properties(golden_enemy_se_test PROPERTIES P4_HOST64_SELF_CONTAINED TRUE)
+add_test(NAME golden_enemy_se COMMAND golden_enemy_se_test)
+set_tests_properties(golden_enemy_se PROPERTIES TIMEOUT 60)
 if(WIN32)
   set(import_guard "${CMAKE_SOURCE_DIR}/cmake/check-headless-imports.cmake")
   add_custom_command(TARGET golden_audio_headless_cli POST_BUILD

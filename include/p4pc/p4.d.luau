@@ -50,6 +50,8 @@ export type P4SaveValue = nil | boolean | number | string | { [boolean | number 
 export type P4SaveSpec = {
     schema: number,
     max_bytes: number,
+    -- true: provenance only. A save with this block loads without the mod (historical warning), never refuses.
+    optional: boolean?,
     snapshot: () -> P4SaveValue,
     load: (value: P4SaveValue, origin: "load" | "reset") -> (),
     -- Snapshot-mode (no native calls/guest mutation); false/nil refuses.

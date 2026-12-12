@@ -93,6 +93,12 @@ provider commits, an ordinary budgeted load callback receives the value (nil
 for absence/New Game). Post-commit callback failures use native recovery,
 not a claimed rollback. Missing required script providers refuse; missing
 historical-only mods use the existing precommit warning and acknowledgement.
+A provider registered with `optional = true` (provenance only, such as the
+quality-of-life mod's) is not required: its save loads without the mod through
+that warning. Saves written before the flag existed carry that one mod's block
+as required, so the loader treats exactly its block and package requirement as
+optional; the next save without the mod drops the block and keeps the history.
+The refusal for a truly required mod names where to turn it on (CONFIG > MODS).
 
 `.p4mods` has a bounded versioned length-delimited envelope bound to the exact
 retail size/SHA-256, independently versioned owner/key blocks and separate
@@ -255,10 +261,29 @@ signing keys are needed or shipped.
 The settings Import save action offers desktop file/folder picking. SDL callbacks copy
 results to a queue; import happens only while the settings interface is active. Cancel
 changes nothing. A result arriving after close waits until the interface reopens.
-Android imports supported containers/folders from `Android/media/org.p4pc.game/files/import`
-(the first activation creates it); Android supplies the actual volume path. No storage
+Android's launcher has its own **Memory cards** screen ([Android](../android.md#memory-cards-importing-and-exporting-saves)): several named cards,
+**Import save...** through the system file picker (files, folders, zips) into the card you choose, and **Export...** to a zip, none of it needing a storage permission.
+The in-game row there still imports from `Android/media/org.p4pc.game/files/import` (the first activation creates it); Android supplies the actual volume path. No storage
 permission or Python is required. Sources are unchanged; repeated imports use empty slots.
 Return to LOAD GAME afterward: importing never replaces the running party or warps a field.
+
+## Memory cards (desktop)
+
+A **memory card** is a whole save root (the folder that is `P4PC_SAVE_DIR`, holding `mc0` and its 16 save slots). The default card is `save/` beside `p4pc.ini`, exactly as before.
+Other cards are `cards/<name>/` beside it, so a fresh run and an old save never share slots, and you swap between them before you start:
+
+```sh
+p4pc --card "Old save"                       # play with cards/Old save/ (made when the game first writes to it)
+p4pc --card "Old save" --import-save backup.psu
+p4pc --list-cards                            # the default card and every cards/<name>, with their save counts
+p4pc --export-save saves.zip                 # a zip of the card's BASLUS-21782SaveN folders (--card NAME for another card)
+```
+
+`[game] card = Old save` in `p4pc.ini` or `P4PC_CARD` does the same without the option (`--card` beats the setting; an explicit `P4PC_SAVE_DIR` beats everything, as it does for tests). A name is up to
+24 letters, digits, spaces, `_` or `-` (it becomes a folder name; `default` is the card without a name). The in-game **Import save** row and **SUPPORT** page follow the chosen card. The export is the same
+zip the Android launcher writes (stored entries, `BASLUS-21782SaveN/<file>`, including `.p4save-meta` and `.p4mods` when present): `p4pc --import-save` reads it after unzipping, and copying the folders into a
+PCSX2 folder card works too. It refuses to overwrite a file and exports nothing from an empty card. Code: `include/p4pc/save_cards.h`, `src/platform/memcard/save_cards.c` (names, listing, the zip) and
+`save_cards_cli.c` (the command line); `tests/save_cards_test.c` covers names, folders, listing, the zip's CRCs and the argument handling.
 
 ## Tests and private fixtures
 

@@ -55,6 +55,10 @@ Okumura LZARI and Ross Ridge mymc, adapted in the MAX save importer: public doma
 
 miniz 3.0.2 (licenses/miniz-MIT.txt) and yxml (licenses/yxml-MIT.txt): MIT.
 
+RetroAchievements support (Casual mode): rcheevos 12.5.0, MIT, licenses/rcheevos-MIT.txt. Powered by RetroAchievements (retroachievements.org).
+Recomp Achievements support (reports to RecompLauncher only): the rl-achievements library, Recomp Achievements License 1.0 (free for any game),
+licenses/RecompAchievements-License-1.0.txt, with cJSON 1.7.19, MIT, licenses/cJSON-MIT.txt.
+
 fdlibm (Sun Microsystems), in the translated libm cores: licenses/fdlibm-Sun.txt.
 newlib stdio/stdlib (UC Berkeley, AT&T), adapted in the translated EE stdio cores: BSD, licenses/newlib-BSD.txt.
 

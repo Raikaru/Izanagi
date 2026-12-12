@@ -32,7 +32,7 @@ static const struct {
     const char *key;
     const char *env;
 } kEnv[] = {
-    {"video.fullscreen", "P4PC_FULLSCREEN"}, {"video.width", "P4PC_WINDOW_W"}, {"video.height", "P4PC_WINDOW_H"}, {"video.vsync", "P4PC_VSYNC"},
+    {"video.renderer", "P4PC_GFX"}, {"video.fullscreen", "P4PC_FULLSCREEN"}, {"video.width", "P4PC_WINDOW_W"}, {"video.height", "P4PC_WINDOW_H"}, {"video.vsync", "P4PC_VSYNC"},
     {"video.resolution", "P4PC_RESOLUTION"}, {"video.fit", "P4PC_PRESENT_FIT"}, {"video.present", "P4PC_PRESENT"}, {"audio.volume", "P4PC_VOLUME"},
     {"audio.latency", "P4PC_AUDIO_LATENCY"},
     {"video.cutscene_fov", "P4PC_CUTSCENE_FOV"},
@@ -75,6 +75,9 @@ const char *p4cfg_template(void)
            "height = 960\n"
            "# auto: wait for the display's vertical blank when it runs at 60 Hz, else pace by the clock; on: always wait for the display; off: never.\n"
            "vsync = auto\n"
+           "# The renderer: gl (OpenGL, the default) or vulkan (experimental, only in builds made with it: it needs a Vulkan 1.1 driver; where the driver or its start-up\n"
+           "# self-test fails the game does not start, set gl again). Takes effect at the next start.\n"
+           "# renderer = gl\n"
            "# Game updates per second, 30 to 144 (delta time: docs/platform/delta_time.md). 30 is the original PS2 update everywhere. Above 30 the parts of the game that run on\n"
            "# delta time (the field so far) update at this rate and the rest stays at 30. Left out (the default): 60.\n"
            "# framerate = 60\n"

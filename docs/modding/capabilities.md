@@ -32,6 +32,16 @@ Requires capability events.ailment@1, which this build does not provide. Update 
 A misspelled list (an empty entry, capitals, `@0`) refuses the manifest itself:
 `Invalid requires= list: use comma-separated capability keys such as events.ailment@1`.
 
+A manifest line is at most 511 bytes, so a mod that names many keys repeats `requires`: the lists
+are read in order and every entry of every line is checked, exactly as if they were one list. A
+manifest may hold up to 16 `requires` lines (more is refused with `More than 16 requires= lines`);
+each line is still bounded by the 511-byte line limit. Every other `[mod]` key appears once.
+
+```ini
+requires = events.battle_end@1, ui.status@1, stage.damage@4
+requires = stage.cost, events.one_more, party.persona
+```
+
 [`p4mod check`](p4mod.md#check) lists every key your scripts (`main.luau`, `data.luau`),
 manifest, covered package files (`data/edits.xml`), item renames, shop fields, dungeon rows
 and table-source records use that `requires` does not name, with where it is used.
@@ -69,6 +79,7 @@ Keys in API 1.6:
 | Key | Covers |
 |---|---|
 | `core` | `p4.api_version`, `language`, `id`, `log`, `u64`, `split64` |
+| `game.mode`, `game.ids` | `p4.game.mode()`: `"ps2"` or `"golden"`; `p4.game.item_id(declared)` |
 | `capabilities` | `p4.has`, `p4.capabilities`, `requires=` |
 | `events.frame_start`, `events.field_enter`, `events.field_leave`, `events.battle_start`, `events.battle_end`, `events.menu_open`, `events.menu_close`, `events.calendar_advance`, `events.save`, `events.load`, `events.exit` | one `p4.events.on` event each |
 | `input`, `files`, `settings`, `lifecycle`, `save`, `audio`, `elements`, `clock`, `scene`, `encounter`, `camera`, `hud` | the `p4.<name>` namespace |
@@ -76,6 +87,7 @@ Keys in API 1.6:
 | `authorize.fusion`, `authorize.encounter` | one `p4.authorize.on` operation each |
 | `battle.formation` | the battle-start party projector |
 | `manifest.setting`, `manifest.table-source`, `manifest.resource-image`, `manifest.resource-animation`, `manifest.element-ui` | one `mod.ini` section family each |
+| `manifest.mode-gate` | `mode = ps2` / `mode = golden` on boot sections ([files](files.md)) |
 | `manifest.require`, `mods.required` | `[require <id>]` sections and `p4.mods.required` ([files](files.md#requirements-api-16)) |
 | `manifest.companion`, `contract` | `[companion <id>]` sections and `p4.contract.publish`/`read` |
 | `advanced` | raw `p4.hook`, `p4.call`, `p4.fn`, `p4.describe`, `p4.mem`: build-specific addresses that may break on port updates |

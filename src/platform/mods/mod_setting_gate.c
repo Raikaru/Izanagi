@@ -1,5 +1,6 @@
 #include "p4pc/mod_setting_gate.h"
 #include "p4pc/mod_setting_store.h"
+#include "p4pc/game_mode.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -147,14 +148,31 @@ static int companion_gate(const P4PackageProvider *provider, const P4PackageFiel
     if (!admitted || !setting) return admitted;
     return companion_setting(id, key, wanted, reason, capacity);
 }
+/* The section's `mode`: 1 absent or the running game mode, 0 the other mode, -1 refused (empty, repeated or not
+ * ps2/golden). Checked even when `when` is off, so a bad declaration never depends on the running mode. */
+static int mode_gate(const P4PackageField *fields, size_t count, char *reason, size_t capacity)
+{
+    const char *wanted = NULL;
+    for (size_t i = 0; i < count; ++i) {
+        if (strcmp(fields[i].key, P4_MOD_MODE_GATE_FIELD)) continue;
+        if (wanted) return refuse(reason, capacity, "a section takes at most one mode", NULL);
+        wanted = fields[i].value;
+    }
+    if (!wanted) return 1;
+    if (strcmp(wanted, "ps2") && strcmp(wanted, "golden"))
+        return refuse(reason, capacity, "mode must be ps2 or golden", wanted);
+    return !strcmp(wanted, p4_game_mode() == P4_GAME_MODE_GOLDEN ? "golden" : "ps2");
+}
 int p4_mod_setting_section_gate(const P4PackageProvider *provider, const P4PackageField *fields,
                                 size_t count, char *reason, size_t capacity)
 {
     if (reason && capacity) *reason = 0;
+    const int mode = mode_gate(fields, count, reason, capacity);
+    if (mode < 0) return -1;
     const int when = when_gate(provider, fields, count, reason, capacity);
     if (when < 0) return -1;
     const int companion = companion_gate(provider, fields, count, reason, capacity);
     if (companion < 0) return -1;
-    return when && companion;
+    return mode && when && companion;
 }
 #endif

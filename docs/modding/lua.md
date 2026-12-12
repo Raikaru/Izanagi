@@ -72,6 +72,12 @@ when the value falls below a margin. The number is advisory pacing, not a
 measurement: it may differ between builds and platforms, so a result must never
 depend on where the work was split.
 
+`p4.game.mode()` (`game.mode@1`) returns `"ps2"` or `"golden"`, the game the
+process runs (`[game] mode` in the settings, fixed for the run). Ids a mod
+declares are the same in both modes (the engine maps them for Golden, see
+[Golden mode](../golden_mode/README.md#mods-in-golden-mode)); use the query for per-mode
+data, such as tuning numbers fitted to one game's enemy rows or damage formulas.
+
 Callbacks run on the native game thread. Each native coroutine incarnation gets
 its own protected Luau callback stack. A native original that schedules another
 game coroutine must not cause the second callback to reuse a suspended stack.
@@ -1852,7 +1858,15 @@ or string keys. Tables must not have metatables or cycles; functions, userdata
 and handles are not serializable. Snapshots run without native calls or guest
 mutation, and encoding or budget errors refuse the save before publication.
 
-An emitted block requires the exact selected provider/version. Loading stages
+An emitted block requires the exact selected provider/version, unless the
+provider declares `optional = true` (a boolean; ignored by runtimes that predate
+it). An optional block is provenance only: a save that carries it loads while
+the mod is off, crashed, removed or at another version, after the native
+missing-mod warning and acknowledgement, and the mod's value is ignored, never
+migrated. Use it only when `load` does not change game or mod behavior;
+gameplay state must stay required so the save keeps its protection. The next
+save made without the mod drops the block and keeps the mod in the save's
+history. Loading stages
 and validates all blocks before publication; the commit is an infallible native
 swap, with no Lua execution. After commit, `load(value, origin)` receives the
 decoded value, or nil when no block is present, including a vanilla save or a
@@ -1906,6 +1920,8 @@ owner shows `Mod X failed: … The game must restart`, with `Restart`
 (restart without X) and `Quit`. The button labels stay short because the Windows
 message box clips a long one; the text names the package. One atomic INI write removes X from `mods.enabled` and records
 `mods.recovery_mod`/`mods.recovery_choice`, preserving other keys/comments.
+The message tells the player the package can be turned back on under CONFIG > MODS;
+a save that requires it names the same place when it refuses to load.
 Unattributed failures never guess a package/native owner: **Safe restart / Quit**
 explicitly offers safe mode (every mod and content pack off). Safe mode atomically clears BOTH
 mod and pack selectors and records its cause/next-boot notice; Quit leaves those

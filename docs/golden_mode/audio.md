@@ -360,3 +360,18 @@ sources preserve `ci/<platform>/build_deps.sh` and `ci/ffmpeg-7.1.1-hca-window-a
 relative to each other, with notices identifying FFmpeg as modified. The
 stereo HCA decode regression runs on Win32 as well as the other CPU lanes.
 The fix is upstreamable; it has not been submitted upstream in this session.
+
+## Enemy model sounds (`golden_enemy_se.c`)
+
+Golden's enemy model pack `model/pack/emNNN.pac` holds `emNNN.se`, a cue sheet with the model's sounds (two cues per model, named by family: `<x>attack` /
+`<x>magic`, `slimemove`, `rock_drop`, ...). The PS2 battle code, which the port runs, decides when a model sound plays: it starts one of the two sequences of the
+model's sound bank (every one of the disc's 295 enemy banks has exactly two). The port fills the bank instead of replacing that code: each memory HCA wave of a
+bound cue is decoded, encoded as SPU ADPCM (`.bd`), and the `.hd` (vag table and one tone per note) and `.sq` (two sequences, tick = 1 ms) are written in the Sony
+SCEI shapes `src/platform/sound/hd_bank.h` documents. A sequence plays the notes of its Golden cue at the cue's own start times (the track delays of the cue's event
+programs); a cue sheet whose cues the rules do not bind, the `dummy` cue, a missing HCA key or any refusal leaves the model on the silent bank.
+
+Binding: slot 0 is the attack voice and slot 1 the magic voice. Measured against the disc banks (the same sounds: the wave lengths agree to a few hundred samples),
+556 Golden cues were matched to the notes of the disc sequences (461 fully, the rest by the best partial cover); the slot of a cue name is the same in 94 of the 95
+names that occur, and the table in the source holds those names plus 16 per-model exceptions (`slimegrowl`/`slimemove` in em064..067, em131, em13c; `diceattack` in
+em0c7..em0ca). A name no measured bank has follows its words (`...attack` 0, `...magic` 1, a trailing 1 or 2). The disc sequences carry extra notes of the PS2's own
+common attack sound that Golden's cue sheets do not hold; they are not reproduced.

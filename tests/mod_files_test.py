@@ -156,6 +156,31 @@ class FileMods(unittest.TestCase):
                 out, _ = self.run_mods("needs")
                 self.assertIn("activation=0 count=1", out)
                 self.assertIn("file=needs size=5", out)
+        # the key may repeat: the lists join in order, and a later line is checked like the first
+        (mod / "mod.ini").write_text(original + "requires = core\nrequires = capabilities@1, events.load\n", encoding="utf-8")
+        out, _ = self.run_mods("needs")
+        self.assertIn("activation=0 count=1", out)
+        many = "".join("requires = core\n" for _ in range(16))
+        (mod / "mod.ini").write_text(original + many, encoding="utf-8")
+        out, _ = self.run_mods("needs")
+        self.assertIn("activation=0 count=1", out)
+        (mod / "mod.ini").write_text(original + many + "requires = core\n", encoding="utf-8")
+        out, err = self.run_mods("needs")
+        self.assertIn("activation=-1 count=0", out)
+        self.assertIn("More than 16 requires= lines", err)
+        for text, reason in (("requires = core\nrequires = made.up@1\n", "Requires capability made.up@1, which this build does not provide"),
+                             ("requires = made.up@1\nrequires = core\n", "Requires capability made.up@1, which this build does not provide"),
+                             ("requires = core\nrequires = core,\n", "Invalid requires= list")):
+            with self.subTest(text=text):
+                (mod / "mod.ini").write_text(original + text, encoding="utf-8")
+                out, err = self.run_mods("needs")
+                self.assertNotIn("file=needs", out)
+                self.assertIn(reason, err)
+        # one line stays bounded: 511 bytes
+        (mod / "mod.ini").write_text(original + "requires = " + ", ".join(["core"] * 100) + "\n", encoding="utf-8")
+        out, err = self.run_mods("needs")
+        self.assertIn("activation=-1 count=0", out)
+        self.assertIn("Manifest line exceeds511 bytes", err)
         for requires, reason in (("core@999", "Requires capability core@999, but this build provides core@1"),
                                  ("made.up@1", "Requires capability made.up@1, which this build does not provide")):
             with self.subTest(requires=requires):

@@ -116,7 +116,8 @@ typedef struct P4GpuSkin {
  * per call, and on the render thread per recorded call). The macros keep the shaders' code as it was; every value is the float it was before (integers
  * and flags travel as small exact floats). Layout (sD below): 0-3 mvp columns, 4-6 normal matrix columns, 7-9 world rotation columns, 10 model uv xyz + lit mode,
  * 11 ambient + textured, 12 light 0 direction + border mode, 13 light 1 direction + lit, 14 light 0 colour + date, 15 light 1 colour + alpha function, 16 material colour,
- * 17 fog colour + fog on, 18 light direction + alpha reference, 19 fog start, fog end, alpha invert, second UV set on (the dual-texture pass), 20-22 the material's UV transform columns (RpMatFX). */
+ * 17 fog colour + fog on, 18 light direction + alpha reference, 19 fog start, fog end, alpha invert, second UV set on (the dual-texture pass), 20-22 the material's UV transform columns (RpMatFX) + 22.w the GL blend is on (the pass then writes the colour the blend
+ * reads, not the frame buffer's). */
 #define P4_ATOMIC_PACKED_COUNT 24
 #define P4_ATOMIC_STR_(x) #x
 #define P4_ATOMIC_STR(x) P4_ATOMIC_STR_(x)
@@ -149,6 +150,7 @@ typedef struct P4GpuSkin {
     "#define uAlphaInvert int(uD[19].z)\n" \
     "#define uUseUv2 int(uD[19].w)\n" \
     "#define uUvM mat3(uD[20].xyz, uD[21].xyz, uD[22].xyz)\n" \
+    "#define uBlended int(uD[22].w)\n" \
     "#define uEnvMap int(uD[23].x)\n" \
     "#define uEnvColor uD[23].y\n" \
     "#define uPrelitScale int(uD[23].z)\n"
@@ -209,7 +211,7 @@ static const char kAtomicVertexSource[] =
     "    vFog = clamp((uFogEnd - gl_Position.w) / max(uFogEnd - uFogStart, 1e-3), 0.0, 1.0) * gl_Position.w;\n"
     "    vNrm = uNrm * iNrm;\n"
     "    vUv = (uUvM * vec3(uUseUv2 != 0 ? aUv2 : aUv, 1.0)).xy;\n"
-    "    if (uModelUv.x > 1.0) vUv = aUv * uModelUv.x + uModelUv.yz;\n"
+    "    if (uModelUv.x > 1.0) vUv = (uUvM * vec3(aUv, 1.0)).xy * uModelUv.x + uModelUv.yz;\n"
     "    /* The RpMatFX environment-map pass looks its texture up by the camera-space normal. */\n"
     "    if (uEnvMap != 0) vUv = vec2(0.5 + 0.5 * vNrm.x, 0.5 - 0.5 * vNrm.y);\n"
     "    vCol = aCol;\n"
@@ -278,7 +280,8 @@ static const char kAtomicFragmentSource[] =
     "    if (A_TEX) {\n"
     "        if (A_MODELUV) {\n"
     "            vec2 halfTexel = 0.5 / vec2(textureSize(uTex, 0));\n"
-    "            c *= texture(uTex, clamp(vUv, halfTexel, vec2(1.0) - halfTexel));\n"
+    "            vec2 muv = clamp(vUv, halfTexel, vec2(1.0) - halfTexel);\n"
+    "            c *= (uBorder & 32) != 0 ? p4SampleBorder(uTex, muv, uBorder) : texture(uTex, muv);\n"
     "        } else c *= A_BORDER ? p4SampleBorder(uTex, vUv, uBorder) : texture(uTex, vUv);\n"
     "    }\n"
     "    if (A_ALPHA && alphaPasses(c.a) == (uAlphaInvert != 0)) {\n"
@@ -289,15 +292,23 @@ static const char kAtomicFragmentSource[] =
     "        float d = max(dot(p4Normalize(vNrm), uLightDir), 0.0);\n"
     "        c.rgb *= 0.35 + 0.65 * d;\n"
     "    }\n"
+    "    ivec3 q = ivec3(0);\n"
     "    if (A_FOG) {\n"
     "        /* The GS's fog stage works on the 8-bit colour the texture stage left (truncated) and the 8-bit fog byte F: C = FOGCOL + ((C - FOGCOL) * F >> 8), the\n"
     "         * shift flooring. Nothing is exact even at F = 255 (every vertex inside the fog plane): one step and 1/256 of the colour are lost, which the retail\n"
     "         * frames show as the port being 2 to 3 of 255 brighter than them on every lit 3D surface. The result is written as a whole step and 1/128 so that a\n"
     "         * context that truncates the float colour keeps it. */\n"
-    "        vec3 c8 = floor(clamp(c.rgb, 0.0, 1.0) * 255.0 + 1.0 / 512.0);\n"
-    "        float f8 = floor(clamp(vFog / vFogZ, 0.0, 1.0) * 255.0 + 0.5);\n"
-    "        vec3 fc8 = floor(uFogColor * 255.0 + 0.5);\n"
-    "        c.rgb = (fc8 + floor((c8 - fc8) * f8 / 256.0) + 1.0 / 128.0) / 255.0;\n"
+    "        ivec3 c8 = ivec3(floor(clamp(c.rgb, 0.0, 1.0) * 255.0 + 1.0 / 512.0));\n"
+    "        int f8 = int(floor(clamp(vFog / vFogZ, 0.0, 1.0) * 255.0 + 0.5));\n"
+    "        ivec3 fc8 = ivec3(floor(uFogColor * 255.0 + 0.5));\n"
+    "        q = fc8 + (((c8 - fc8) * f8) >> 8);\n"
+    "        c.rgb = (vec3(q) + 1.0 / 128.0) / 255.0;\n"
+    "    }\n"
+    "    if (uBlended == 0) {\n"
+    "        /* An opaque draw is the frame buffer's colour: the 8-bit step, written a quarter step above it, which truncating and rounding conversions both turn into the step. */\n"
+    "        if (!A_FOG) q = clamp(ivec3(floor(c.rgb * 255.0 + 1.0 / 512.0)), ivec3(0), ivec3(255));\n"
+    "        fragColor = vec4((vec3(q) + 0.25) / 255.0, c.a);\n"
+    "        return;\n"
     "    }\n"
     "#ifdef P4_ROUND_BIAS\n"
     "    c.rgb = p4GsTruncate(c.rgb);\n"
@@ -1176,6 +1187,194 @@ static int wide_patch_room(int32_t *field, int32_t *room)
     *field = *(const int32_t *)scene;
     *room = *(const int32_t *)(scene + 4);
     return 1;
+}
+
+/* Widescreen ground skirts (docs/platform/video_presentation.md "Ground skirts"). A 4:3 room is authored to the edge of what its camera can see: the street of the Dojima
+ * residence (field 7 room 1) ends in a vertical cut of its road at the right, where a 16:9 or wider camera sees black void. Persona 4 Golden builds its rooms wide; here the
+ * PS2 data is continued: a skirt entry names an atomic of a room (vertex and triangle counts and world position, like kWidePatches), a set of its materials, a direction and a
+ * length. At a widened camera the atomic is drawn a second time with extra triangles: every boundary edge of the chosen materials' triangles that lies past `from` along the
+ * direction, is extruded along it in its own triangle's plane (the slope of a bank continues), with the texture coordinates continued by the triangle's own mapping (the
+ * road's texture keeps repeating), the colours and normals of the edge's vertices. The edge's third vertex must lie on the inner side (an edge that points the way is not
+ * extruded). Nothing is drawn at 4:3, in other rooms or with P4PC_WIDE_WALL_PATCH=0. */
+typedef struct {
+    int32_t field, room, numVertices, numTriangles;
+    float pos[3];    /* the atomic's world position (RwFrame ltm row 3) */
+    uint32_t mats;   /* bit k: the triangles of material k are extruded */
+    float dir[3];    /* unit direction in the world (the atomic's frame has no rotation) */
+    float length;    /* the skirt's length along dir */
+    float from;      /* only edges whose midpoint is past this distance along dir (world) */
+} P4WideSkirt;
+
+static const P4WideSkirt kWideSkirts[] = {
+    /* 7-1 Dojima street: the ground atomic (field_mizo, field3, isigaki, romen1 ... materials 0, 3, 4, 5, 7, 9, 10, 11) and the wet-road overlay (romen_rain1) end at x = 1600..1920; the road continues towards +x. */
+    {7, 1, 533, 339, {-0.0f, -3.10f, -598.59f}, 0x00000EB9u, {1.0f, 0.0f, 0.0f}, 1500.0f, 1500.0f},
+    {7, 1, 197, 113, {-356.04f, 0.0f, 218.85f}, 0x00000001u, {1.0f, 0.0f, 0.0f}, 1500.0f, 1500.0f},
+};
+
+#define P4_SKIRT_MAX_VERTICES 256
+#define P4_SKIRT_MAX_TRIANGLES 128
+#define P4_SKIRT_COUNT (sizeof kWideSkirts / sizeof kWideSkirts[0])
+
+typedef struct {
+    const void *verts; /* the atomic's vertices the skirt was made from (a room change builds it again) */
+    float t[3];
+    int32_t numVertices, numTriangles;
+    uint32_t generation;
+    float pos[P4_SKIRT_MAX_VERTICES][3];
+    float nrm[P4_SKIRT_MAX_VERTICES][3];
+    float uv[P4_SKIRT_MAX_VERTICES][2];
+    uint8_t rgba[P4_SKIRT_MAX_VERTICES][4];
+    uint8_t tri[P4_SKIRT_MAX_TRIANGLES][8];
+    P4GeomView view;
+} P4SkirtState;
+
+static P4SkirtState sSkirts[P4_SKIRT_COUNT];
+static uint32_t sSkirtGeneration;
+static const P4GeomView *sSkirtView; /* the view the draw in progress draws instead of its atomic's own (the skirt) */
+
+static inline __attribute__((always_inline)) void v3_sub(float o[3], const float a[3], const float b[3]) { o[0] = a[0] - b[0]; o[1] = a[1] - b[1]; o[2] = a[2] - b[2]; }
+static inline __attribute__((always_inline)) float v3_dot(const float a[3], const float b[3]) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+static inline __attribute__((always_inline)) void v3_cross(float o[3], const float a[3], const float b[3])
+{
+    o[0] = a[1] * b[2] - a[2] * b[1];
+    o[1] = a[2] * b[0] - a[0] * b[2];
+    o[2] = a[0] * b[1] - a[1] * b[0];
+}
+static inline __attribute__((always_inline)) int v3_unit(float v[3])
+{
+    const float n = sqrtf(v3_dot(v, v));
+
+    if (n < 1e-6f) return 0;
+    v[0] /= n;
+    v[1] /= n;
+    v[2] /= n;
+    return 1;
+}
+
+static inline __attribute__((always_inline)) int skirt_near(const float a[3], const float b[3])
+{
+    return fabsf(a[0] - b[0]) < 0.06f && fabsf(a[1] - b[1]) < 0.06f && fabsf(a[2] - b[2]) < 0.06f;
+}
+
+/* The skirt of one atomic, built from its geometry; returns the number of triangles (0: none). */
+static inline __attribute__((always_inline)) int skirt_build(const P4WideSkirt *p, P4SkirtState *s, const P4GeomView *g)
+{
+    const float *vert = (const float *)g->verts;
+    const float *uv = (const float *)g->uv;
+    const float *nrm = (const float *)g->normals;
+    const uint8_t *col = (const uint8_t *)g->prelit;
+    int32_t t, e, f;
+    int nv = 0, nt = 0;
+
+    s->numVertices = s->numTriangles = 0;
+    if (vert == NULL || uv == NULL || g->triangles == NULL || g->mesh != NULL) return 0;
+    for (t = 0; t < g->numTriangles; t++) {
+        const uint8_t *tri = (const uint8_t *)g->triangles + (size_t)t * P4_TRIANGLE_SIZE;
+        uint16_t idx[3];
+        int16_t mat;
+
+        memcpy(idx, tri, 6);
+        memcpy(&mat, tri + P4_TRIANGLE_MAT, 2);
+        if (mat < 0 || mat > 31 || (p->mats & (1u << mat)) == 0u || idx[0] >= g->numVertices || idx[1] >= g->numVertices || idx[2] >= g->numVertices) continue;
+        for (e = 0; e < 3; e++) {
+            const uint16_t ia = idx[e], ib = idx[(e + 1) % 3], ic = idx[(e + 2) % 3];
+            const float *a = vert + 3 * ia, *b = vert + 3 * ib, *c = vert + 3 * ic;
+            float mid[3], ab[3], ac[3], n[3], d[3], off[3], center[3], unit[3];
+            float g11, g12, g22, det;
+            int shared = 0;
+
+            /* an edge another selected triangle also has is inside the surface */
+            for (f = 0; f < g->numTriangles && !shared; f++) {
+                const uint8_t *tri2 = (const uint8_t *)g->triangles + (size_t)f * P4_TRIANGLE_SIZE;
+                uint16_t j[3];
+                int16_t m2;
+                int k;
+
+                if (f == t) continue;
+                memcpy(j, tri2, 6);
+                memcpy(&m2, tri2 + P4_TRIANGLE_MAT, 2);
+                if (m2 < 0 || m2 > 31 || (p->mats & (1u << m2)) == 0u || j[0] >= g->numVertices || j[1] >= g->numVertices || j[2] >= g->numVertices) continue;
+                for (k = 0; k < 3; k++) {
+                    const float *u = vert + 3 * j[k], *w = vert + 3 * j[(k + 1) % 3];
+
+                    if ((skirt_near(u, a) && skirt_near(w, b)) || (skirt_near(u, b) && skirt_near(w, a))) shared = 1;
+                }
+            }
+            if (shared) continue;
+            mid[0] = 0.5f * (a[0] + b[0]) + s->t[0];
+            mid[1] = 0.5f * (a[1] + b[1]) + s->t[1];
+            mid[2] = 0.5f * (a[2] + b[2]) + s->t[2];
+            if (v3_dot(mid, p->dir) - p->from <= 0.0f) continue;
+            v3_sub(ab, b, a);
+            v3_sub(ac, c, a);
+            unit[0] = ab[0]; unit[1] = ab[1]; unit[2] = ab[2];
+            if (!v3_unit(unit) || fabsf(v3_dot(unit, p->dir)) > 0.5f) continue;
+            center[0] = c[0] - 0.5f * (a[0] + b[0]);
+            center[1] = c[1] - 0.5f * (a[1] + b[1]);
+            center[2] = c[2] - 0.5f * (a[2] + b[2]);
+            if (v3_dot(center, p->dir) >= 0.0f) continue; /* the third vertex is on the inner side */
+            v3_cross(n, ab, ac);
+            if (!v3_unit(n)) continue;
+            d[0] = p->dir[0] - n[0] * v3_dot(n, p->dir);
+            d[1] = p->dir[1] - n[1] * v3_dot(n, p->dir);
+            d[2] = p->dir[2] - n[2] * v3_dot(n, p->dir);
+            if (!v3_unit(d)) continue;
+            off[0] = d[0] * p->length; off[1] = d[1] * p->length; off[2] = d[2] * p->length;
+            g11 = v3_dot(ab, ab); g12 = v3_dot(ab, ac); g22 = v3_dot(ac, ac);
+            det = g11 * g22 - g12 * g12;
+            if (fabsf(det) < 1e-6f || nv + 4 > P4_SKIRT_MAX_VERTICES || nt + 2 > P4_SKIRT_MAX_TRIANGLES) continue;
+            {
+                /* off = sa * ab + tb * ac in the triangle's plane; the same for the far end of the edge b + off (its offset from a is ab + off) */
+                const uint16_t src[4] = {ia, ib, ia, ib};
+                float quadN[3], aOff[3], q;
+                int k;
+
+                for (k = 0; k < 4; k++) {
+                    const int far = k >= 2;
+                    float r[3], r1, r2, sa, tb;
+                    const float *base = vert + 3 * src[k];
+
+                    s->pos[nv + k][0] = base[0] + (far ? off[0] : 0.0f);
+                    s->pos[nv + k][1] = base[1] + (far ? off[1] : 0.0f);
+                    s->pos[nv + k][2] = base[2] + (far ? off[2] : 0.0f);
+                    v3_sub(r, s->pos[nv + k], a);
+                    r1 = v3_dot(r, ab);
+                    r2 = v3_dot(r, ac);
+                    sa = (r1 * g22 - r2 * g12) / det;
+                    tb = (r2 * g11 - r1 * g12) / det;
+                    s->uv[nv + k][0] = uv[2 * ia] + sa * (uv[2 * ib] - uv[2 * ia]) + tb * (uv[2 * ic] - uv[2 * ia]);
+                    s->uv[nv + k][1] = uv[2 * ia + 1] + sa * (uv[2 * ib + 1] - uv[2 * ia + 1]) + tb * (uv[2 * ic + 1] - uv[2 * ia + 1]);
+                    if (nrm != NULL) memcpy(s->nrm[nv + k], nrm + 3 * src[k], 12); else memset(s->nrm[nv + k], 0, 12);
+                    if (col != NULL) memcpy(s->rgba[nv + k], col + 4 * (size_t)src[k], 4); else memset(s->rgba[nv + k], 255, 4);
+                }
+                aOff[0] = s->pos[nv + 2][0] - s->pos[nv][0]; aOff[1] = s->pos[nv + 2][1] - s->pos[nv][1]; aOff[2] = s->pos[nv + 2][2] - s->pos[nv][2];
+                v3_cross(quadN, ab, aOff);
+                q = v3_dot(quadN, n);
+                {
+                    /* the quad (a, b, b', a') keeps the winding of the source triangle (a, b, c) */
+                    const uint16_t order[6] = {0, 1, 3, 0, 3, 2}, flipped[6] = {0, 3, 1, 0, 2, 3};
+                    const uint16_t *o = q >= 0.0f ? order : flipped;
+                    int16_t mat16 = mat;
+                    int k2;
+
+                    for (k2 = 0; k2 < 2; k2++) {
+                        uint16_t w[3];
+
+                        w[0] = (uint16_t)(nv + o[3 * k2]);
+                        w[1] = (uint16_t)(nv + o[3 * k2 + 1]);
+                        w[2] = (uint16_t)(nv + o[3 * k2 + 2]);
+                        memcpy(s->tri[nt + k2], w, 6);
+                        memcpy(s->tri[nt + k2] + P4_TRIANGLE_MAT, &mat16, 2);
+                    }
+                }
+                nv += 4;
+                nt += 2;
+            }
+        }
+    }
+    s->numVertices = nv;
+    s->numTriangles = nt;
+    return nt;
 }
 
 /* The near plane a widened camera is drawn with (p4gl_camera.c): the retail one scaled for the patches of the room (1 at 4:3, for a camera that is not widened and for rooms
@@ -2108,8 +2307,17 @@ static int model_portrait_uv(P4AtomicCacheEntry *e, const float xy[8],
     float p[8][2];
     const int n = e->numVertices;
     const float ratio = p4gl_aspect_width();
+    float uvT[8][2];
     if (e->modelEdgeCount == 0 && !prepare_model_mask(e)) return 0;
     if (e->modelEdgeCount == 255) return 0;
+    /* The faces scroll in their panels by the material's UV transform (the matfx UV animation: rows 20 to 22 of sD, set by the caller); the shader applies it before the
+     * widening, so the fit below must see the texture coordinates as it does. Without it the widened panel's faces stood still while the 4:3 faces drifted, and a glint
+     * (a 3D mesh) left the lens it belongs to by the distance the face had drifted (public issue 44). */
+    for (int i = 0; i < n && i < 8; i++) {
+        const float u = f32_at(e->uv, 8u * i), v = f32_at(e->uv, 8u * i + 4u);
+        uvT[i][0] = sD[20][0] * u + sD[21][0] * v + sD[22][0];
+        uvT[i][1] = sD[20][1] * u + sD[21][1] * v + sD[22][1];
+    }
     const int basisA = e->modelBasis[0], basisB = e->modelBasis[1];
     for (int i = 0; i < n; i++) {
         const float x = f32_at(e->verts, 12u * i);
@@ -2156,9 +2364,9 @@ static int model_portrait_uv(P4AtomicCacheEntry *e, const float xy[8],
     }
     uv[0] = ratio;
     for (int component = 0; component < 2; component++) {
-        const float base = f32_at(e->uv, 4u * component);
-        const float da = f32_at(e->uv, 8u * basisA + 4u * component) - base;
-        const float db = f32_at(e->uv, 8u * basisB + 4u * component) - base;
+        const float base = uvT[0][component];
+        const float da = uvT[basisA][component] - base;
+        const float db = uvT[basisB][component] - base;
         const float ax = (da * (p[basisB][1] - p[0][1]) -
                           db * (p[basisA][1] - p[0][1])) / determinant;
         const float ay = ((p[basisA][0] - p[0][0]) * db -
@@ -2395,6 +2603,7 @@ static void draw_dual_pass(const void *mat, uint32_t first, uint32_t count, int3
     sD[15][3] = 0.0f; /* no alpha test */
     sD[14][3] = 0.0f; /* no DATE */
     sD[19][3] = 1.0f; /* the second UV set */
+    sD[22][3] = 1.0f; /* the pass is blended (the saved column 22 brings the base pass's flag back) */
     d_flush();
     p4gl_glEnable(GL_BLEND);
     p4gl_glBlendEquation(GL_FUNC_ADD);
@@ -2453,6 +2662,7 @@ static void draw_env_pass(const void *mat, uint32_t first, uint32_t count, int32
     const void *envRaster;
     float coefficient = 0.0f;
     float savedFog[3];
+    float savedBlended;
 
     if (!matfx_env(mat, &envTexture, &coefficient)) {
         return;
@@ -2469,6 +2679,8 @@ static void draw_env_pass(const void *mat, uint32_t first, uint32_t count, int32
     sD[14][3] = 0.0f; /* no DATE */
     sD[15][3] = 0.0f; /* no alpha test */
     sD[17][0] = sD[17][1] = sD[17][2] = 0.0f; /* the pass fogs to black (FOGCOL 0) */
+    savedBlended = sD[22][3];
+    sD[22][3] = 1.0f; /* the pass adds to the frame */
     sD[23][0] = 1.0f;
     sD[23][1] = 0.5f * coefficient; /* the pipe's vertex colour: 0x06 of 0x80 for the coefficient 0.1 */
     d_flush();
@@ -2478,6 +2690,7 @@ static void draw_env_pass(const void *mat, uint32_t first, uint32_t count, int32
     p4gl_glDepthMask(p4gl_render_state_or(P4GL_RS_ZWRITEENABLE, 1u) != 0u ? GL_TRUE : GL_FALSE);
     p4gl_glDrawElements(GL_TRIANGLES, (GLsizei)count, GL_UNSIGNED_INT, (const void *)(uintptr_t)(first * sizeof(uint32_t)));
     sD[23][0] = 0.0f;
+    sD[22][3] = savedBlended;
     sD[14][3] = (float)p4gl_sky_date();
     sD[15][3] = (float)alphaFunc;
     memcpy(sD[17], savedFog, sizeof savedFog);
@@ -2658,6 +2871,53 @@ int p4gl_fog_state(float *start, float *end, float rgb[3])
     return 1;
 }
 
+/* The extra view an atomic of a skirt entry is drawn with at a widened camera (NULL: none). Built once for the atomic's vertices and kept (a new generation number is the cache
+ * key's `locked`, so a rebuilt skirt never meets an older entry of the same buffer). */
+static inline __attribute__((always_inline)) const P4GeomView *wide_skirt_view(const void *atomic)
+{
+    const void *frame = ptr_at(atomic, P4_ATOMIC_PARENT);
+    const void *geometry = ptr_at(atomic, P4_ATOMIC_GEOMETRY);
+    const void *morph = geometry != NULL ? ptr_at(geometry, P4_GEOM_MORPHTARGET) : NULL;
+    int32_t field, room;
+    unsigned i;
+
+    if (frame == NULL || morph == NULL || !wide_patch_room(&field, &room)) return NULL;
+    for (i = 0; i < P4_SKIRT_COUNT; i++) {
+        const P4WideSkirt *p = &kWideSkirts[i];
+        const float *m = (const float *)((const uint8_t *)frame + P4_FRAME_LTM);
+        P4SkirtState *s = &sSkirts[i];
+        P4GeomView g;
+
+        if (p->field != field || p->room != room || i32_at(geometry, P4_GEOM_NUMVERTICES) != p->numVertices || i32_at(geometry, P4_GEOM_NUMTRIANGLES) != p->numTriangles ||
+            fabsf(m[12] - p->pos[0]) >= 1.0f || fabsf(m[13] - p->pos[1]) >= 1.0f || fabsf(m[14] - p->pos[2]) >= 1.0f) continue;
+        if (fabsf(m[0] - 1.0f) > 1e-3f || fabsf(m[5] - 1.0f) > 1e-3f || fabsf(m[10] - 1.0f) > 1e-3f || fabsf(m[1]) > 1e-3f || fabsf(m[2]) > 1e-3f || fabsf(m[4]) > 1e-3f ||
+            fabsf(m[6]) > 1e-3f || fabsf(m[8]) > 1e-3f || fabsf(m[9]) > 1e-3f) return NULL; /* a turned atomic: its world direction is not the vertices' */
+        view_of_geometry(&g, geometry, morph);
+        if (s->verts != g.verts || s->t[0] != m[12] || s->t[1] != m[13] || s->t[2] != m[14]) {
+            s->verts = g.verts;
+            s->t[0] = m[12]; s->t[1] = m[13]; s->t[2] = m[14];
+            s->generation = ++sSkirtGeneration;
+            if (skirt_build(p, s, &g) > 0) {
+                fprintf(stderr, "p4gl: wide skirt: field %d room %d: %d triangles in %d vertices (atomic of %d vertices)\n", (int)field, (int)room, (int)s->numTriangles, (int)s->numVertices,
+                        (int)p->numVertices);
+            }
+            s->view = g;
+            s->view.verts = s->pos;
+            s->view.normals = g.normals != NULL ? s->nrm : NULL;
+            s->view.uv = s->uv;
+            s->view.uv2 = NULL;
+            s->view.prelit = g.prelit != NULL ? s->rgba : NULL;
+            s->view.triangles = s->tri;
+            s->view.numVertices = s->numVertices;
+            s->view.numTriangles = s->numTriangles;
+            s->view.locked = s->generation;
+            s->view.lockedAddr = NULL;
+        }
+        return s->numTriangles > 0 ? &s->view : NULL;
+    }
+    return NULL;
+}
+
 /* Draw one RpAtomic inside a camera update (p4gl_camera_current). Returns 1 when drawn, 0
  * when skipped or failed; failures print a diagnostic. */
 int p4gl_atomic_draw(void *atomic)
@@ -2706,6 +2966,7 @@ int p4gl_atomic_draw(void *atomic)
             return 0;
         }
         view_of_geometry(&gv, geometry, morph);
+        if (sSkirtView != NULL) gv = *sSkirtView;
     }
     camera = p4gl_camera_current();
     if (camera == NULL) {
@@ -2791,8 +3052,10 @@ int p4gl_atomic_draw(void *atomic)
     p4gl_cull_apply();
     if (p4gl_render_state_or(P4GL_RS_VERTEXALPHAENABLE, 0u) != 0u) {
         p4gl_sky_apply_blend();
+        sD[22][3] = 1.0f;
     } else {
         p4gl_glDisable(GL_BLEND);
+        sD[22][3] = 0.0f;
     }
     {
         const uint32_t fogColor = p4gl_render_state_or(P4GL_RS_FOGCOLOR, 0u);
@@ -2858,6 +3121,7 @@ int p4gl_atomic_draw(void *atomic)
         }
         if (portrait) {
             float uv[3];
+            matfx_uv_columns(mat); /* the panel's face scrolls by the material's UV transform: the fit sees the coordinates as the shader does */
             if (!model_portrait_uv(e, originalXY, mvp, policy - P4GL_MODEL_PORTRAIT_A, uv)) {
                 fprintf(stderr, "p4gl_atomic: invalid all-out portrait mask\n");
                 return 0;
@@ -2931,5 +3195,14 @@ int p4gl_atomic_draw(void *atomic)
     }
     p4gl_frame_mask_restore();
     p4gl_depth_restore();
+    if (sSkirtView == NULL && !sector && p4gl_camera_wide_scale(camera) > 1.0f) {
+        const P4GeomView *skirt = wide_skirt_view(atomic); /* the ground skirt of a widened camera's room: the same atomic once more with the extra triangles */
+
+        if (skirt != NULL) {
+            sSkirtView = skirt;
+            p4gl_atomic_draw(atomic);
+            sSkirtView = NULL;
+        }
+    }
     return 1;
 }

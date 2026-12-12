@@ -127,6 +127,9 @@ int32_t datCalcGetAffinity(uint8_t *unit, int32_t leaf)
     assert(unit && leaf >= 0 && leaf < 19); ++legacy_calls;
     return (int32_t)(legacy_by_leaf ? legacy_leaf_words[leaf] : legacy_word);
 }
+/* game_elements_native.c's Ignore Resist test asks whether a skill is a weapon attack (datCalcUsesWeaponProperties). */
+static int weapon_attack;
+int32_t datCalcUsesWeaponProperties(int32_t skill) { (void)skill; return weapon_attack; }
 int32_t datCalcGetElementAffinity(uint8_t *unit, int32_t leaf)
 {
     assert(unit && leaf >= 0 && leaf < 19); ++legacy_wrapper_calls; return (int32_t)legacy_word;
@@ -616,7 +619,7 @@ static void offensive_only(void)
     assert(!p4_game_tables_offensive_effect(tables, "test", &grant));
     assert(p4_game_tables_offensive_effect(tables, "other", &boost) == P4_TABLE_INVALID);
     P4OffensiveEffectBinding bad = boost;
-    strcpy(bad.key, "test:bad"); bad.flags = 4;
+    strcpy(bad.key, "test:bad"); bad.flags = 8;
     assert(p4_game_tables_offensive_effect(tables, "test", &bad) == P4_TABLE_INVALID);
     bad.flags = P4_OFFENSE_BOOST;
     assert(p4_game_tables_offensive_effect(tables, "test", &bad) == P4_TABLE_CONFLICT);
@@ -650,6 +653,27 @@ static void offensive_only(void)
     assert(!p4_game_elements_native_offensive_effects(&unit, 6));
     memset(equipment, 0xff, sizeof equipment);
     p4_game_tables_destroy(tables);
+    /* Ignore-Resist (flag 4) is a weapon-attack effect: only a physical leaf may carry it. */
+    {
+        P4GameTables *light = p4_game_tables_create(); assert(light);
+        P4OffensiveEffectBinding ignore = {P4_AFFINITY_EFFECT_EQUIPPED_ITEM, 14, 6, P4_OFFENSE_IGNORE_RESIST, 1, 1,
+            "test:ignore-light"};
+        assert(!p4_game_tables_offensive_effect(light, "test", &ignore));
+        assert(p4_game_tables_freeze(light, 1) == P4_TABLE_INVALID);
+        p4_game_tables_destroy(light);
+        P4GameTables *slash = p4_game_tables_create(); assert(slash);
+        P4ElementDesc leaf = {.id = 19, .flags = P4_ELEMENT_PHYSICAL | P4_ELEMENT_OFFENSIVE | P4_ELEMENT_AFFINITY,
+            .revision = 1, .key = "test:ignore-physical", .display_name = "Ignore physical", .short_name = "Ign"};
+        assert(p4_game_tables_element(slash, "test", &leaf) == P4_TABLE_OK);
+        P4OffensiveEffectBinding both = {P4_AFFINITY_EFFECT_EQUIPPED_ITEM, 14, 19,
+            P4_OFFENSE_IGNORE_RESIST | P4_OFFENSE_BOOST, 1, 1, "test:ignore-slash"};
+        assert(!p4_game_tables_offensive_effect(slash, "test", &both));
+        assert(p4_game_tables_freeze(slash, 1) == P4_TABLE_OK);
+        const P4OffensiveEffectBinding *row = p4_game_tables_find_offensive_effect(slash,
+            P4_AFFINITY_EFFECT_EQUIPPED_ITEM, 14, 19);
+        assert(row && row->flags == (P4_OFFENSE_IGNORE_RESIST | P4_OFFENSE_BOOST));
+        p4_game_tables_destroy(slash);
+    }
 }
 static P4GameTables *native_graph(int complete, int roster)
 {

@@ -21,6 +21,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "golden_enemy_se.h"
+
 #define MODEL_CLUMP 0xdc
 #define MODEL_AUX 0x30c
 #define MODEL_TYPE 0xd4
@@ -700,6 +702,47 @@ int p4_golden_game_model_motion_noop(void *model, int animation)
     }
     return 1;
 }
+extern void mdlRequestMotionAnim(uint8_t *state, int16_t animation, uint16_t frame);
+void p4_golden_game_model_se_request(void *model, uint32_t layer, int animation, unsigned frame, int flags)
+{
+    uint8_t *m = (uint8_t *)model;
+    uint16_t type = 0;
+    uint32_t state = 0;
+    if (!find(model) || (layer & 0xffffu) != 0 || (flags & 0x40)) return;
+    memcpy(&type, m + MODEL_TYPE, 2);
+    memcpy(&state, m + 0x2d0, 4);
+    if (type != 2 || !state) return;                       /* enemy models with a sound state only */
+    uint16_t bits;
+    memcpy(&bits, m + 0x2e0, 2);
+    bits = (flags & 0x100) ? (uint16_t)(bits & ~0x20u) : (uint16_t)(bits | 0x20u);
+    memcpy(m + 0x2e0, &bits, 2);
+    /* A boss model (its bank was built from cues named after the animation ids): any animation id with cues starts one of its sequences. The PS2 request of an animation
+     * 4 / 5 already creates the pending sound start (sequence animation - 4); the same request is made here and its sequence replaced by the pick. */
+    {
+        uint16_t id = 0;
+        unsigned first = 0, n;
+        char name[8];
+        memcpy(&id, m + MODEL_ID, 2);
+        snprintf(name, sizeof name, "em%03x", (unsigned)id);
+        n = p4_golden_enemy_se_anim_sequences(name, (unsigned)animation, &first);
+        if (n) {
+            static uint32_t pick_state = 0x9e3779b9u;   /* the variants alternate by their own counter: the game's random numbers stay untouched */
+            uint8_t *motion = m + 0x2d0;
+            int16_t probe = 0x7fff, taken;
+            pick_state = pick_state * 1664525u + 1013904223u;
+            memcpy(motion + 4, &probe, 2);
+            mdlRequestMotionAnim(motion, 4, (uint16_t)frame);
+            memcpy(&taken, motion + 4, 2);
+            if (taken == 4) {   /* the pending start was created: MdlMotionState.pendingKind (+0x22) is the sequence, animation (+4) the real id */
+                const int16_t kind = (int16_t)(first + (pick_state >> 16) % n), real = (int16_t)animation;
+                memcpy(motion + 0x22, &kind, 2);
+                memcpy(motion + 4, &real, 2);
+            }
+            return;
+        }
+    }
+    mdlRequestMotionAnim(m + 0x2d0, (int16_t)animation, (uint16_t)frame);
+}
 int p4_golden_game_model_node_missing(void *model)
 {
     static unsigned logged;
@@ -816,6 +859,19 @@ int p4_golden_game_motion_ordinal(const void *model, int animation)
     case 5: return animation;
     default: return -1;
     }
+}
+int p4_golden_game_layer_present(void *model, int layer)
+{
+    static unsigned logged;
+    GameModel *r = find(model);
+    if (layer != 0 || !clock_layer(r, 0)) return 0;
+    if (logged < 60) {
+        uint16_t type = 0, id = 0;
+        memcpy(&type, (const uint8_t *)model + MODEL_TYPE, 2); memcpy(&id, (const uint8_t *)model + MODEL_ID, 2);
+        ++logged;
+        fprintf(stderr, "Golden model: layer 0 of type %u id %u counts as present for the PS2 motion code (no PS2 animation table)%c", (unsigned)type, (unsigned)id, 10);
+    }
+    return 1;
 }
 void p4_golden_game_model_layer_request(void *model, uint32_t layer, int animation, unsigned frame, int flags)
 {

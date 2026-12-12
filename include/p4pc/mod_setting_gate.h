@@ -24,6 +24,10 @@
 #define P4_MOD_SETTING_GATE_FIELD "when"
 #define P4_MOD_COMPANION_GATE_FIELD "companion"
 #define P4_MOD_COMPANION_SETTING_FIELD "companion-setting"
+/* It may also carry `mode = ps2` or `mode = golden` (capability manifest.mode-gate@1): the section takes part only
+ * while the process runs in that game mode ([game] mode), and is absent otherwise. It ANDs with `when` and
+ * `companion`; a section with a mode that does not match is not parsed for its other gates' values. */
+#define P4_MOD_MODE_GATE_FIELD "mode"
 #define P4_MOD_SETTINGS_HANDLER "mod-settings"
 
 /* The gate's declared rules alone, with no admitted value (shared with p4mod

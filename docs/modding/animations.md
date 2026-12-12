@@ -86,6 +86,30 @@ A donor the player does not have is not an error: the declaration is skipped, th
 own animations`) and the character swings the weapon with their own set. A `golden:` donor is read only from an install the player
 configured (the `golden.install` setting, or `P4PC_GOLDEN`); the port never searches for one.
 
+## Giving a character a weapon class only when its kit exists
+
+`data.luau` runs while the game builds its tables, before the kits are cooked, so it cannot see a declaration's outcome. It can ask
+whether the declaration *can* be cooked from this player's files: `p4.data.kit("owner:key")` is true when the selected mod's
+`[resource-animation owner:key]` has its host, donor (and, for a `golden:` donor, the reference, grip and row) readable, false for
+a missing disc donor, an unconfigured Golden install, a gated-off or unknown declaration. The bundled Wild Card Arsenal mod (`p4pc.yu-arsenal`) lets Yu equip a
+weapon class only when the class's kit answers true, so without a Golden install Yu cannot equip claws and swing them like a sword:
+
+```luau
+p4.data.edit(function(d)
+    if p4.data.kit("example.mod:yu-fans") then d.item("Silk Fan").users.protagonist = true end
+end)
+```
+
+## The bundled arsenal
+
+`mods/p4pc.yu-arsenal` (Wild Card Arsenal) is the shipped use of kits and the reference for the pattern above: four
+`[resource-animation]` sections (`p4pc.yu-arsenal:yu-fans` items 77-111 from Yukiko's BC004, `yu-shields` 150-182 from Kanji's
+BC006, `yu-revolvers` 183-216 from Naoto's BC007, and `yu-claws` 217-255 from Golden's human Teddie) and a `data.luau` that
+gives Yu each class only while `p4.data.kit` answers true. It has no setting: enabling the mod is the choice. It needs nothing
+from Physical Split (without it every weapon hits as Physical) and, beside it, each class hits with the type Physical Split
+binds to the item. Only the retail item rows are edited; a derived row copies its anchor's equip mask after the edits, so a mod that derives
+weapons from them keeps them with their owners by stating its own `category-mask` (hard mode's character gear does).
+
 ## Run time
 
 The provider (`src/platform/mods/mod_anim_boot.c`) cooks every declaration in the early CPU phase (cache key: the cooker id and

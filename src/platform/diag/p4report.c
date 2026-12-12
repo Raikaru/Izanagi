@@ -515,7 +515,54 @@ static void names_free(Names *l)
     memset(l, 0, sizeof *l);
 }
 
-/* "  name" lines of a folder, sorted: which mods and packs are installed (names only, never contents). */
+/* The value of `key` in the first 8 KiB of a mod.ini / pack.ini ("version = 1.1.0"), at most one short word of it, or "" when it has none. */
+static void manifest_value(const char *text, const char *key, char *out, size_t cap)
+{
+    const size_t klen = strlen(key);
+
+    out[0] = '\0';
+    for (const char *p = text; *p != '\0';) {
+        const char *end = strchr(p, '\n');
+        size_t n = end != NULL ? (size_t)(end - p) : strlen(p);
+
+        while (n > 0 && isspace((unsigned char)*p)) {
+            p++;
+            n--;
+        }
+        if (n > klen && strncmp(p, key, klen) == 0) {
+            const char *v = p + klen;
+            size_t vn = n - klen, k = 0;
+
+            while (vn > 0 && isspace((unsigned char)*v)) {
+                v++;
+                vn--;
+            }
+            if (vn > 0 && *v == '=') {
+                v++;
+                vn--;
+                while (vn > 0 && isspace((unsigned char)*v)) {
+                    v++;
+                    vn--;
+                }
+                while (vn > 0 && k + 1 < cap && (unsigned char)v[vn - 1] <= ' ') {
+                    vn--;
+                }
+                for (size_t j = 0; j < vn && k + 1 < cap; j++) {
+                    out[k++] = (unsigned char)v[j] >= 0x20 && (unsigned char)v[j] < 0x7f ? v[j] : '?';
+                }
+                out[k] = '\0';
+                return;
+            }
+        }
+        if (end == NULL) {
+            break;
+        }
+        p = end + 1;
+    }
+}
+
+/* "  name  version  (api)" lines of a folder, sorted: which mods and packs are installed. The version and api come from the entry's mod.ini or pack.ini (the
+ * author's own words, never anything else of its contents). */
 static void list_folder(char *text, size_t cap, const char *title, const char *dir)
 {
     Names l = {0};
@@ -523,8 +570,34 @@ static void list_folder(char *text, size_t cap, const char *title, const char *d
     snprintf(text + strlen(text), cap - strlen(text), "%s\n", title);
     if (dir != NULL && p4_os_list_dir(dir, names_add, &l) == 0 && l.count > 0) {
         qsort(l.names, l.count, sizeof *l.names, names_cmp);
-        for (size_t i = 0; i < l.count && i < 300 && strlen(text) + 160 < cap; i++) {
-            snprintf(text + strlen(text), cap - strlen(text), "  %s\n", l.names[i]);
+        for (size_t i = 0; i < l.count && i < 300 && strlen(text) + 200 < cap; i++) {
+            char path[1300], version[40] = "", api[24] = "";
+            size_t len = 0;
+            char *ini = NULL;
+            static const char *const manifests[] = {"mod.ini", "pack.ini"};
+
+            for (size_t m = 0; m < 2 && ini == NULL; m++) {
+                char file[200];
+
+                if (snprintf(file, sizeof file, "%s/%s", l.names[i], manifests[m]) < (int)sizeof file && join(path, sizeof path, dir, file) == 0) {
+                    ini = read_head(path, 8192, &len);
+                    if (ini != NULL && len == 0) {
+                        free(ini);
+                        ini = NULL;
+                    }
+                }
+            }
+            if (ini != NULL) {
+                manifest_value(ini, "version", version, sizeof version);
+                manifest_value(ini, "api", api, sizeof api);
+                free(ini);
+            }
+            if (version[0] != '\0') {
+                snprintf(text + strlen(text), cap - strlen(text), "  %s  version %s%s%s%s\n", l.names[i], version, api[0] != '\0' ? " (api " : "", api,
+                         api[0] != '\0' ? ")" : "");
+            } else {
+                snprintf(text + strlen(text), cap - strlen(text), "  %s\n", l.names[i]);
+            }
         }
     } else {
         snprintf(text + strlen(text), cap - strlen(text), "  (none)\n");
@@ -632,7 +705,7 @@ static int fail(char *error, size_t cap, const char *why)
 int p4report_create(const P4ReportOptions *o, char *zip_path, size_t cap, char *error, size_t error_cap)
 {
     static const char *const logs[] = {"p4pc.log", "p4pc.prev.log", "p4pc.unclean.log", "p4pc-crash.log"};
-    char dir[1200], path[1300], part[1320], when[64], stamp[32], logpath[1300], facts[16384], mods[16384];
+    char dir[1200], path[1300], part[1320], when[64], stamp[32], logpath[1300], facts[16384], mods[24576];
     char *report, *red;
     const size_t tail = o != NULL && o->log_tail > 0 ? o->log_tail : P4REPORT_LOG_TAIL;
     size_t used, rlen, len;
@@ -642,6 +715,7 @@ int p4report_create(const P4ReportOptions *o, char *zip_path, size_t cap, char *
     int attempt, ok;
     P4HostStat st;
     Names dumps = {0};
+    int have_shot = 0;
 
     if (error != NULL && error_cap > 0) {
         error[0] = '\0';
@@ -655,6 +729,7 @@ int p4report_create(const P4ReportOptions *o, char *zip_path, size_t cap, char *
     if (p4_host_stat(dir, &st) != 0 && p4_host_mkdir(dir) != 0 && p4_host_stat(dir, &st) != 0) {
         return fail(error, error_cap, "cannot create the crash-reports folder");
     }
+    have_shot = o->screenshot_path != NULL && p4_host_stat(o->screenshot_path, &st) == 0 && st.is_file && st.size > 0 && st.size <= P4REPORT_SHOT_MAX;
     now = o->now != 0 ? o->now : (int64_t)time(NULL);
     clock_text(now, when, sizeof when, &tm);
     strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%S", &tm);
@@ -678,7 +753,10 @@ int p4report_create(const P4ReportOptions *o, char *zip_path, size_t cap, char *
     for (int k = 0; k < 2; k++) {
         char *head;
 
-        if (join(logpath, sizeof logpath, o->profile_dir, k == 0 ? "p4pc.unclean.log" : "p4pc.log") == 0 && (head = read_head(logpath, 64u << 10, &len)) != NULL) {
+        const int current_first = o->player_requested != 0;
+
+        if (join(logpath, sizeof logpath, o->profile_dir, (k == 0) != current_first ? "p4pc.unclean.log" : "p4pc.log") == 0 &&
+            (head = read_head(logpath, 64u << 10, &len)) != NULL) {
             if (len > 0) {
                 header_facts(head, len, facts, sizeof facts);
             }
@@ -705,18 +783,25 @@ int p4report_create(const P4ReportOptions *o, char *zip_path, size_t cap, char *
     }
 
     used = (size_t)snprintf(report, 32768,
-                            "Izanagi (Persona 4 PC) crash report\n"
+                            "Izanagi (Persona 4 PC) %s\n"
                             "created: %s\n"
                             "version: %s\n"
                             "build: %s\n"
-                            "why: the last run ended without the clean-exit line (a crash, a kill or a power cut)\n"
+                            "why: %s\n"
+                            "%s%s%s"
                             "\n"
                             "Attach this zip to a new issue at https://github.com/Raikaru/Izanagi/issues and say what you were doing.\n"
                             "It holds the game's logs (your user name and home folder are replaced), your settings without any path or private key,\n"
-                            "the list of your mods, and the facts below. It never holds your disc image or game files. Saves: %s.\n"
+                            "the list of your mods with their versions, %sand the facts below. It never holds your disc image or game files. Saves: %s.\n"
                             "\n"
                             "Facts from the log's header (system, graphics card and driver):\n%s",
-                            when, o->version != NULL && o->version[0] != '\0' ? o->version : "unknown", o->build != NULL && o->build[0] != '\0' ? o->build : "unknown",
+                            o->player_requested ? "diagnostic report" : "crash report", when,
+                            o->version != NULL && o->version[0] != '\0' ? o->version : "unknown", o->build != NULL && o->build[0] != '\0' ? o->build : "unknown",
+                            o->player_requested ? "the player asked for it (F12 in the game)"
+                                                : "the last run ended without the clean-exit line (a crash, a kill or a power cut)",
+                            o->context != NULL && o->context[0] != '\0' ? "\nWhere the game was when it was made:\n" : "",
+                            o->context != NULL && o->context[0] != '\0' ? o->context : "", o->context != NULL && o->context[0] != '\0' ? "\n" : "",
+                            have_shot ? "the last picture of the game (screenshot.png), " : "",
                             o->include_saves ? "INCLUDED (you chose this)" : "not included", facts[0] != '\0' ? facts : "(no log header found)\n");
     if (used >= 32768) {
         used = 32767;
@@ -735,6 +820,9 @@ int p4report_create(const P4ReportOptions *o, char *zip_path, size_t cap, char *
     add_text_file(z, "p4pc.ini", o->profile_dir, "p4pc.ini", 1u << 20, 1);
 
     mods[0] = '\0';
+    if (o->bundled_mods_dir != NULL && o->bundled_mods_dir[0] != '\0') {
+        list_folder(mods, sizeof mods, "mods that come with the game:", o->bundled_mods_dir);
+    }
     list_folder(mods, sizeof mods, "mods folder:", o->mods_dir);
     list_folder(mods, sizeof mods, "packs folder:", o->packs_dir);
     {
@@ -744,6 +832,10 @@ int p4report_create(const P4ReportOptions *o, char *zip_path, size_t cap, char *
             zip_add(z, "mods.txt", redm, p4report_redact(mods, strlen(mods), redm, sizeof mods * 2));
             free(redm);
         }
+    }
+
+    if (have_shot) {
+        add_binary_file(z, "screenshot.png", o->screenshot_path, P4REPORT_SHOT_MAX);
     }
 
     dump_names(o->profile_dir, &dumps);

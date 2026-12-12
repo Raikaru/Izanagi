@@ -910,7 +910,7 @@ const p4port_sources_head = [_][]const u8{
     "src/platform/pad/pad_sdl.c",                  "src/platform/pad/walk_script.c",             "src/platform/nav_probe.c",
     "src/platform/gport.c",                        "src/platform/diag/p4diag.c",
     "src/platform/diag/p4latency.c",               "src/platform/diag/p4latency_install.c",
-    "src/platform/diag/p4report.c",                "src/platform/diag/p4update.c",               "src/platform/diag/p4update_net.c",
+    "src/platform/diag/p4report.c",                "src/platform/diag/p4f12_glue.c",             "src/platform/diag/p4update.c",               "src/platform/diag/p4update_net.c",
     // 120-files
     "src/platform/files/vfs.c",                    "src/platform/files/iso9660.c",               "src/platform/files/sce_file.c",
     "src/platform/files/sce_cdvd.c",               "src/platform/files/sce_adxf.c",              "src/platform/files/adxf_partition.c",
@@ -951,7 +951,8 @@ const p4port_sources_tail = [_][]const u8{
     "src/platform/config/support_page.c",
     // 191-retroachievements
     "src/platform/ra/p4ra.c",                      "src/platform/ra/p4ra_core.c",                "src/platform/ra/p4ra_gate.c",
-    "src/platform/ra/p4ra_net.c",                  "src/platform/ra/p4ra_page.c",                "src/platform/ra/p4ra_ui.c",
+    "src/platform/ra/p4ra_mem.c",                  "src/platform/ra/p4ra_net.c",                 "src/platform/ra/p4ra_page.c",
+    "src/platform/ra/p4ra_ui.c",                   "src/platform/ra/p4rl.c",
     "third_party/rcheevos/src/api/rc_api_common.c", "third_party/rcheevos/src/api/rc_api_editor.c", "third_party/rcheevos/src/api/rc_api_info.c",
     "third_party/rcheevos/src/api/rc_api_runtime.c", "third_party/rcheevos/src/api/rc_api_user.c", "third_party/rcheevos/src/client/rc_client.c",
     "third_party/rcheevos/src/client/rc_client_async.c", "third_party/rcheevos/src/client/rc_client_do_frame.c", "third_party/rcheevos/src/client/rc_client_external.c",
@@ -965,6 +966,7 @@ const p4port_sources_tail = [_][]const u8{
     "third_party/rcheevos/src/runtime/rc_trigger.c", "third_party/rcheevos/src/runtime/rc_typed_value.c", "third_party/rcheevos/src/runtime/rc_validate.c",
     "third_party/rcheevos/src/runtime/rc_value.c", "third_party/rcheevos/src/util/md5.c", "third_party/rcheevos/src/util/rc_compat.c",
     "third_party/rcheevos/src/util/rc_util.c", "third_party/rcheevos/src/util/rc_version.c",
+    "third_party/rl_achievements/src/rl_achievements.c", "third_party/rl_achievements/src/rl_ra.c", "third_party/rl_achievements/cjson/cJSON.c",
     // 200-soft-double
     "src/platform/ee_heap.c",                      "src/platform/ee_dfloat.c",                   "src/platform/ee_dlibm.c",
     "src/platform/ee_decimal.c",                   "src/platform/ee_dtoa.c",                     "src/platform/ee_printf.c",
@@ -1041,7 +1043,8 @@ const p4port_sources_tail = [_][]const u8{
     // 240-save-import
     "src/platform/memcard/save_import.c",          "src/platform/memcard/import_parse.c",        "src/platform/memcard/save_image.c",
     "src/platform/memcard/import_card.c",          "src/platform/memcard/import_entry.c",        "src/platform/memcard/import_max.c",
-    "src/platform/memcard/import_settings.c",      "src/platform/memcard/import_cbs.c",          "third_party/miniz/miniz_tinfl.c",
+    "src/platform/memcard/import_settings.c",      "src/platform/memcard/save_cards.c",          "src/platform/memcard/save_cards_cli.c",
+    "src/platform/memcard/import_cbs.c",           "third_party/miniz/miniz_tinfl.c",
 };
 
 const movie_sources = [_][]const u8{ "src/movie/sfmpvp.c", "src/movie/mpeg2_dec.c", "src/movie/movie_upload.c", "src/movie/mwply.c", "src/movie/sfd_demux.c", "src/movie/adx_dec.c", "src/platform/sfd_condition_guard.c" };
@@ -1157,7 +1160,7 @@ fn p4portDefines(c: *Ctx) []const []const u8 {
 
 /// INCLUDE_DIRECTORIES of p4port / p4portee: the directory's (include/, the prefix's SYSTEM include) then the target's.
 fn p4portIncludes(c: *Ctx) []const []const u8 {
-    return c.list(&.{ c.global_includes, &.{ c.src("third_party/rcheevos/include"), c.src("src/movie"), c.src("src/render"), c.src("src/platform/files"), c.ffmpeg_inc, c.src("third_party") } });
+    return c.list(&.{ c.global_includes, &.{ c.src("third_party/rcheevos/include"), c.src("third_party/rl_achievements/include"), c.src("third_party/rl_achievements/cjson"), c.src("src/movie"), c.src("src/render"), c.src("src/platform/files"), c.ffmpeg_inc, c.src("third_party") } });
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1467,6 +1470,8 @@ fn generation(c: *Ctx) void {
         \\#include "p4pc/battle_strategy.h"
         \\#include "p4pc/battle_prepare.h"
         \\int p4_battle_sim_is_boss(void);
+        \\int p4_battle_sim_legacy_target(void);
+        \\int p4_battle_sim_first_attempt(void);
         \\int p4_battle_sim_opening_active(void);
         \\void *p4_battle_sim_decision_trace(void);
         \\struct bsim_observation;

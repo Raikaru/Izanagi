@@ -44,6 +44,7 @@ AppImage lack a valid copy.
   [settings](settings.md). `config.new` repeats the first-run template's window and presentation values, because a file the
   launcher creates before the game starts is never replaced by the template; `tests/recomplauncher_json_test.py` keeps
   the two in step and checks that every key in the manifest is one the game reads.
+- **RetroAchievements:** `"retroachievements": true` tells the launcher that the game signs in to [RetroAchievements](retroachievements.md) itself, in Casual mode (Config > RETROACHIEVEMENTS), so its page shows the "Works with RetroAchievements (casual)" note. The launcher never sees RetroAchievements progress and the manifest carries no account; the field is in the launcher's schema (checked 2026-12-09), and `tests/recomplauncher_json_test.py` keeps it true only while the game still has the setting, the page and the credit line.
 - **No self-update:** with `RECOMPLAUNCHER=1` the update check never connects, "Check for updates now" does nothing and
   the SUPPORT page says the launcher keeps the game up to date ([update check](diagnostics.md#update-check)).
 - **Not covered:** Android (the APK has no manifest and no launcher environment), Linux aarch64 and Intel macOS (no
@@ -61,6 +62,8 @@ and `VERSION.txt`. Before it zips, it checks that both exes import only system D
 under Wine against the shipped FFmpeg DLLs with `P4PC_REQUIRE_LGPL=1`.
 `P4PC_ISO=<your disc image> sh tools/package_smoke.sh <zip>` boots a package on a
 Windows machine the way a player starts it (Git Bash), hidden and with scripted input.
+
+**Icons.** One design (`packaging/org.p4pc.game.svg`: a black tile with a yellow rabbit-ear TV whose dark screen fills with scanlines, in the spirit of the game's Midnight Channel; drawn for this project from plain shapes, MIT like the rest, no lettering and no game art) is the icon of every desktop package. No binary icon is committed: `tools/make_icons.py` (pure Python) reads the SVG file itself (rect, path with absolute M/L/C/Z, flat fills, round-cap strokes, one clip; anything else is refused, `tests/make_icons_test.py`), scan-converts its shapes and writes `--ico` (seven PNG frames, 16 to 256 px), `--icns` (six, 16 to 512 px) or `--png`. The Windows packagers (`package_win.sh`, `package_win.sh`) draw the `.ico` and run `tools/pe_icon.py` on the freshly linked exe, which has no resources: it appends a `.rsrc` section with the icon group (id 1, the one the window class and Explorer use) and its images, and refuses a file that already has resources, a certificate or data after its last section (`tests/pe_icon_test.py`, which also loads the result through the Windows resource API). `package_macos.sh` draws `Contents/Resources/p4pc.icns` (`CFBundleIconFile`); the Linux AppImage has the SVG as `.DirIcon` and in `usr/share/icons/hicolor/scalable/apps`. Android: `tools/make_icons.py --android-res android/app/src/main/res` writes the launcher icon from the same SVG as XML vector drawables (an adaptive icon, the TV on a `#0b0b0d` background, for Android 8+, and plain vectors for Android 7, each with a round variant; `AndroidManifest.xml` `android:icon`/`roundIcon`); they are committed (no build step, no binary) and `tests/make_icons_test.py` fails when they differ from what the SVG generates.
 
 ## Linux
 

@@ -13,7 +13,10 @@ table identities are recorded only as SHA-256 hashes.
   seed --iso ISO --fes GUIDE
                          rebuild tools/physsplit/enemies.json from the FES
                          shadow guide text and the P4 balance rules
-  generate               write the package's data/split.xml and art/*.png
+  golden-catalog --unit F --skill F --aicalc F
+                         record Golden mode's extra enemies in tools/physsplit/catalog.json (IDs only) and seed
+                         their unreviewed records in enemies.json (the player's own converted Golden battle tables)
+  generate               write the package's data/split.xml, data/split-golden.xml and art/*.png
   check                  exit 1 unless the committed package matches generate
   report --iso ISO --out FILE
                          private per-enemy review matrix with retail values
@@ -39,6 +42,7 @@ KIND_FLAGS = {"normal": 0, "null": 0x01000000, "repel": 0x02000000, "drain": 0x0
 DEFAULT_PERCENT = {"normal": 100, "resist": 50, "weak": 125, "null": 100, "repel": 100, "drain": 100}
 ELEMENT_FLAGS = 1 | 2 | 4 | 8  # PHYSICAL | OFFENSIVE | AFFINITY | VISIBLE
 ENEMIES, PERSONAS, ITEMS, ITEM_ROW = 336, 256, 1536, 68
+GOLDEN_ENEMIES = 368  # Golden mode declares enemies 336..367 on top of the retail 0..335
 SKILL_ACTIVE = 0x1B8
 SET_ID2 = 0x2091  # AI_FUNCTION_0091 btlAICommandScriptSetId2ClearBuffs (0x001E5D90)
 
@@ -114,11 +118,15 @@ def flow_code(script):
 
 
 def enemy_phases(aicalc):
+    return enemy_phases_range(aicalc, ENEMIES)
+
+
+def enemy_phases_range(aicalc, enemies):
     """{enemy: sorted id2 values} from literal AI_FUNCTION_0091 arguments."""
     rows, script = aicalc[8], aicalc[10]
     code, starts = flow_code(script)
     owners = {}
-    for enemy in range(ENEMIES):
+    for enemy in range(enemies):
         owners.setdefault(u16(rows, enemy * 164 + 2), []).append(enemy)
     phases = {}
     for index, (pc, opcode, operand, _) in enumerate(code):
@@ -169,6 +177,43 @@ def catalog(args):
     })
     print(f"physsplit: catalog {len(fixed)} fixed and {len(weapon_derived)} weapon-derived Phys skills, "
           f"{len(weapons)} Phys weapons, {len(basic_phys)} Phys basic attackers")
+    return 0
+
+
+def golden_catalog(args):
+    """Golden mode's extra enemies: IDs and source hashes only. Every Golden-only enemy keeps its own baseline Phys
+    affinity on all three leaves and a Strike basic attack until a review says otherwise; the retail enemies,
+    fixed-Phys skills and scripted phases are verified unchanged, so the retail rows already cover them."""
+    sys.path.insert(0, str(ROOT / "tests"))
+    import retail_tables
+    raw = {name: Path(getattr(args, name)).read_bytes() for name in ("unit", "skill", "aicalc")}
+    unit, skill, aicalc = (retail_tables.blocks(raw[name]) for name in ("unit", "skill", "aicalc"))
+    if len(unit[0]) != GOLDEN_ENEMIES * 60 or len(unit[1]) != GOLDEN_ENEMIES * 32 or len(unit[2]) != PERSONAS * 32:
+        raise SystemExit("physsplit: unexpected Golden UNIT.TBL banks")
+    cat = load("catalog.json")
+    basic = [enemy for enemy in range(GOLDEN_ENEMIES) if unit[0][enemy * 60 + 0x38] == 0]
+    if basic != cat["basic_phys_enemies"] + list(range(ENEMIES, GOLDEN_ENEMIES)):
+        raise SystemExit("physsplit: Golden's Phys basic attackers differ from the retail catalog on a retail enemy")
+    fixed = [s for s in range(len(skill[0]) // 2) if skill[0][s * 2] == 0 and not skill[1][s * 44] & 2 and s < SKILL_ACTIVE]
+    if fixed != cat["fixed_phys_skills"] or any(skill[0][s * 2] == 0 for s in range(SKILL_ACTIVE, 472)):
+        raise SystemExit("physsplit: Golden's fixed-Phys skills differ from the retail catalog")
+    phases = enemy_phases_range(aicalc, GOLDEN_ENEMIES)
+    if phases != cat["enemy_phases"]:
+        raise SystemExit("physsplit: Golden's scripted affinity phases differ from the retail catalog")
+    cat["golden"] = {
+        "first_enemy": ENEMIES, "enemies": GOLDEN_ENEMIES, "basic_phys_enemies": list(range(ENEMIES, GOLDEN_ENEMIES)),
+        "source_sha256": {name.upper() + ".TBL": hashlib.sha256(data).hexdigest() for name, data in raw.items()},
+    }
+    dump("catalog.json", cat)
+    records = load("enemies.json")
+    records["golden_enemies"] = [{
+        "id": enemy, "status": "pending", "method": "retail_equal",
+        "final": {subtype: "retail" for subtype in TYPES}, "basic": "strike",
+        "rule": {"id": "physsplit-balance", "revision": 1},
+        "adaptation_reasons": ["golden_enemy_not_reviewed"],
+    } for enemy in range(ENEMIES, GOLDEN_ENEMIES)]
+    dump("enemies.json", records)
+    print(f"physsplit: golden catalog {GOLDEN_ENEMIES - ENEMIES} extra enemies")
     return 0
 
 
@@ -423,8 +468,30 @@ def split_xml():
 
 
 
+def split_golden_xml():
+    """Alias and three leaf rows for Golden mode's extra enemies, loaded only in Golden mode (mod.ini `mode = golden`)."""
+    ids, _ = element_ids()
+    cat, extra = load("catalog.json"), load("enemies.json").get("golden_enemies", [])
+    golden = cat.get("golden")
+    if not golden or [record["id"] for record in extra] != list(range(golden["first_enemy"], golden["enemies"])):
+        raise SystemExit("physsplit: enemies.json golden_enemies must hold exactly one record per Golden-only enemy")
+    rows = ['<?xml version="1.0" encoding="us-ascii"?>', '<p4-tables schema="1">']
+    for record in extra:
+        enemy = record["id"]
+        rows.append(f'<alias kind="1" entity="{enemy}" native-profile="{enemy}" profile="{enemy}" '
+                    f'knowledge="{enemy}" key="{OWNER}:enemy-{enemy}"/>')
+        for subtype in TYPES:
+            rows.append(affinity(1, enemy, enemy, ids[subtype], record["final"][subtype]))
+    # No basic-attack bindings: the element owner does not take action bindings for an enemy above the disc's rows
+    # yet (validate_graph), so a Golden-only enemy's basic attack keeps its native Physical.
+    rows.append("</p4-tables>")
+    return ("\n".join(rows) + "\n").encode("ascii")
+
+
 def outputs():
     files = {PACKAGE / "data" / "split.xml": split_xml()}
+    if "golden" in load("catalog.json"):
+        files[PACKAGE / "data" / "split-golden.xml"] = split_golden_xml()
     for element in load("authoring.json")["elements"]:
         files[PACKAGE / "art" / (element["key"] + ".png")] = vector_png(element["key"] + "-skill")
     return files
@@ -505,6 +572,9 @@ def report(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
+    golden = commands.add_parser("golden-catalog")
+    for name in ("unit", "skill", "aicalc"):
+        golden.add_argument("--" + name, required=True)
     for name in ("catalog", "seed", "report"):
         command = commands.add_parser(name)
         command.add_argument("--iso", default=os.environ.get("P4PC_ISO"), required=not os.environ.get("P4PC_ISO"))
@@ -515,7 +585,7 @@ def main():
     commands.add_parser("generate")
     commands.add_parser("check")
     args = parser.parse_args()
-    return {"catalog": catalog, "seed": seed, "generate": generate, "check": check, "report": report}[args.command](args)
+    return {"catalog": catalog, "golden-catalog": golden_catalog, "seed": seed, "generate": generate, "check": check, "report": report}[args.command](args)
 
 
 if __name__ == "__main__":

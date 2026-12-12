@@ -30,6 +30,7 @@
 #include "p4pc/guest.h"
 #include "p4pc/mods.h"
 #include "p4pc/os.h"
+#include "p4pc/save_import.h"
 #include "p4pc/settings.h"
 #include "../pad/pad_sdl.h"
 #include "../config/p4cfg.h"
@@ -140,6 +141,27 @@ JNIEXPORT jstring JNICALL Java_org_p4pc_game_ModInstaller_nativeCheck(JNIEnv *en
         snprintf(out, sizeof out, "OK\t%s\t%s\t%s", id, name, version);
     }
     (*env)->ReleaseStringUTFChars(env, directory, path);
+    return (*env)->NewStringUTF(env, out);
+}
+
+/* ---- save import (org.p4pc.game.SaveNative): the launcher's Import save runs the game's own importer (save_import.c, the code behind `p4pc --import-save`)
+ * on a file or folder it staged, into a card folder (<save root>/mc0). The answer is "OK<TAB>message" or "ERR<TAB>message" in printable ASCII. */
+JNIEXPORT jstring JNICALL Java_org_p4pc_game_SaveNative_nativeImport(JNIEnv *env, jclass cls, jstring source, jstring card)
+{
+    (void)cls;
+    const char *from = (*env)->GetStringUTFChars(env, source, NULL);
+    const char *to = (*env)->GetStringUTFChars(env, card, NULL);
+    char message[2304] = "", text[2304], out[2400];
+    int rc = -1;
+    if (from && to) {
+        rc = p4save_import(from, to, -1, message, sizeof message);
+    } else {
+        snprintf(message, sizeof message, "out of memory");
+    }
+    if (from) (*env)->ReleaseStringUTFChars(env, source, from);
+    if (to) (*env)->ReleaseStringUTFChars(env, card, to);
+    mod_text(text, sizeof text, message);
+    snprintf(out, sizeof out, "%s\t%s", rc == 0 ? "OK" : "ERR", text);
     return (*env)->NewStringUTF(env, out);
 }
 

@@ -223,9 +223,120 @@ def loading(paths):
     return ok, (f"right_strip_pixels={worst_strip} (need 0: the smeared spinner had ~2,600 per frame), frames_with_spinner={spinner_frames} of {len(paths)} (need at least half)")
 
 
+def camp_status(paths):
+    """The camp menu's Status page covers the wide picture: its backdrop quad ran from x -4 to 636, so centred it left the margins with the field's wall colour and the weather
+    HUD drawn over it (public issue 44). Both side margins (rows 5 % to 95 %) are the page's yellow."""
+    worst = 1.0
+    for path in paths:
+        width, height, channels, pixels = read_png(path)
+        cl = margin(width, height)
+        if cl < 40:
+            return False, f"no side margin ({cl}px): not a widescreen capture"
+        yellow = total = 0
+        for x0, x1 in ((4, cl - 4), (width - cl + 4, width - 4)):
+            for y in range(int(height * .05), int(height * .95), 3):
+                for x in range(x0, x1, 3):
+                    p = (y * width + x) * channels
+                    r, g, b = pixels[p:p + 3]
+                    yellow += r > 200 and g > 170 and b < 150
+                    total += 1
+        worst = min(worst, yellow / total)
+    return worst >= 0.97, f"yellow_share_of_the_margins_worst={worst:.3f} over {len(paths)} frames (need >=0.97; the 4:3-only backdrop had 0.014)"
+
+
+def beyond_canvas_rows(pixels, channels, width, height, y0, y1):
+    """Rows of y0..y1 (shares of the height) where a pixel just right of the 4:3 canvas's right edge (2 to 13 pixels past it) differs by more than 40 from the picture's last
+    column: the backdrop's own colour continues across the margin (a flat or horizontally striped row is the same there), so a difference is art the page drew past the canvas."""
+    cl = margin(width, height)
+    rows = 0
+    for y in range(int(height * y0), int(height * y1)):
+        far = pixels[(y * width + width - 3) * channels:(y * width + width - 3) * channels + 3]
+        for x in range(width - cl + 2, width - cl + 14, 2):
+            p = (y * width + x) * channels
+            if max(abs(a - b) for a, b in zip(pixels[p:p + 3], far)) > 40:
+                rows += 1
+                break
+    return rows
+
+
+def camp_slink(paths):
+    """The camp menu's S.Link page: its portrait and its rotating flower reach past the right edge of the 4:3 screen and are not cut at the 4:3 canvas in a wide picture (public
+    issue 44; the flower also turns on the detail pages). The first frame is the list (portrait and flower), the others detail pages (flower): rows in the top 27 % with art just
+    past the canvas edge (flower: the cut flower had none, the whole one 31 to 37), and on the list the lower rows (portrait: 0 cut, 152 whole)."""
+    flower, portrait = [], 0
+    for i, path in enumerate(paths):
+        width, height, channels, pixels = read_png(path)
+        if margin(width, height) < 40:
+            return False, f"no side margin ({margin(width, height)}px): not a widescreen capture"
+        flower.append(beyond_canvas_rows(pixels, channels, width, height, 0, .27))
+        if i == 0:
+            portrait = beyond_canvas_rows(pixels, channels, width, height, .27, 1)
+    ok = all(rows >= 15 for rows in flower) and portrait >= 60
+    return ok, f"flower_rows_past_the_canvas={flower} (each need >=15; cut: 0), portrait_rows_past_the_canvas={portrait} (need >=60; cut: 0)"
+
+
+def title_menu(paths):
+    """The title menu's photograph hangs from the right edge of the wide picture: its right margin shows the corridor (the beige, wooden photograph), where the
+    photograph cut at the 4:3 canvas left the yellow of the backdrop and a vertical edge (public issue 44). Pixels of the right margin (rows 5 % to 62 %) that are
+    neither saturated yellow/orange nor white: 0.155 with the photograph, 0 without."""
+    best = 0.0
+    for path in paths:
+        width, height, channels, pixels = read_png(path)
+        cl = margin(width, height)
+        if cl < 40:
+            return False, f"no side margin ({cl}px): not a widescreen capture"
+        total = photo = 0
+        for y in range(int(height * .05), int(height * .62), 3):
+            for x in range(width - cl + 6, width - 6, 3):
+                p = (y * width + x) * channels
+                r, g, b = pixels[p:p + 3]
+                luma = (299 * r + 587 * g + 114 * b) / 1000
+                photo += max(r, g, b) - min(r, g, b) < 110 and 60 < luma < 225
+                total += 1
+        best = max(best, photo / total)
+    return best >= 0.08, f"photograph_share_of_the_right_margin_best={best:.3f} over {len(paths)} frames (need >=0.08; the 4:3-only polygon had 0)"
+
+
+def town_map(paths):
+    """The town map (Go into town): the ring around the preview photograph is cut by the left edge of the 4:3 screen and the list of districts hangs from it, so the wide
+    picture keeps them at its own left edge, where a centred layout leaves the left margin to the map's photograph (public issue 44, "move the city map interface to
+    the left"). The pure yellow and red of the ring in the left margin (rows 35 % to 100 %): about 450 pixels at 16:9 and 2,100 at 21:9 with the interface on the left, 0 centred (the map's own photograph has no pure colours)."""
+    best = 0
+    for path in paths:
+        width, height, channels, pixels = read_png(path)
+        cl = margin(width, height)
+        if cl < 40:
+            return False, f"no side margin ({cl}px): not a widescreen capture"
+        ring = 0
+        for y in range(int(height * .35), height, 2):
+            for x in range(0, cl, 2):
+                p = (y * width + x) * channels
+                r, g, b = pixels[p:p + 3]
+                ring += (r > 235 and g > 205 and b < 45) or (r > 200 and g < 45 and b < 45)
+        best = max(best, ring)
+    return best >= 100, f"ring_pixels_in_left_margin_best={best} over {len(paths)} frames (need >=100; centred: 0)"
+def dojima_edge(paths):
+    """The Dojima residence's street (field 7 room 1) at its start camera: the PS2 room ends in a cut of its road a little right of the 4:3 picture, so a 21:9 or wider camera saw black void
+    in the lower right (the 16:9 picture a dark corner), which the void fill smeared into a block. The room's ground skirt (kWideSkirts, p4gl_atomic.c) continues the road and the bank:
+    the right 15 % of the columns, below the top 40 % of the rows, hold no black pixel (the shadows of the street are not black: the cut had 12.5 % at 21:9)."""
+    worst = 0.0
+    for path in paths:
+        width, height, channels, pixels = read_png(path)
+        if margin(width, height) < 40:
+            return False, f"no side margin ({margin(width, height)}px): not a widescreen capture"
+        black = total = 0
+        for y in range(int(height * .4), height, 2):
+            for x in range(int(width * .85), width, 2):
+                p = (y * width + x) * channels
+                black += max(pixels[p:p + 3]) < 12
+                total += 1
+        worst = max(worst, black / total)
+    return worst <= 0.02, f"black_share_of_the_lower_right_worst={worst:.4f} over {len(paths)} frames (need <=0.02; the cut road had 0.125 at 21:9)"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("surface", choices=("forecast", "card-screen", "tv-tunnel", "battle-frame", "calendar", "loading"))
+    parser.add_argument("surface", choices=("forecast", "card-screen", "tv-tunnel", "battle-frame", "calendar", "loading", "camp-status", "camp-slink", "title-menu", "town-map", "dojima-edge"))
     parser.add_argument("images", nargs="+")
     args = parser.parse_args()
     if args.surface == "forecast":
@@ -238,6 +349,16 @@ def main():
         ok, detail = battle_frame(args.images)
     elif args.surface == "loading":
         ok, detail = loading(args.images)
+    elif args.surface == "camp-status":
+        ok, detail = camp_status(args.images)
+    elif args.surface == "camp-slink":
+        ok, detail = camp_slink(args.images)
+    elif args.surface == "title-menu":
+        ok, detail = title_menu(args.images)
+    elif args.surface == "town-map":
+        ok, detail = town_map(args.images)
+    elif args.surface == "dojima-edge":
+        ok, detail = dojima_edge(args.images)
     else:
         ok, detail = calendar(args.images)
     print(f"effect_edges: {args.surface}: {detail}: {'PASS' if ok else 'FAIL'}")

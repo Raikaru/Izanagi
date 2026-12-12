@@ -8,6 +8,7 @@
 #include "p4pc/crt.h"
 #include "p4pc/image.h"
 #include "p4pc/save_import.h"
+#include "p4pc/save_cards.h"
 #include "p4pc/p4ra.h"
 #include "p4pc/mod_save_native.h"
 #include "p4pc/mods.h"
@@ -21,8 +22,13 @@
 #include "platform/diag/p4diag.h"
 #include "platform/diag/p4latency.h"
 #include "platform/config/support_page.h"
+#include "platform/diag/p4f12_glue.h"
+extern void p4_settings_exit_row_init(void); /* src/platform/config/p4settings.c: the Exit game row of the Config page, a player run only */
 #include "platform/golden/golden_cpk_vfs.h"
 #include "platform/golden/golden_bgm.h"
+#include "platform/golden/golden_ps2_packs.h"
+#include "platform/golden/golden_enemy_se.h"
+#include "platform/golden/golden_arena.h"
 extern uint32_t p4pc_heap_break_used(uint32_t *capacity);
 extern int p4pc_heap_overflow_enable(size_t bytes);
 #include "platform/golden/golden_watchdog.h"
@@ -61,6 +67,9 @@ static int usage(const char *argv0)
         {"", "play; the first run asks for your disc image"},
         {"<SLUS_217.82>", "start from an extracted game executable instead"},
         {"--import-save FILE_OR_FOLDER [--slot N]", "copy a PS2 save into the game's memory card"},
+        {"--export-save FILE.zip", "write the memory card's saves to a zip"},
+        {"--list-cards", "list the memory cards (the default one and cards/<name>)"},
+        {"--card NAME", "play, import or export with the memory card NAME (also [game] card)"},
         {"--help", "this text"},
     };
     const char *program = argv0 != NULL && *argv0 ? argv0 : "p4pc";
@@ -105,6 +114,8 @@ int main(int argc, char **argv) {
 #ifdef __ANDROID__
     fprintf(stderr, "p4pc: build %s\n", p4_build_id()); /* the log is already redirected */
 #endif
+    int cards_status = p4cards_cli(&argc, argv); /* `--card NAME` (removed from argv), `--list-cards`, `--export-save FILE.zip` */
+    if (cards_status >= 0) return cards_status;
     int import_status = p4save_import_cli(argc, argv);
     if (import_status >= 0) return import_status;
     int ra_status = p4ra_login_cli(argc, argv); /* `--ra-login`: RetroAchievements login (docs/platform/retroachievements.md) */
@@ -225,7 +236,7 @@ int main(int argc, char **argv) {
         }
     }
     if (mode == P4_GAME_MODE_GOLDEN) p4_golden_cpk_vfs_set_bf_presence(p4_golden_vm_native_bf_present, NULL);
-    if (mode == P4_GAME_MODE_GOLDEN) { p4_golden_cpk_vfs_set_bgm_builder(p4_golden_bgm_track_to_adx); p4_golden_cpk_vfs_set_heap_probe(p4pc_heap_break_used); if (p4pc_heap_overflow_enable(128u << 20)) fprintf(stderr, "p4pc: Golden mode: the heap overflow arena could not be reserved\n"); }
+    if (mode == P4_GAME_MODE_GOLDEN) { p4_golden_cpk_vfs_set_bgm_builder(p4_golden_bgm_track_to_adx); p4_golden_ps2_packs_set_se_builder(p4_golden_enemy_se_pac); p4_golden_cpk_vfs_set_heap_probe(p4pc_heap_break_used); if (p4pc_heap_overflow_enable(128u << 20)) fprintf(stderr, "p4pc: Golden mode: the heap overflow arena could not be reserved\n"); else p4_golden_arena_declare(128u << 20); }
     if (mode == P4_GAME_MODE_GOLDEN && p4_golden_cpk_vfs_start()) {
         fprintf(stderr, "p4pc: cannot mount the verified Golden archives\n");
         return 1;
@@ -239,12 +250,19 @@ int main(int argc, char **argv) {
     }
     if (!sim || cohort) p4_package_boot_admission_complete();
     if (!sim && p4_content_init() != 0) return 1;
+#ifdef __ANDROID__
+    /* the app passes the extracted SLUS_217.82 as argv[1] (android_main.c): that is still a player's start */
+    if (!sim && argc <= 2) p4ra_init(NULL); /* a player run (the disc is the player's). RetroAchievements, Casual mode: off unless the player turned it on; refused with mods, packs, Golden, harness runs */
+#else
     if (!sim && argc <= 1) p4ra_init(NULL); /* a player run (the disc is the player's). RetroAchievements, Casual mode: off unless the player turned it on; refused with mods, packs, Golden, harness runs */
+#endif
     if (p4_mod_witness_enabled())
         fprintf(stderr, "p4pc: run_mode=mod-witness mod_witness=true reference_eligible=false; NOT a retail reference\n");
 
     p4save_import_settings_init();
     p4support_init(); /* a player run: the SUPPORT page (crash report, update check); nothing for a gate */
+    p4f12_install(); /* F12: the player's diagnostic report, where the support layer runs */
+    if (!sim) p4_settings_exit_row_init(); /* a player run: the Exit game row of the Config page (desktop); nothing for a gate */
     char *game_argv[] = { (char *)path, NULL };
     p4pc_start(1, game_argv);
     if (sim) return 0;

@@ -7,6 +7,8 @@
 #include "p4pc/mod_numbers.h"
 #include "p4pc/mod_services.h"
 #include "p4pc/gmem.h"
+#include "p4pc/game_mode.h"
+#include "p4pc/mod_ids.h"
 #include <math.h>
 #include <string.h>
 
@@ -338,6 +340,25 @@ static int hud_hidden(lua_State *L)
     return 1;
 }
 
+/* ---- p4.game.mode: "ps2" or "golden" (game.mode@1), fixed for the process. */
+static int game_mode_name(lua_State *L)
+{
+    lua_pushstring(L, p4_game_mode_name(p4_game_mode()));
+    return 1;
+}
+
+/* p4.game.item_id(declared): the id the running game uses for an item id a mod declares (mod_ids.h). */
+static int game_item_id(lua_State *L)
+{
+    const uint32_t declared = (uint32_t)p4_lua_integer(L, 1, 0, P4_ITEM_MAX_ID);
+    uint32_t port;
+    if (!p4_mod_item_port_id(declared, &port))
+        luaL_error(L, "p4.game.item_id: item id %u cannot be used in Golden mode (declared ids stop at %u)",
+            (unsigned)declared, (unsigned)(P4_ITEM_MAX_ID - P4_MOD_ITEM_GOLDEN_SHIFT));
+    lua_pushinteger(L, (int)port);
+    return 1;
+}
+
 void p4_lua_services_initialize(lua_State *L)
 {
     p4_mod_services_prepare();
@@ -359,6 +380,9 @@ void p4_lua_services_initialize(lua_State *L)
     };
     p4_lua_library(L, clock);
     lua_setfield(L, -2, "clock");
+    static const luaL_Reg game[] = {{"mode", game_mode_name}, {"item_id", game_item_id}, {NULL, NULL}};
+    p4_lua_library(L, game);
+    lua_setfield(L, -2, "game");
     static const luaL_Reg scene[] = {
         {"state", scene_state}, {"player_position", scene_player_position}, {"available", scene_available},
         {"warp", scene_warp}, {"status", scene_status}, {NULL, NULL}

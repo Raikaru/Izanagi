@@ -1,6 +1,7 @@
 #include "p4pc/game_table_xml.h"
 #include "p4pc/game_elements_native.h"
 #include "p4pc/game_skills.h"
+#include "p4pc/mod_ids.h"
 #include "p4pc/packages.h"
 #include "../../../third_party/yxml/yxml.h"
 #include <stddef.h>
@@ -76,6 +77,15 @@ static int number(const char *text, uint32_t *out)
     return 1;
 }
 static int field(Node *node, const char *name, uint32_t *out) { return number(take(node, name), out); }
+/* A declared item id as the running game registers it (mod_ids.h): Golden mode moves a mod's items above its own. */
+static int item_field(Node *node, const char *name, uint32_t *out)
+{
+    uint32_t declared;
+    return field(node, name, &declared) && p4_mod_item_port_id(declared, out);
+}
+static int item_value(uint32_t declared, uint32_t *out) { return p4_mod_item_port_id(declared, out); }
+/* source-id of a record whose source-kind 1 names a weapon or equipped item. */
+static int source_port(uint32_t kind, uint32_t *id) { return kind != 1 || p4_mod_item_port_id(*id, id); }
 static int text(Node *node, const char *name, char *out, size_t capacity)
 {
     const char *value = take(node, name);
@@ -265,7 +275,8 @@ static int record(Parser *parser)
         P4ActionElementBinding value = {.schema = 1, .revision = target->source_revision};
         if (!field(node, "source-kind", &value.source_kind) || !field(node, "source-id", &value.source_id) ||
             !field(node, "component", &value.component) || !field(node, "element", &value.element_id) ||
-            !field(node, "channel", &value.channel_id) || !text(node, "key", value.key, sizeof value.key))
+            !field(node, "channel", &value.channel_id) || !text(node, "key", value.key, sizeof value.key) ||
+            !source_port(value.source_kind, &value.source_id))
             return fail(parser, "Invalid action fields");
         if (!all_used(node)) return fail(parser, "Unknown action attribute");
         DECODED(parser);
@@ -287,7 +298,8 @@ static int record(Parser *parser)
         P4AffinityEffectBinding value = {.schema = 1, .revision = target->source_revision};
         if (!field(node, "source-kind", &value.source_kind) || !field(node, "source-id", &value.source_id) ||
             !field(node, "element", &value.element_id) || !field(node, "channel", &value.channel_id) ||
-            !field(node, "flags", &value.flags) || !text(node, "key", value.key, sizeof value.key))
+            !field(node, "flags", &value.flags) || !text(node, "key", value.key, sizeof value.key) ||
+            !source_port(value.source_kind, &value.source_id))
             return fail(parser, "Invalid effect fields");
         if (!all_used(node)) return fail(parser, "Unknown effect attribute");
         DECODED(parser);
@@ -299,7 +311,7 @@ static int record(Parser *parser)
         if (!field(node, "source-kind", &value.source_kind) || !field(node, "source-id", &value.source_id) ||
             !field(node, "element", &value.element_id) || !field(node, "channel", &value.channel_id) ||
             !field(node, "percent", &value.percent) || !text(node, "family", value.family, sizeof value.family) ||
-            !text(node, "key", value.key, sizeof value.key))
+            !text(node, "key", value.key, sizeof value.key) || !source_port(value.source_kind, &value.source_id))
             return fail(parser, "Invalid damage-cover fields");
         if (!all_used(node)) return fail(parser, "Unknown damage-cover attribute");
         DECODED(parser);
@@ -310,7 +322,7 @@ static int record(Parser *parser)
         P4OffensiveEffectBinding value = {.schema = 1, .revision = target->source_revision};
         if (!field(node, "source-kind", &value.source_kind) || !field(node, "source-id", &value.source_id) ||
             !field(node, "element", &value.element_id) || !field(node, "flags", &value.flags) ||
-            !text(node, "key", value.key, sizeof value.key))
+            !text(node, "key", value.key, sizeof value.key) || !source_port(value.source_kind, &value.source_id))
             return fail(parser, "Invalid offensive-effect fields");
         if (!all_used(node)) return fail(parser, "Unknown offensive-effect attribute");
         DECODED(parser);
@@ -337,7 +349,9 @@ static int record(Parser *parser)
         /* skill= a skill's rider; item= a weapon's rider (rolled on the equipped weapon's Attack hits). */
         const char *weapon = take(node, "item");
         if (weapon) {
-            if (take(node, "skill") || !number(weapon, &value.skill_id) || !value.skill_id || value.skill_id >= P4_SIDE_RIDER_ITEM_BASE)
+            uint32_t declared;
+            if (take(node, "skill") || !number(weapon, &declared) || !declared || declared >= P4_SIDE_RIDER_ITEM_BASE ||
+                !item_value(declared, &value.skill_id) || value.skill_id >= P4_SIDE_RIDER_ITEM_BASE)
                 return fail(parser, "Invalid status-rider fields");
             value.skill_id |= P4_SIDE_RIDER_ITEM_BASE;
         }
@@ -409,11 +423,12 @@ static int record(Parser *parser)
                 return fail(parser, "Item icon-source must be anchor on a derived item");
             derive.icon_from_anchor = 1;
         }
-        if (!field(node, "id", &value.id) || !text(node, "key", key, sizeof key) ||
+        if (!item_field(node, "id", &value.id) || !text(node, "key", key, sizeof key) ||
             (anchor ? metadata || !number(anchor, &derive.anchor) || !derive_overrides(node, &derive) :
                 !hex_bytes(metadata, &value.metadata, sizeof value.metadata)) || !reference(node, &value.icon) ||
             !optional_pair(node, "require0-id", "require0-quantity", required, quantities, gates) ||
             !optional_pair(node, "require1-id", "require1-quantity", required + 1, quantities + 1, gates + 1) ||
+            (gates[0] && !item_value(required[0], required)) || (gates[1] && !item_value(required[1], required + 1)) ||
             (right_text && !number(right_text, &right)) || (left_text && (!right_text || !number(left_text, &left))))
             return fail(parser, "Invalid item fields, dependencies, derived overrides or exact68-byte little-endian row");
         if (!all_used(node)) return fail(parser, "Unknown item attribute");
@@ -480,7 +495,8 @@ static int record(Parser *parser)
     } else if (!strcmp(node->name, "string")) {
         uint32_t table, id, role;
         char *encoded = take(node, "bytes");
-        if (!field(node, "table", &table) || !field(node, "id", &id) || !field(node, "role", &role) || !encoded)
+        if (!field(node, "table", &table) || !field(node, "id", &id) || !field(node, "role", &role) || !encoded ||
+            (table == P4_TEXT_ITEM && !item_value(id, &id)))
             return fail(parser, "Invalid encoded string fields");
         size_t size = strlen(encoded) / 2u;
         /* Compress this consumed attribute in its own bounded owned buffer;

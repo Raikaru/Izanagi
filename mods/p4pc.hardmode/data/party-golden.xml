@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="us-ascii"?>
+<!-- p4pc.hardmode early party changes G1-G4 (data/party.xml) on Golden's awakened third-tier
+     Personas, GOLDEN MODE ONLY (mod.ini `mode = golden`; the disc leaves rows 0xCF..0xD5 blank).
+     Golden's awakened rows carry their own learnsets, continued from the second form's, so each
+     awakened member keeps the early changes of the forms before it. Row to member: 0xCF Yosuke
+     (Takehaya Susano-o), 0xD0 Chie (Haraedo-no-Okami), 0xD1 Yukiko (Sumeo-Okami), 0xD2 Kanji
+     (Takeji Zaiten). Each event is one the composed Golden row has (Garula 29, Assault Dive 22,
+     Maragion 39, Mazionga 40, no Hysterical Slap or Thunder Dive). -->
+<p4-table-deltas schema="1">
+<!-- G1: Takehaya Susano-o learns Garula (0x0F) at 23 instead of 29. -->
+<learn-delta persona="0xCF" skill="0x0F" level="23"/>
+<!-- G2: Haraedo-no-Okami learns Frost Dive where it learned Assault Dive (0x7A). -->
+<learn-delta persona="0xD0" skill="0x7A" replace="700"/>
+<!-- G3: Sumeo-Okami learns Maragion (0x05) at 34 instead of 39. -->
+<learn-delta persona="0xD1" skill="0x05" level="34"/>
+<!-- G4: Takeji Zaiten knows Hysterical Slap (0x9D) from the start, learns Thunder Dive at 28 and
+     Mazionga (0x2B) at 36 instead of 40. -->
+<learn-delta persona="0xD2" add="0x9D" level="0"/>
+<learn-delta persona="0xD2" add="701" level="28"/>
+<learn-delta persona="0xD2" skill="0x2B" level="36"/>
+</p4-table-deltas>

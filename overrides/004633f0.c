@@ -27,6 +27,12 @@ s32 hMaestroUpdateServicesTask(u8 *unusedTask)
         memcardWakeBackendThread();
         sdkWrapPollRequests();
         func_0050cd80();
+        if (p4_dt_active) {
+            /* A tick update ends with the request poll that wakes the resource worker (and the CRI chain); in the PS2's own update a whole tick of waiting follows, in which they run. When the next update is a tick update too (below 60 updates a second) nothing blocks before its start services, so the worker finished after them, a tick late: every sprite load, and a scene load, took longer (docs/platform/delta_time.md, slice 20). */
+            extern void p4pc_dt_yield(void);
+
+            p4pc_dt_yield();
+        }
     }
     return 0;
 }

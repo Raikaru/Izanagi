@@ -70,9 +70,15 @@ static f32 p4_calc_float(u32 term, s32 parameter,
         K_ASSERT(D_00881464[0] != 0, 0xD4);
         /* Only this actual target-affinity term consumes the caller's policy.
          * Source affinity and unrelated status/HP/stat terms never reuse it. */
-        result = (f32)(u32)((p4_frame ? p4_game_elements_native_affinity_query(D_00881464[0], p4_frame, p4_query) :
-            (u32)datCalcGetAffinity((u8 *)D_00881464[0],
-                (s16)datCalcSkillElement((u8 *)D_00881460[0], D_0088146C[0]))) & 0xFFFF) / 100.0f;
+        if (p4_frame) {
+            u32 word = p4_game_elements_native_affinity_query(D_00881464[0], p4_frame, p4_query);
+            /* Ignore Resist (offensive-effect flag 4): a weapon attack of a carrier treats the target's
+             * Resist of this physical leaf as neutral; Weak, Null, Repel and Drain keep their words. */
+            result = (f32)(p4_game_elements_native_ignore_resist(D_00881460[0], D_0088146C[0], p4_frame, word) & 0xFFFF) / 100.0f;
+        } else {
+            result = (f32)(u32)((u32)datCalcGetAffinity((u8 *)D_00881464[0],
+                (s16)datCalcSkillElement((u8 *)D_00881460[0], D_0088146C[0])) & 0xFFFF) / 100.0f;
+        }
         break;
     case 15:
     case 16:

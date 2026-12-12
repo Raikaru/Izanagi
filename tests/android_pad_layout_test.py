@@ -56,6 +56,41 @@ class PadLayoutTest(unittest.TestCase):
         self.assertIn("getSystemWindowInsetLeft", layout)
         self.assertEqual(overlay.count("getSystemWindowInsetLeft"), 1, "only the conversion of an old layout uses the bars' insets")
 
+    def test_memory_cards_and_save_import(self):
+        """Issue 48: the memory-card registry, the save zip (export, and the checks on a zip that is imported) and the import orchestration, with a fake
+        importer; the real one is the game's native save_import.c, driven on a phone."""
+        javac, java = shutil.which("javac"), shutil.which("java")
+        if not javac or not java:
+            self.skipTest("JDK unavailable")
+        root = Path(__file__).resolve().parent.parent
+        game = root / "android/app/src/main/java/org/p4pc/game"
+        with tempfile.TemporaryDirectory() as directory:
+            subprocess.run([javac, "-d", directory, str(game / "ModArchive.java"), str(game / "SaveCards.java"), str(game / "SaveArchive.java"),
+                            str(game / "SaveImporter.java"), str(root / "tests/SaveCardsTest.java")], check=True)
+            subprocess.run([java, "-cp", directory, "org.p4pc.game.SaveCardsTest"], check=True)
+
+    def test_save_cards_are_wired_to_the_game_and_the_launcher(self):
+        """The active card is what the game gets as its save folder; the launcher shows it and opens the screen; the screen is declared."""
+        root = Path(__file__).resolve().parent.parent
+        game = root / "android/app/src/main/java/org/p4pc/game"
+        activity = (game / "P4Activity.java").read_text(encoding="utf-8")
+        setup = activity[activity.index("private void setupEnvironment"):activity.index("P4PC_LOG_FILE")]
+        self.assertIn("activeId()", setup)
+        self.assertIn('nativeSetEnv("P4PC_SAVE_DIR", saves.getPath())', setup)
+        launcher = (game / "P4Launcher.java").read_text(encoding="utf-8")
+        self.assertIn("P4CardsActivity.class", launcher)
+        self.assertIn("cards.active()", launcher)
+        manifest = (root / "android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+        self.assertIn('android:name=".P4CardsActivity"', manifest)
+        screen = (game / "P4CardsActivity.java").read_text(encoding="utf-8")
+        for needle in ("ACTION_OPEN_DOCUMENT", "ACTION_OPEN_DOCUMENT_TREE", "ACTION_CREATE_DOCUMENT", "new SaveNative()"):
+            self.assertIn(needle, screen)
+        self.assertNotIn("READ_EXTERNAL_STORAGE", manifest)
+        self.assertNotIn("MANAGE_EXTERNAL_STORAGE", manifest)
+        native = (root / "src/platform/android/android_main.c").read_text(encoding="utf-8")
+        self.assertIn("Java_org_p4pc_game_SaveNative_nativeImport", native)
+        self.assertIn("p4save_import(from, to, -1,", native)
+
     def test_log_bundle(self):
         """The zip of the launcher's "Export logs": its entries, the path-free settings, a cut long log."""
         javac, java = shutil.which("javac"), shutil.which("java")
@@ -80,6 +115,18 @@ class PadLayoutTest(unittest.TestCase):
                             str(root / "tests/UpdateCheckTest.java")], check=True)
             subprocess.run([java, "-cp", directory, "org.p4pc.game.UpdateCheckTest"], check=True)
 
+    def test_ra_http(self):
+        """The RetroAchievements transport of the app (RaHttp): a POST with the game's User-Agent, status + body, error statuses, refusals; against a local server."""
+        javac, java = shutil.which("javac"), shutil.which("java")
+        if not javac or not java:
+            self.skipTest("JDK unavailable")
+        root = Path(__file__).resolve().parent.parent
+        with tempfile.TemporaryDirectory() as directory:
+            subprocess.run([javac, "-d", directory,
+                            str(root / "android/app/src/main/java/org/p4pc/game/RaHttp.java"),
+                            str(root / "tests/RaHttpTest.java")], check=True)
+            subprocess.run([java, "-cp", directory, "org.p4pc.game.RaHttpTest"], check=True)
+
     def test_launcher_notices_are_not_dialogs(self):
         """The crash report and the update line are banners in the launcher: no AlertDialog; only the update check opens a connection."""
         root = Path(__file__).resolve().parent.parent
@@ -90,7 +137,10 @@ class PadLayoutTest(unittest.TestCase):
         self.assertIn("Save crash report", launcher)
         self.assertIn("Check for updates once a day", launcher)
         users = sorted(p.name for p in game.glob("*.java") if "HttpURLConnection" in p.read_text(encoding="utf-8"))
-        self.assertEqual(users, ["UpdateCheck.java"], "the update check is the only code that opens a connection")
+        self.assertEqual(users, ["RaHttp.java", "UpdateCheck.java"],
+                         "the update check and the RetroAchievements transport (player-enabled, called only from the game's p4ra_net.c through P4Activity.raRequest) are the only code that opens a connection")
+        activity = (game / "P4Activity.java").read_text(encoding="utf-8")
+        self.assertEqual(activity.count("RaHttp.request("), 1, "P4Activity.raRequest is the one caller of the RetroAchievements transport")
         manifest = (root / "android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
         self.assertEqual(manifest.count("android.permission.INTERNET"), 1)
 

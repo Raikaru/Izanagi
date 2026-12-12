@@ -47,6 +47,8 @@ const P4GameTableInput *p4_game_tables_builder_input(
  * provenance context over the stable dense input array and complete ledger.
  * Failure consumes this attempt: discard the ENTIRE unpublished candidate.
  * failed_provider identifies only an actual failing package input. */
+/* The family the last p4_game_tables_builder_seal was working on (diagnostics only). */
+const char *p4_game_tables_builder_seal_stage(void);
 int p4_game_tables_builder_seal(P4GameTablesDefinitionBuilder *builder,
     const struct P4PackageProvider **failed_provider);
 /* Only after all actual native/UI/save users detached and drained. No inferred

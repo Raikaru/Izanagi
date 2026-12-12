@@ -1276,6 +1276,8 @@ int p4_golden_fld_smap_to_ps2(const uint8_t *pak2, size_t size, uint8_t **out, s
  * entry 0 = the model (the pointer and size that become the model memory pair), entry 1 = the model's sound bank (mdlSeRequestLoad). Golden stores the sound member first; the archive carries the AMD first.
  * The sound bank is the PS2 shape with nothing in it: three bank headers (0x100 bytes each, u32 size 0 at +0xFC; a type-2 enemy model splits the entry into three header-prefixed chunks, a type-1 party
  * model copies the entry), so model-bound sounds are silent (labelled stage-A deviation). A pac with no sound member (bc005.pac) gets the same empty bank. */
+static P4GoldenPacSeBuilder pack_se_builder;
+void p4_golden_ps2_packs_set_se_builder(P4GoldenPacSeBuilder builder) { pack_se_builder = builder; }
 static int p4_golden_pac_to_ps2_impl(Member *members, const uint8_t *pak2, size_t size, uint8_t **out, size_t *out_size, char *reason, size_t capacity)
 {
     unsigned count = 0;
@@ -1292,7 +1294,31 @@ static int p4_golden_pac_to_ps2_impl(Member *members, const uint8_t *pak2, size_
     if (model < 0) return refuse(reason, capacity, "model pack: no AMD member");
     if (members[model].size < 16 || memcmp(members[model].bytes, "CHNK", 4)) return refuse(reason, capacity, "model pack: the AMD member is not a Golden model");
     Piece pieces[2] = {{members[model].name, members[model].bytes, members[model].size}, {"se", no_sound, sizeof no_sound}};
-    return write_archive(pieces, 2, out, out_size, reason, capacity);
+    /* The sound member (Golden's ACB of the model's sounds): with the enemy sound builder registered the PS2 sound bank entry is {.hd, .bd, .sq} filled with Golden's cues (golden_enemy_se.h);
+     * a model without a playable cue, or a failure, keeps the empty bank. */
+    uint8_t *hd = NULL, *bd = NULL, *sq = NULL, *bank = NULL;
+    size_t hd_size = 0, bd_size = 0, sq_size = 0, bank_size = 0;
+    if (pack_se_builder) {
+        for (unsigned i = 0; i < count; ++i) {
+            size_t n = strlen(members[i].name);
+            if (n <= 3 || !ieq(members[i].name + n - 3, ".SE")) continue;
+            char base[40], why[160] = "";
+            snprintf(base, sizeof base, "%.*s", (int)(n - 3), members[i].name);
+            int built = pack_se_builder(members[i].bytes, members[i].size, base, &hd, &hd_size, &bd, &bd_size, &sq, &sq_size, why, sizeof why);
+            if (!built) {
+                char hd_name[48], bd_name[48], sq_name[48];
+                snprintf(hd_name, sizeof hd_name, "%s.hd", base); snprintf(bd_name, sizeof bd_name, "%s.bd", base); snprintf(sq_name, sizeof sq_name, "%s.sq", base);
+                Piece bank_pieces[3] = {{hd_name, hd, hd_size}, {bd_name, bd, bd_size}, {sq_name, sq, sq_size}};
+                char again[160] = "";
+                if (!write_archive(bank_pieces, 3, &bank, &bank_size, again, sizeof again)) { pieces[1].name = "se"; pieces[1].bytes = bank; pieces[1].size = bank_size; }
+                else { fprintf(stderr, "Golden enemy sounds %s: the bank archive could not be written (%s); the model stays silent%c", base, again, 10); bank = NULL; }
+            } else if (built < 0) fprintf(stderr, "Golden enemy sounds %s: %s; the model stays silent%c", base, why[0] ? why : "refused", 10);
+            break;
+        }
+    }
+    int written = write_archive(pieces, 2, out, out_size, reason, capacity);
+    free(hd); free(bd); free(sq); free(bank);
+    return written;
 }
 int p4_golden_pac_to_ps2(const uint8_t *pak2, size_t size, uint8_t **out, size_t *out_size, char *reason, size_t capacity)
 {

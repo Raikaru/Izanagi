@@ -5,12 +5,27 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-static uint32_t words[2560], counts[2560], emitted[2560], used;
+#include "p4pc/game_items.h"
+#define ROWS 4096
+static uint32_t words[ROWS], counts[ROWS], emitted[ROWS], used;
 static P4GameMode mode=P4_GAME_MODE_PS2;
 static P4GameTableCompletePrepareFn prepared;
 static P4GameTableCompleteCommitFn committed;
 static unsigned registrations, unregistrations, quantity_writes;
-static P4ItemRow native_rows[2560];
+static P4ItemRow native_rows[ROWS];
+/* The registry: one Golden-owned row (2000) and three a mod added above Golden's range (mod_ids.h). */
+static P4GameItemView registry[4];
+static P4GameItems *const registry_handle=(P4GameItems *)&registry;
+P4GameItems *p4_game_tables_items_active(void) { return registry_handle; }
+size_t p4_game_tables_items_count(const P4GameItems *items) { assert(items==registry_handle); return 4; }
+const P4GameItemView *p4_game_tables_items_at(const P4GameItems *items,size_t index)
+{ assert(items==registry_handle); return index<4 ? &registry[index] : NULL; }
+const P4ItemRow *p4_game_tables_items_metadata(const P4GameItems *items,uint32_t id)
+{
+    assert(items==registry_handle);
+    for (unsigned i=0;i<4;++i) if (registry[i].id==id) return &native_rows[id];
+    return id<2560 ? &native_rows[id] : NULL;
+}
 P4GameMode p4_game_mode(void) { return mode; }
 int p4_game_tables_battle_complete_register(const char *key,P4GameTableCompletePrepareFn p,
     P4GameTableCompleteCommitFn c,void *user)
@@ -24,12 +39,12 @@ int p4_game_tables_battle_complete_unregister(const char *key,P4GameTableComplet
     assert(!strcmp(key,"golden-items") && !user && prepared==p && committed==c);
     prepared=NULL; committed=NULL; ++unregistrations; return 0;
 }
-uint32_t datEntryGetKind(int16_t id) { assert(id>=0 && id<2560); return native_rows[id].kind; }
-uint32_t datEntryGetFlags(int16_t id) { assert(id>=0 && id<2560); return words[id]; }
-int32_t datItemCount(int16_t id) { assert(id>=0 && id<2560); return (int32_t)counts[id]; }
-void datItemSetCount(int16_t id,int32_t n) { assert(id>=0 && id<2560 && n>=0 && n<=99); counts[id]=(uint32_t)n; ++quantity_writes; }
+uint32_t datEntryGetKind(int16_t id) { assert(id>=0 && id<ROWS); return native_rows[id].kind; }
+uint32_t datEntryGetFlags(int16_t id) { assert(id>=0 && id<ROWS); return words[id]; }
+int32_t datItemCount(int16_t id) { assert(id>=0 && id<ROWS); return (int32_t)counts[id]; }
+void datItemSetCount(int16_t id,int32_t n) { assert(id>=0 && id<ROWS && n>=0 && n<=99); counts[id]=(uint32_t)n; ++quantity_writes; }
 const uint8_t *p4_game_tables_items_native_metadata(uint32_t id)
-{ assert(id<2560); return (const uint8_t *)&native_rows[id]; }
+{ assert(id<ROWS); return (const uint8_t *)&native_rows[id]; }
 const uint8_t *p4_golden_skill_raw(uint32_t id)
 { static const uint8_t row[44]={[4]=1}; (void)id; return row; }
 _Noreturn void p4_game_tables_items_native_refuse(int result)
@@ -97,6 +112,26 @@ static void stem_grammar(void)
     assert(p4_golden_item_native_teach(0x600,full,1,0,4)==-1 && quantity_writes==1 && full[3]==4);
     assert(p4_golden_item_native_teach(0x600,full,1,1,4)==3 && quantity_writes==2 && counts[0x600]==0);
     assert(full[3]==skill);
+    /* Items a mod added above Golden's range: native seams accept them, every list takes them after Golden's own. */
+    registry[0].id=2000; registry[1].id=3000; registry[2].id=3001; registry[3].id=3002;
+    native_rows[2000].kind=0; native_rows[3000].kind=3; native_rows[3001].kind=3; native_rows[3002].kind=0;
+    memset(words,0,sizeof words); memset(counts,0,sizeof counts);
+    words[1]=0x10000; counts[1]=1;          /* a Golden item in camp group 0 */
+    words[3000]=0x10000; counts[3000]=2;     /* a mod item whose flags equal the group's */
+    words[3001]=0x800000; counts[3001]=1;    /* flags of another group: not in group 0 */
+    words[3002]=0x10000; counts[3002]=0;     /* none owned */
+    assert(p4_golden_item_native_category(3000)==4 && p4_golden_item_native_category(3002)==0);
+    assert(p4_golden_item_native_aux_index(3000)==-1);
+    assert(p4_golden_item_native_route(3000)==P4_GOLDEN_ITEM_FIELD);
+    assert(p4_golden_item_native_route(3002)==P4_GOLDEN_ITEM_EQUIPMENT);
+    assert(p4_golden_item_native_route(3500)==P4_GOLDEN_ITEM_UNAVAILABLE); /* not registered */
+    assert(p4_golden_item_native_teach(3000,persona,1,1,0)==-2);
+    P4GameItemInventoryRow added_inventory[8];
+    uint16_t listed=p4_golden_item_native_inventory(added_inventory,8);
+    /* every fixture group holds the CTD range [0,2]: Golden's item 1 sits in group 0 (flags 0x10000); the mod's items
+     * follow the group their exact flags name: 3000 after it, 3001 (flags 0x800000) in group 1; 3002 is not owned */
+    assert(listed==3 && added_inventory[0].id==1 && added_inventory[1].id==3000 && added_inventory[1].quantity==2 &&
+           added_inventory[2].id==3001);
     p4_golden_items_reset(); prepared=NULL; committed=NULL; mode=P4_GAME_MODE_PS2;
     memset(words,0,sizeof words); memset(counts,0,sizeof counts);
 }

@@ -21,6 +21,9 @@ int32_t p4_golden_skill_help_index(uint32_t port_skill, uint32_t dialog_count);
 /* Raw native names/strings have no BMD record ID. Until T0's font/style
  * binding is specified, they must not enter the 32x32 PS2 glyph cache. */
 void p4_golden_font_native_require(const char *consumer);
+/* The first page of dialog `id` of a guest record as a token stream; 0 on success, non-zero (no refusal) when it cannot be read. Golden mode only. */
+struct P4GoldenText;
+int p4_golden_message_native_peek(const void *record, int32_t id, struct P4GoldenText *out);
 /* Stage A: 1 when the PS2 control table has a handler for this F1..FF command (groups 0..5, populated slots only). */
 int p4_golden_text_control_has_ps2_handler(uint32_t command);
 /* Golden mode only: 1 (and a one-time log line) when the control must not reach its PS2 handler: the PS2 command table has no handler for it, or it is one of the

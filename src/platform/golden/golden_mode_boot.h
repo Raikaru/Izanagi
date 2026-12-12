@@ -30,6 +30,10 @@ const P4GoldenModeAdapters *p4_golden_mode_registered(void);
  * publisher must transfer its resources to their real session owners. */
 int p4_golden_mode_boot_prepare(P4GameMode mode, P4GameTablesDefinitionBuilder *builder,
                                  const P4GoldenModeAdapters *adapters, char *reason, size_t capacity);
+/* A table boot that prepared successfully but is abandoned before its tables reach the game (a mod's table source
+ * refused after Golden's own were captured) releases everything the preparation retained, so the next attempt (the
+ * package registry retries without the refused mod) starts clean. No-op when nothing is prepared. */
+void p4_golden_mode_boot_abandon(void);
 /* 1 when the named required capability has a registered adapter after boot_prepare; 0 for a gated capability
  * that is still unimplemented (its consumers refuse per item) and for unknown names. */
 int p4_golden_mode_capability_available(const char *name);

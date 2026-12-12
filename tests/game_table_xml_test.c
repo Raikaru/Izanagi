@@ -48,6 +48,7 @@ static void valid(void)
         "<damage-cover source-kind=\"%u\" source-id=\"12\" element=\"19\" channel=\"0\" percent=\"25\" "
         "family=\"xml:lining\" key=\"xml:cover\"/>"
         "<offensive-effect source-kind=\"0\" source-id=\"440\" element=\"19\" flags=\"3\" key=\"xml:offense\"/>"
+        "<offensive-effect source-kind=\"1\" source-id=\"13\" element=\"19\" flags=\"4\" key=\"xml:ignore-resist\"/>"
         "<element id=\"22\" flags=\"12\" family=\"22\" order=\"22\" key=\"xml:freeze\" display-name=\"Freeze\" short-name=\"Frz\"/>"
         "<element id=\"23\" flags=\"12\" family=\"23\" order=\"23\" key=\"xml:shock\" display-name=\"Shock\" short-name=\"Shk\"/>"
         "<status-ailment element=\"22\" flags=\"7\" cure-mask=\"0x16\" default-from=\"2\" crit-bonus=\"100\" enemy-scale=\"50\" key=\"xml:freeze-ailment\"/>"
@@ -73,6 +74,8 @@ static void valid(void)
     assert(cover && cover->percent == 25 && !strcmp(cover->family, "xml:lining") && cover->revision == 37);
     const P4OffensiveEffectBinding *offense = p4_game_tables_find_offensive_effect(tables, P4_AFFINITY_EFFECT_SKILL, 440, 19);
     assert(offense && offense->flags == (P4_OFFENSE_BOOST | P4_OFFENSE_AMP) && offense->revision == 37);
+    const P4OffensiveEffectBinding *ignore = p4_game_tables_find_offensive_effect(tables, P4_AFFINITY_EFFECT_EQUIPPED_ITEM, 13, 19);
+    assert(ignore && ignore->flags == P4_OFFENSE_IGNORE_RESIST && ignore->revision == 37);
     const P4SideAilmentDef *freeze = p4_game_tables_find_side_ailment(tables, 22);
     const P4SideAilmentDef *shock = p4_game_tables_find_side_ailment(tables, 23);
     assert(freeze && freeze->flags == 7u && freeze->cure_mask == 0x16 && freeze->default_from == 2 &&
@@ -112,11 +115,14 @@ static void valid(void)
             ++riders; assert(!strcmp(entry.key, "xml:rider-a-freeze") && entry.ids[0] == 0x34 && entry.ids[1] == 22 && !entry.ids[2]);
         }
         if (entry.domain == P4_TABLE_SOURCE_OFFENSE) {
-            ++offenses; assert(!strcmp(entry.key, "xml:offense") && entry.ids[0] == P4_AFFINITY_EFFECT_SKILL &&
+            ++offenses;
+            if (offenses == 1) assert(!strcmp(entry.key, "xml:offense") && entry.ids[0] == P4_AFFINITY_EFFECT_SKILL &&
                 entry.ids[1] == 440 && entry.ids[2] == 19 && !entry.ids[3]);
+            else assert(!strcmp(entry.key, "xml:ignore-resist") && entry.ids[0] == P4_AFFINITY_EFFECT_EQUIPPED_ITEM &&
+                entry.ids[1] == 13 && entry.ids[2] == 19 && !entry.ids[3]);
         }
     }
-    assert(count == 13 && covers == 1 && sides == 2 && riders == 1 && offenses == 1);
+    assert(count == 14 && covers == 1 && sides == 2 && riders == 1 && offenses == 2);
     destroy(&builder);
 }
 static void families(void)

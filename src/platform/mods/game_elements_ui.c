@@ -27,6 +27,35 @@ const P4GameElementUiColumn p4_game_elements_ui_retail_columns[7] = {
     {6, P4_ACTION_COMPONENT_INSTANT_KO, P4_CHANNEL_INSTANT_KO, 0, 0, 0, 1, 5, 0, 0},
     {7, P4_ACTION_COMPONENT_INSTANT_KO, P4_CHANNEL_INSTANT_KO, 0, 0, 0, 1, 6, 0, 0}
 };
+int p4_game_elements_ui_column_pick(const P4GameElementUiColumnSection *sections, size_t count,
+    const char (*order)[P4_TABLE_KEY_SIZE], uint32_t keys, int32_t *chosen, const char **reason)
+{
+    static const char *const none = "";
+    *reason = none;
+    for (uint32_t i = 0; i < keys; ++i) chosen[i] = -1;
+    uint8_t variant[P4_ELEMENT_UI_MAX_COLUMNS] = {0};
+    for (size_t s = 0; s < count; ++s) {
+        const char *argument = sections[s].argument ? sections[s].argument : "";
+        const char *at = strchr(argument, '@');
+        const size_t length = at ? (size_t)(at - argument) : strlen(argument);
+        uint32_t key = 0;
+        while (key < keys && (strlen(order[key]) != length || memcmp(order[key], argument, length))) ++key;
+        if (key == keys) { *reason = "[element-column] key is not in the order"; return -1; }
+        if (at && (!at[1] || !sections[s].gated)) {
+            *reason = "an [element-column KEY@VARIANT] needs a name and a when or companion gate";
+            return -1;
+        }
+        if (!sections[s].active) continue;
+        if (at) {
+            if (variant[key]) { *reason = "two active [element-column] variants for one key"; return -1; }
+            variant[key] = 1;
+            chosen[key] = (int32_t)s;
+        } else if (!variant[key]) {
+            chosen[key] = (int32_t)s;
+        }
+    }
+    return 0;
+}
 /* Authored art, keyed by (leaf, header): a visible descriptor's skill icon
  * (header 0) or column-header icon (header 1), each only when the descriptor
  * declares it; a manifest [element-header] image (header 1, `image` set) for a

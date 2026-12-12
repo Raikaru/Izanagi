@@ -201,6 +201,7 @@ ba8f54b488d83ac86d0799bafd2fe9eeaef70481265f0f3a819aefce49d85281  port-wide-batt
 989c7bef12594a9f96f6f72b2ba839c6cbf32a6f90acfd6960957b3c34728a44  port-wide-dialogue-16-9-nvidia-rtx4080-trunc-pt-sf-ft-bu-fv.rgb
 74a9ec26bd3c9591b64158785865b30141beaae3f8f20c2991867795018bb59c  port-wide-dialogue-16-9-nvidia-rtx4080-trunc-pt-sf-ft-bu-fv-em.rgb
 45a9e88bb7534410761184bbb5d5565696e818d09aa22df2bd0c0841730a86fa  port-wide-dialogue-16-9-nvidia-rtx4080-trunc-pt-sf-ft-bu-fv-em-bx.rgb
+b2a57a182fd53f62ea9773162dc8ed2247805b3d5f06371ea7672172eb7c6355  port-wide-dialogue-16-9-nvidia-rtx4080-trunc-pt-sf-ft-bu-fv-em-bx-gb.rgb
 0ecdc093fcaf515a00eb926fcd0cfac85d23903eb40328283d41e3c8b8eeae49  p4-resolution-fog4k-uv-sf.rgb
 2d288a76d504d9bc2558e0531498208f6405978709a78b3c72321ce91ac75256  p4-resolution-field1366-sf.rgb
 d48c811d2359e5f8babd237574c7b83cbe4fa68a53f8624fd18b470f1aa31b3b  p4-resolution-butterfly1440-sf.rgb
@@ -237,11 +238,13 @@ d7d70acb93104abd43d1b8b296546ad6252dcd4cd9db3fead16f5ffb71f4b73f  p4-resolution-
 a2d53c234388418f1ff1fc7cf29e9084bdbd28e8b94cad86f389b4ed1e30b160  p4-resolution-butterfly1440-sf-dual-ft.rgb
 615f10bf07a1d56bbe2573b2132899c41eb51340afb3f5d3502971297d46fa81  p4-resolution-butterfly1440-sf-dual-ft-fb.rgb
 f7a6e683273e98815c467664216bd45bd458dd22ffa7b352e16037a9a66a40e4  port-wide-allout-masked-16-9-nvidia-rtx4080-trunc-uv-ft.rgb
+ebb46facada6def295899122bc910d42a04dfebe71ce65679dcf7be71abdb7ea  port-wide-allout-masked-16-9-nvidia-rtx4080-trunc-uv-ft-um.rgb
 1bb66d13641ecc1e1ad74a89f24b434c3addc97316fb60e766ab11286cffb0cd  port-wide-shuffle-full-date-16-9-nvidia-rtx4080-trunc-uv-sf-dual-ft.rgb
 1e770e898053577c8c8bb019b1aec85b14a2bd79f3f7f13a7df5f2da9f0ad7c0  port-wide-allout-intro-16-9-nvidia-rtx4080-trunc-uv-ft.rgb
 9073897210f1242d7b316679b382d58021362b662389cbc0aff5e0c558fa09bc  port-wide-cast-eyes-date-16-9-nvidia-rtx4080-trunc-uv-ft.rgb
 cc0e47ba8be1948c8dc179b8fce82f69ef9db8f11e13a469e1dbafe4eec5ca65  port-wide-cast-eyes-date-16-9-nvidia-rtx4080-trunc-uv-ft-rl.rgb
 9d9e116b5ffed8ef072c361380496b8ad29917a72f89a839a45beb54558e3754  port-wide-allout-masked-21-9-nvidia-rtx4080-trunc-uv-ft.rgb
+57d8659661e42d2ce117fa577e65ce60e3eee04691a67db62f6600c1a30a2a6b  port-wide-allout-masked-21-9-nvidia-rtx4080-trunc-uv-ft-um.rgb
 ff019d827a22ec23793e288bff7c958fdc36944e151f951d8d2e1334f81c8a20  port-wide-shuffle-full-date-21-9-nvidia-rtx4080-trunc-uv-sf-dual-ft.rgb
 9ae93226d593adce155361c0f6b00d8360c98a148e4e954084ba9f1ffa166ffe  port-wide-allout-intro-21-9-nvidia-rtx4080-trunc-uv-ft.rgb
 eb6999c55d0ab20a085337ca228b2006986f804cdb1c43b4b4b5fadfcc33682c  port-wide-cast-eyes-date-21-9-nvidia-rtx4080-trunc-uv-ft.rgb
@@ -266,7 +269,9 @@ cd2d59f2a01d80f9b9c89e7c4b7bad0c7f558cabc20a0c35cb085d64bf6ab7e3  port-wide-shuf
 74b058319a403e8f3dda29b1687259115f0d0386d60409c4aa199614b3b376c3  port-wide-cast-eyes-date-16-9-nvidia-rtx4080-trunc-uv-ft-rl-pp2-wl-pu.rgb
 16b99a78a27f38cac0c343f1c45742ec3b6a6f0eb0e407d314cc45b74eaf7716  port-wide-cast-eyes-date-21-9-nvidia-rtx4080-trunc-uv-ft-rl-pp2-wl-pu.rgb
 87652de533393186c27fda47bd14c3ec650bc744eca1116a8b334f02eb5dba24  port-wide-cast-eyes-date-16-9-nvidia-rtx4080-trunc-uv-ft-rl-pp3-wl-pu.rgb
+2a8b11acccabbe807b7d1303ccb33f56024b5d9ed7bb739022cbf0df63630882  port-wide-cast-eyes-date-16-9-nvidia-rtx4080-trunc-uv-ft-rl-pp3-wl-pu-ps.rgb
 aea7730b5de2d40f311e56556d0f74f5bf95da9635a43d7dc5658e5912ff5e24  port-wide-cast-eyes-date-21-9-nvidia-rtx4080-trunc-uv-ft-rl-pp3-wl-pu.rgb
+2118ba6575ad87a49e454fc8817b602ae7a1851d57712addda0751e960a924bf  port-wide-cast-eyes-date-21-9-nvidia-rtx4080-trunc-uv-ft-rl-pp3-wl-pu-ps.rgb
 90fab1191791b63c35bd2573a1d8910301393e4bc1b63694659045c4975b2be0  port-wide-shuffle-full-date-16-9-nvidia-rtx4080-trunc-uv-sf-dual-ft-ob-ia-wl-pu.rgb
 50368bea58500cf41ae567f600c061d2347043aa587a5fefbdfc63adddb6af27  port-wide-shuffle-full-date-21-9-nvidia-rtx4080-trunc-uv-sf-dual-ft-ob-ia-wl-pu.rgb
 57b6bb33a89f3068a12db4a9612018cf225955a607b7e1e3f2cf87acc1eb7c47  systems_minimap_eb.rgb
@@ -298,4 +303,5 @@ ff07e9fc1a3dfc4c6ef752dd813d64e122b8acae3baa14426f197268f3e6f501  p4-resolution-
 9a2eb336218f2120b8c66f230a4f618f174a6fe5a96d14448abccb9f2697ecdc  port-scene-tv-entrance-nvidia-rtx4080-trunc-uv-sf-ft-ia-fr-eb-zf-pk.rgb
 6308765a77021340923a500f5c7ad468d80a81d9d96267eb8cb2913f60e83411  port-scene-fog-battle-nvidia-rtx4080-trunc-uv-sf-cp-eb-zf-pk.rgb
 53edb43ad5a0ad1577e046b718e3fd67348ae47501d1a5e422255ace958de65a  port-wide-battle-16-9-nvidia-rtx4080-trunc-uv-sf-tv-tf-gw-pp2-eb-zf-pk.rgb
+374ec173b7a98dd7b88a3286ab60d180687bca776c3dae0972e554cbecf41973  port-wide-battle-16-9-nvidia-rtx4080-trunc-uv-sf-tv-tf-gw-pp2-eb-zf-pk-ps.rgb
 bb921e62d750d0a83914f62104013b79aed3deb275778c8b5ce7c8880538f88f  p4-resolution-fog4k-uv-sf-eb-pk.rgb

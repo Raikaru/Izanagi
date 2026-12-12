@@ -590,6 +590,49 @@ static void retail_derived(void)
     assert(p4_game_tables_affinity_retail(t, "split", &bad_column, 2, 0) == P4_TABLE_FROZEN);
     p4_game_tables_destroy(t);
 }
+/* Golden mode: the UNIT input holds the disc's enemy rows only; an enemy it declares itself (336..367) supplies its own
+ * affinity row for a retail-row reference past the bank's end. */
+static uint8_t declared_row[32];
+static unsigned declared_asks;
+static const uint8_t *declared_lookup(void *context, uint32_t enemy)
+{
+    assert(context == declared_row);
+    ++declared_asks;
+    return enemy == 3 ? declared_row : NULL;
+}
+static void retail_derived_declared_enemy(void)
+{
+    uint8_t enemies[3 * 32] = {0}, personas[2 * 32] = {0};
+    enemies[2 * 32 + 1] = 0x08;                     /* disc enemy 2, Phys: weak */
+    declared_row[1] = 0x10; declared_row[0] = 0x0A; /* declared enemy 3, Phys: resist 50% */
+    P4GameTables *t = p4_game_tables_create(); assert(t);
+    P4ElementDesc slash = leaf(19, "split:slash", 0);
+    assert(p4_game_tables_element(t, "split", &slash) == P4_TABLE_OK);
+    P4AffinityRow disc = {P4_ENTITY_ENEMY, 2, 2, 19, P4_CHANNEL_DAMAGE, 0, 0};
+    P4AffinityRow declared = {P4_ENTITY_ENEMY, 3, 3, 19, P4_CHANNEL_DAMAGE, 0, 0};
+    assert(p4_game_tables_affinity_retail(t, "split", &disc, 2, 0) == P4_TABLE_OK);
+    assert(p4_game_tables_affinity_retail(t, "split", &declared, 3, 0) == P4_TABLE_OK);
+    /* Without a lookup, or for an enemy nobody declares, the row stays outside the bank. */
+    assert(p4_game_tables_affinity_resolve_retail(t, enemies, sizeof enemies, personas, sizeof personas) == P4_TABLE_NOT_FOUND);
+    assert(p4_game_tables_affinity_resolve_retail_rows(t, enemies, sizeof enemies, personas, sizeof personas,
+        declared_lookup, declared_row) == P4_TABLE_OK && declared_asks >= 1);
+    assert(!p4_game_tables_affinity_retail_pending(t));
+    assert(p4_game_tables_freeze(t, 5) == P4_TABLE_OK);
+    const P4AffinityRow *row = p4_game_tables_find_affinity(t, P4_ENTITY_ENEMY, 3, 3, 19, P4_CHANNEL_DAMAGE);
+    assert(row && row->value == (P4_AFF_RESIST | 50) && row->scalar == 50);
+    row = p4_game_tables_find_affinity(t, P4_ENTITY_ENEMY, 2, 2, 19, P4_CHANNEL_DAMAGE);
+    assert(row && row->value == (P4_AFF_WEAK | 125));
+    p4_game_tables_destroy(t);
+    /* A declared enemy the lookup does not know refuses and resolves nothing. */
+    t = p4_game_tables_create(); assert(t);
+    assert(p4_game_tables_element(t, "split", &slash) == P4_TABLE_OK);
+    P4AffinityRow unknown = {P4_ENTITY_ENEMY, 4, 4, 19, P4_CHANNEL_DAMAGE, 0, 0};
+    assert(p4_game_tables_affinity_retail(t, "split", &unknown, 4, 0) == P4_TABLE_OK);
+    assert(p4_game_tables_affinity_resolve_retail_rows(t, enemies, sizeof enemies, personas, sizeof personas,
+        declared_lookup, declared_row) == P4_TABLE_NOT_FOUND);
+    assert(p4_game_tables_affinity_retail_pending(t) == 1);
+    p4_game_tables_destroy(t);
+}
 static P4GameTables *side_tables(const char *leaf_owner, uint32_t leaf_flags)
 {
     P4GameTables *tables = p4_game_tables_create(); assert(tables);
@@ -725,7 +768,7 @@ static void side_riders(void)
 int main(void)
 {
     retail(); expansion(); refusal(); action_profiles(); affinity_effects(); stable_image_references(); semantic_id_width(); runtime_row_transport(); damage_covers(); side_ailments(); side_riders();
-    retail_derived();
+    retail_derived(); retail_derived_declared_enemy();
     puts("game_tables: retail decode, owned expansion, profile/channel isolation and atomic freeze passed");
     return 0;
 }

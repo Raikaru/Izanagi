@@ -3,6 +3,9 @@
 /* kwlnTaskRunUpdate: the task's update with its input snapshot. Delta-time mode (include/p4pc/dt.h): on a sub-tick update only the converted tasks
  * run (the others wait for the tick, nothing of theirs is skipped, it happens one tick later) and they see the live pad; the task's age is a
  * counter of ticks. With the mode off p4_dt_ticks is 1 and this is the retail function. */
+extern int p4dt_task_spec_begin(const void *task);
+extern void p4dt_spec_end(void);
+
 s32 kwlnTaskRunUpdate(KwlnTask* task)
 {
     SdkTaskUpdate fn;
@@ -45,8 +48,13 @@ s32 kwlnTaskRunUpdate(KwlnTask* task)
     fn = task->unk30;
     if (fn != 0 && fn != (SdkTaskUpdate)-1)
     {
+        int p4dtSpec;
+
         p4dt_probe_task_begin(task);
+        p4dtSpec = p4dt_task_spec_begin(task);
         result = fn((u8 *)task);
+        if (p4dtSpec)
+            p4dt_spec_end();
         p4dt_probe_task_end(task);
         p4dt_bf_log(task);
         if (result != 0)

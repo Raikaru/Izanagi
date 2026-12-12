@@ -1,0 +1,27 @@
+# From saves/story0415 (04/15 evening, Dojima living room): load through the title, open the camp menu (Triangle) and its Status page (Skill, Item, Equip,
+# Persona, Status: four Down, Cross). The page's yellow backdrop must cover the wide picture (public issue 44: the Status page's backdrop is 4 units short
+# of the left edge of the 4:3 screen, so a wide picture showed the field's wall colour and the weather HUD beside it). Frames 1780..1840 show the page.
+timeout:6000
+wait:140
+press:cross               # the slot
+wait:140
+press:cross               # Yes
+wait:140
+press:cross               # Load successful
+timeout:20000
+waitcontrol:on
+wait:120
+press:triangle            # the camp menu
+wait:150
+press:down
+wait:20
+press:down
+wait:20
+press:down
+wait:20
+press:down
+wait:20
+press:cross               # Status
+wait:150
+wait:60
+exit

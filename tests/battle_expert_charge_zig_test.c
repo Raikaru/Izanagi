@@ -26,6 +26,8 @@ int p4_game_table_extent_rows(uint32_t slot, uint32_t stride, uint32_t *base, ui
 { (void)slot; (void)stride; *base = 0x2008000; *rows = 2; return 1; }
 uint32_t p4_battle_sim_update_count(void) { return 1; }
 int p4_battle_sim_opening_active(void) { return 0; }
+int p4_battle_sim_legacy_target(void) { return 0; }
+int p4_battle_sim_first_attempt(void) { return 0; }
 void p4_battle_sim_command_ready(uint32_t a) { (void)a; }
 void p4pc_pad_inject(unsigned bits, unsigned frames) { (void)bits; (void)frames; }
 void *p4_battle_sim_decision_trace(void) { return 0; }

@@ -44,5 +44,15 @@ add_test(NAME fusion_arts_rows COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DI
   ${_p4_builder_runner} "$<TARGET_FILE:game_table_builder_test>" --driver-end)
 set_tests_properties(fusion_arts_rows PROPERTIES LABELS "host" TIMEOUT 240
   ENVIRONMENT "P4PC_MODS=0;P4PC_PACKS=0;P4PC_INPUT=script")
+add_test(NAME hardmode_gear_rows COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/hardmode_gear_rows_test.py"
+  ${_p4_builder_runner} "$<TARGET_FILE:game_table_builder_test>" --driver-end)
+set_tests_properties(hardmode_gear_rows PROPERTIES LABELS "host" TIMEOUT 120
+  ENVIRONMENT "P4PC_MODS=0;P4PC_PACKS=0;P4PC_INPUT=script")
+add_test(NAME hardmode_severe_rows COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/hardmode_severe_rows_test.py"
+  ${_p4_builder_runner} "$<TARGET_FILE:game_table_builder_test>" --driver-end)
+set_tests_properties(hardmode_severe_rows PROPERTIES LABELS "host" TIMEOUT 120
+  ENVIRONMENT "P4PC_MODS=0;P4PC_PACKS=0;P4PC_INPUT=script")
+add_test(NAME physsplit_lightdark_rows COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/physsplit_lightdark_rows_test.py")
+set_tests_properties(physsplit_lightdark_rows PROPERTIES LABELS "host" TIMEOUT 60)
 unset(_p4_builder_runner)
 unset(_p4_xml_sources)

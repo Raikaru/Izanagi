@@ -159,6 +159,7 @@ static int settings_kinds(P4PackageClient *mod_client, P4PackageClient *pack_cli
     CHECK(refusals == 1 && p4_packages_count() == 1 && !strcmp(p4_packages_info(0)->id, "mod.high"));
     if (p4_packages_count() == 1) {
         CHECK(p4_mod_setting_boot(p4_packages_provider(0), "flag", value, sizeof value) == 1 && !strcmp(value, "on"));
+        CHECK(p4_mod_setting_boot(p4_packages_provider(0), "weapon-effects", value, sizeof value) == 0); /* the stale line the driver wrote is never read */
         char reason[128];
         CHECK(p4_mod_setting_store("mod.high", "flag", "off", reason, sizeof reason) == 0);
         CHECK(p4_mod_setting_boot(p4_packages_provider(0), "flag", value, sizeof value) == 1 && !strcmp(value, "on"));

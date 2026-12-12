@@ -1,0 +1,45 @@
+# Public issue 42 (the weather forecast did not appear the second time above 30 fps). From saves/playthrough0605postkanji (06/05 Sunday daytime, the Dojima
+# living room): check the TV (Nanako asks to change the channel to the forecast), read the weather forecast, close it, check the TV again and read the forecast a
+# second time. The forecast is the message window of type 4 with the calendar resource task `weather_spr` (msgCalResourceUpdate: work block D_00882098, its state
+# is 2 while the sprites are loaded and the window is up, 3 when it has been asked to end). Run at 30, 60, 90, 120 and 144 (P4PC_FRAMERATE) with P4PC_WALK_GAME=1:
+# the walk must finish. Before the fix the second check never reached state 2 at any rate above 30: the sub-tick redraw of the message windows (a speculative step
+# that puts D_00882000 back) started the task from its op and the put-back left the first forecast's state (3) in the block, so the new task ended at once.
+timeout:6000
+wait:140
+press:cross
+wait:140
+press:cross
+wait:140
+press:cross
+skipmsg
+timeout:40000
+waitcontrol:on
+wait:30
+autoskip:off
+walk:-250,-220,90
+push:-480,-220,40
+wait:60
+# the first check: "You asked Nanako for permission and changed the channel to the forecast..." then the forecast
+press:cross
+wait:200
+press:cross
+waittask:weather_spr
+waitstate16:0x00882098==2
+wait:120
+waitstate16:0x00882098==2
+log
+# close it with one Cross (a second press would check the TV again): the window leaves, the resource task ends and is destroyed
+press:cross
+waittask:weather_spr:off
+waitcontrol:on
+wait:100
+log
+# the second check: the forecast must come up again
+press:cross
+wait:200
+press:cross
+waittask:weather_spr
+waitstate16:0x00882098==2
+wait:120
+waitstate16:0x00882098==2
+log

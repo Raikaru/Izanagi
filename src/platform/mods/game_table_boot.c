@@ -95,8 +95,10 @@ int p4_game_tables_boot_golden_ready(void)
 }
 static int destroy(void)
 {
-    if (p4_golden_ai_native_session_end() || p4_golden_ai_product_release(&boot.builder))
+    if (p4_golden_ai_native_session_end() || p4_golden_ai_product_release(&boot.builder)) {
+        fprintf(stderr, "p4pc: table boot could not release the Golden AI product; the previous attempt's state stays\n");
         return P4_TABLE_FROZEN;
+    }
     int result = boot.admission_staged ?
         p4_game_table_admission_unstage(boot.builder.inputs, boot.builder.input_count) : P4_TABLE_OK;
     if (result) return result;
@@ -108,6 +110,8 @@ static int destroy(void)
     result = p4_game_skills_save_unregister();
     if (result) return result;
     if (golden_requested) p4_golden_mode_image_release(&boot.builder);
+    /* A preparation that never reached the game (a later package refusal): the next attempt captures again. */
+    if (golden_requested && !boot.exposed) p4_golden_mode_boot_abandon();
     result = p4_game_tables_builder_destroy(&boot.builder);
     if (result) return result;
     for (size_t i = 0; i < boot.count; ++i) p4_package_file_plan_release(boot.definitions[i].plan);
@@ -335,7 +339,8 @@ static int prepare(void *unused)
     const P4PackageProvider *failed_provider = NULL;
     int result = p4_game_tables_builder_seal(&boot.builder, &failed_provider);
     if (result) {
-        fprintf(stderr, "p4pc: combined table-source view/input/origin seal refused: %s\n", p4_game_tables_error(result));
+        fprintf(stderr, "p4pc: combined table-source view/input/origin seal refused: %s (while sealing: %s)\n",
+            p4_game_tables_error(result), p4_game_tables_builder_seal_stage());
         return failed_provider ? refuse(failed_provider, p4_game_tables_error(result)) : -1;
     }
     if (golden_requested) {

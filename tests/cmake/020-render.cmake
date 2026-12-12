@@ -121,8 +121,12 @@ add_test(NAME render_smoke_es30 COMMAND "${CMAKE_COMMAND}" -E env P4PC_GL_API=gl
 # The exact GS blend (video.exact_blend) reads the frame buffer in the fragment shader where the context has GL_EXT_shader_framebuffer_fetch (Mesa's llvmpipe, Adreno);
 # this run holds it to the copy of the pixels a draw covers that every other context uses, and the same blend checks must come out the same.
 add_test(NAME render_smoke_nofetch COMMAND "${CMAKE_COMMAND}" -E env P4PC_BLEND_FETCH=0 $<TARGET_FILE:render_smoke> "${CMAKE_BINARY_DIR}/render_smoke_nofetch.png")
+# The GS's own bilinear filter in the fragment shader (P4PC_GS_TEX_EXACT=1, off by default): the border cases compare opaque probes with the integer filter exactly.
+add_test(NAME render_smoke_texexact COMMAND "${CMAKE_COMMAND}" -E env P4PC_GS_TEX_EXACT=1 $<TARGET_FILE:render_smoke> "${CMAKE_BINARY_DIR}/render_smoke_texexact.png")
+add_test(NAME render_smoke_texexact_fetch COMMAND "${CMAKE_COMMAND}" -E env P4PC_GS_TEX_EXACT=1 P4PC_GS_TEX_GATHER=0 $<TARGET_FILE:render_smoke> "${CMAKE_BINARY_DIR}/render_smoke_texexact_fetch.png")
+add_test(NAME render_smoke_texexact_es30 COMMAND "${CMAKE_COMMAND}" -E env P4PC_GS_TEX_EXACT=1 P4PC_GL_API=gles MESA_GLES_VERSION_OVERRIDE=3.0 P4PC_GLES_BORDER=shader $<TARGET_FILE:render_smoke> "${CMAKE_BINARY_DIR}/render_smoke_texexact_es30.png")
 add_test(NAME render_smoke_rt COMMAND "${CMAKE_COMMAND}" -E env P4PC_RENDER_THREAD=1 $<TARGET_FILE:render_smoke> "${CMAKE_BINARY_DIR}/render_smoke_rt.png")
-set_tests_properties(render_smoke_gl33 render_smoke_es30 render_smoke_nofetch render_smoke_rt PROPERTIES SKIP_RETURN_CODE 77 LABELS gl)
+set_tests_properties(render_smoke_gl33 render_smoke_es30 render_smoke_nofetch render_smoke_texexact render_smoke_texexact_fetch render_smoke_texexact_es30 render_smoke_rt PROPERTIES SKIP_RETURN_CODE 77 LABELS gl)
 add_test(NAME renderer_reference_scope COMMAND "${P4_PYTHON}"
   "${CMAKE_CURRENT_SOURCE_DIR}/renderer_scope_test.py"
   $<TARGET_FILE:render_smoke> "${CMAKE_BINARY_DIR}/renderer_reference_scope.png")

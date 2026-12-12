@@ -120,6 +120,8 @@ void p4pc_pad_keys_to_snapshot(const bool *keys, int numkeys, P4PadSnapshot *out
 /* A changed binding/reset cannot turn its still-held activation into a second
  * game/menu action. Player or explicit virtual-fixture input must release first. */
 void p4pc_pad_settings_fence(void);
+/* The player's F12 key (a key-down that is not a repeat, player input mode only) calls `hook` on the game thread; NULL removes it. */
+void p4pc_pad_set_diag_key_hook(void (*hook)(void));
 /* Explicit virtual-input fixture only; holds real SDL virtual buttons for
  * the requested game frames. Never attaches or reads a physical device. */
 int p4pc_pad_virtual_press(unsigned bits, unsigned frames);

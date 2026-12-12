@@ -297,6 +297,10 @@ int main(void)
     make_dir("modsdir");
     make_dir("modsdir/cool-mod");
     make_dir("modsdir/other-mod");
+    make_dir("bundleddir");
+    make_dir("bundleddir/p4pc.practice");
+    write_text("modsdir/other-mod/mod.ini", "[mod]\r\nid = other-mod\r\nname = Other\r\nversion = 2.3.4\r\napi = 1.6\r\n");
+    write_text("bundleddir/p4pc.practice/mod.ini", "[mod]\nid = p4pc.practice\nversion = 1.1.0\n[setting x]\nversion = not this one\n");
     make_dir("packsdir");
     make_dir("savedir");
     make_dir("savedir/card0");
@@ -358,15 +362,57 @@ int main(void)
         CHECK(ini != NULL && item_has(ini, "resolution = scale:2") && item_has(ini, "enabled = cool-mod") && item_has(ini, "iso = (not exported)"));
         CHECK(item_has(ini, "hca_key = (not exported)"));
     }
-    CHECK(item_has(find_item("mods.txt"), "  cool-mod\n") && item_has(find_item("mods.txt"), "  other-mod\n") && item_has(find_item("mods.txt"), "packs folder:\n  (none)"));
+    CHECK(item_has(find_item("mods.txt"), "  cool-mod\n") && item_has(find_item("mods.txt"), "  other-mod  version 2.3.4 (api 1.6)\n") && item_has(find_item("mods.txt"), "packs folder:\n  (none)"));
     CHECK(!any_item_has("DEADBEEF") && !any_item_has("/home/alice") && !any_item_has("DISC-IMAGE-BYTES") && !any_item_has("SAVEDATA-SECRET"));
     CHECK(find_item("Persona4.iso") == NULL && find_item("dumps/minidump.dmp") != NULL);
     for (int i = 0; i < item_count; i++) {
         CHECK(strstr(items[i].name, "saves/") != items[i].name && strstr(items[i].name, "..") == NULL && items[i].name[0] != '/');
     }
+    CHECK(find_item("screenshot.png") == NULL && item_has(find_item("report.txt"), "crash report") && item_has(find_item("report.txt"), "the last run ended without"));
+    CHECK(!item_has(find_item("mods.txt"), "mods that come with the game"));
     CHECK(p4report_pending(root) == 0); /* creating does not acknowledge */
     set_mtime("p4pc.unclean.log", base + 900);
     CHECK(p4report_pending(root) == 1);
+
+    /* the player's own report (F12): says so, takes the facts from the current run's log first, carries the picture, where the game was, and the bundled mods */
+    {
+        static const unsigned char png[] = {0x89, 'P', 'N', 'G', 13, 10, 26, 10, 0, 0, 0, 13, 'I', 'H', 'D', 'R'};
+        char shot[700];
+
+        write_text("p4pc.log", "p4pc: build 0123456789ab\np4diag: os: Windows 11 10.0\np4gl: GL 3.3 renderer \"Live GPU 9000\" vendor ACME driver 1.2\n");
+        write_file("p4pc.f12.png", png, sizeof png);
+        path_of(shot, sizeof shot, "p4pc.f12.png");
+        o.player_requested = 1;
+        o.context = "area: f12:r3 ev 176.1.0\nwindow: /home/alice/x";
+        o.screenshot_path = shot;
+        o.bundled_mods_dir = (const char *)NULL;
+        path_of(p, sizeof p, "bundleddir");
+        o.bundled_mods_dir = p;
+        o.now = base + 600;
+        CHECK(p4report_create(&o, zip2, sizeof zip2, err, sizeof err) == 0 && strcmp(zip, zip2) != 0);
+        CHECK(load_zip(zip2) == 0);
+        check_crcs();
+        {
+            const Item *r = find_item("report.txt");
+            const Item *s = find_item("screenshot.png");
+
+            CHECK(item_has(r, "diagnostic report") && item_has(r, "the player asked for it (F12 in the game)") && !item_has(r, "ended without"));
+            CHECK(item_has(r, "area: f12:r3 ev 176.1.0") && item_has(r, "window: ~/x") && !item_has(r, "/home/alice"));
+            CHECK(item_has(r, "screenshot.png") && item_has(r, "Live GPU 9000") && !item_has(r, "NVIDIA GeForce RTX 4080")); /* the current run's card */
+            CHECK(s != NULL && s->size == sizeof png && memcmp(s->data, png, sizeof png) == 0);
+        }
+        CHECK(item_has(find_item("mods.txt"), "mods that come with the game:\n  p4pc.practice  version 1.1.0\n") && !item_has(find_item("mods.txt"), "not this one"));
+        CHECK(find_item("p4pc.unclean.log") != NULL && find_item("p4pc.log") != NULL); /* the crashed run's log is still in */
+        /* no picture file (the renderer did not make one): the report is made without it */
+        o.screenshot_path = "no/such/picture.png";
+        CHECK(p4report_create(&o, zip2, sizeof zip2, err, sizeof err) == 0 && load_zip(zip2) == 0 && find_item("screenshot.png") == NULL);
+        CHECK(!item_has(find_item("report.txt"), "screenshot.png")); /* the report does not promise a picture it has not got */
+        o.player_requested = 0;
+        o.context = NULL;
+        o.screenshot_path = NULL;
+        o.bundled_mods_dir = NULL;
+        o.now = base + 500;
+    }
 
     /* the same second again: a second file, never an overwrite; and a report with the saves, because the player asked */
     o.include_saves = 1;

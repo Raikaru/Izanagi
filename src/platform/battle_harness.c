@@ -508,7 +508,10 @@ void p4pc_battle_harness_frame(unsigned frame)
         }
         if (frame % 60 == 0) {
             uint8_t *ctx = (uint8_t *)P4_G2H((uint32_t)iGpffffb3ac);
+            static int sBattleSeen;
+
             if (ctx != NULL) {
+                sBattleSeen = 1;
                 fprintf(stderr, "p4pc: harness: frame %u seq %d battle state %d next %d frames %d phase %d flags %08x\n", frame,
                         (int)currentSequence(), *(int32_t *)(ctx + 0x2FC), *(int32_t *)(ctx + 0x300), *(int32_t *)(ctx + 0x304),
                         (int)*(int16_t *)(ctx + 0x1C), (unsigned)*(uint32_t *)(ctx + 0xC));
@@ -580,6 +583,11 @@ void p4pc_battle_harness_frame(unsigned frame)
                         (unsigned)*(uint16_t *)(&iGpffffb468 + 2), (unsigned)*(uint16_t *)(&iGpffffb468 + 4));
             } else {
                 fprintf(stderr, "p4pc: harness: frame %u seq %d, no battle context\n", frame, (int)currentSequence());
+                if (sBattleSeen && getenv("P4PC_BATTLE_EXIT") != NULL) {   /* P4PC_BATTLE_EXIT=1: the harness battle is over (the gate's state log is complete): end the run */
+                    fprintf(stderr, "p4pc: harness: the battle ended: exiting (P4PC_BATTLE_EXIT)\n");
+                    fflush(stderr);
+                    exit(0);
+                }
             }
         }
         return;

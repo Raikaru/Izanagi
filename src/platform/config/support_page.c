@@ -39,7 +39,25 @@ static struct {
     uint64_t revision;
     unsigned fingerprint;
     uint64_t pending_ns; /* when the crash notice was last looked up: the root row's formatter may run every frame */
+    P4SupportF12 f12;
+    uint64_t (*now_ms)(void);
+    int f12_only;
+    int f12_state;         /* 0 idle, 1 waiting for the picture of the next frame */
+    uint64_t f12_asked;    /* when the picture was asked for */
+    uint64_t f12_last;     /* the last F12 that started a report */
+    uint64_t notice_until; /* until then a second F12 opens the report folder */
+    char folder[1200];     /* the crash-reports folder, once a report was saved this run */
+    char png[1300];        /* the picture's temporary file */
 } S;
+
+#define F12_WAIT_MS 2000     /* no picture by then (the window is minimised, the game is stalled): the report is made without it */
+#define F12_NOTICE_MS 10000  /* how long a second F12 opens the folder */
+#define F12_COOLDOWN_MS 1500 /* a held or hammered key makes one report */
+
+static uint64_t real_now_ms(void)
+{
+    return p4_os_now_ns() / 1000000u;
+}
 
 /* ---- opening something (the player's click; a test supplies its own) ---- */
 
@@ -164,7 +182,8 @@ static int row(void *userdata, int index, P4SettingsPageRow *out)
         out->kind = P4_SETTINGS_PAGE_ACTION;
         out->label = "Save crash report";
         out->help = "Saves one zip: the logs, your settings without any path, the mod list, the version and your graphics card and driver. "
-                    "Never the disc image. Nothing is sent anywhere: attach the zip to an issue at github.com/Raikaru/Izanagi/issues.";
+                    "Never the disc image. In the game, F12 makes the same zip with a picture of the screen. "
+                    "Nothing is sent anywhere: attach the zip to an issue at github.com/Raikaru/Izanagi/issues.";
         break;
     case ROW_SAVES:
         out->kind = P4_SETTINGS_PAGE_TOGGLE;
@@ -244,13 +263,16 @@ static void open_folder(void)
     }
 }
 
-static void save_report(void)
+/* Writes the zip (the page's button, or F12 with `png` and the player's own report). 0 with S.saved set, or -1 with `err` filled and S.failure set. A saved
+ * report also acknowledges the crash notice: the zip holds the crashed run's log. */
+static int make_report(int from_f12, const char *png, char *err, size_t err_cap)
 {
     P4ReportOptions o;
-    char zip[1300], err[128], mods[1100], packs[1100], saves[1100];
+    char zip[1300], mods[1100], packs[1100], saves[1100], context[512], bundled[1100];
     const char *slash;
 
     memset(&o, 0, sizeof o);
+    context[0] = bundled[0] = '\0';
     o.profile_dir = S.dir;
     o.mods_dir = dir_setting("P4PC_MOD_DIR", "mods.directory", "mods", mods, sizeof mods);
     o.packs_dir = dir_setting("P4PC_PACK_DIR", "packs.directory", "packs", packs, sizeof packs);
@@ -258,13 +280,20 @@ static void save_report(void)
     o.include_saves = S.include_saves;
     o.version = S.version;
     o.build = p4_build_id();
+    o.player_requested = from_f12;
+    if (from_f12 && S.f12.context != NULL) {
+        S.f12.context(context, sizeof context);
+        o.context = context;
+    }
+    if (S.f12.bundled_mods != NULL) {
+        S.f12.bundled_mods(bundled, sizeof bundled);
+        o.bundled_mods_dir = bundled[0] != '\0' ? bundled : NULL;
+    }
+    o.screenshot_path = png;
     S.failure[0] = '\0';
-    if (p4report_create(&o, zip, sizeof zip, err, sizeof err) != 0) {
+    if (p4report_create(&o, zip, sizeof zip, err, err_cap) != 0) {
         snprintf(S.failure, sizeof S.failure, "%s", "Not saved");
-        p4_settings_message(err[0] != '\0' ? err : "Could not save the report.");
-        fprintf(stderr, "p4support: crash report not saved: %s\n", err);
-        refresh();
-        return;
+        return -1;
     }
     slash = strrchr(zip, '/');
     snprintf(S.saved, sizeof S.saved, "%.*s", (int)sizeof S.saved - 1, slash != NULL ? slash + 1 : zip);
@@ -273,10 +302,127 @@ static void save_report(void)
             *c = '?'; /* the file name is ours (digits and letters); a player's name never reaches it */
         }
     }
+    (void)p4report_folder(S.dir, S.folder, sizeof S.folder);
     (void)p4report_ack(S.dir);
+    return 0;
+}
+
+static void save_report(void)
+{
+    char err[128];
+
+    if (make_report(0, NULL, err, sizeof err) != 0) {
+        p4_settings_message(err[0] != '\0' ? err : "Could not save the report.");
+        fprintf(stderr, "p4support: crash report not saved: %s\n", err);
+        refresh();
+        return;
+    }
     fprintf(stderr, "p4support: crash report saved as %s in the crash-reports folder\n", S.saved);
     p4_settings_message("Report saved. Attach the zip to a GitHub issue.");
     refresh();
+}
+
+/* ---- F12: the player's own report ---- */
+
+/* The report folder as the notice shows it: the home folder as "~", cut to its end so it fits a line of the game's font. */
+static void folder_tail(char *out, size_t cap)
+{
+    char red[1400];
+    size_t n = p4report_redact(S.folder, strlen(S.folder), red, sizeof red - 1);
+
+    red[n] = '\0';
+    for (char *c = red; *c != '\0'; c++) {
+        if (*c == '\\') {
+            *c = '/';
+        }
+    }
+    if (n > 36) {
+        snprintf(out, cap, "...%s", red + n - 33);
+    } else {
+        snprintf(out, cap, "%s", red);
+    }
+}
+
+static void f12_notice(const char *head, const char *body, int is_error)
+{
+    if (S.f12.notice != NULL) {
+        S.f12.notice(head, body, is_error);
+    }
+}
+
+void p4support_f12(void)
+{
+    const uint64_t t = S.now_ms != NULL ? S.now_ms() : real_now_ms();
+
+    if (!S.registered) {
+        return;
+    }
+    if (S.notice_until != 0 && t < S.notice_until && S.folder[0] != '\0') {
+        S.notice_until = 0;
+        if (S.opener(S.folder, 1, S.opener_user) != 0) {
+            f12_notice("COULD NOT OPEN THE FOLDER", "Look in your Persona4 settings folder", 1);
+        }
+        return;
+    }
+    if (S.f12_state != 0 || (S.f12_last != 0 && t - S.f12_last < F12_COOLDOWN_MS)) {
+        return;
+    }
+    S.f12_last = t;
+    S.f12_asked = t;
+    S.notice_until = 0;
+    S.f12_state = 2; /* no picture unless the renderer takes the request */
+    if (S.f12.snapshot_request != NULL && snprintf(S.png, sizeof S.png, "%s/p4pc.f12.png", S.dir) < (int)sizeof S.png) {
+        (void)p4_host_remove(S.png);
+        if (S.f12.snapshot_request(S.png) == 0) {
+            S.f12_state = 1;
+        }
+    }
+}
+
+void p4support_update(void)
+{
+    const uint64_t t = S.now_ms != NULL ? S.now_ms() : real_now_ms();
+    int with_picture = 0;
+    char err[128], tail[64];
+
+    if (!S.registered || S.f12_state == 0) {
+        return;
+    }
+    if (S.f12_state == 1) {
+        const int state = S.f12.snapshot_state != NULL ? S.f12.snapshot_state() : -1;
+
+        if (state == 2) {
+            with_picture = 1;
+        } else if (state != -1 && t - S.f12_asked < F12_WAIT_MS) {
+            return; /* the next present has not happened yet */
+        }
+    }
+    S.f12_state = 0;
+    err[0] = '\0';
+    if (make_report(1, with_picture ? S.png : NULL, err, sizeof err) != 0) {
+        fprintf(stderr, "p4support: diagnostic report (F12) not saved: %s\n", err);
+        f12_notice("REPORT NOT SAVED", err[0] != '\0' ? err : "Could not write the report", 1);
+        if (!S.f12_only) {
+            refresh();
+        }
+    } else {
+        fprintf(stderr, "p4support: diagnostic report (F12) saved as %s in the crash-reports folder%s\n", S.saved, with_picture ? "" : " (no picture)");
+        folder_tail(tail, sizeof tail);
+        f12_notice("DIAGNOSTIC REPORT SAVED", S.saved, 0);
+        f12_notice("F12 AGAIN OPENS THE FOLDER", tail, 0);
+        S.notice_until = t + F12_NOTICE_MS;
+        if (!S.f12_only) {
+            refresh();
+        }
+    }
+    if (S.png[0] != '\0') {
+        (void)p4_host_remove(S.png);
+    }
+}
+
+const char *p4support_last_report(void)
+{
+    return S.saved;
 }
 
 static int adjust(void *userdata, const char *key, int direction)
@@ -383,6 +529,13 @@ int p4support_register(const P4SupportConfig *config)
     snprintf(S.version, sizeof S.version, "%s", config->version != NULL ? config->version : "");
     S.opener = config->opener != NULL ? config->opener : default_opener;
     S.opener_user = config->opener_user;
+    S.f12 = config->f12;
+    S.now_ms = config->now_ms;
+    if (config->f12_only) {
+        S.f12_only = 1;
+        S.registered = 1;
+        return 0;
+    }
     if (p4_settings_page_register(&page) != 0) {
         return -1;
     }
@@ -403,35 +556,57 @@ int p4support_register(const P4SupportConfig *config)
 
 void p4support_unregister_for_test(void)
 {
-    if (S.registered) {
+    if (S.registered && !S.f12_only) {
         p4_settings_page_unregister(PAGE_KEY);
     }
     memset(&S, 0, sizeof S);
+}
+
+int p4support_set_f12(const P4SupportF12 *f12)
+{
+    if (!S.registered || f12 == NULL) {
+        return -1;
+    }
+    S.f12 = *f12;
+    return 0;
 }
 
 void p4support_init(void)
 {
 #ifndef __ANDROID__
     const char *ini = p4cfg_path();
+    const char *harness = p4_host_getenv("P4PC_F12_TEST");
+    const int player = p4cfg_player_run();
     char dir[1100], *slash;
     P4SupportConfig config;
 
-    if (!p4cfg_player_run() || ini == NULL) {
+    /* P4PC_F12_TEST=<folder>: a harness run (never a player's) that exercises F12 only, with <folder> as the profile folder: no SUPPORT page, no update check */
+    if (!player && (harness == NULL || harness[0] == '\0')) {
         return;
     }
-    snprintf(dir, sizeof dir, "%s", ini);
-    slash = strrchr(dir, '/');
-    if (slash == NULL) {
-        slash = strrchr(dir, '\\');
+    if (player) {
+        if (ini == NULL) {
+            return;
+        }
+        snprintf(dir, sizeof dir, "%s", ini);
+        slash = strrchr(dir, '/');
+        if (slash == NULL) {
+            slash = strrchr(dir, '\\');
+        }
+        if (slash == NULL) {
+            return;
+        }
+        *slash = '\0';
+    } else {
+        snprintf(dir, sizeof dir, "%s", harness);
     }
-    if (slash == NULL) {
-        return;
-    }
-    *slash = '\0';
     memset(&config, 0, sizeof config);
     config.dir = dir;
     config.version = p4_build_version();
-    p4update_init(dir, config.version);
+    config.f12_only = !player;
+    if (player) {
+        p4update_init(dir, config.version);
+    }
     (void)p4support_register(&config);
 #endif
 }

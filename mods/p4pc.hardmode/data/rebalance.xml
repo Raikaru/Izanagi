@@ -4,8 +4,8 @@
      Multi-hit physicals use split (HP effect kind 14): each hit deals the
      formula damage divided by the hits rolled against that target, so the total
      is one tier hit; the target's hit/critical outcome is still rolled once and
-     each hit keeps its own variance. Niflheim and Thunder Reign await their
-     optional Freeze/Shock riders and guards.
+     each hit keeps its own variance. Niflheim and Thunder Reign carry p4pc.ailments'
+     60% Freeze/Shock riders (live with FREEZE, SHOCK AND BURN).
      F5-D1: single-target physical ailment riders take a 45% base rate (Golden
      35; Poison Arrow already 45). The native chance formula, Guard, immunity
      and boss rules are unchanged; all-target riders keep Golden's rates.
@@ -101,8 +101,7 @@
 <skill-delta id="0x88" power="160" cost="22" accuracy="85" critical="10" split="1"/><!-- Akasha Arts, all, 1-2 -->
 <!-- P3 identity: severe Fire/Wind, fixed HP drain. Cost type and native
      accuracy remain unchanged; Life Drain's kind 13 uses power as fixed HP. -->
-<skill-delta id="0x08" power="325" cost="30"/><!-- Ragnarok -->
-<skill-delta id="0x15" power="325" cost="30"/><!-- Panta Rhei -->
+<!-- Ragnarok, Panta Rhei, Niflheim, Thunder Reign and the all-target severe rows: data/severe-deltas.xml (the severe tier, one table). -->
 <skill-delta id="0x65" power="35" cost="3"/><!-- Life Drain -->
 <!-- F3 and P3-3: Almighty ladder and Morning Star's distinct identity. -->
 <skill-delta id="0x33" power="55" cost="18"/><!-- Megido -->

@@ -46,6 +46,7 @@ int main(void)
     mode = P4_GAME_MODE_GOLDEN;
     assert(datCalcGetIdRecord(42) == guest + 400);
     assert(strlen((const char *)datCalcGetIdRecord(42)) == 22);
+    assert(datCalcGetIdRecord(600) == guest + 300);   /* a mod-added skill: its registry name, in Golden mode too */
     if (!setjmp(refused)) {
         (void)datCalcGetIdRecord(43);
         assert(!"missing Golden row must refuse rather than read PS2");

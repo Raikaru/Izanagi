@@ -12,6 +12,7 @@
 #include "p4pc/game_data_catalog.h"
 #include "p4pc/game_mode.h"
 #include "p4pc/golden_names_native.h"
+#include "p4pc/mod_ids.h"
 #include "p4pc/game_enemies.h"
 #include "p4pc/game_items.h"
 #include "p4pc/game_personas.h"
@@ -1091,6 +1092,21 @@ int p4_data_edit_learn(size_t persona, P4DataLearnOp op, uint32_t skill, uint32_
 #ifndef P4_DATA_EDIT_CHECK
 /* ---- layers ---- */
 
+/* Whether a data layer or the session wrote one of this enemy row's drop fields. A row nobody edited keeps the base
+ * game's own numbers (Golden's own rows can already total more than the 200 the draw rolls against), which are not
+ * this edit's to refuse. */
+static int drops_edited(uint32_t id, const uint8_t *row)
+{
+    for (size_t i = 0; i < edits.entry_count; ++i) {
+        const Entry *entry = edits.entries + i;
+        if (entry->kind == P4_DATA_ENEMY && entry->id == id && !strncmp(entry->field, "drops.", 6)) return 1;
+    }
+    for (size_t i = 0; i < session.undo_count; ++i) {
+        const uint8_t *at = session.undo[i].at;
+        if (at >= row + 0x22 && at < row + 0x22 + P4_DATA_ENEMY_DROPS * 4u) return 1;
+    }
+    return 0;
+}
 /* Cross-field rules a single write cannot check: hits.min <= hits.max and
  * an enemy's drop weights within the 200 the draw rolls against. */
 static int invariants(char *error, size_t capacity)
@@ -1107,7 +1123,7 @@ static int invariants(char *error, size_t capacity)
         unsigned total = 0;
         for (unsigned slot = 0; slot < P4_DATA_ENEMY_DROPS; ++slot)
             if (get(m + 0x22 + slot * 4u, 2)) total += m[0x24 + slot * 4u];
-        if (total > 200)
+        if (total > 200 && drops_edited(id, m))
             return refuse(error, capacity, "%s: its drop chances add up to %g%%; at most 100%% can drop",
                 label(P4_DATA_ENEMY, id, row, sizeof row), total / 2.0);
     }
@@ -1138,8 +1154,16 @@ static int xml_resolve(P4DataKind kind, const char *query, size_t *index, char *
     if (p4_data_catalog_rows(kind, &rows)) { snprintf(error, capacity, "the catalog is unavailable"); return -1; }
     return p4_data_lookup(&rows, query, index, error, capacity) ? -1 : 0;
 }
+/* data/edits.xml `id=` names an item by its declared id (mod_ids.h); scripts and rows use the game's ids. */
+static int xml_index(P4DataKind kind, uint32_t id, size_t *index)
+{
+    uint32_t port;
+    if (kind == P4_DATA_ITEM && p4_mod_item_port_id(id, &port)) id = port;
+    else if (kind == P4_DATA_ITEM) return -1;
+    return p4_data_catalog_index(kind, id, index);
+}
 static const P4DataEditsXmlSink xml_sink = {
-    xml_resolve, p4_data_catalog_index, p4_data_catalog_id, p4_data_edit_set, p4_data_edit_learn
+    xml_resolve, xml_index, p4_data_catalog_id, p4_data_edit_set, p4_data_edit_learn
 };
 static int run_layer(size_t index, char *error, size_t capacity)
 {

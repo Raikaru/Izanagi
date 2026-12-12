@@ -8,6 +8,7 @@
  * readers serve data.luau (lua_data_edit.c), over the table seal's rows. */
 #include "native_bindings.h"
 #include "lua_data_internal.h"
+#include "p4pc/mod_anim_kit.h"
 #include "p4pc/game_data_catalog.h"
 #include "p4pc/game_data_edit.h"
 #include "p4pc/game_enemies.h"
@@ -555,10 +556,18 @@ static int data_conflicts(lua_State *L)
     }
     return 1;
 }
+/* p4.data.kit(key): whether a [resource-animation] declaration (owner:name) can be cooked from the player's inputs
+ * (mod_anim_boot.c). The weak default (a build without the animation boot provider) answers no. */
+__attribute__((weak)) int p4_anim_kit_probe(const char *key) { (void)key; return 0; }
+static int data_kit(lua_State *L)
+{
+    lua_pushboolean(L, p4_anim_kit_probe(luaL_checkstring(L, 1)));
+    return 1;
+}
 static const luaL_Reg read_methods[] = {
     {"skill", data_skill}, {"persona", data_persona}, {"enemy", data_enemy}, {"item", data_item},
     {"floor", data_floor}, {"formation", data_formation}, {"encounters", data_encounters}, {"treasure", data_treasure},
-    {"find", data_find}, {"all", data_all}, {"original_enemy_level", data_original_enemy_level}, {NULL, NULL}
+    {"find", data_find}, {"all", data_all}, {"kit", data_kit}, {"original_enemy_level", data_original_enemy_level}, {NULL, NULL}
 };
 const luaL_Reg *p4_lua_data_read_methods(void) { return read_methods; }
 

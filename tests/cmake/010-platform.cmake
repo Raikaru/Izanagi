@@ -126,6 +126,13 @@ add_executable(battle_expert_test battle_expert_test.c
 target_include_directories(battle_expert_test PRIVATE "${CMAKE_SOURCE_DIR}/include" "${CMAKE_SOURCE_DIR}/src/platform")
 add_test(NAME battle_expert COMMAND battle_expert_test)
 
+# The veteran policy's (10) scorer over synthetic observations: scripted scenarios from expert-player advice.
+add_executable(battle_veteran_test battle_veteran_test.c
+  "${_p4_battle_sim_dir}/expert.zig"
+  "${_p4_battle_sim_dir}/strategy.zig")
+target_include_directories(battle_veteran_test PRIVATE "${CMAKE_SOURCE_DIR}/include" "${CMAKE_SOURCE_DIR}/src/platform")
+add_test(NAME battle_veteran COMMAND battle_veteran_test)
+
 # The test body runs on a 64-bit host only. On the Linux i386 build its main just returns the skip code and the link drops policy.zig's
 # unreferenced sections, as in battle_policy_ratings_test; the 32-bit Windows link keeps them, so that build omits the test.
 if(NOT P4_WIN32)
@@ -434,13 +441,28 @@ add_test(NAME ra_page COMMAND ra_page_test)
 set(_p4_ra_test_rc ${P4_RCHEEVOS_SRC})
 list(TRANSFORM _p4_ra_test_rc PREPEND "${CMAKE_SOURCE_DIR}/")
 add_executable(ra_test ra_test.c "${CMAKE_SOURCE_DIR}/src/platform/ra/p4ra_core.c" "${CMAKE_SOURCE_DIR}/src/platform/ra/p4ra_gate.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/ra/p4ra_ui.c" ${_p4_ra_test_rc} ${P4_GUEST_TEST_SRC})
+  "${CMAKE_SOURCE_DIR}/src/platform/ra/p4ra_mem.c" "${CMAKE_SOURCE_DIR}/src/platform/ra/p4ra_ui.c" ${_p4_ra_test_rc} ${P4_GUEST_TEST_SRC})
 target_include_directories(ra_test PRIVATE "${CMAKE_SOURCE_DIR}/include" "${CMAKE_SOURCE_DIR}/third_party/rcheevos/include")
 target_compile_definitions(ra_test PRIVATE ${P4_PORT_DEFINES} ${P4_RCHEEVOS_DEFINES})
 p4_ps2_exe(ra_test)
 target_link_libraries(ra_test m)
 add_test(NAME ra COMMAND ra_test)
 set_tests_properties(ra PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
+# Recomp Achievements (docs/platform/recomp_achievements.md): the vendored rl-achievements library against a fake launcher (a named pipe, a Unix socket or the Android-style tcp channel), with the
+# real rcheevos runtime and the real guest block; no network, no window, no game file.
+set(_p4_rl_test_rc ${P4_RCHEEVOS_SRC})
+list(FILTER _p4_rl_test_rc INCLUDE REGEX "/src/(runtime|util)/")
+list(TRANSFORM _p4_rl_test_rc PREPEND "${CMAKE_SOURCE_DIR}/")
+add_executable(rl_ach_test rl_ach_test.c "${CMAKE_SOURCE_DIR}/src/platform/ra/p4ra_mem.c" "${CMAKE_SOURCE_DIR}/src/platform/ra/p4rl.c"
+  "${CMAKE_SOURCE_DIR}/third_party/rl_achievements/src/rl_achievements.c" "${CMAKE_SOURCE_DIR}/third_party/rl_achievements/src/rl_ra.c"
+  "${CMAKE_SOURCE_DIR}/third_party/rl_achievements/cjson/cJSON.c" ${_p4_rl_test_rc} ${P4_GUEST_TEST_SRC})
+target_include_directories(rl_ach_test PRIVATE "${CMAKE_SOURCE_DIR}/include" "${CMAKE_SOURCE_DIR}/third_party/rcheevos/include"
+  "${CMAKE_SOURCE_DIR}/third_party/rl_achievements/include" "${CMAKE_SOURCE_DIR}/third_party/rl_achievements/cjson")
+target_compile_definitions(rl_ach_test PRIVATE ${P4_PORT_DEFINES} ${P4_RCHEEVOS_DEFINES})
+p4_ps2_exe(rl_ach_test)
+target_link_libraries(rl_ach_test m)
+add_test(NAME rl_ach COMMAND rl_ach_test)
+set_tests_properties(rl_ach PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 # The game's own --help: usage on stdout, before any disc, window or settings file is opened.
 if(NOT P4_WIN32)
   # This is a startup-only host test, not a GL/game gate. Register its 64-bit

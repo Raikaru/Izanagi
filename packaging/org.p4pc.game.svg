@@ -1,1 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256"><rect width="256" height="256" rx="40" fill="#edc92b"/><rect x="24" y="36" width="208" height="168" rx="24" fill="#202329"/><rect x="38" y="50" width="180" height="140" rx="14" fill="#edc92b"/><path d="M158 70h24v68h16v20h-16v20h-24v-20h-57v-20zm0 31-32 37h32z" fill="#202329"/><path d="M83 217h90" stroke="#202329" stroke-width="12" stroke-linecap="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 512 512">
+<title>Izanagi (Persona 4 PC) icon: a Midnight-Channel style TV</title>
+<desc>Original artwork of this repository (MIT): a rabbit-ear CRT whose dark screen fills with yellow scanlines. Plain shapes only: no lettering, no game art.</desc>
+<clipPath id="screen"><path d="M256 206C378.4 206 392 215.8 392 304C392 392.2 378.4 402 256 402C133.6 402 120 392.2 120 304C120 215.8 133.6 206 256 206Z"/></clipPath>
+<rect id="tile" width="512" height="512" rx="112" fill="#0b0b0d"/>
+<path d="M256 160L170 58M256 160L342 58" fill="none" stroke="#ffd800" stroke-width="22" stroke-linecap="round"/>
+<rect x="150" y="446" width="46" height="24" rx="8" fill="#ffd800"/>
+<rect x="316" y="446" width="46" height="24" rx="8" fill="#ffd800"/>
+<path d="M256 148C427 148 446 163.2 446 300C446 436.8 427 452 256 452C85 452 66 436.8 66 300C66 163.2 85 148 256 148Z" fill="#ffd800"/>
+<path d="M256 192C391 192 406 203.2 406 304C406 404.8 391 416 256 416C121 416 106 404.8 106 304C106 203.2 121 192 256 192Z" fill="#0b0b0d"/>
+<g clip-path="url(#screen)" fill="#ffd800"><rect x="100" y="222" width="312" height="5"/><rect x="100" y="250" width="312" height="8"/><rect x="100" y="280" width="312" height="12"/><rect x="100" y="312" width="312" height="17"/><rect x="100" y="346" width="312" height="24"/><rect x="100" y="384" width="312" height="40"/></g>
+<path d="M142 270C142 236 164 214 196 210" fill="none" stroke="#f2f2ee" stroke-width="13" stroke-linecap="round"/>
+</svg>

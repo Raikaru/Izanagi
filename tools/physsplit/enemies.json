@@ -7908,5 +7908,583 @@
     "no_fes_counterpart"
    ]
   }
+ ],
+ "golden_enemies": [
+  {
+   "id": 336,
+   "status": "pending",
+   "method": "retail_equal",
+   "final": {
+    "slash": "retail",
+    "strike": "retail",
+    "pierce": "retail"
+   },
+   "basic": "strike",
+   "rule": {
+    "id": "physsplit-balance",
+    "revision": 1
+   },
+   "adaptation_reasons": [
+    "golden_enemy_not_reviewed"
+   ]
+  },
+  {
+   "id": 337,
+   "status": "pending",
+   "method": "retail_equal",
+   "final": {
+    "slash": "retail",
+    "strike": "retail",
+    "pierce": "retail"
+   },
+   "basic": "strike",
+   "rule": {
+    "id": "physsplit-balance",
+    "revision": 1
+   },
+   "adaptation_reasons": [
+    "golden_enemy_not_reviewed"
+   ]
+  },
+  {
+   "id": 338,
+   "status": "pending",
+   "method": "retail_equal",
+   "final": {
+    "slash": "retail",
+    "strike": "retail",
+    "pierce": "retail"
+   },
+   "basic": "strike",
+   "rule": {
+    "id": "physsplit-balance",
+    "revision": 1
+   },
+   "adaptation_reasons": [
+    "golden_enemy_not_reviewed"
+   ]
+  },
+  {
+   "id": 339,
+   "status": "pending",
+   "method": "retail_equal",
+   "final": {
+    "slash": "retail",
+    "strike": "retail",
+    "pierce": "retail"
+   },
+   "basic": "strike",
+   "rule": {
+    "id": "physsplit-balance",
+    "revision": 1
+   },
+   "adaptation_reasons": [
+    "golden_enemy_not_reviewed"
+   ]
+  },
+  {
+   "id": 340,
+   "status": "pending",
+   "method": "retail_equal",
+   "final": {
+    "slash": "retail",
+    "strike": "retail",
+    "pierce": "retail"
+   },
+   "basic": "strike",
+   "rule": {
+    "id": "physsplit-balance",
+    "revision": 1
+   },
+   "adaptation_reasons": [
+    "golden_enemy_not_reviewed"
+   ]
+  },
+  {
+   "id": 341,
+   "status": "pending",
+   "method": "retail_equal",
+   "final": {
+    "slash": "retail",
+    "strike": "retail",
+    "pierce": "retail"
+   },
+   "basic": "strike",
+   "rule": {
+    "id": "physsplit-balance",
+    "revision": 1
+   },
+   "adaptation_reasons": [
+    "golden_enemy_not_reviewed"
+   ]
+  },
+  {
+   "id": 342,
+   "status": "pending",
+   "method": "retail_equal",
+   "final": {
+    "slash": "retail",
+    "strike": "retail",
+    "pierce": "retail"
+   },
+   "basic": "strike",
+   "rule": {
+    "id": "physsplit-balance",
+    "revision": 1
+   },
+   "adaptation_reasons": [
+    "golden_enemy_not_reviewed"
+   ]
+  },
+  {
+   "id": 343,
+   "status": "pending",
+   "method": "retail_equal",
+   "final": {
+    "slash": "retail",
+    "strike": "retail",
+    "pierce": "retail"
+   },
+   "basic": "strike",
+   "rule": {
+    "id": "physsplit-balance",
+    "revision": 1
+   },
+   "adaptation_reasons": [
+    "golden_enemy_not_reviewed"
+   ]
+  },
+  {
+   "id": 344,
+   "status": "pending",
+   "method": "retail_equal",
+   "final": {
+    "slash": "retail",
+    "strike": "retail",
+    "pierce": "retail"
+   },
+   "basic": "strike",
+   "rule": {
+    "id": "physsplit-balance",
+    "revision": 1
+   },
+   "adaptation_reasons": [
+    "golden_enemy_not_reviewed"
+   ]
+  },
+  {
+   "id": 345,
+   "status": "pending",
+   "method": "retail_equal",
+   "final": {
+    "slash": "retail",
+    "strike": "retail",
+    "pierce": "retail"
+   },
+   "basic": "strike",
+   "rule": {
+    "id": "physsplit-balance",
+    "revision": 1
+   },
+   "adaptation_reasons": [
+    "golden_enemy_not_reviewed"
+   ]
+  },
+  {
+   "id": 346,
+   "status": "pending",
+   "method": "retail_equal",
+   "final": {
+    "slash": "retail",
+    "strike": "retail",
+    "pierce": "retail"
+   },
+   "basic": "strike",
+   "rule": {
+    "id": "physsplit-balance",
+    "revision": 1
+   },
+   "adaptation_reasons": [
+    "golden_enemy_not_reviewed"
+   ]
+  },
+  {
+   "id": 347,
+   "status": "pending",
+   "method": "retail_equal",
+   "final": {
+    "slash": "retail",
+    "strike": "retail",
+    "pierce": "retail"
+   },
+   "basic": "strike",
+   "rule": {
+    "id": "physsplit-balance",
+    "revision": 1
+   },
+   "adaptation_reasons": [
+    "golden_enemy_not_reviewed"
+   ]
+  },
+  {
+   "id": 348,
+   "status": "pending",
+   "method": "retail_equal",
+   "final": {
+    "slash": "retail",
+    "strike": "retail",
+    "pierce": "retail"
+   },
+   "basic": "strike",
+   "rule": {
+    "id": "physsplit-balance",
+    "revision": 1
+   },
+   "adaptation_reasons": [
+    "golden_enemy_not_reviewed"
+   ]
+  },
+  {
+   "id": 349,
+   "status": "pending",
+   "method": "retail_equal",
+   "final": {
+    "slash": "retail",
+    "strike": "retail",
+    "pierce": "retail"
+   },
+   "basic": "strike",
+   "rule": {
+    "id": "physsplit-balance",
+    "revision": 1
+   },
+   "adaptation_reasons": [
+    "golden_enemy_not_reviewed"
+   ]
+  },
+  {
+   "id": 350,
+   "status": "pending",
+   "method": "retail_equal",
+   "final": {
+    "slash": "retail",
+    "strike": "retail",
+    "pierce": "retail"
+   },
+   "basic": "strike",
+   "rule": {
+    "id": "physsplit-balance",
+    "revision": 1
+   },
+   "adaptation_reasons": [
+    "golden_enemy_not_reviewed"
+   ]
+  },
+  {
+   "id": 351,
+   "status": "pending",
+   "method": "retail_equal",
+   "final": {
+    "slash": "retail",
+    "strike": "retail",
+    "pierce": "retail"
+   },
+   "basic": "strike",
+   "rule": {
+    "id": "physsplit-balance",
+    "revision": 1
+   },
+   "adaptation_reasons": [
+    "golden_enemy_not_reviewed"
+   ]
+  },
+  {
+   "id": 352,
+   "status": "pending",
+   "method": "retail_equal",
+   "final": {
+    "slash": "retail",
+    "strike": "retail",
+    "pierce": "retail"
+   },
+   "basic": "strike",
+   "rule": {
+    "id": "physsplit-balance",
+    "revision": 1
+   },
+   "adaptation_reasons": [
+    "golden_enemy_not_reviewed"
+   ]
+  },
+  {
+   "id": 353,
+   "status": "pending",
+   "method": "retail_equal",
+   "final": {
+    "slash": "retail",
+    "strike": "retail",
+    "pierce": "retail"
+   },
+   "basic": "strike",
+   "rule": {
+    "id": "physsplit-balance",
+    "revision": 1
+   },
+   "adaptation_reasons": [
+    "golden_enemy_not_reviewed"
+   ]
+  },
+  {
+   "id": 354,
+   "status": "pending",
+   "method": "retail_equal",
+   "final": {
+    "slash": "retail",
+    "strike": "retail",
+    "pierce": "retail"
+   },
+   "basic": "strike",
+   "rule": {
+    "id": "physsplit-balance",
+    "revision": 1
+   },
+   "adaptation_reasons": [
+    "golden_enemy_not_reviewed"
+   ]
+  },
+  {
+   "id": 355,
+   "status": "pending",
+   "method": "retail_equal",
+   "final": {
+    "slash": "retail",
+    "strike": "retail",
+    "pierce": "retail"
+   },
+   "basic": "strike",
+   "rule": {
+    "id": "physsplit-balance",
+    "revision": 1
+   },
+   "adaptation_reasons": [
+    "golden_enemy_not_reviewed"
+   ]
+  },
+  {
+   "id": 356,
+   "status": "pending",
+   "method": "retail_equal",
+   "final": {
+    "slash": "retail",
+    "strike": "retail",
+    "pierce": "retail"
+   },
+   "basic": "strike",
+   "rule": {
+    "id": "physsplit-balance",
+    "revision": 1
+   },
+   "adaptation_reasons": [
+    "golden_enemy_not_reviewed"
+   ]
+  },
+  {
+   "id": 357,
+   "status": "pending",
+   "method": "retail_equal",
+   "final": {
+    "slash": "retail",
+    "strike": "retail",
+    "pierce": "retail"
+   },
+   "basic": "strike",
+   "rule": {
+    "id": "physsplit-balance",
+    "revision": 1
+   },
+   "adaptation_reasons": [
+    "golden_enemy_not_reviewed"
+   ]
+  },
+  {
+   "id": 358,
+   "status": "pending",
+   "method": "retail_equal",
+   "final": {
+    "slash": "retail",
+    "strike": "retail",
+    "pierce": "retail"
+   },
+   "basic": "strike",
+   "rule": {
+    "id": "physsplit-balance",
+    "revision": 1
+   },
+   "adaptation_reasons": [
+    "golden_enemy_not_reviewed"
+   ]
+  },
+  {
+   "id": 359,
+   "status": "pending",
+   "method": "retail_equal",
+   "final": {
+    "slash": "retail",
+    "strike": "retail",
+    "pierce": "retail"
+   },
+   "basic": "strike",
+   "rule": {
+    "id": "physsplit-balance",
+    "revision": 1
+   },
+   "adaptation_reasons": [
+    "golden_enemy_not_reviewed"
+   ]
+  },
+  {
+   "id": 360,
+   "status": "pending",
+   "method": "retail_equal",
+   "final": {
+    "slash": "retail",
+    "strike": "retail",
+    "pierce": "retail"
+   },
+   "basic": "strike",
+   "rule": {
+    "id": "physsplit-balance",
+    "revision": 1
+   },
+   "adaptation_reasons": [
+    "golden_enemy_not_reviewed"
+   ]
+  },
+  {
+   "id": 361,
+   "status": "pending",
+   "method": "retail_equal",
+   "final": {
+    "slash": "retail",
+    "strike": "retail",
+    "pierce": "retail"
+   },
+   "basic": "strike",
+   "rule": {
+    "id": "physsplit-balance",
+    "revision": 1
+   },
+   "adaptation_reasons": [
+    "golden_enemy_not_reviewed"
+   ]
+  },
+  {
+   "id": 362,
+   "status": "pending",
+   "method": "retail_equal",
+   "final": {
+    "slash": "retail",
+    "strike": "retail",
+    "pierce": "retail"
+   },
+   "basic": "strike",
+   "rule": {
+    "id": "physsplit-balance",
+    "revision": 1
+   },
+   "adaptation_reasons": [
+    "golden_enemy_not_reviewed"
+   ]
+  },
+  {
+   "id": 363,
+   "status": "pending",
+   "method": "retail_equal",
+   "final": {
+    "slash": "retail",
+    "strike": "retail",
+    "pierce": "retail"
+   },
+   "basic": "strike",
+   "rule": {
+    "id": "physsplit-balance",
+    "revision": 1
+   },
+   "adaptation_reasons": [
+    "golden_enemy_not_reviewed"
+   ]
+  },
+  {
+   "id": 364,
+   "status": "pending",
+   "method": "retail_equal",
+   "final": {
+    "slash": "retail",
+    "strike": "retail",
+    "pierce": "retail"
+   },
+   "basic": "strike",
+   "rule": {
+    "id": "physsplit-balance",
+    "revision": 1
+   },
+   "adaptation_reasons": [
+    "golden_enemy_not_reviewed"
+   ]
+  },
+  {
+   "id": 365,
+   "status": "pending",
+   "method": "retail_equal",
+   "final": {
+    "slash": "retail",
+    "strike": "retail",
+    "pierce": "retail"
+   },
+   "basic": "strike",
+   "rule": {
+    "id": "physsplit-balance",
+    "revision": 1
+   },
+   "adaptation_reasons": [
+    "golden_enemy_not_reviewed"
+   ]
+  },
+  {
+   "id": 366,
+   "status": "pending",
+   "method": "retail_equal",
+   "final": {
+    "slash": "retail",
+    "strike": "retail",
+    "pierce": "retail"
+   },
+   "basic": "strike",
+   "rule": {
+    "id": "physsplit-balance",
+    "revision": 1
+   },
+   "adaptation_reasons": [
+    "golden_enemy_not_reviewed"
+   ]
+  },
+  {
+   "id": 367,
+   "status": "pending",
+   "method": "retail_equal",
+   "final": {
+    "slash": "retail",
+    "strike": "retail",
+    "pierce": "retail"
+   },
+   "basic": "strike",
+   "rule": {
+    "id": "physsplit-balance",
+    "revision": 1
+   },
+   "adaptation_reasons": [
+    "golden_enemy_not_reviewed"
+   ]
+  }
  ]
 }

@@ -955,6 +955,7 @@
           "probe_cache_end",
           "probe_edge_rule",
           "probe_output_rounding",
+          "probe_ptank_bias",
           "probe_zf_blend",
           "xBlitFramebuffer",
           "xClear",
@@ -978,6 +979,7 @@
           "probe_cache_end",
           "probe_edge_rule",
           "probe_output_rounding",
+          "probe_ptank_bias",
           "probe_zf_blend",
           "xBlitFramebuffer",
           "xClear",
@@ -1046,6 +1048,7 @@
           "probe_cache_end",
           "probe_edge_rule",
           "probe_output_rounding",
+          "probe_ptank_bias",
           "probe_zf_blend",
           "xBlitFramebuffer",
           "xClear",
@@ -1068,6 +1071,7 @@
           "p4gl_gl_prepare_draw",
           "probe_cache_begin",
           "probe_output_rounding",
+          "probe_ptank_bias",
           "probe_zf_blend",
           "progcache_root"
         ],
@@ -1107,6 +1111,7 @@
           "probe_cache_end",
           "probe_edge_rule",
           "probe_output_rounding",
+          "probe_ptank_bias",
           "probe_zf_blend",
           "xBlitFramebuffer",
           "xClear",
@@ -1127,6 +1132,7 @@
           "p4gl_gl_load",
           "probe_cache_begin",
           "probe_output_rounding",
+          "probe_ptank_bias",
           "probe_zf_blend"
         ],
         "strlen": [

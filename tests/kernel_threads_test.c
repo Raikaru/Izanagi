@@ -206,6 +206,22 @@ static void dt_flip_wait_with_wakers(int32_t w) {
     p4pc_dt_wait_until(p4pc_dt_sched_ns() + 2000000ull); /* the waker runs while the game thread waits */
 }
 
+/* The mode's yield (p4pc_dt_yield, the end of a tick update): a lower-priority thread that is ready runs while the game thread blocks for a nanosecond, and
+ * the game thread goes on after it (the resource worker that the request poll woke finishes before the next update's start services). */
+static void p_yield_thread(void *a) {
+    (void)a;
+    mark('Y');
+}
+
+static void test_dt_yield(void) {
+    int32_t y = spawn(p_yield_thread, 120);
+
+    CHECK(func_00421600(y, 0) == y);
+    reset_order();
+    p4pc_dt_yield();
+    CHECK(strcmp(order, "Y") == 0);
+}
+
 static void test_dt_drop_wakeups(void) {
     int32_t w = spawn(p_stale_waker, 20);
     int32_t k = spawn(p_dt_waker, 20);
@@ -941,6 +957,7 @@ int main(void) {
     test_stack_admission();
     test_context_incarnations();
     test_dt_drop_wakeups();
+    test_dt_yield();
     test_carry(); /* last: it leaves the carried anchor on the fake clock's timeline */
     if (failures) {
         fprintf(stderr, "kernel_threads: %d failure(s)\n", failures);

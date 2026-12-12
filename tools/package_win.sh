@@ -49,6 +49,9 @@ sh "$here/package_runtime_provenance.sh" windows x86_64-w64-mingw32 "$win/runtim
 # 2. The files: the exe and every DLL beside it.
 rm -rf "$stage"; mkdir -p "$stage/$name/licenses" "$stage/$name/source" "$stage/$name/examples/mods" "$stage/check"
 cp "$win/$exe" "$win"/*.dll "$stage/$name/"
+# The linker output has no resources: the project icon (drawn by tools/make_icons.py at package time) for Explorer, the taskbar and the title bar.
+python3 "$here/make_icons.py" --ico "$stage/check/p4pc.ico"
+python3 "$here/pe_icon.py" "$stage/$name/$exe" "$stage/check/p4pc.ico"
 mod_tool=$build/tools/luau/p4mod64w
 cp "$mod_tool/p4mod64w.exe" "$stage/$name/p4mod.exe"
 cp "$mod_tool/p4.d.luau" "$mod_tool/p4mod-capabilities.txt" "$stage/$name/"

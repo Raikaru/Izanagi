@@ -71,6 +71,10 @@ public class P4Launcher extends Activity {
         start.setText("Start");
         start.setOnClickListener(v -> launch(prefs.getString("iso", null), prefs.getString("elf", null), getIntent()));
         col.addView(start);
+        final Button cardsButton = new Button(this);
+        cardsButton.setText("Memory cards: choose, import, export");
+        cardsButton.setOnClickListener(v -> startActivity(new Intent(this, P4CardsActivity.class)));
+        col.addView(cardsButton);
         final Button importMod = new Button(this);
         importMod.setText("Import mod (.zip)");
         importMod.setOnClickListener(v -> startActivity(new Intent(this, P4ModsActivity.class).putExtra("import", "zip")));
@@ -100,6 +104,12 @@ public class P4Launcher extends Activity {
         refresh();
         refreshCrashBanner();
         startUpdateCheck();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (status != null) refresh(); // the memory card may have been changed on the Memory cards screen
     }
 
     @Override
@@ -312,8 +322,11 @@ public class P4Launcher extends Activity {
     private void refresh() {
         final boolean iso = readable(prefs.getString("iso", null));
         final boolean elf = readable(prefs.getString("elf", null));
+        final SaveCards cards = new SaveCards(getFilesDir());
+        final SaveCards.Card card = cards.active();
+        final int saves = cards.saveCount(card.id);
         status.setText("Disc image: " + (iso ? "ready" : "not chosen") + "\nExecutable: " + (elf ? "ready" : "from the disc image")
-                + "\nSaves: " + getFilesDir() + "/saves");
+                + "\nMemory card: " + card.name + " (" + (saves == 0 ? "no saves" : saves == 1 ? "1 save" : saves + " saves") + ")");
         start.setEnabled(iso);
     }
 

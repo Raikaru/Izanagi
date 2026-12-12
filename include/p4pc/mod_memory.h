@@ -28,6 +28,10 @@ const char *p4_mod_memory_check(uint32_t address, size_t size, int write,
 int p4_mod_memory_function_encode(uint32_t retail_address, uint32_t *word);
 int p4_mod_memory_function_decode(uint32_t word, uint32_t *retail_address);
 int p4_mod_memory_function_known(uint32_t word);
+/* Golden loader only: a Golden image is composed from native objects and has no ELF to read section evidence from, so a retail-range write could never be admitted. With this set, a write whose
+ * whole range lies inside the EE heap span is admitted without that evidence (the heap holds the game's objects, never code or readonly sections); every other write still needs it, and the stack/heap
+ * metadata/function-pointer protections are unchanged. Never set in PS2 mode, where the ELF evidence exists and the rule is the original one. */
+void p4_mod_memory_allow_heap_writes_without_image(int on);
 /* Releases cached dispatch indices only. Region lifetimes remain with owners. */
 void p4_mod_memory_clear(void);
 #endif

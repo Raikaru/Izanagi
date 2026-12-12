@@ -98,7 +98,8 @@ class NativePackages(unittest.TestCase):
             path.write_text(header + "[setting flag]\nkind=toggle\nlabel=FLAG\napply=restart\n", encoding="utf-8")
         store = self.root / "settings/mod-settings"
         store.mkdir(parents=True)
-        (store / "mod.high.ini").write_text("flag = on\n", encoding="ascii")
+        # weapon-effects: a line FES Weapons v0.1.7 wrote and the mod no longer declares; it is ignored without a refusal.
+        (store / "mod.high.ini").write_text("flag = on\nweapon-effects = on\n", encoding="ascii")
         out, _ = self.run_mode("settings-kinds")
         self.assertIn("refused=pack.low reason=[setting] sections are for mods, not engine packs", out)
         self.assertIn("setting kinds: PASS", out)
@@ -398,6 +399,9 @@ class NativePackages(unittest.TestCase):
             "good": head.format(n="good"),
             "badkey": head.format(n="badkey") + "colour=red\n",
             "badcap": head.format(n="badcap") + "requires=nonexistent.cap@1\n",
+            "twolines": head.format(n="twolines") + "requires=core@1\nrequires=capabilities@1, events.load@1\n",
+            "badsecond": head.format(n="badsecond") + "requires=core@1\nrequires=nonexistent.cap@1\n",
+            "toomany": head.format(n="toomany") + "requires=core@1\n" * 17,
             "newapi": head.format(n="newapi").replace("api=1.6", "api=9.0"),
             "lower": head.format(n="lower"),
             "exe": head.format(n="exe"),
@@ -421,6 +425,12 @@ class NativePackages(unittest.TestCase):
         # a refusal after the manifest parsed still names the mod, so the importer can say which one was refused
         self.assertEqual((found["badcap"][1], found["lower"][1], found["exe"][1]), ("mod.badcap", "mod.lower", "mod.exe"))
         self.assertIn("nonexistent.cap@1", found["badcap"][2])
+        # requires may repeat (up to 16 lines): a later line is checked like the first
+        self.assertEqual(found["twolines"][:2], (0, "mod.twolines"))
+        self.assertEqual((found["badsecond"][0], found["badsecond"][1]), (-1, "mod.badsecond"))
+        self.assertIn("nonexistent.cap@1", found["badsecond"][2])
+        self.assertEqual(found["toomany"][0], -1)
+        self.assertIn("More than 16 requires= lines", found["toomany"][2])
         self.assertIn("Unsupported required API version", found["newapi"][2])
         self.assertIn("mod.ini line ", found["newapi"][2])
         self.assertIn("files/data", found["lower"][2])

@@ -65,6 +65,7 @@ int32_t func_0040d0a0(int32_t primType, uint8_t *vertices, int32_t numVertices, 
 int32_t func_003f6a10(void *pOut, void *pInOut, int32_t nI);
 int32_t func_003f73d0(void *pOut, void *pInOut, int32_t nI);
 int32_t RpSkyRenderStateSet(int32_t state, uint32_t value);
+int32_t RpSkyRenderStateGet(int32_t state, void *out);
 int p4gl_atomic_draw(void *atomic);
 int p4gl_atomic_test_current_key(void);
 unsigned p4gl_atomic_test_program_builds(void);
@@ -596,6 +597,34 @@ static void im3d_frame(P4RwRaster *tex, const P4TmxImage *img, const char *png)
     if (p4gl_readback_rgba(FRAME, FRAME, rgba) == 0) {
         expect_rgb(rgba, 128, 128, 128, 0, 128, "additive ALPHA_1 0x48");
     }
+    /* RenderWare's sky device derives ALPHA_1 from the blend factors as they are set: source alpha with inverse source alpha is the ordinary
+     * blend even after ALPHA_1 was written directly (the scene's additive glow pass), so the shop's black cover rectangle (it sets the pair) hides the
+     * room instead of adding black to it (public issue 46). Half-alpha red over (0,0,128) is (128,0,64). A factor pair the game never sets (source
+     * alpha, one) leaves the register alone. */
+    p4gl_glClearColor(0.0f, 0.0f, 128.0f / 255.0f, 1.0f);
+    p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    p4gl_glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    RpSkyRenderStateSet(2, 0x48);
+    func_003f5070(10, 2);
+    func_003f5070(11, 2);
+    func_003f5070(10, 5);
+    func_003f5070(11, 6);
+    im3d_quad(q, 2.0f, 2.0f, 255, 0, 0, 128);
+    RwIm3DTransform(q, 4, NULL, 0);
+    RwIm3DRenderPrimitive(IM3D_PRIM_TRISTRIP);
+    RwIm3DEnd();
+    if (p4gl_readback_rgba(FRAME, FRAME, rgba) == 0) {
+        expect_rgb(rgba, 128, 128, 128, 0, 64, "source-alpha blend factors after a raw additive ALPHA_1");
+    }
+    func_003f5070(11, 2);
+    func_003f5070(10, 5);
+    RpSkyRenderStateSet(2, 0x48);
+    {
+        uint32_t alpha1 = 0;
+
+        RpSkyRenderStateGet(2, &alpha1);
+        expect_int((int32_t)alpha1, 0x48, "a factor pair other than source alpha / inverse source alpha keeps ALPHA_1");
+    }
     RpSkyRenderStateSet(2, 0x44);
     RpSkyRenderStateSet(3, 0x71801);
     p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -1046,8 +1075,10 @@ static void im2d_quad_za(float x0, float y0, float x1, float y1, float z, float 
 
 /* Which untextured Im2D draws that write Z keep the game's alpha test (public issue 20: the Compendium's description page lies a translucent panel over
  * the whole page, then draws its box, text and model behind its Z). The game's TEST_1 is 0x717FB (GEQUAL 0x7f, AFAIL FB_ONLY); a draw of GS alpha 114 fails
- * it, writes its colour and no Z, so a farther quad drawn after it shows. The dungeon map's clip quads (alpha 0, every colour channel written) reach the
- * GS with the alpha test off, so they do write Z and clip what is drawn after them. A frame mask on the colour (the alpha-only mask quads) keeps the test. */
+ * it, writes its colour and no Z, so a farther quad drawn after it shows. The dungeon map's clip quads (alpha 0, every colour channel written, drawn in the queues of the
+ * field banner and the minimap) reach the GS with the alpha test off, so they do write Z and clip what is drawn after them. A frame mask on the colour (the alpha-only mask
+ * quads) keeps the test, and so does the same alpha-0 quad in any other queue (public issue 47: the Velvet Room fusion result's rectangles that clear the destination alpha
+ * reach the GS with the alpha test on, fail it and write no Z; as Z-only quads they hid the depth-tested halo of the glow behind a rectangle at the top of the picture). */
 static void im2d_untextured_z_frame(void)
 {
     uint8_t *rgba = malloc((size_t)FRAME * FRAME * 4u);
@@ -1073,10 +1104,21 @@ static void im2d_untextured_z_frame(void)
     }
 
     p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    p4gl_layout_queue_begin(0x00794c60u); /* the minimap's queue */
     im2d_quad_za(16.0f, 16.0f, 240.0f, 240.0f, 65535.0f, 255.0f, 0.0f, 0.0f, 0.0f);
+    p4gl_layout_end();
     im2d_quad_za(64.0f, 64.0f, 192.0f, 192.0f, 65520.0f, 0.0f, 255.0f, 0.0f, 255.0f);
     if (p4gl_readback_rgba(FRAME, FRAME, rgba) == 0) {
-        expect_rgb(rgba, 128, 128, 0, 0, 0, "alpha 0 untextured clip quad writes Z (a farther quad is clipped)");
+        expect_rgb(rgba, 128, 128, 0, 0, 0, "alpha 0 untextured clip quad of the minimap's queue writes Z (a farther quad is clipped)");
+    }
+
+    p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    p4gl_layout_queue_begin(0x00795e90u); /* an interface queue (the fusion result's rectangles) */
+    im2d_quad_za(16.0f, 16.0f, 240.0f, 240.0f, 65535.0f, 255.0f, 0.0f, 0.0f, 0.0f);
+    p4gl_layout_end();
+    im2d_quad_za(64.0f, 64.0f, 192.0f, 192.0f, 65520.0f, 0.0f, 255.0f, 0.0f, 255.0f);
+    if (p4gl_readback_rgba(FRAME, FRAME, rgba) == 0) {
+        expect_rgb(rgba, 128, 128, 0, 255, 0, "alpha 0 untextured quad of an interface queue does not write Z (a farther quad shows)");
     }
 
     p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -1714,13 +1756,15 @@ static void border_model(const P4TmxImage *img, double tx, double ty, int modeU,
  * hardware's). With address mode border the outside is transparent black, which leaves the blue. This is the path that is hardware
  * GL_CLAMP_TO_BORDER on desktop GL, and the fragment shader's emulation (p4SampleBorder) on OpenGL ES without it
  * (P4PC_GLES_BORDER=shader forces it). Im2D adds 1/64 texel to the sample (p4gl_im2d.c), so the model does. */
+static unsigned sExactChecked; /* probes the GS-filter model was compared on, over all border cases */
 static void border_case(P4RwRaster *tex, const P4TmxImage *img, int addressU, int addressV, int filter, const char *what)
 {
     P4Sky2Vertex v[4];
     uint8_t *rgba = malloc((size_t)FRAME * FRAME * 4u);
     const float corners[4][2] = {{0.0f, 0.0f}, {(float)FRAME, 0.0f}, {0.0f, (float)FRAME}, {(float)FRAME, (float)FRAME}};
     const float uvs[4][2] = {{-1.0f, -1.0f}, {2.0f, -1.0f}, {-1.0f, 2.0f}, {2.0f, 2.0f}};
-    unsigned checked = 0, bad = 0;
+    unsigned checked = 0, bad = 0, exactChecked = 0, exactBad = 0;
+    const int exactTex = getenv("P4PC_GS_TEX_EXACT") != NULL && getenv("P4PC_GS_TEX_EXACT")[0] == '1';
 
     if (rgba == NULL) {
         fail("border frame buffer");
@@ -1768,6 +1812,38 @@ static void border_case(P4RwRaster *tex, const P4TmxImage *img, int addressU, in
                     }
                 }
                 border_model(img, tx, ty, addressU, addressV, linear, s);
+                if (exactTex && linear) {
+                    /* P4PC_GS_TEX_EXACT: the GS's bilinear filter, exactly. Position in 1/16 texel less 8, 4-bit weights, whole texels, a flooring shift. A probe whose position lies
+                     * within 0.01 of a 1/16 step is skipped (the float position of the shader may fall on either side), and so is one that reads a texel with alpha below 255 (the quad
+                     * is blended over the clear colour by the GL blend, which rounds). */
+                    const double qx = tx * 16.0, qy = ty * 16.0;
+                    const double fqx = qx - floor(qx), fqy = qy - floor(qy);
+
+                    if (fqx > 0.01 && fqx < 0.99 && fqy > 0.01 && fqy < 0.99) {
+                        const int ux = (int)floor(qx) - 8, uy = (int)floor(qy) - 8;
+                        const int wx = ux & 15, wy = uy & 15;
+                        const int ix = (ux - wx) / 16, iy = (uy - wy) / 16;
+                        double t00[4], t10[4], t01[4], t11[4];
+
+                        border_texel(img, ix, iy, addressU, addressV, t00);
+                        border_texel(img, ix + 1, iy, addressU, addressV, t10);
+                        border_texel(img, ix, iy + 1, addressU, addressV, t01);
+                        border_texel(img, ix + 1, iy + 1, addressU, addressV, t11);
+                        if (t00[3] == 255.0 && t10[3] == 255.0 && t01[3] == 255.0 && t11[3] == 255.0) {
+                            exactChecked++;
+                            for (int c = 0; c < 3; c++) {
+                                const int r = ((int)t00[c] * (16 - wx) * (16 - wy) + (int)t10[c] * wx * (16 - wy) + (int)t01[c] * (16 - wx) * wy +
+                                               (int)t11[c] * wx * wy) >> 8;
+
+                                if ((int)got[c] != r) {
+                                    if (exactBad++ < 4) {
+                                        fprintf(stderr, "render_smoke: Im2D exact filter %s: pixel (%u,%u) channel %d is %u, the GS's integer filter gives %d\n", what, px, py, c, got[c], r);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 for (int c = 0; c < 3; c++) {
                     const double bg = c == 2 ? 255.0 : 0.0;
 
@@ -1777,7 +1853,8 @@ static void border_case(P4RwRaster *tex, const P4TmxImage *img, int addressU, in
                     }
                 }
                 checked++;
-                if (worst > 4) {
+                /* the exact filter quantises the position to 1/16 texel and floors: against the float model a probe on a steep texel gradient is off by up to 255/32 + 1 (the exact comparison above is the test) */
+                if (worst > (exactTex && linear ? 10 : 4)) {
                     if (bad++ < 4) {
                         fprintf(stderr, "render_smoke: Im2D border %s: pixel (%u,%u) is %u %u %u, want %.0f %.0f %.0f\n", what, px, py, got[0],
                                 got[1], got[2], want[0], want[1], want[2]);
@@ -1789,6 +1866,11 @@ static void border_case(P4RwRaster *tex, const P4TmxImage *img, int addressU, in
             fprintf(stderr, "render_smoke: Im2D border %s: %u of %u probes differ\n", what, bad, checked);
             fail(what);
         }
+        if (exactBad != 0) {
+            fprintf(stderr, "render_smoke: Im2D exact filter %s: %u of %u values differ from the GS's integer filter\n", what, exactBad, exactChecked * 3);
+            fail("Im2D bilinear filter is the GS's (P4PC_GS_TEX_EXACT)");
+        }
+        sExactChecked += exactChecked;
     }
     func_003f5070(P4GL_RS_TEXTUREADDRESSU, 0);
     func_003f5070(P4GL_RS_TEXTUREADDRESSV, 0);
@@ -1820,6 +1902,9 @@ static void border_frame(P4RwRaster *tex, const P4TmxImage *img)
             continue;
         }
         border_case(tex, img, cases[i].u, cases[i].v, cases[i].filter, cases[i].what);
+    }
+    if (getenv("P4PC_GS_TEX_EXACT") != NULL && getenv("P4PC_GS_TEX_EXACT")[0] == '1' && sExactChecked == 0) {
+        fail("Im2D exact filter: no probe read four opaque texels");
     }
 }
 
@@ -3470,9 +3555,6 @@ static void widescreen_effects_frame(void)
      * units below the top, the members 96.5 units apart; the circles of all four slots, the head and bar of the fourth member, stay on the screen
      * (0..448) and above its help bar. */
     {
-        if (p4gl_layout_party_slot(45.0f, 122.0f) != 0 || p4gl_layout_party_slot(30.0f, 90.0f) != 0 || p4gl_layout_party_slot(130.0f, 207.0f) != 1 ||
-            p4gl_layout_party_slot(215.0f, 292.0f) != 2 || p4gl_layout_party_slot(300.0f, 377.0f) != 3)
-            fail("a party portrait draw belongs to the slot its centre lies in");
         if (fabsf(p4gl_layout_party_y(0, 28.0f) - 6.0f) > 0.01f || fabsf(p4gl_layout_party_y(1, 113.0f) - p4gl_layout_party_y(0, 28.0f) - 96.5f) > 0.01f)
             fail("the first party spin circle starts 6 canvas units below the top, the members 96.5 units apart");
         for (int slot = 0; slot < 4; slot++) {
@@ -3483,18 +3565,42 @@ static void widescreen_effects_frame(void)
         if (p4gl_layout_party_y(3, 122.0f + 255.0f) > 422.0f) fail("the fourth party portrait stays above the help bar");
         if (p4gl_layout_element(0x002142b0u, P4GL_LAYOUT_PARTY, 128, 128, tile, 4) != P4GL_LAYOUT_PARTY)
             fail("an element rule never overrides the party portraits' layout");
-        /* Rush (auto-battle) draws the portraits 1.256 times larger and 105 units apart, the right end of the gauge piece at x 616 (the menu's: 575). Measured from the draws
-         * of both: the gauge piece of the first member is (520.9, 82.1)-(574.9, 123.1) in the menu and (548, 67)-(616, 119) in Rush (the others 85 and 105 units lower).
-         * Both end up where the menu's lie. */
-        for (int slot = 0; slot < 4; slot++) {
-            float menu[4], rush[4];
-            const float my = 82.1f + 85.0f * (float)slot, ry = 67.0f + 105.0f * (float)slot;
+        /* Rush (auto-battle) draws the portraits 1.25 times larger and 105 units apart, and the game blends the menu's geometry and Rush's when a member is chosen or let go: the origin of the
+         * portrait's sprite rectangle and its factor move together (the menu's: origin (457.4, 3.4 + 85 row), factor 0.8; Rush's: origin (485, 105 row - 15), factor 1). A sprite is put at
+         * origin + 136 * (1 - factor) / 2 + factor * offset, so every piece of a portrait, a short gauge bar and a digit among them, ends up where the menu's geometry draws it, at every
+         * stage of the blend and while the portrait slides in from the right (public issue 12: Kanji's HP bar, the party's SP bars and the COMMAND lettering). */
+        {
+            static const float offsets[][2] = {{70.0f, 88.0f}, {121.0f, 64.0f}, {13.0f, 12.0f}, {96.0f, 57.0f}, {20.0f, 20.0f}};
 
-            if (p4gl_layout_party_point(my, my + 41.0f, 574.9f, 520.9f, my, menu) || p4gl_layout_party_point(my, my + 41.0f, 574.9f, 574.9f, my + 41.0f, menu + 2) ||
-                !p4gl_layout_party_point(ry, ry + 52.0f, 616.0f, 548.0f, ry, rush) || !p4gl_layout_party_point(ry, ry + 52.0f, 616.0f, 616.0f, ry + 52.0f, rush + 2))
-                fail("a draw reaching past x 595 is the Rush's, one that does not is the menu's");
-            for (int k = 0; k < 4; k++)
-                if (fabsf(menu[k] - rush[k]) > 1.5f) fail("Rush's enlarged portraits take the menu's size and place");
+            for (int row = 0; row < 4; row++) {
+                const float menuY = 3.4f + 85.0f * (float)row, rushY = 105.0f * (float)row - 15.0f;
+
+                for (int stage = 0; stage < 6; stage++) {
+                    const float c = (float)stage * 0.2f, factor = 1.0f - 0.2f * c, slide = stage == 5 ? 90.0f : 0.0f;
+                    const P4PartyUi menu = {457.4f + slide, menuY, 136.0f, 136.0f, 0.8f};
+                    const P4PartyUi blend = {485.0f + c * (457.4f - 485.0f) + slide / 0.8f * factor, rushY + c * (menuY - rushY), 136.0f, 136.0f, factor};
+
+                    for (unsigned k = 0; k < sizeof offsets / sizeof offsets[0]; k++) {
+                        float want[2], got[2];
+                        const float mx = menu.originX + 68.0f * 0.2f + 0.8f * offsets[k][0], my = menu.originY + 68.0f * 0.2f + 0.8f * offsets[k][1];
+                        const float bx = blend.originX + 68.0f * (1.0f - factor) + factor * offsets[k][0], by = blend.originY + 68.0f * (1.0f - factor) + factor * offsets[k][1];
+
+                        if (p4gl_layout_party_point(&menu, mx, my, want) != row || p4gl_layout_party_point(&blend, bx, by, got) != row)
+                            fail("a party portrait draw belongs to the member whose row its sprite rectangle is in, at every blend of the menu and Rush geometry");
+                        if (fabsf(want[0] - got[0]) > 0.02f || fabsf(want[1] - got[1]) > 0.02f)
+                            fail("Rush's enlarged portraits and the blends between it and the menu's put every piece where the menu's geometry does");
+                    }
+                }
+            }
+            /* a cut-in (Shuffle Time) has the panel slid out past the right edge of the 4:3 screen: its pieces stay past the right edge of the wide picture (a portrait's circle
+             * showed in the Shuffle Time frame at 16:9 when every piece was put at the menu's place) */
+            {
+                const P4PartyUi out = {457.4f + 300.0f, 3.4f, 136.0f, 136.0f, 0.8f};
+                float at[2];
+
+                (void)p4gl_layout_party_point(&out, out.originX + 68.0f * 0.2f + 0.8f * 70.0f, 3.4f + 68.0f * 0.2f + 0.8f * 88.0f, at);
+                if (at[0] < 640.0f) fail("a portrait slid out past the right edge stays out of the picture");
+            }
         }
     }
     /* Widescreen near-plane patches (p4gl_atomic.c kWidePatches, public issue 29): the Dojima living room's shade (field 7 room 2, 172 vertices, 113 triangles, at the
@@ -3535,6 +3641,36 @@ static void widescreen_effects_frame(void)
                 fail("the Velvet Room forecast bust hangs from its screen edge, the room's gears and frame stay centred");
         }
     }
+    /* Public issue 44. The shops' rotating chain is a stack of tall sprites (254 wide, 509 tall, rotated) drawn from the same sprite callback in the scene queues (retail layers
+     * 0..0x49, behind the interface): each frame their boxes crossed the middle of the screen and flipped between the right and the left edge, taking the conversation window's
+     * left end with them. A scene queue's sprite stays centred; the same sprite in an interface queue is still a bust. */
+    {
+        const float chain[4] = {311.0f, -17.0f, 565.0f, 492.0f}, standing[4] = {413.0f, 99.0f, 667.0f, 609.0f};
+        const float aspect = p4gl_aspect_width();
+
+        p4gl_aspect_set(4.0f / 3.0f);
+        p4gl_layout_queue_begin(0x007949f0u);
+        if (p4gl_layout_element(0x0025ec10u, P4GL_LAYOUT_CENTER, 256, 512, chain, 4) != P4GL_LAYOUT_CENTER)
+            fail("a sprite of a scene queue (the shops' chain) is not taken for a bust");
+        p4gl_layout_end();
+        p4gl_layout_queue_begin(0x00796400u);
+        if (p4gl_layout_element(0x0025ec10u, P4GL_LAYOUT_CENTER, 256, 512, standing, 4) != P4GL_LAYOUT_RIGHT)
+            fail("the same sprite in an interface queue is still a bust");
+        p4gl_layout_end();
+        p4gl_aspect_set(aspect);
+    }
+    /* The title menu's photograph (a six-vertex polygon of the 512x512 raster over the whole screen) hangs from the right edge; the logo, the menu's text and the silhouettes
+     * of the "Press any button" screen stay centred. */
+    {
+        const float photo[4] = {-1.0f, -1.0f, 641.0f, 449.0f}, logo[4] = {195.0f, 72.0f, 441.0f, 296.0f};
+
+        if (p4gl_layout_element(0x001265a0u, P4GL_LAYOUT_CENTER, 512, 512, photo, 6) != P4GL_LAYOUT_RIGHT)
+            fail("the title menu's photograph hangs from the right edge");
+        if (p4gl_layout_element(0x001265a0u, P4GL_LAYOUT_CENTER, 512, 512, photo, 4) != P4GL_LAYOUT_CENTER ||
+            p4gl_layout_element(0x001265a0u, P4GL_LAYOUT_CENTER, 256, 256, logo, 4) != P4GL_LAYOUT_CENTER ||
+            p4gl_layout_element(0x001265a0u, P4GL_LAYOUT_RIGHT, 512, 512, photo, 6) != P4GL_LAYOUT_RIGHT)
+            fail("the title's logo, text and silhouettes stay centred");
+    }
     /* The memory-card screen: its screen-wide alpha-clear draws fill the target (or the margins keep the stencil of the rows before), the circles stay open. */
     {
         const float screen[4] = {0.0f, 0.0f, 640.0f, 448.0f}, band[4] = {0.0f, 405.0f, 640.0f, 453.0f}, circle[4] = {-49.0f, -74.0f, 111.0f, 86.0f};
@@ -3546,7 +3682,37 @@ static void widescreen_effects_frame(void)
             p4gl_layout_element(0x002a6650u, P4GL_LAYOUT_CENTER, 0, 0, circle, 41) != P4GL_LAYOUT_OPEN)
             fail("the memory-card screen's circles and list stay open");
     }
-    /* The conversation window: its right end runs to the edge of the screen (retail x 640 -> the wide screen's edge), its left end only follows a bust on the left. */
+    /* The Persona level-up screen (callback 00119e10, public issue 44): the red wedge (a triangle past the right edge) fills the wide target, but the Persona's glow silhouette (a
+     * 512x512 raster and a solid pass over the box of the Persona's art) stays where the art is, and the lettering's 256 and 128-pixel tiles that run past the 4:3 screen are open. */
+    {
+        const float wedge[4] = {135.0f, -11.0f, 651.0f, 473.0f}, silhouette[4] = {131.0f, -40.0f, 643.0f, 472.0f}, half[4] = {387.0f, -40.0f, 643.0f, 472.0f};
+        const float tile[4] = {680.0f, 166.0f, 850.0f, 328.0f}, small[4] = {539.0f, 33.0f, 631.0f, 123.0f}, tail[4] = {607.0f, 97.0f, 641.0f, 131.0f};
+
+        if (p4gl_layout_element(0x00119e10u, P4GL_LAYOUT_CENTER, 0, 0, wedge, 3) != P4GL_LAYOUT_FILL)
+            fail("the level-up screen's red wedge fills the wide target");
+        if (p4gl_layout_element(0x00119e10u, P4GL_LAYOUT_CENTER, 512, 512, silhouette, 4) != P4GL_LAYOUT_CENTER ||
+            p4gl_layout_element(0x00119e10u, P4GL_LAYOUT_CENTER, 0, 0, silhouette, 4) != P4GL_LAYOUT_CENTER ||
+            p4gl_layout_element(0x00119e10u, P4GL_LAYOUT_CENTER, 512, 512, half, 4) != P4GL_LAYOUT_CENTER)
+            fail("the level-up screen's Persona glow silhouette is not stretched with the wedge");
+        if (p4gl_layout_element(0x00119e10u, P4GL_LAYOUT_CENTER, 256, 256, tile, 4) != P4GL_LAYOUT_OPEN ||
+            p4gl_layout_element(0x00119e10u, P4GL_LAYOUT_CENTER, 128, 128, small, 4) != P4GL_LAYOUT_CENTER ||
+            p4gl_layout_element(0x00119e10u, P4GL_LAYOUT_CENTER, 128, 128, tail, 4) != P4GL_LAYOUT_OPEN)
+            fail("the level-up lettering's tiles that pass the 4:3 screen are open, the others stay centred");
+    }
+    /* The conversation's text (the glyph callback 0027b5a0) and its prompt follow a window drawn in the same flip: before any window the glyphs stay centred. */
+    {
+        const float glyph[4] = {49.0f, 338.0f, 79.0f, 370.0f};
+        const float aspect = p4gl_aspect_width();
+
+        p4gl_aspect_set(4.0f / 3.0f);
+        p4gl_layout_queue_begin(0x007964c0u);
+        if (p4gl_layout_element(0x0027b5a0u, P4GL_LAYOUT_CENTER, 32, 32, glyph, 4) != P4GL_LAYOUT_CENTER)
+            fail("text without a conversation window stays centred");
+        p4gl_layout_end();
+        p4gl_aspect_set(aspect);
+    }
+    /* The conversation window: its right end runs to the edge of the screen (retail x 640 -> the wide screen's edge), its left end stands 20 canvas units from the screen's left edge
+     * (Persona 4 Golden's 2.4 % of the 16:9 picture) whichever side the bust is on. */
     {
         const float window[4] = {37.0f, 338.0f, 737.0f, 426.0f}, bust[4] = {305.0f, 91.0f, 816.0f, 346.0f}, left[4] = {-176.0f, 91.0f, 335.0f, 346.0f};
         static const float ratios[] = {4.0f / 3.0f, 1.75f, 8.0f / 3.0f}; /* 16:9, 21:9, 32:9 */
@@ -3556,22 +3722,77 @@ static void widescreen_effects_frame(void)
             p4gl_layout_element(0x0045e310u, P4GL_LAYOUT_RIGHT, 0, 0, window, 10) != P4GL_LAYOUT_RIGHT)
             fail("the conversation window is BOX, only in the default scope");
         for (unsigned aspect = 0; aspect < 3; aspect++) {
-            float box[2], rest[2];
+            float box[2];
 
             p4gl_aspect_set(ratios[aspect]);
             snprintf(message, sizeof message, "conversation window at %.3f", (double)ratios[aspect]);
-            (void)p4gl_layout_element(0x00796460u, P4GL_LAYOUT_CENTER, 512, 256, bust, 4); /* a right bust: no left stretch */
-            p4gl_layout_span(P4GL_LAYOUT_BOX, 37.0f, 640.0f, box);
-            p4gl_layout_span(P4GL_LAYOUT_CENTER, 37.0f, 640.0f, rest);
-            if (fabsf(box[1] - 1.0f) > 1.0e-4f) fail(message), fail("the window's right end reaches the screen's right edge");
-            if (fabsf(box[0] - rest[0]) > 1.0e-4f) fail(message), fail("the window's left end stays at its 4:3 place without a bust on the left");
-            (void)p4gl_layout_element(0x00796460u, P4GL_LAYOUT_CENTER, 512, 256, left, 4); /* a left bust */
-            p4gl_layout_span(P4GL_LAYOUT_BOX, 37.0f, 640.0f, box);
-            p4gl_layout_span(P4GL_LAYOUT_CENTER, 37.0f, 640.0f, rest);
-            if (fabsf(box[1] - 1.0f) > 1.0e-4f || box[0] > 37.0f / (640.0f * ratios[aspect]) + 1.0e-4f || box[0] < 0.0f)
-                fail(message), fail("with a bust on the left the window's left end stands 37 canvas units from the screen's left edge");
+            for (int side = 0; side < 2; side++) {
+                (void)p4gl_layout_element(0x00796460u, P4GL_LAYOUT_CENTER, 512, 256, side ? left : bust, 4); /* a bust on the right, then on the left */
+                p4gl_layout_span(P4GL_LAYOUT_BOX, 37.0f, 640.0f, box);
+                if (fabsf(box[1] - 1.0f) > 1.0e-4f) fail(message), fail("the window's right end reaches the screen's right edge");
+                if (fabsf(box[0] - 20.0f / (640.0f * ratios[aspect])) > 1.0e-4f)
+                    fail(message), fail("the window's left end stands 20 canvas units from the screen's left edge");
+            }
+        }
+        {
+            const float glyph[4] = {49.0f, 338.0f, 79.0f, 370.0f}, prompt[4] = {590.0f, 386.0f, 620.0f, 418.0f}, wide[4] = {20.0f, 338.0f, 700.0f, 370.0f};
+
+            p4gl_aspect_set(4.0f / 3.0f);
+            p4gl_layout_queue_begin(0x007964c0u);
+            if (p4gl_layout_element(0x0027b5a0u, P4GL_LAYOUT_CENTER, 32, 32, glyph, 4) != P4GL_LAYOUT_LEFT)
+                fail("the conversation's text hangs from the left edge while a window is up");
+            if (p4gl_layout_element(0x0027b5a0u, P4GL_LAYOUT_CENTER, 32, 32, prompt, 4) != P4GL_LAYOUT_LEFT)
+                fail("every glyph of the conversation's layer hangs from the left edge, so a long line is never torn");
+            if (p4gl_layout_element(0x0027b5a0u, P4GL_LAYOUT_CENTER, 32, 32, wide, 4) != P4GL_LAYOUT_CENTER)
+                fail("a glyph draw past the 4:3 canvas's right end is not conversation text");
+            p4gl_layout_end();
+        }
+        /* The button prompt (a 28-pixel ring from the sprite callback 0025ec10 at canvas x 592 to 620) moves rigidly with the window's right part: Persona 4 Golden puts it at 93 % of
+         * the 16:9 picture. Only while a window is up, only that sprite; at 4:3 nothing moves. */
+        {
+            const float ring[4] = {592.0f, 394.0f, 620.0f, 422.0f}, bar[4] = {41.0f, 183.0f, 407.0f, 216.0f}, bigger[4] = {592.0f, 394.0f, 700.0f, 500.0f};
+            float span[2];
+
+            p4gl_aspect_set(4.0f / 3.0f);
+            p4gl_layout_queue_begin(0x00796490u);
+            if (p4gl_layout_element(0x0025ec10u, P4GL_LAYOUT_CENTER, 64, 64, ring, 4) != P4GL_LAYOUT_PROMPT)
+                fail("the conversation window's button prompt moves with the window");
+            if (p4gl_layout_element(0x0025ec10u, P4GL_LAYOUT_CENTER, 64, 64, bar, 4) != P4GL_LAYOUT_CENTER ||
+                p4gl_layout_element(0x0025ec10u, P4GL_LAYOUT_CENTER, 64, 64, bigger, 4) != P4GL_LAYOUT_CENTER ||
+                p4gl_layout_element(0x0025ec10u, P4GL_LAYOUT_CENTER, 128, 128, ring, 4) != P4GL_LAYOUT_CENTER)
+                fail("only the 28-pixel ring sprite at the window's right end is the prompt");
+            p4gl_layout_span(P4GL_LAYOUT_PROMPT, 592.0f, 620.0f, span);
+            if (fabsf((span[0] + span[1]) * 0.5f - 0.93f) > 0.002f) fail("the prompt's centre is at 93 % of the 16:9 picture (Golden's)");
+            if (fabsf((span[1] - span[0]) - 28.0f / (640.0f * 4.0f / 3.0f)) > 1.0e-4f) fail("the prompt keeps its size");
+            p4gl_layout_end();
+            p4gl_aspect_set(1.0f);
+            p4gl_layout_span(P4GL_LAYOUT_PROMPT, 592.0f, 620.0f, span);
+            if (fabsf(span[0] - 592.0f / 640.0f) > 1.0e-4f || fabsf(span[1] - 620.0f / 640.0f) > 1.0e-4f) fail("at 4:3 the prompt stays where the game draws it");
         }
         p4gl_aspect_set(1.0f);
+    }
+    /* The choice list (Go outside, Yes / No) hangs from the left edge like Persona 4 Golden's: its dark panel (a draw that starts at the screen's left edge and ends well short
+     * of the conversation window's right end) and the bars and text of its layer's sprite callback; the same sprites in another layer, or in a flip without the panel, stay centred. */
+    {
+        const float panel[4] = {-5.0f, 176.0f, 443.0f, 385.0f}, bar[4] = {41.0f, 183.0f, 407.0f, 216.0f}, window[4] = {37.0f, 338.0f, 737.0f, 426.0f};
+        const float aspect = p4gl_aspect_width();
+
+        p4gl_aspect_set(4.0f / 3.0f);
+        p4gl_layout_queue_begin(0x00796490u);
+        if (p4gl_layout_element(0x0025ec10u, P4GL_LAYOUT_CENTER, 64, 64, bar, 4) != P4GL_LAYOUT_CENTER)
+            fail("a sprite of a layer without the choice panel stays centred");
+        if (p4gl_layout_element(0x0045e310u, P4GL_LAYOUT_CENTER, 0, 0, window, 10) != P4GL_LAYOUT_BOX)
+            fail("the conversation window is BOX");
+        if (p4gl_layout_element(0x0045e310u, P4GL_LAYOUT_CENTER, 0, 0, panel, 18) != P4GL_LAYOUT_LEFT)
+            fail("the choice list's panel hangs from the left edge");
+        if (p4gl_layout_element(0x0025ec10u, P4GL_LAYOUT_CENTER, 64, 64, bar, 4) != P4GL_LAYOUT_LEFT)
+            fail("the choice list's bars and text follow its panel");
+        p4gl_layout_end();
+        p4gl_layout_queue_begin(0x00796430u);
+        if (p4gl_layout_element(0x0025ec10u, P4GL_LAYOUT_CENTER, 64, 64, bar, 4) != P4GL_LAYOUT_CENTER)
+            fail("a sprite of another layer stays centred while the choice list is up");
+        p4gl_layout_end();
+        p4gl_aspect_set(aspect);
     }
     /* Cut-ins and stat screens whose shapes the 4:3 game cuts at the screen edge. */
     {
@@ -3587,14 +3808,15 @@ static void widescreen_effects_frame(void)
             p4gl_layout_element(0x00212270u, P4GL_LAYOUT_RIGHT, 0, 0, bars, 4) != P4GL_LAYOUT_RIGHT)
             fail("the Shuffle Time bars are unclipped, only over the default scope");
     }
-    /* The Persona stat / level-up screen: the red wedge and the LEVEL UP lettering overhang the right edge and fill the target; the art stays. */
+    /* The Persona stat / level-up screen: the red wedge overhangs the right edge and fills the target; the art stays, and so does its glow silhouette: the 512x512 quad over the art's own box
+     * (131 to 643), which the first version of this rule took for lettering and stretched with the wedge (public issue 44; the LEVEL UP!! lettering is the 256 and 128-pixel tiles below). */
     {
-        const float lettering[4] = {131.0f, -40.0f, 643.0f, 472.0f}, wedge[4] = {135.0f, -11.0f, 651.0f, 473.0f}, art[4] = {114.0f, -27.0f, 626.0f, 485.0f};
+        const float silhouette[4] = {131.0f, -40.0f, 643.0f, 472.0f}, wedge[4] = {135.0f, -11.0f, 651.0f, 473.0f}, art[4] = {114.0f, -27.0f, 626.0f, 485.0f};
 
-        if (p4gl_layout_element(0x00119e10u, P4GL_LAYOUT_CENTER, 512, 512, lettering, 4) != P4GL_LAYOUT_FILL ||
+        if (p4gl_layout_element(0x00119e10u, P4GL_LAYOUT_CENTER, 512, 512, silhouette, 4) != P4GL_LAYOUT_CENTER ||
             p4gl_layout_element(0x0021fea0u, P4GL_LAYOUT_CENTER, 0, 0, wedge, 3) != P4GL_LAYOUT_FILL ||
             p4gl_layout_element(0x00119e10u, P4GL_LAYOUT_CENTER, 512, 512, art, 4) != P4GL_LAYOUT_CENTER)
-            fail("the level-up screen's wedge and lettering fill the target, its Persona art stays centred");
+            fail("the level-up screen's wedge fills the target, its Persona art and glow silhouette stay centred");
     }
     /* Event cameras (MT_Scene_UpdateCameraResource 0x0026c310): PCSX2's widescreen "zoom fix" at 16:9, the same width at other aspects. */
     {
@@ -4142,6 +4364,25 @@ static void hud_filter_scene(P4RwRaster *texture, unsigned filter)
     func_003f5070(P4GL_RS_TEXTURERASTER, 0);
 }
 
+/* The 8x8 texture over 480 canvas units: a 60-unit texel, the scale of a fusion's glow (a 32x32 gradient over 1700 units), far past any art. */
+static void hud_filter_scene_magnified(P4RwRaster *texture)
+{
+    func_003f5070(P4GL_RS_TEXTURERASTER, 0);
+    func_003f5070(P4GL_RS_ZTESTENABLE, 0);
+    func_003f5070(P4GL_RS_ZWRITEENABLE, 0);
+    func_003f5070(P4GL_RS_VERTEXALPHAENABLE, 0);
+    RpSkyRenderStateSet(2, 0x44);
+    RpSkyRenderStateSet(3, 0);
+    p4gl_frame_mask_set(0);
+    p4gl_glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    p4gl_glClearColor(0, 0, 1, 1);
+    p4gl_glClear(GL_COLOR_BUFFER_BIT);
+    func_003f5070(P4GL_RS_TEXTURERASTER, P4_H2G(texture));
+    func_003f5070(P4GL_RS_TEXTUREFILTER, SMOKE_FILTER_LINEAR);
+    im2d_rect(60, 40, 540, 400, 1, 1, 1, 1);
+    func_003f5070(P4GL_RS_TEXTURERASTER, 0);
+}
+
 static void hud_filter_mode(const char *mode)
 {
     p4_os_setenv("P4PC_HUD_FILTER", mode, 1);
@@ -4210,10 +4451,40 @@ static void hud_filter_frame(void)
                 const uint8_t r = big[m][0][((size_t)y * W + x) * 4];
                 mid[m] += r > 8 && r < 247;
             }
-        if (mid[2] > 7 * 4) { fprintf(stderr, "hud filter sharp mid pixels %d\n", mid[2]); fail("sharp bilinear keeps the texel interiors"); }
+        /* P4PC_GS_TEX_EXACT filters in the shader as the GS does: the sharp HUD filter steps aside (a bilinear draw is the same as smooth), so the interiors are not kept */
+        if (mid[2] > 7 * 4 && !(getenv("P4PC_GS_TEX_EXACT") != NULL && getenv("P4PC_GS_TEX_EXACT")[0] == '1')) { fprintf(stderr, "hud filter sharp mid pixels %d\n", mid[2]); fail("sharp bilinear keeps the texel interiors"); }
         if (mid[1] < 7 * 8) { fprintf(stderr, "hud filter smooth mid pixels %d\n", mid[1]); fail("smooth samples the linear filter at the physical size"); }
         /* a nearest-filtered texture is not blended by sharp */
         if (memcmp(big[1][1], big[2][1], (size_t)W * H * 4)) fail("sharp does not change a nearest-filtered texture");
+    }
+    /* public issue 38 (the Velvet Room's fusion): a texture enlarged to 60 canvas units per texel is a smooth gradient, not art. Sharp bilinear kept each texel one colour and blended over a
+     * pixel, a grid of blocks: from 20 canvas units per texel the blend widens, and at 40 it is the plain bilinear of smooth. The same draw in sharp equals smooth's frame, and the 10-unit
+     * texels above keep their interiors */
+    {
+        uint8_t *mag[2] = {malloc((size_t)W * H * 4), malloc((size_t)W * H * 4)};
+
+        if (!mag[0] || !mag[1]) fail("hud filter magnified fixture allocation");
+        else {
+            for (int m = 1; m < 3; m++) {
+                hud_filter_mode(modes[m]);
+                if (p4gl_readback_configure(1, W, H)) { fail("hud filter magnified target"); break; }
+                hud_filter_scene_magnified(texture);
+                if (p4gl_readback_rgba(W, H, mag[m - 1])) { fail("hud filter magnified readback"); break; }
+            }
+            {
+                unsigned worst = 0, mid[2] = {0, 0};
+                const unsigned y = 220 * H / 448;
+                for (size_t i = 0; i < (size_t)W * H * 4; i++) {
+                    const unsigned d = mag[0][i] > mag[1][i] ? mag[0][i] - mag[1][i] : mag[1][i] - mag[0][i];
+                    if (d > worst) worst = d;
+                }
+                for (unsigned x = 60 * W / 640; x < 540 * W / 640; x++)
+                    for (int m = 0; m < 2; m++) { const uint8_t r = mag[m][((size_t)y * W + x) * 4]; mid[m] += r > 8 && r < 247; }
+                if (worst > 2) { fprintf(stderr, "hud filter magnified: sharp differs from smooth by up to %u levels\n", worst); fail("sharp draws a texture magnified past 40 canvas units per texel as plain bilinear"); }
+                if (mid[0] < 400) { fprintf(stderr, "hud filter magnified: only %u blended pixels in the row\n", mid[0]); fail("a magnified texture is a gradient in smooth (fixture)"); }
+            }
+        }
+        free(mag[0]); free(mag[1]);
     }
     /* public issue 38: the filter acts on the interface only. A draw inside an ordering-table queue of the scene (below the field banner, 0x00794000..0x00794c2f: the glows and
      * fog strips) keeps the exact cells in every mode (the frames are equal to the pixel mode's), a draw of an interface queue (the conversation bust's 0x00796460) does not */

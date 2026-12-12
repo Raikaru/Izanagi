@@ -789,3 +789,48 @@ void p4_settings_pad(SDL_Gamepad *pad)
         triggered = 0;
     }
 }
+/* Exit game (desktop player runs): closes the window the way Alt+F4 does (the SDL quit event, which the input backend turns into the mods' exit event and a clean exit),
+ * from the Config page that the title screen and the camp both open. Activating the row arms it ("Press again"), a second activation within five seconds quits; Left and
+ * Right do nothing, so the row cannot be hit by a stray direction press. */
+static Uint64 exitArmedUntil;
+static int exitArmed(void)
+{
+    return exitArmedUntil != 0 && SDL_GetTicks() < exitArmedUntil;
+}
+static void exitFormat(char *value, size_t capacity, void *unused)
+{
+    (void)unused;
+    snprintf(value, capacity, "%s", exitArmed() ? "Press again" : "");
+}
+static void exitAdjust(int direction, void *unused)
+{
+    SDL_Event quit;
+    (void)unused;
+    if (direction) return;
+    if (!exitArmed()) {
+        exitArmedUntil = SDL_GetTicks() + 5000;
+        p4_settings_message("Confirm again to exit to the desktop");
+        p4_settings_native_value_changed(actionIndex);
+        return;
+    }
+    exitArmedUntil = 0;
+    SDL_zero(quit);
+    quit.type = SDL_EVENT_QUIT;
+    if (!SDL_PushEvent(&quit)) p4_settings_message("Could not close the game");
+}
+void p4_settings_exit_row_register(void)
+{
+    static int registered;
+    static const P4SettingsEntry entry = {
+        .label = "Exit game", .format = exitFormat, .adjust = exitAdjust,
+        .flags = P4_SETTINGS_DESKTOP | P4_SETTINGS_ACTION,
+        .description = "Confirm twice: close the game and return to the desktop. Unsaved progress is lost."
+    };
+    if (registered) return;
+    registered = 1;
+    p4_settings_register(&entry);
+}
+void p4_settings_exit_row_init(void)
+{
+    if (p4cfg_player_run()) p4_settings_exit_row_register();
+}

@@ -3,7 +3,8 @@
  *   Windows        WinHTTP, loaded from the system folder when the first request is made
  *   Linux, macOS   the system `curl`, started without a shell, a clean environment and the request body on its STANDARD INPUT (a password or token never shows
  *                  in a process listing)
- *   Android, iOS   not yet (the launcher will carry the request, stage 2): every request fails and the client retries/stays idle */
+ *   Android        JNI to org.p4pc.game.P4Activity.raRequest (HttpURLConnection, android/app/src/main/java/org/p4pc/game/RaHttp.java)
+ *   iOS            not yet: every request fails and the client retries/stays idle */
 #ifndef P4PC_PLATFORM_RA_P4RA_NET_H
 #define P4PC_PLATFORM_RA_P4RA_NET_H
 

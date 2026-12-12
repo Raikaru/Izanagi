@@ -17,12 +17,8 @@
 extern "C" {
 #endif
 
-/* The RA address map of the PS2 (rcheevos rc_consoles: _rc_memory_regions_playstation2). Only System RAM is a view of the port's state: the
- * kernel area (BIOS) is not emulated and the scratchpad is not kept faithfully, so a read there is refused (counted, first address logged). */
-#define P4RA_RAM_FIRST 0x00100000u
-#define P4RA_RAM_LAST 0x01FFFFFFu
-#define P4RA_SCRATCHPAD_FIRST 0x02000000u
-#define P4RA_SCRATCHPAD_LAST 0x02003FFFu
+/* The PS2 address map and the one memory view (P4RA_RAM_FIRST ... , p4ra_mem_read) are shared with Recomp Achievements: p4ra_mem.h. */
+#include "p4ra_mem.h"
 
 typedef struct P4RaCore P4RaCore;
 

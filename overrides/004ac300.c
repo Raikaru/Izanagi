@@ -47,7 +47,16 @@ void EffModelUpdate(s32 arg0, u8 *arg1)
         }
         mdlSetLayerWeight(*(u8 **)(arg1 + 0x94), 0, *(f32 *)(arg1 + 0x24));
         mdlSetAttachedOwner(*(u8 **)(arg1 + 0x94), TnGetTableBase());
-        mdlQueueModelForDraw(arg0, *(u8 **)(arg1 + 0x94));
+        {
+            /* The effect's model clock is advanced by the draw queue (mdlQueueModelForDraw), once per tick (the tree's flush): the whole tick on a tick update, nothing on a sub-tick one (delta time: the clock took p4_dt of the update, so an effect lasted 1 / p4_dt as long). */
+            extern float p4_dt;
+            extern int32_t p4_dt_ticks;
+            float p4dtSv = p4_dt;
+
+            p4_dt = p4_dt_ticks != 0 ? 1.0f : 0.0f;
+            mdlQueueModelForDraw(arg0, *(u8 **)(arg1 + 0x94));
+            p4_dt = p4dtSv;
+        }
         *(s32 *)(arg1 + 0x24) = 0;
     }
 }

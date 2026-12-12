@@ -7,6 +7,8 @@ add_test(NAME scale_diff COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/sca
 add_test(NAME title_edges COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/title_edges_test.py")
 add_test(NAME cutin_edges COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/cutin_edges_test.py")
 add_test(NAME effect_edges COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/effect_edges_test.py")
+add_test(NAME hud_filter_glow COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/hud_filter_glow_test.py")
+add_test(NAME fusion_glow_notch COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/fusion_glow_notch_test.py")
 add_test(NAME disc_contract COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/disc_contract_test.py")
 add_test(NAME rng_synthetic COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/rng_synthetic_test.py")
 # Auto-init must instrument the custom rewritten mirror compiler.
@@ -17,6 +19,8 @@ add_test(NAME event_scene_capture COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE
 add_test(NAME facing_gate_fixture COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/facing_gate_test.py")
 add_test(NAME dungeon_digest_projection COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/dungeon_digest_project_test.py")
 add_test(NAME package_runtime_provenance COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/package_runtime_provenance_test.py")
+add_test(NAME make_icons COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/make_icons_test.py")
+add_test(NAME pe_icon COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/pe_icon_test.py")
 # PC-side shell code calls only tools that Git for Windows ships (no grep, flock, pgrep ...).
 add_test(NAME windows_tool_lint COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/windows_tool_lint_test.py")
 # Inspect the actual Windows executables without launching them: a console

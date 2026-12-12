@@ -550,7 +550,10 @@ void p4gl_context_capture_next(const char *path)
 /* Android has no writable cwd contract. Resolve relative capture names at the
  * capture seam, without changing the game's or a caller's working directory.
  * A requested PNG is evidence: a failed write must never produce a passing run. */
-static void writeCapturePng(const char *path, uint32_t w, uint32_t h, const uint8_t *rgba)
+static int sSnapState; /* the F12 report's picture: 0 none asked, 1 waiting for its frame, 2 written, -1 failed (see p4gl_context_snapshot_request) */
+static int sSnapSoft;  /* that request is the player's: a PNG that cannot be written is reported, never fatal */
+
+static int writeCapturePng(const char *path, uint32_t w, uint32_t h, const uint8_t *rgba)
 {
 #if defined(SDL_PLATFORM_ANDROID)
     char absolute[1024];
@@ -566,11 +569,44 @@ static void writeCapturePng(const char *path, uint32_t w, uint32_t h, const uint
 #endif
     if (p4png_write_rgba(path, w, h, rgba) != 0) {
         fprintf(stderr, "p4gl: writing %s failed\n", path);
+        if (sSnapSoft) {
+            return -1;
+        }
         exit(1);
     }
 #if defined(SDL_PLATFORM_ANDROID)
     fprintf(stderr, "p4gl: PNG written to %s\n", path);
 #endif
+    return 0;
+}
+
+/* The diagnostic report's picture (F12, src/platform/diag/p4f12_glue.c): the next presented frame as a PNG at `path`, through the same capture as the harnesses'
+ * (captureFrame), except that a PNG that cannot be written is only reported (state -1), never the end of the player's run. 0, or -1 when a capture is already
+ * waiting or the path does not fit. No library call of its own: the CRT guard reviews every libc symbol a renderer function calls. */
+int p4gl_context_snapshot_request(const char *path)
+{
+    size_t n = 0;
+
+    if (path == NULL || path[0] == '\0' || sSnapState == 1 || sCaptureNextPath[0] != '\0') {
+        return -1;
+    }
+    for (; path[n] != '\0'; n++) {
+        if (n + 1 >= sizeof sCaptureNextPath) {
+            sCaptureNextPath[0] = '\0';
+            return -1;
+        }
+        sCaptureNextPath[n] = path[n];
+    }
+    sCaptureNextPath[n] = '\0';
+    sCaptureWritten = 0;
+    sSnapSoft = 1;
+    sSnapState = 1;
+    return 0;
+}
+
+int p4gl_context_snapshot_state(void)
+{
+    return sSnapState;
 }
 
 /* Read the caller's selected framebuffer into opaque, top-down RGBA. One
@@ -693,7 +729,10 @@ static void captureFrame(SDL_Window *window, unsigned frame)
     } else {
         snprintf(path, sizeof path, pattern != NULL ? pattern : "p4pc_frame_%d.png", (int)frame);
     }
-    writeCapturePng(path, (uint32_t)w, (uint32_t)h, flipped);
+    if (writeCapturePng(path, (uint32_t)w, (uint32_t)h, flipped) != 0) {
+        free(flipped); /* only a player's snapshot gets here (writeCapturePng exits for every other capture) */
+        return;
+    }
     snprintf(sCaptureWrittenPath, sizeof sCaptureWrittenPath, "%s", path);
     sCaptureWritten = 1;
     fprintf(stderr, "p4gl: captured frame %u (%dx%d) to %s\n", frame, w, h, path);
@@ -1072,6 +1111,10 @@ void p4gl_context_present(void)
         capture = captureWanted(frame) || sCaptureNextPath[0] != '\0';
         if (capture) {
             captureFrame(window, frame);
+        }
+        if (sSnapState == 1 && sCaptureNextPath[0] == '\0') {
+            sSnapState = sCaptureWritten ? 2 : -1; /* the request's frame was taken (captureFrame clears the path when it takes one) */
+            sSnapSoft = 0;
         }
         static int finishWanted = -1;
 

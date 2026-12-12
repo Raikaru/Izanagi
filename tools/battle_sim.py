@@ -25,7 +25,7 @@ OUTCOMES = {"win", "defeat", "escape", "scripted_conclusion", "action_limit",
 CENSORED = {"action_limit", "update_limit"}
 ERRORS = {"engine_error", "policy_error"}
 POLICIES = {"tape": 0, "greedy": 1, "cautious": 2, "typical": 3, "walk": 4, "attentive": 5, "attentive-affinity": 6, "technical": 7,
-            "strategic": 8, "expert": 9}
+            "strategic": 8, "expert": 9, "veteran": 10}
 # The strategic candidate's native identity (session.zig): a separately named hypothesis policy, never a validated expert.
 STRATEGIC_IDENTITY = {"name": "strategic-player-candidate-v1",
                       "knowledge": "observed_damage_weakness_public_charge_guard_ailment_landings_buff_state_fixed_heal_amounts_"
@@ -587,7 +587,7 @@ def validate_scenario(value):
     object_fields(policy, "policy", ("kind", "version"), ("tape", "plan", "ratings", "opening"))
     if not isinstance(policy["kind"], str) or policy["kind"] not in POLICIES:
         raise ScenarioError("policy.kind: expected tape, greedy, cautious, typical, walk, attentive, attentive-affinity, "
-                            "technical, strategic or expert")
+                            "technical, strategic, expert or veteran")
     if policy["version"] != 1 or type(policy["version"]) is not int:
         raise ScenarioError("policy.version: expected 1")
     if policy["kind"] == "tape" and "tape" not in policy:
@@ -603,13 +603,13 @@ def validate_scenario(value):
     if "ratings" in policy:
         validate_ratings_reference(policy["ratings"])
     if "opening" in policy:
-        if policy["kind"] not in ("strategic", "expert"):
-            raise ScenarioError("policy.opening: only strategic or expert may use a scripted opening")
+        if policy["kind"] not in ("strategic", "expert", "veteran"):
+            raise ScenarioError("policy.opening: only strategic, expert or veteran may use a scripted opening")
         lines = [line for line in validate_walk_plan(policy["opening"]).splitlines() if line]
         if not lines or not lines[0].startswith("battle:") or any(not line.startswith("battleturn:") for line in lines[1:]):
             raise ScenarioError("policy.opening: expected one battle: followed only by battleturn: lines")
     options = value["options"]
-    object_fields(options, "options", ("update_limit", "bootstrap_limit", "action_limit", "latency_updates", "fill_resources"), ("timeout_seconds", "trace_decisions"))
+    object_fields(options, "options", ("update_limit", "bootstrap_limit", "action_limit", "latency_updates", "fill_resources"), ("timeout_seconds", "trace_decisions", "legacy_target", "first_attempt"))
     for key in ("update_limit", "bootstrap_limit", "action_limit"):
         integer(options[key], "options." + key, 1)
     integer(options["latency_updates"], "options.latency_updates")
@@ -617,8 +617,14 @@ def validate_scenario(value):
         raise ScenarioError("options.fill_resources: expected boolean (no implicit preparation)")
     if "trace_decisions" in options and type(options["trace_decisions"]) is not bool:
         raise ScenarioError("options.trace_decisions: expected boolean")
-    if options.get("trace_decisions", False) and policy["kind"] not in ("strategic", "expert"):
-        raise ScenarioError("options.trace_decisions: requires strategic or expert policy")
+    if "legacy_target" in options and type(options["legacy_target"]) is not bool:
+        raise ScenarioError("options.legacy_target: expected boolean")
+    if "first_attempt" in options and type(options["first_attempt"]) is not bool:
+        raise ScenarioError("options.first_attempt: expected boolean")
+    if options.get("first_attempt", False) and policy["kind"] != "veteran":
+        raise ScenarioError("options.first_attempt: requires the veteran policy")
+    if options.get("trace_decisions", False) and policy["kind"] not in ("strategic", "expert", "veteran"):
+        raise ScenarioError("options.trace_decisions: requires strategic, expert or veteran policy")
     timeout = options.get("timeout_seconds", 120)
     if type(timeout) not in (float, int) or not math.isfinite(timeout) or timeout <= 0:
         raise ScenarioError("options.timeout_seconds: expected positive finite seconds")
@@ -748,7 +754,8 @@ def compile_entry(scenario, save_image, seeds, *, rendered=False, ratings=None):
                ratings["payload"] if ratings else policy.get("opening", "").encode("ascii"))
     flags = ((0 if rendered else 1) | (4 if options["fill_resources"] else 0) |
              (8 if scenario.get("is_boss", False) else 0) | (16 if "opening" in policy else 0) |
-             (32 if options.get("trace_decisions", False) else 0))
+             (32 if options.get("trace_decisions", False) else 0) | (64 if options.get("legacy_target", False) else 0) |
+             (128 if options.get("first_attempt", False) else 0))
     header = struct.pack("<8s14I", b"P4BSIM01", 64, flags, scenario["encounter_id"],
                          seeds["additive"], seeds["mt"], options["update_limit"], len(payload) if payload else len(tape),
                          len(save_image), 0, options["bootstrap_limit"], POLICIES[policy["kind"]],

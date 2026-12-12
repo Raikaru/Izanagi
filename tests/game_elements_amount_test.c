@@ -73,6 +73,16 @@ uint32_t p4_game_elements_native_offensive_effects(void *unit, uint32_t leaf)
     ++offense_calls;
     return leaf == offense_leaf ? offense_flags : 0;
 }
+/* The native Ignore Resist test (game_elements_native.c, exercised by game_elements_affinity_test) over this harness's rows:
+ * a weapon attack is a skill whose row has the weapon flag, as datCalcUsesWeaponProperties reads it. */
+uint32_t p4_game_elements_native_ignore_resist(void *source, uint32_t skill, const P4GameActionFrame *frame, uint32_t word)
+{
+    if (!(word & P4_AFF_RESIST) || !frame || !p4_game_action_element_is_physical(&frame->element) ||
+        !(DAT_007644A8[skill * 40] & 2) ||
+        !(p4_game_elements_native_offensive_effects(source, frame->element.element_id) & P4_OFFENSE_IGNORE_RESIST))
+        return word;
+    return p4_game_affinity_ignore_resist(word);
+}
 static unsigned golden_enabled, golden_lookups;
 static u32 golden_flags, golden_selected;
 static DatUnit *golden_units;
@@ -687,6 +697,42 @@ static int initialize(void)
     source_word = 100; target_word = 125; actual_flags = P4_ELEMENT_OFFENSIVE | P4_ELEMENT_AFFINITY;
     return 0;
 }
+/* Ignore Resist (offensive-effect flag 4): a weapon attack of a carrier reads a
+ * plain Resist as neutral; weakness and every non-carrier or non-weapon hit keep
+ * the word, and the helper never touches Null/Repel/Drain. */
+static s32 resisted_hit(u32 word, u32 flags, int weapon)
+{
+    reset(10, 1);
+    target_word = word; offense_flags = flags; offense_leaf = 19;
+    if (weapon) DAT_007644A8[10 * 40] |= 2u; else DAT_007644A8[10 * 40] &= (u8)~2u;
+    return datCalcSkillAmount(10, (u8 *)source_unit, (u8 *)target_unit, 1, 1, 1, 0, 1);
+}
+static void ignore_resist(DatSkillEntry *row)
+{
+    const DatSkillEntry saved = *row;
+    const u32 saved_leaf = actual_leaf, saved_flags = actual_flags, saved_family = actual_family, saved_legacy = legacy_leaf;
+    row->effectKind = 1; row->damageClass = 1;
+    legacy_leaf = 0; actual_leaf = 19; actual_family = 0; traits = 0;
+    actual_flags = P4_ELEMENT_PHYSICAL | P4_ELEMENT_OFFENSIVE | P4_ELEMENT_AFFINITY;
+    initial_source.flags = 0; initial_target.flags = 4;
+    const u32 resist = P4_AFF_RESIST | 50u, weak = P4_AFF_WEAK | 125u;
+    const s32 neutral = resisted_hit(100, 0, 1), resisted = resisted_hit(resist, 0, 1);
+    assert(neutral < resisted && resisted < -1); /* amounts are negative HP: the resisted hit is smaller */
+    assert(resisted_hit(resist, P4_OFFENSE_IGNORE_RESIST, 1) == neutral);
+    assert(resisted_hit(resist, P4_OFFENSE_IGNORE_RESIST | P4_OFFENSE_BOOST, 1) !=
+        resisted_hit(resist, P4_OFFENSE_BOOST, 1)); /* a row may carry Boost and the flag together */
+    assert(resisted_hit(resist, P4_OFFENSE_BOOST | P4_OFFENSE_AMP, 1) > resisted_hit(100, P4_OFFENSE_BOOST | P4_OFFENSE_AMP, 1)); /* Boost/Amp alone never lift Resist */
+    assert(resisted_hit(resist, P4_OFFENSE_IGNORE_RESIST, 0) == resisted_hit(resist, 0, 0)); /* not a weapon attack */
+    assert(resisted_hit(weak, P4_OFFENSE_IGNORE_RESIST, 1) == resisted_hit(weak, 0, 1)); /* weakness unchanged */
+    assert(resisted_hit(100, P4_OFFENSE_IGNORE_RESIST, 1) == neutral); /* neutral unchanged */
+    assert(p4_game_affinity_ignore_resist(resist) == 100u);
+    assert(p4_game_affinity_ignore_resist(P4_AFF_RESIST | P4_AFF_NULL | 50u) == (P4_AFF_RESIST | P4_AFF_NULL | 50u));
+    assert(p4_game_affinity_ignore_resist(P4_AFF_RESIST | P4_AFF_REPEL | 50u) == (P4_AFF_RESIST | P4_AFF_REPEL | 50u));
+    assert(p4_game_affinity_ignore_resist(P4_AFF_RESIST | P4_AFF_DRAIN | 50u) == (P4_AFF_RESIST | P4_AFF_DRAIN | 50u));
+    assert(p4_game_affinity_ignore_resist(weak) == weak && p4_game_affinity_ignore_resist(100u) == 100u);
+    *row = saved; actual_leaf = saved_leaf; actual_flags = saved_flags; actual_family = saved_family; legacy_leaf = saved_legacy;
+    offense_flags = 0; traits = 0;
+}
 /* Consume a row exported by the real derived-table boot fixture. */
 static void composed_drain(const char *path, const char *choice)
 {
@@ -912,6 +958,7 @@ int main(int argc, char **argv)
         max_heal_behavior(row);
         offense_composition(row);
         offense_policy(row);
+        ignore_resist(row);
         *row = saved;
     }
     {

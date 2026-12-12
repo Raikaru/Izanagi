@@ -118,6 +118,7 @@ struct P4GameAiPrepared {
     uint32_t bank_player_script, bank_enemy_script;
 };
 int p4_ai_native_sources_quiescent(const P4GameAiPrepared *prepared);
+int p4_game_elements_ai_native_formation_script(uint32_t header);
 P4GameAiPrepared *p4_ai_native_product(void);
 P4AiCarrier *p4_ai_native_carrier(void *action);
 void *p4_ai_native_unit_data(void *action);

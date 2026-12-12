@@ -5,6 +5,11 @@ pub const panic = @import("panic.zig").panic;
 const Observation = c.struct_bsim_observation;
 const Candidate = c.struct_bsim_candidate_observation;
 const Choice = c.struct_bsim_choice;
+const veteran = @import("veteran.zig");
+
+fn veteranChoose(o: *const Observation, out: [*c]Choice) c_int {
+    return veteran.choose(o, out);
+}
 
 fn damage(e: u8) bool { return e == 1 or e == 4 or e == 8 or e == 10 or e == 12 or e == 13 or e == 14; }
 fn healing(e: u8) bool { return e == 2 or e == 5 or e == 7 or e == 9 or e == 11 or e == 15; }
@@ -88,10 +93,12 @@ fn better(o: *const Observation, score: i64, ci: usize, ti: usize, best: *const 
         (cand.item < prior.item or (cand.item == prior.item and o.units[ti].action_uid < o.units[best.target].action_uid)));
 }
 
-export fn bsim_choose(o_arg: [*c]const Observation, expert: c_int, out: [*c]Choice) c_int {
+export fn bsim_choose(o_arg: [*c]const Observation, expert_mode: c_int, out: [*c]Choice) c_int {
     if (o_arg == null or out == null) return 0;
     const o: *const Observation = @ptrFromInt(@intFromPtr(o_arg));
     if (o.actor_index >= o.unit_count) return 0;
+    if (expert_mode == 2) return veteranChoose(o, out);
+    const expert: c_int = expert_mode;
     var best = Choice{ .score = std.math.minInt(i64), .candidate = 0, .target = 0 };
     var persona = best;
     const actor = &o.units[o.actor_index];

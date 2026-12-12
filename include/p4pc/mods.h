@@ -29,6 +29,9 @@ int p4_mods_installations_scan(const char *root, P4PackageInstallationVisitor vi
 const char *p4_mods_auto_enable_required(const char *root, const char *bundled_root, const char *enabled,
                                          char *out, size_t capacity);
 void p4_mods_auto_notices_record(void);
+/* Marks the settings that moved into mods of their own as handled (mods.migrated) without enabling anything: a start with no mod
+ * enabled calls it so that a mod enabled later is not mistaken for an old player's (p4_mods_auto_enable_required runs the moves). */
+void p4_mods_migrations_stamp(void);
 int p4_mods_installations_scan_bundled(const char *root, const char *bundled_root,
                                        P4PackageInstallationVisitor visitor, void *user);
 /* One mod folder against startup's own rules (p4_package_check_directory), for installers; changes nothing. */

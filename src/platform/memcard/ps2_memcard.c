@@ -28,9 +28,12 @@
 
 #include "p4pc/hostpath.h"
 #include "p4pc/os.h"
+#include "p4pc/p4ra.h"
 #include "p4pc/mod_save_native.h"
 #include "mod_save_transport.h"
 #include "p4pc/save_import.h"
+
+void (*p4pc_save_loaded_hook)(void); /* include/p4pc/p4ra.h */
 
 #define P4PC_MC_PORTS 2
 #define P4PC_MC_CWD_MAX 128
@@ -419,6 +422,7 @@ int32_t func_00431f28(int32_t socket, const char *name, void *buf, uint32_t offs
         p4_mod_save_transport_load_abort();res=P4PC_MC_FAIL(EIO);
     }
     p4_save_transaction_abort(&transaction);
+    if(complete&&res>=0&&got==size&&p4pc_save_loaded_hook)p4pc_save_loaded_hook(); /* a whole save was read in: a game load */
     return beginAsync(P4PC_MC_KIND_READFILE,res);
 }
 

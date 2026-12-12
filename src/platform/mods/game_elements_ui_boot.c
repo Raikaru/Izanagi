@@ -10,7 +10,8 @@
 #include <string.h>
 
 /* One selected provider may own the layout: [element-ui] with schema, revision
- * and order, plus [element-column KEY] for every ordered key. Any selected
+ * and order, plus [element-column KEY] for every ordered key (optionally gated by its own `when`, and replaced
+ * by an active [element-column KEY@VARIANT]). Any selected
  * provider may add [element-header KEY] images for leaves without a header
  * icon of their own and [element-prompt NAME] images (owner, key, revision of
  * its own [resource-image]).
@@ -103,6 +104,16 @@ static int legacy(const char *name, uint32_t *selector)
         if (!strcmp(name, names[i])) { *selector = i; return 1; }
     return 0;
 }
+/* Every key an [element-column] section may carry; the gate fields are evaluated by the section gate. */
+static int column_field(const char *key)
+{
+    static const char *const known[] = {"component", "channel", "marker-component", "marker-channel",
+        "legacy-primary", "legacy-marker", P4_MOD_SETTING_GATE_FIELD, P4_MOD_COMPANION_GATE_FIELD,
+        P4_MOD_COMPANION_SETTING_FIELD};
+    for (size_t i = 0; i < sizeof known / sizeof *known; ++i)
+        if (!strcmp(key, known[i])) return 1;
+    return 0;
+}
 /* Fields arrive sorted by (section, argument, key). */
 static int parse_layout(const P4PackageProvider *provider, const P4PackageField *fields, size_t count)
 {
@@ -115,7 +126,8 @@ static int parse_layout(const P4PackageProvider *provider, const P4PackageField 
         else if (!strcmp(fields[i].key, "revision")) revision = fields[i].value;
         else if (!strcmp(fields[i].key, "order")) order = fields[i].value;
         else if (!strcmp(fields[i].key, P4_MOD_SETTING_GATE_FIELD) || !strcmp(fields[i].key, P4_MOD_COMPANION_GATE_FIELD) ||
-                 !strcmp(fields[i].key, P4_MOD_COMPANION_SETTING_FIELD)) continue; /* evaluated by prepare() */
+                 !strcmp(fields[i].key, P4_MOD_COMPANION_SETTING_FIELD) ||
+                 !strcmp(fields[i].key, P4_MOD_MODE_GATE_FIELD)) continue; /* evaluated by prepare() */
         else return refuse(provider, boot.line, "unknown [element-ui] field");
     }
     uint32_t schema_number;
@@ -123,21 +135,52 @@ static int parse_layout(const P4PackageProvider *provider, const P4PackageField 
         return refuse(provider, boot.line, "requires schema=1 and a nonzero decimal revision");
     if (!order || !parse_order(order))
         return refuse(provider, boot.line, "order needs 1..9 distinct comma-separated element keys");
-    for (size_t i = 0; i < count; ++i) {
-        const P4PackageField *field = &fields[i];
-        if (strcmp(field->section, "element-column")) continue;
-        uint32_t index = 0;
-        while (index < boot.count && strcmp(boot.order[index], field->argument)) ++index;
-        if (index == boot.count) return refuse(provider, field->line, "[element-column] key is not in the order");
+    /* Each [element-column] section is one run of fields (sorted by section, argument, key). A section gated off by its
+     * own `when`/`companion` is absent; a KEY@VARIANT section replaces KEY's plain one while its gate holds. */
+    enum { MAX_SECTIONS = 4u * P4_ELEMENT_UI_MAX_COLUMNS };
+    size_t first[MAX_SECTIONS], length[MAX_SECTIONS], sections = 0;
+    P4GameElementUiColumnSection candidates[MAX_SECTIONS];
+    for (size_t i = 0; i < count;) {
+        if (strcmp(fields[i].section, "element-column")) { ++i; continue; }
+        size_t end = i + 1;
+        while (end < count && !strcmp(fields[end].section, "element-column") &&
+               !strcmp(fields[end].argument, fields[i].argument)) ++end;
+        if (sections == MAX_SECTIONS) return refuse(provider, fields[i].line, "too many [element-column] sections");
+        int gated = 0;
+        for (size_t k = i; k < end; ++k) {
+            if (!strcmp(fields[k].key, P4_MOD_SETTING_GATE_FIELD) || !strcmp(fields[k].key, P4_MOD_COMPANION_GATE_FIELD))
+                gated = 1;
+            if (!column_field(fields[k].key)) return refuse(provider, fields[k].line, "unknown [element-column] field");
+        }
+        char reason[192];
+        const int gate = p4_mod_setting_section_gate(provider, fields + i, end - i, reason, sizeof reason);
+        if (gate < 0) return refuse(provider, fields[i].line, reason);
+        first[sections] = i;
+        length[sections] = end - i;
+        candidates[sections] = (P4GameElementUiColumnSection){fields[i].argument, gate, gated};
+        ++sections;
+        i = end;
+    }
+    int32_t chosen[P4_ELEMENT_UI_MAX_COLUMNS];
+    const char *why;
+    if (p4_game_elements_ui_column_pick(candidates, sections, boot.order, boot.count, chosen, &why))
+        return refuse(provider, sections ? fields[first[0]].line : boot.line, why);
+    for (uint32_t index = 0; index < boot.count; ++index) {
+        if (chosen[index] < 0) continue;
         UiColumnInput *input = &boot.input[index];
         input->leaf = boot.order[index];
-        if (!strcmp(field->key, "component")) input->component = field->value;
-        else if (!strcmp(field->key, "channel")) input->channel = field->value;
-        else if (!strcmp(field->key, "marker-component")) input->marker_component = field->value;
-        else if (!strcmp(field->key, "marker-channel")) input->marker_channel = field->value;
-        else if (!strcmp(field->key, "legacy-primary")) input->legacy_primary = field->value;
-        else if (!strcmp(field->key, "legacy-marker")) input->legacy_marker = field->value;
-        else return refuse(provider, field->line, "unknown [element-column] field");
+        if (strchr(fields[first[chosen[index]]].argument, '@'))
+            fprintf(stderr, "p4pc: affinity layout: column %s uses %s\n", boot.order[index], fields[first[chosen[index]]].argument);
+        for (size_t k = first[chosen[index]]; k < first[chosen[index]] + length[chosen[index]]; ++k) {
+            const P4PackageField *field = &fields[k];
+            if (!strcmp(field->key, "component")) input->component = field->value;
+            else if (!strcmp(field->key, "channel")) input->channel = field->value;
+            else if (!strcmp(field->key, "marker-component")) input->marker_component = field->value;
+            else if (!strcmp(field->key, "marker-channel")) input->marker_channel = field->value;
+            else if (!strcmp(field->key, "legacy-primary")) input->legacy_primary = field->value;
+            else if (!strcmp(field->key, "legacy-marker")) input->legacy_marker = field->value;
+            /* The gate fields were evaluated above, every other key was validated. */
+        }
     }
     return 0;
 }

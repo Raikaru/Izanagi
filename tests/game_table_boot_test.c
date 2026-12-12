@@ -220,9 +220,13 @@ int main(int argc, char **argv)
      * section's `companion-setting` value or not; -invalid names an undeclared key;
      * -malformed has no value and is refused with its companion absent. */
     expected_active = !strcmp(mode, "good") || !strcmp(mode, "gated-on") || !strcmp(mode, "companion-on") ||
+        !strcmp(mode, "mode-ps2") ||
         !strcmp(mode, "companion-setting-on") || expected_families || expected_category || expected_item_only ||
         expected_skill_only;
-    int success = expected_active || !strcmp(mode, "empty") || !strcmp(mode, "gated-off") || !strcmp(mode, "companion-off") ||
+    /* mode-ps2/mode-golden: a `mode` gate matching or not matching the running game mode (PS2 here);
+     * mode-invalid is refused. */
+    int success = expected_active || !strcmp(mode, "empty") || !strcmp(mode, "gated-off") || !strcmp(mode, "mode-golden") ||
+        !strcmp(mode, "companion-off") ||
         !strcmp(mode, "companion-setting-off");
     if (expected_category) assert(!p4_game_tables_boot_action_preparer_register(prepare_action, &action_slot));
     static const P4PackageClient client = {.diagnostic_name = "table source fixture", .manifest_name = "mod.ini",

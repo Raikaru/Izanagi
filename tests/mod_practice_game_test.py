@@ -62,7 +62,7 @@ def services(text):
                    "HIDE calendar ok=true", "UNHIDE hidden=false", "CAMERA acquire=true",
                    "second=false why2=this mod already holds the camera", "set=true bad=false input=true",
                    "released=true why=released by its owner owner=nil", "WARP bad=false", "WARP_DONE done arrived",
-                   "ENCOUNTER launch ok=true", "ENCOUNTER_DONE done returned outcome=1", "RETURNED ctx=field ready=true", "DONE"):
+                   "ENCOUNTER launch ok=true", "ENCOUNTER_DONE done returned outcome=1", "RETURNED ctx=field ready=true", "DONE", "MODE ps2 has=true"):
         assert needed in joined, f"services witness missing: {needed}"
     first, second = (int(n) for n in re.findall(r"CLOCK updates=(\d+)", joined)[:2])
     assert second > first, "completed updates did not advance"

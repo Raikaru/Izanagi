@@ -249,6 +249,36 @@ static void pageRegistry(void)
     CHECK(p4_settings_entry(index, label, sizeof label, value, sizeof value) == 0);
     CHECK(!strcmp(label, "Runtime registration") && !strcmp(value, "1"));
 }
+/* The Exit game row (a player run's Config page, desktop): one activation only arms it, the second closes the game through the SDL quit event; Left/Right do nothing. */
+static void exitRow(void)
+{
+    int before = p4_settings_entry_count(), index = -1;
+    char label[192], value[128];
+    SDL_Event ev;
+
+    p4_settings_exit_row_register();
+    p4_settings_exit_row_register(); /* once */
+    CHECK(p4_settings_entry_count() == before + 1);
+    for (int i = P4_SETTINGS_MODEL_BUILTINS; i < p4_settings_entry_count(); ++i) {
+        p4_settings_entry(i, label, sizeof label, value, sizeof value);
+        if (!strcmp(label, "Exit game")) index = i;
+    }
+    CHECK(index >= 0);
+    if (index < 0) return;
+    CHECK((p4_settings_entry_flags(index) & (P4_SETTINGS_DESKTOP | P4_SETTINGS_ACTION)) == (P4_SETTINGS_DESKTOP | P4_SETTINGS_ACTION));
+    SDL_FlushEvents(SDL_EVENT_QUIT, SDL_EVENT_QUIT);
+    p4_settings_model_adjust(index, 1);
+    p4_settings_model_adjust(index, -1);
+    CHECK(!SDL_PeepEvents(&ev, 1, SDL_PEEKEVENT, SDL_EVENT_QUIT, SDL_EVENT_QUIT));
+    p4_settings_model_adjust(index, 0); /* arms */
+    p4_settings_entry(index, label, sizeof label, value, sizeof value);
+    CHECK(!strcmp(value, "Press again"));
+    CHECK(!SDL_PeepEvents(&ev, 1, SDL_PEEKEVENT, SDL_EVENT_QUIT, SDL_EVENT_QUIT));
+    p4_settings_model_adjust(index, 0); /* confirms */
+    CHECK(SDL_PeepEvents(&ev, 1, SDL_GETEVENT, SDL_EVENT_QUIT, SDL_EVENT_QUIT) == 1);
+    p4_settings_entry(index, label, sizeof label, value, sizeof value);
+    CHECK(!strcmp(value, ""));
+}
 int main(int argc, char **argv)
 {
     char ini[1100];
@@ -305,6 +335,7 @@ int main(int argc, char **argv)
     padDisplayNames();
     policySizes();
     resolutionFailure(ini);
+    exitRow();
     pageRegistry();
     CHECK(p4gl_glGetError() == GL_NO_ERROR);
     p4gl_context_close();

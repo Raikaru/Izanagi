@@ -16,8 +16,28 @@ int main(int argc, char **argv)
     snprintf(bundled, sizeof bundled, "%s/bundled", directory);
     p4cfg_load();
     CHECK(!p4_mod_setting_store_root(directory));
+    if (!strcmp(scenario, "stamp")) { /* a start with no mod enabled stamps the moves, enables nothing */
+        p4_mods_migrations_stamp();
+        CHECK(p4cfg_get("mods.migrated") && !strcmp(p4cfg_get("mods.migrated"), "yu-arsenal"));
+        p4_mods_migrations_stamp(); /* idempotent */
+        CHECK(!strcmp(p4cfg_get("mods.migrated"), "yu-arsenal"));
+        printf("auto_require: PASS stamp\n");
+        return 0;
+    }
     const char *enabled = p4cfg_get("mods.enabled");
     CHECK(enabled && enabled[0]);
+    if (!strncmp(scenario, "moved", 5)) { /* a setting that moved into a mod of its own (mods_config.c `moved`) */
+        const char *result = p4_mods_auto_enable_required(player, bundled, enabled, out, sizeof out);
+        const int same = !strcmp(expected, "same");
+        CHECK(same ? result == enabled : !strcmp(result, expected));
+        CHECK(same || !strcmp(p4cfg_get("mods.enabled"), expected)); /* saved */
+        CHECK(p4cfg_get("mods.migrated") && strstr(p4cfg_get("mods.migrated"), "yu-arsenal")); /* stamped either way */
+        p4_mods_auto_notices_record();
+        CHECK(p4_package_warning_count(P4_PACKAGE_MOD, "p4pc.yu-arsenal") == (same ? 0u : 1u));
+        if (!same) CHECK(strstr(p4_package_warning(P4_PACKAGE_MOD, "p4pc.yu-arsenal", 0), "used to be part of"));
+        printf("auto_require: PASS %s %s\n", scenario, same ? "unchanged" : result);
+        return 0;
+    }
     const char *got = p4_mods_auto_enable_required(player, bundled, enabled, out, sizeof out);
     if (!strcmp(expected, "same")) {
         CHECK(got == enabled && !strcmp(p4cfg_get("mods.enabled"), enabled));

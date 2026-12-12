@@ -351,25 +351,53 @@ local function ailment_lines(s: Skill): {string}?
             "Luck and resists apply."}
 end
 
+-- Hard mode's skill rebalance family 6 (a buff rank is x1.2 attack or x0.8 damage taken, Charge x1.8), in percent,
+-- when p4pc.hardmode is a companion and publishes its factors (contract buff-factors, version 1); nil otherwise. The reader
+-- lives inside buff_lines: this script's top level is exactly at Luau's 200-local limit (one more local and the real VM
+-- refuses the whole mod at its last statement; the headless tests do not catch it).
+type BuffFactors = {attackUp: number, attackDown: number, defenseUp: number, defenseDown: number, charge: number}
+
 -- Buff mask bits: 0x1/0x2 attack up/down, 0x4/0x8 second attack slot,
 -- 0x10/0x20 and 0x100/0x200 hit/evasion, 0x40/0x80 defense, 0x400/0x800
 -- Power/Mind Charge (x2.5 on the next applicable attack, then consumed).
 local function buff_lines(s: Skill): {string}?
     if not s.target or s.hpKind ~= 0 or s.spKind ~= 0 or s.statusMode ~= 0 then return nil end
     local mask = s.buffMask
-    if mask == 0x400 then return {"Next Phys dmg x2.5.", "Self. Lasts until used."} end
-    if mask == 0x800 then return {"Next Magic dmg x2.5.", "Self. Lasts until used."} end
+    local function hardmode_buffs(): BuffFactors?
+        local api: any = (p4 :: any).contract
+        if api == nil then return nil end
+        local ok, value, version = pcall(api.read, "p4pc.hardmode", "buff-factors")
+        if not ok or version ~= 1 or type(value) ~= "table" then return nil end
+        local t: any = value
+        local out: any = {}
+        for _, key in {"attackUp", "attackDown", "defenseUp", "defenseDown", "charge"} do
+            if type(t[key]) ~= "number" then return nil end
+            out[key] = math.floor(t[key] * 100 + 0.5)
+        end
+        return out :: BuffFactors
+    end
+    local hard = hardmode_buffs()
+    local charge = if hard then multiplier(hard.charge) else "x2.5"
+    if mask == 0x400 then return {"Next Phys dmg " .. charge .. ".", "Self. Lasts until used."} end
+    if mask == 0x800 then return {"Next Magic dmg " .. charge .. ".", "Self. Lasts until used."} end
     local parts = {}
     local attackUp, attackDown = buff_rate(0, 1), buff_rate(0, -1)
+    local defenseUp, defenseDown = attackDown, attackUp -- retail: the defense row is the attack row read backwards
+    if hard then
+        attackUp, attackDown, defenseUp, defenseDown = hard.attackUp, hard.attackDown, hard.defenseUp, hard.defenseDown
+    end
     local evadeUp, evadeDown = buff_rate(2, 1), buff_rate(2, -1)
-    if not attackUp or not attackDown or not evadeUp or not evadeDown then return nil end
+    if not attackUp or not attackDown or not defenseUp or not defenseDown or not evadeUp or not evadeDown then return nil end
+    -- (Luau's refinement does not survive the assignments above for every name: state the types once.)
+    local up, down, guardUp, guardDown, hitUp, hitDown = attackUp :: number, attackDown :: number, defenseUp :: number,
+        defenseDown :: number, evadeUp :: number, evadeDown :: number
     local known = 0
-    if bit32.band(mask, 0x5) == 0x5 then table.insert(parts, "Dmg dealt " .. multiplier(attackUp)); known += 0x5 end
-    if bit32.band(mask, 0xA) == 0xA then table.insert(parts, "Dmg dealt " .. multiplier(attackDown)); known += 0xA end
-    if bit32.btest(mask, 0x40) then table.insert(parts, "Dmg taken " .. multiplier(attackDown)); known += 0x40 end
-    if bit32.btest(mask, 0x80) then table.insert(parts, "Dmg taken " .. multiplier(attackUp)); known += 0x80 end
-    if bit32.band(mask, 0x110) == 0x110 then table.insert(parts, "Hit/Evade " .. multiplier(evadeUp)); known += 0x110 end
-    if bit32.band(mask, 0x220) == 0x220 then table.insert(parts, "Hit/Evade " .. multiplier(evadeDown)); known += 0x220 end
+    if bit32.band(mask, 0x5) == 0x5 then table.insert(parts, "Dmg dealt " .. multiplier(up)); known += 0x5 end
+    if bit32.band(mask, 0xA) == 0xA then table.insert(parts, "Dmg dealt " .. multiplier(down)); known += 0xA end
+    if bit32.btest(mask, 0x40) then table.insert(parts, "Dmg taken " .. multiplier(guardUp)); known += 0x40 end
+    if bit32.btest(mask, 0x80) then table.insert(parts, "Dmg taken " .. multiplier(guardDown)); known += 0x80 end
+    if bit32.band(mask, 0x110) == 0x110 then table.insert(parts, "Hit/Evade " .. multiplier(hitUp)); known += 0x110 end
+    if bit32.band(mask, 0x220) == 0x220 then table.insert(parts, "Hit/Evade " .. multiplier(hitDown)); known += 0x220 end
     if known ~= mask or #parts == 0 or #parts > 2 then return nil end
     local lines = {}
     for _, part in parts do table.insert(lines, part .. ".") end
@@ -2781,6 +2809,72 @@ local function battle_and_party_features()
     local GROWTH_ITEM = 0x86 -- the equipment value btlXpPrepareAwards gives +50% EXP for
     local reserve = {on = false, reward = 0}
     local reserveScratch = p4.mem.alloc(0x100)
+    -- The level-up delta datPersonaPreviewLevelUp writes (DatPersonaGrowthDelta, 0x88 bytes): added skills u16[32]
+    -- at +2, removed skills u16[32] at +0x42.
+    local DELTA_ADDED, DELTA_REMOVED = 2, 0x42
+    -- What a member's level-up taught, as the game's own datPersonaApplyLevelUp (0010c5a0) would do it: it removes
+    -- the delta's removed skills, then datPersonaAddSkill (0010cc20) puts each added skill in the first empty slot
+    -- and silently drops it when all eight are full. Retail asks the player which skill to forget on its results
+    -- screen; a member outside the battle has no such screen, so a skill that has no slot is taken out of the delta
+    -- and handed back (nothing is dropped): the RELEARN SKILLS page then offers it with the replace choice.
+    local function hold_back(persona: number, delta: number): ({number}, {number})
+        local present, have = {}, 0
+        for i = 0, 7 do
+            local skill = read("u16", persona + 0x0C + i * 2)
+            if skill ~= 0 then
+                present[skill] = true
+                have += 1
+            end
+        end
+        for i = 0, 31 do
+            local skill = read("u16", delta + DELTA_REMOVED + i * 2)
+            if skill ~= 0 and present[skill] then
+                present[skill] = nil
+                have -= 1
+            end
+        end
+        local learned, held = {}, {}
+        for i = 0, 31 do
+            local skill = read("u16", delta + DELTA_ADDED + i * 2)
+            if skill ~= 0 then
+                if have < 8 then
+                    have += 1
+                    table.insert(learned, skill)
+                else
+                    p4.mem.write("u16", delta + DELTA_ADDED + i * 2, 0)
+                    table.insert(held, skill)
+                end
+            end
+        end
+        return learned, held
+    end
+    -- The level-ups are the one thing the results screen cannot show (it has four member slots, all for the
+    -- battle's party), so they are listed on the HUD rows for a few seconds.
+    local noticeLeft = 0
+    local noticeSub: P4Subscription
+    noticeSub = p4.events.on("frame_start", function(_e)
+        noticeLeft -= 1
+        if noticeLeft <= 0 then
+            noticeSub:disable()
+            if p4.has("ui.status") then p4.ui.status(nil, "hud") end
+        end
+    end)
+    noticeSub:disable()
+    local function show_notice(rows: {string})
+        if #rows == 0 or not p4.has("ui.status") then return end
+        local out = {}
+        for i, row in rows do
+            if i > 4 then break end
+            if i == 4 and #rows > 4 then row = string.format("+%d MORE LEVEL-UPS", #rows - 3) end
+            table.insert(out, string.sub(row, 1, 47))
+        end
+        local shown = p4.ui.status(out, "hud")
+        p4.log(string.format("QOL_RESERVE_NOTICE rows=%d shown=%s", #out, tostring(shown)))
+        if shown then
+            noticeLeft = 600
+            noticeSub:enable()
+        end
+    end
     local reservePrepare = p4.hook(PREPARE_AWARDS, "vpp", "before", function(c: P4HookContext)
         reserve.reward = c.args[2] :: number
     end)
@@ -2792,6 +2886,7 @@ local function battle_and_party_features()
         for i = 0, math.min(read("i32", reward + 0x1C), 5) - 1 do inBattle[read("u16", reward + 0x12 + i * 2)] = true end
         local list = reserveScratch.address
         local count = p4.call(MEMBER_LIST, "hp", list) :: number
+        local rows, anyHeld = {} :: {string}, false
         for i = 0, math.min(count, 8) - 1 do
             local id = read("i16", list + i * 2)
             if id > 1 and id ~= 5 and not inBattle[id] then
@@ -2811,15 +2906,35 @@ local function battle_and_party_features()
                         p4.call(PREVIEW_LEVEL, "vppi", persona, preview, award)
                         p4.call(ADD_EXP, "vpi", persona, award)
                         local leveled = (p4.call(CAN_LEVEL, "ip", persona) :: number) ~= 0
-                        if leveled then p4.call(APPLY_LEVEL, "vpp", persona, preview) end
+                        local learned, held = {} :: {number}, {} :: {number}
+                        if leveled then
+                            learned, held = hold_back(persona, preview)
+                            p4.call(APPLY_LEVEL, "vpp", persona, preview)
+                        end
                         touched.reserve_exp = true
+                        local now = p4.call(PERSONA_LEVEL, "Bi", persona) :: number
                         p4.log(string.format("QOL_RESERVE id=%d level=%d award=%d exp=%d->%d leveled=%s now=%d", id, level,
-                            award, before, read("i32", persona + 0x08), tostring(leveled),
-                            p4.call(PERSONA_LEVEL, "Bi", persona) :: number))
+                            award, before, read("i32", persona + 0x08), tostring(leveled), now))
+                        if leveled then
+                            local names, heldNames = {}, {}
+                            for _, skill in learned do table.insert(names, "+" .. skill_name(skill)) end
+                            for _, skill in held do table.insert(heldNames, skill_name(skill)) end
+                            p4.log(string.format("QOL_RESERVE_SKILLS id=%d now=%d learned=%s held=%s", id, now,
+                                #names > 0 and table.concat(names, ",") or "-", #heldNames > 0 and table.concat(heldNames, ",") or "-"))
+                            local row = string.format("%s LV %d", member_name(id), now)
+                            if #names > 0 then row ..= " " .. table.concat(names, " ") end
+                            if #heldNames > 0 then
+                                row ..= " (FULL: " .. table.concat(heldNames, " ") .. ")"
+                                anyHeld = true
+                            end
+                            table.insert(rows, row)
+                        end
                     end
                 end
             end
         end
+        if anyHeld and #rows < 4 then table.insert(rows, "HELD SKILLS: MODS > QOL > RELEARN SKILLS") end
+        show_notice(rows)
     end)
     reservePrepare:disable()
     reserveApply:disable()
@@ -3228,7 +3343,7 @@ local function refresh(closing: boolean?)
     apply_damage(setting("damage_dealt"), p4.settings.get("damage_dealt_factor") :: string, setting("damage_taken"),
         p4.settings.get("damage_taken_factor") :: string, setting("battle_exp"), p4.settings.get("battle_exp_factor") :: string)
     apply_reserve(setting("reserve_exp"))
-    apply_relearn(setting("relearn_skills"), closing == true)
+    apply_relearn(setting("relearn_skills") or setting("reserve_exp"), closing == true)
     apply_inherit(setting("chosen_inheritance"), closing == true)
     if setting_cache.fusion_results then recompute_fusions() end
     if setting_cache.skill_compare then compare_refresh() end
@@ -3267,9 +3382,12 @@ p4.events.on("field_leave", function(_e) heal.field = false end)
 -- with this version and the description style.
 --------------------------------------------------------------------------
 
+-- optional: this block only records which features ran. A save that carries it
+-- must still load when QoL is off, crashed or updated (issue #45).
 p4.save.register({
     schema = 1,
     max_bytes = 1024,
+    optional = true,
     snapshot = function(): P4SaveValue
         local used = {}
         for name in touched do table.insert(used, name) end

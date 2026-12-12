@@ -90,6 +90,7 @@ cp "$root"/third_party/licenses/FFmpeg-LGPL-2.1.txt "$root"/third_party/licenses
   "$root"/third_party/licenses/fdlibm-Sun.txt "$root"/third_party/licenses/newlib-BSD.txt "$root"/third_party/licenses/recvx-decomp-MIT.txt \
   "$root"/third_party/licenses/sky2hook-permission.txt "$stage/$name/licenses/"
 cp "$root/third_party/licenses/bcdec-MIT.txt" "$stage/$name/licenses/"
+cp "$root/third_party/licenses/cJSON-MIT.txt" "$root/third_party/licenses/rcheevos-MIT.txt" "$root/third_party/licenses/RecompAchievements-License-1.0.txt" "$stage/$name/licenses/"
 cp "$root/third_party/miniz/LICENSE" "$stage/$name/licenses/miniz-MIT.txt"
 tar -C "$root" -czf "$stage/$name/usr/share/p4pc/source/luau-source.tar.gz" third_party/luau third_party/luau_patches
 cp "$pkg/runtime-provenance.txt" "$stage/$name/usr/share/p4pc/source/runtime-provenance.txt"

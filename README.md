@@ -118,6 +118,9 @@ RetroAchievements support powered by RetroAchievements (retroachievements.org): 
 Casual-mode achievements ([docs](docs/platform/retroachievements.md)) use the open-source
 [rcheevos](https://github.com/RetroAchievements/rcheevos) client library.
 
+Supports [Recomp Achievements](https://github.com/elripalda/RecompAchievements): when [RecompLauncher](https://recomplauncher.com/) starts the game it reports memory-rule achievements
+to the launcher ([docs](docs/platform/recomp_achievements.md)); started any other way it does nothing.
+
 Code that reproduces or translates the retail game's machine code, including
 `overrides/`, `drafts/` and the CRI middleware translations in `src/cri/`, is a
 reconstruction of software owned by its original rights holders. No licence to that

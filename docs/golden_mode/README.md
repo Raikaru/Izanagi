@@ -53,7 +53,7 @@ An unimplemented capability that only some scripts, assets or actions need no lo
 | Golden save stamps (BF 144..147, stage (a) deviation) | The day-schedule script's `GameStamp`/`GameStamp2` save prompts are skipped: 144/146 start and 145/147 continue at once, as if the player gave up. No save is offered and none is written until the Golden save UI exists (`golden_bf_field.c`; spec `specs/re/bf-scheduler-save-commands-i386.md`). |
 | Golden field transition and party commands (BF 4147, 16385..16387, stage (a) deviation) | 4147 (party visibility refresh) does nothing because no Golden field actor list exists in the PS2 guest; the "another world" transition tasks (16385 start, 16386 absent query, 16387 end) run to completion inside their commands: the transition flag is set and cleared, no screen fade is drawn (`golden_bf_field.c`; specs `bf-scheduler-save-commands-i386.md`, `bf-facility-another-world-i386.md`). |
 | native Golden asset families | Golden VFS open of SPR, ENV, FBN, HBN, MAP, FLD, CMR, PM1, PM2, PM3, PLG and CTB files (no native reader yet; the PS2 readers would misparse them). Debug builds only: `P4PC_GOLDEN_FAMILY_PASS=SPR,ENV` passes named families through as a labelled diagnostic. |
-| M8f-res:battle-common-14A8-1490 | Casting a Golden-only skill (port id at or above 576) and the BED400 common-resource owner abort with the named reason; retail skills cast unchanged. |
+| M8f-res:battle-common-14A8-1490 | Casting a Golden-only skill (port id 576..623) and the BED400 common-resource owner abort with the named reason; retail skills cast unchanged, and so does a skill a mod added (id 624 or above) with an `effect-source`: it loads that retail skill's PS2 effect and sound files, its widened SKILL1/EFFECT0 battle rows come from its derive anchor (or, authored, from its PS2-shaped rows with the Golden-only flag bytes zero). A mod skill without an effect source still refuses by name. |
 | R7a-dep:M11-skill-card-UI-U1-U4 | Using a skill-card item aborts with the named reason. |
 | R7a-dep:shop-permissions-context-flags-U2-U3-U5 | Contextual item actions stay refused (`P4_ITEM_ACTION_ERROR`). |
 | P10-dep:E2-forced-retry-liveness | Not exercised by a normally reachable encounter; the unproven forced-mode loop is a documented residual risk, bounded by the Golden hang watchdog: after the first game frame, a frame counter that does not move for 120 s (`P4PC_GOLDEN_WATCHDOG_SECONDS`, 0 disables) stops the session with `p4pc: Golden watchdog: no game frame ...` and exit status 86 instead of a silent freeze. |
@@ -81,6 +81,37 @@ provenance sentinel.
 This supplies the R6/P9 **data** prerequisite; M9's UI call-site routing,
 Steam special-state binding and text rendering are not implied. All other
 Golden boot refusals remain enforced.
+
+## Mods in Golden mode
+
+Mods run in Golden mode through the same loader path as in PS2 mode (`p4_mods_init`, table sources and deltas
+apply on top of Golden's rows). A mod asks `p4.game.mode()` (`game.mode@1`) whether it runs on `"ps2"` or
+`"golden"` rows. Status of each capability is tracked in the GoldenMods inventory; this section records the rules.
+
+- **Skills.** Golden owns port ids 576..623. A mod skill uses 624 or above (hard mode's 700+ is fine); casting one
+  works with an `effect-source`, see the M8f-res row above.
+- **Files.** A mod's own `files/` view (e.g. hard mode's `DATA/HARDMODE/TUNING.TXT`, read with `p4.files.read`) is a VFS layer above Golden's source,
+  as in PS2 mode (the developer loose-file root stays unread in Golden mode).
+- **Enemies.** Golden declares enemies 336..367; a mod that gives every enemy rows (Physical Split's leaf rows)
+  supplies the extra ones in a `mode = golden` table-source (`docs/modding/files.md`). Physical Split ships
+  `data/split-golden.xml`: alias, three leaf rows (each keeps the enemy's own Golden Phys affinity, status
+  "pending review") for each of the 32; their basic attacks keep the native Physical. Golden's retail enemies, fixed-Phys skills and
+  scripted affinity phases were checked unchanged (`tools/physsplit.py golden-catalog`).
+- **Items.** Golden owns item ids 1536..2559 (1,024 rows) and its native item seams know no id above 2559.
+  Mods keep writing the ids they declare (`mod.ini`, table XML, data files) the same in both modes. PS2 mode uses
+  them as they are; Golden mode registers an item declared at 1536 or above at `declared + 1024` (a bijection
+  into 2560..32765: it cannot collide with Golden's rows or with another mod's items; the highest declarable
+  id is 31741). The disc's own items (below 1536) never move. The shift is applied where a package names an
+  item: `table-source` item rows, requirements, weapon/equipped-item `source-id`s, status riders' `item=`,
+  item strings, and `data/edits.xml` `id=`. Names and keys work everywhere. Scripts see the game's ids (rows,
+  events); a script that names a mod item by a literal number converts it with `p4.game.item_id(declared)`.
+  PS2 saves, inventories and mod save blocks are unchanged. The Golden seams treat a registered id above 2559
+  as a mod's item: category and route follow its kind, the icon is drawn by its flags like Golden's own, help
+  text comes from the package text registry, and the camp, sell, shop and weapon lists append mod items after
+  Golden's own entries (camp and sell groups by exact flags, shops by category).
+- **Enemies and personas.** Golden's extra enemies are 336..367 and it adds no personas: a mod's added enemy
+  uses 368 or above (and names a retail model row, since only Golden's own rows may use native models); persona
+  ids from 256 are free.
 
 ## ID domains
 

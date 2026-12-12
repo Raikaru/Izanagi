@@ -33,12 +33,12 @@
     u32 itemId;
     s32 entryIndex;
 
-    if (p4_game_mode() != P4_GAME_MODE_GOLDEN && kind == 0 && p4_game_tables_items_native_id_is_new((u32)item)) {
+    if (kind == 0 && p4_game_tables_items_native_registry_description((u32)item)) {
         p4_game_tables_text_draw(p4_game_tables_items_native_description((u32)item),
             x, y, depth, (u32)color, (u32)font, (u32)mode, (u32)flags, 1);
         return 0;
     }
-    if (p4_game_mode() != P4_GAME_MODE_GOLDEN && kind == 1 && p4_game_tables_items_native_id_is_new((u32)(item & 0xffff))) {
+    if (kind == 1 && p4_game_tables_items_native_registry_description((u32)(item & 0xffff))) {
         itemId = item & 0xffff;
         itemLevel = item >> 16;
         if ((u32)itfMesWindowRecordCount(D_0063F2C0[0]) < (u32)itemLevel) return 0;

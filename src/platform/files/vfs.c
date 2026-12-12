@@ -491,10 +491,18 @@ static int resolve_root(const OverrideRoot *root, const char *key, char *out, si
     return root->index.resolve || p4_host_stat(out, &st) == 0 ? 0 : -1;
 }
 
+/* Golden mode serves the game from its virtual source alone: the developer loose-file root stays unread there, but the files a mod ships (its
+ * files/ view, e.g. a mod's own DATA/<MOD>/TUNING.TXT read through p4.files.read, or replacement data) are layers above it, as in PS2 mode. */
+static int layer_visible(int layer)
+{
+    return !virtual_source.open || override_roots[layer].kind == P4_VFS_MOD;
+}
+
 static int host_path(const char *key, int index, int container, char *out, size_t cap)
 {
     char qualified[KEY_MAX + 6];
     for (int i = override_count - 1; i >= 0; i--) {
+        if (!layer_visible(i)) continue;
         if (resolve_root(&override_roots[i], key, out, cap) == 0)
             return i;
         /* Unqualified retail opens still address the same canonical file.
@@ -547,7 +555,7 @@ int vfs_open(const char *path, int writable)
     container = split_label(key, &rest);
     idx = find_entry(rest, container);
 
-    int layer = virtual_source.open ? -1 : host_path(key, idx, container, host, sizeof host);
+    int layer = host_path(key, idx, container, host, sizeof host);
     if (layer >= 0 && (!override_roots[layer].index.resolve || p4_os_is_file_nofollow(host)) &&
         p4_host_stat(host, &st) == 0 && st.is_file && host_size(host, &size) == 0) {
         fp = p4_host_fopen(host, "rb");
@@ -1107,7 +1115,7 @@ static int gather(const char *dir, listing_t *L)
 
     if (dir[0]) {
         P4HostStat st;
-        int winner = virtual_source.open ? -1 : host_path(dir, -1, -1, host_dir, sizeof host_dir);
+        int winner = host_path(dir, -1, -1, host_dir, sizeof host_dir);
         if (winner >= 0 && (p4_host_stat(host_dir, &st) != 0 || !st.is_dir ||
             (override_roots[winner].index.resolve && !p4_os_is_dir_nofollow(host_dir)))) return -1;
     }
@@ -1127,8 +1135,9 @@ static int gather(const char *dir, listing_t *L)
         if (!result) L->any = 1;
     }
 
-    for (int layer = 0; layer < override_count && !virtual_source.open; layer++) {
+    for (int layer = 0; layer < override_count; layer++) {
         const OverrideRoot *root = &override_roots[layer];
+        if (!layer_visible(layer)) continue;
         if (root->index.list) {
             IndexedListing context = {L, layer};
             int result = root->index.list(dir, gather_indexed, &context, root->index_user);
@@ -1240,7 +1249,7 @@ int vfs_stat(const char *path, int *is_dir, long long *size)
     }
     container = split_label(key, &rest);
     idx = find_entry(rest, container);
-    int layer = virtual_source.open ? -1 : host_path(key, idx, container, host, sizeof host);
+    int layer = host_path(key, idx, container, host, sizeof host);
     if (layer >= 0) {
         if (p4_host_stat(host, &st) != 0 || (override_roots[layer].index.resolve &&
             !p4_os_is_file_nofollow(host) && !p4_os_is_dir_nofollow(host))) return -1;

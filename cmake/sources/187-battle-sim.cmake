@@ -24,6 +24,8 @@ file(CONFIGURE OUTPUT "${P4_BATTLE_SIM_ABI_HEADER}" CONTENT [[
 #include "p4pc/battle_strategy.h"
 #include "p4pc/battle_prepare.h"
 int p4_battle_sim_is_boss(void);
+int p4_battle_sim_legacy_target(void);
+int p4_battle_sim_first_attempt(void);
 int p4_battle_sim_opening_active(void);
 void *p4_battle_sim_decision_trace(void);
 struct bsim_observation;

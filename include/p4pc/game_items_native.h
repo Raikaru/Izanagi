@@ -107,6 +107,9 @@ const uint8_t *p4_game_tables_items_native_metadata(uint32_t id);
 uint32_t p4_game_tables_items_native_peek_effect(uint32_t id);
 uint32_t p4_game_tables_items_native_peek_kind(uint32_t id);
 uint32_t p4_game_tables_items_native_description(uint32_t id);
+/* Nonzero when an item's help text comes from the package text registry (a PS2-mode added item, or a Golden-mode
+ * item a mod added above Golden's own range); zero where the original/Golden banks own it. */
+int p4_game_tables_items_native_registry_description(uint32_t id);
 uint32_t p4_game_tables_items_native_category_name(uint32_t id);
 /* New item only: returns its explicitly inherited retail anchor, or -1 for
  * authored art. Records use of both the row and its selected ITEM source. */

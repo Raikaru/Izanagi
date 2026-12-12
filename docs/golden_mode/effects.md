@@ -46,9 +46,10 @@ forward references and out-of-bounds spans are errors with path/offset diagnosti
 
 There is no decoder registration, formation-handle construction, shared common49
 publication, readiness mutation or cast-route lifting in M8f-1. The actual shared
-`p4_game_skill_effect` cast seam refuses Golden mode with
-`pending:M8f-res:skill-cast (M8f-O03/O04/O05/O06)` before either legacy BED or SE
-filename construction. Its PS2 branch is unchanged. The composed provider's existing
+`p4_game_skill_effect` cast seam refuses Golden's own skills (and ids no package
+registers) with `pending:M8f-res:skill-cast (M8f-O03/O04/O05/O06)` before either legacy BED or SE
+filename construction. A skill a mod added with an `effect-source` is not gated: it casts through that
+retail skill's files exactly as in PS2 mode (docs/modding/tables.md). Its PS2 branch is unchanged. The composed provider's existing
 `M8f-res:battle-common-14A8-1490` obligation remains unchanged.
 
 Every pinned W01..W18 card is **not rendered**. `golden_effect_cli --witnesses`

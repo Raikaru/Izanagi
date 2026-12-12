@@ -15,6 +15,11 @@ int p4_golden_icon_to_ps2(const uint8_t *pak2, size_t size, uint8_t **out, size_
 int p4_golden_fnt_to_ps2(const uint8_t *fnt, size_t size, uint8_t **out, size_t *out_size, char *reason, size_t capacity);
 /* True once p4_golden_fnt_to_ps2 has produced the adapter font (the guard of the raw-text font builder reads it; also declared in p4pc/golden_message_native.h). */
 int p4_golden_font_adapter_bound(void);
+/* model/pack/<name>.pac: the model's sound member (a one-member PAK around Golden's ACB) -> the PS2 sound bank entry. The builder (golden_enemy_se.c, registered by the loader)
+ * returns 0 and the three bank files (.hd, .bd, .sq: malloc'd, freed by the caller), 1 when the model has no playable cue, -1 with a reason; without a builder, or on 1 / -1, the model keeps the
+ * empty bank (silent). */
+typedef int (*P4GoldenPacSeBuilder)(const uint8_t *member, size_t size, const char *model, uint8_t **hd, size_t *hd_size, uint8_t **bd, size_t *bd_size, uint8_t **sq, size_t *sq_size, char *reason, size_t capacity);
+void p4_golden_ps2_packs_set_se_builder(P4GoldenPacSeBuilder builder);
 /* init/datMsg.pak (PAK v2, 13 members) -> HELP/DATMSG.PAK with the nine PS2 help banks (the Golden-only ones are dropped). */
 int p4_golden_datmsg_to_ps2(const uint8_t *pak2, size_t size, uint8_t **out, size_t *out_size, char *reason, size_t capacity);
 /* battle/panel/btlpanel.bin (opening = 0) or btlpnlop.bin (opening = 1), PAK v2 of ten members -> the 12 PS2 members as blank SPR shells

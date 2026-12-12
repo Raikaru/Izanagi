@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="us-ascii"?>
-<!-- Hard mode's PARTY KIT dive skills (700 Frost Dive, 701 Thunder Dive); inert unless a mod defines those skills. -->
+<!-- Hard mode's PARTY KIT elemental physical skills (700 Frost Dive, 701 Thunder Dive, 714 Frost Lance, 715 Hailfall, 718 Thunder Lance,
+     719 Storm Hammer); inert unless a
+     mod defines those skills. Single target 15%, all targets 10% (hardmode-design 8.1). -->
 <p4-tables schema="1">
 <status-rider skill="700" element="24" rate="15" key="p4pc.ailments:freeze-frost-dive"/>
 <status-rider skill="701" element="25" rate="15" key="p4pc.ailments:shock-thunder-dive"/>
+<status-rider skill="714" element="24" rate="15" key="p4pc.ailments:freeze-frost-lance"/>
+<status-rider skill="715" element="24" rate="10" key="p4pc.ailments:freeze-hailfall"/>
+<status-rider skill="718" element="25" rate="15" key="p4pc.ailments:shock-thunder-lance"/>
+<status-rider skill="719" element="25" rate="10" key="p4pc.ailments:shock-storm-hammer"/>
 </p4-tables>

@@ -4,6 +4,8 @@
 #include "golden_ai_rng_native.h"
 #include "golden_ai_knowledge.h"
 #include "p4pc/gmem.h"
+#include "golden_ai_item.h"
+#include "p4pc/game_items.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -141,9 +143,10 @@ static int unit_view(LiveActor *a,int maximums)
             int16_t id=datGetEquippedItemByUnit((int16_t)u->id,(int16_t)i);
             u->equipment_ids[i]=id;
             if(id<0 && i==2) { memset(a->equipment+i,0,sizeof a->equipment[i]); continue; }
-            if((uint16_t)id>=2560) return -1;
-            const uint8_t *item=active->raw[P4_GAI_ITEM].data+16+(size_t)(uint16_t)id*68;
-            a->equipment[i]=(P4GoldenAiItem){word(item+0x24),half(item+0x28),half(item+0x2c)};
+            /* An id above Golden's 2560 rows is an item a mod added: its row is in the mod item registry. */
+            const P4ItemRow *added=(uint16_t)id>=2560?p4_game_tables_items_metadata(p4_game_tables_items_active(),(uint16_t)id):NULL;
+            const P4GoldenCacheTable *items=active->raw+P4_GAI_ITEM;
+            if(items->size<16 || p4_golden_ai_item_view(&active->map,items->data+16,items->size-16,added,(uint16_t)id,a->equipment+i)) return -1;
         }
         if(maximums) {
             unsigned level=u->id==1?P4_G8(calc+6):persona[4];

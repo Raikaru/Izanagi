@@ -40,6 +40,7 @@
 #include "../../render/p4gl_api.h"
 #include "../../render/p4gl_win.h"
 #include "p4pc/settings.h"
+#include "p4pc/pad_prompt.h"
 #ifdef P4_MOD_GAME_BINDINGS
 #include "p4pc/mod_fidelity.h"
 #endif
@@ -54,6 +55,7 @@ static void virtualPadUpdate(void);
 static int sInitState; /* 0 not tried, 1 ok, -1 failed */
 static int sInputMode; /* 0 player, 1 script (video only), 2 explicit virtual fixture only */
 static void (*sKeyHook)(int);
+static void (*sDiagKeyHook)(void);
 static int sSettingsFence;
 static int (*sSettingsEvent)(const SDL_Event *);
 static int (*sSettingsActive)(void);
@@ -77,6 +79,11 @@ void p4pc_pad_settings_fence(void)
 void p4pc_pad_set_key_hook(void (*hook)(int))
 {
     sKeyHook = hook;
+}
+
+void p4pc_pad_set_diag_key_hook(void (*hook)(void))
+{
+    sDiagKeyHook = hook;
 }
 
 static void openGamepad(SDL_JoystickID id)
@@ -225,6 +232,11 @@ static void pumpEvents(void)
             /* Session controls use queued events; gameplay input keeps its mode isolation. */
             if (!event.key.repeat && sKeyHook != NULL) {
                 sKeyHook((int)event.key.scancode);
+            }
+            /* F12: the diagnostic report (src/platform/diag/p4f12_glue.c); a player's key, or the settings harness's own key events (P4PC_SETTINGS_TEST) */
+            if (!event.key.repeat && event.key.scancode == SDL_SCANCODE_F12 && sDiagKeyHook != NULL &&
+                (sInputMode == 0 || (getenv("P4PC_SETTINGS_TEST") != NULL && event.key.which == P4_SETTINGS_TEST_DEVICE))) {
+                sDiagKeyHook();
             }
             if (sInputMode == 0 && !event.key.repeat && (event.key.scancode == SDL_SCANCODE_F11 ||
                                       (event.key.scancode == SDL_SCANCODE_RETURN && (event.key.mod & SDL_KMOD_ALT) != 0))) {
@@ -703,6 +715,43 @@ static void loadBindings(void)
 void p4pc_pad_reload_bindings(void)
 {
     loadBindings();
+}
+
+/* The button prompts of Golden's native screens: what the player presses for a PS2 button right now. The last input device decides (a keyboard key press, or a gamepad
+ * button): a gamepad shows its bound face button, the keyboard the bound key (Space has its own plate). Touch controls (Android, no keyboard) count as a gamepad. */
+static int sLastInputPad = -1;   /* -1 not yet seen: a gamepad if one is open, or Android touch; 0 keyboard; 1 gamepad */
+int p4pc_pad_prompt(uint16_t bit, P4PadPrompt *out)
+{
+    size_t i;
+
+    if (out == NULL) {
+        return -1;
+    }
+    memset(out, 0, sizeof *out);
+    out->button = -1;
+#if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
+    out->gamepad = sLastInputPad < 0 ? 1 : sLastInputPad;
+#else
+    out->gamepad = sLastInputPad < 0 ? sGamepad != NULL : sLastInputPad;
+#endif
+    for (i = 0; i < sizeof kPad / sizeof kPad[0]; i++) {
+        if (kPad[i].bit == bit && kPad[i].button != SDL_GAMEPAD_BUTTON_INVALID) {
+            out->button = (int)kPad[i].button;
+        }
+    }
+    for (i = 0; i < sizeof kKeys / sizeof kKeys[0]; i++) {
+        if (kKeys[i].bit == bit && kKeys[i].key[0] != SDL_SCANCODE_UNKNOWN) {
+            const char *name = SDL_GetScancodeName(kKeys[i].key[0]);
+            size_t n = 0;
+
+            out->space = kKeys[i].key[0] == SDL_SCANCODE_SPACE;
+            for (; name != NULL && name[n] != '\0' && n < sizeof out->key - 1; n++) {
+                out->key[n] = name[n] >= 'a' && name[n] <= 'z' ? (char)(name[n] - 'a' + 'A') : name[n];
+            }
+            out->key[n] = '\0';
+        }
+    }
+    return 0;
 }
 
 /* P4PC_AUTOPRESS: scripted presses for unattended boots. A comma-separated list of
@@ -1382,7 +1431,16 @@ void p4pc_pad_sdl_read(P4PadSnapshot *out)
         keys = SDL_GetKeyboardState(&numkeys);
         p4pc_pad_keys_to_snapshot(keys, numkeys, out);
     }
-    if (sInputMode != 1) readGamepad(out);
+    {
+        const uint16_t keyButtons = out->buttons;
+
+        if (sInputMode != 1) readGamepad(out);
+        if (out->buttons & (uint16_t)~keyButtons) {
+            sLastInputPad = 1;
+        } else if (keyButtons != 0) {
+            sLastInputPad = 0;
+        }
+    }
     if (sInputMode == 0) p4pc_pad_touch_stick_apply(out, sStickDead, sSettingsMenuActive && sSettingsMenuActive());
 
     /* Keyboard left stick: the D-pad, used only when the gamepad stick is idle. */

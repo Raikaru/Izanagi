@@ -10,7 +10,8 @@
 -- defeat handler are the ones it registers; this file only stands in for the
 -- game around them.
 local args = {...}
-local MAIN, TUNING, GOLDEN = args[1], args[2], args[3]
+local MAIN, TUNING, GOLDEN, GEAR, GAME = args[1], args[2], args[3], args[4], args[5]
+local VARIANT = args[6] -- a test-specific option (mod_hardmode_traits_test: "cap")
 assert(MAIN and TUNING, "usage: mod_hardmode_fixture.luau -- <main.luau> <TUNING.TXT>")
 
 local F = {
@@ -35,6 +36,8 @@ local F = {
     -- subscription by address, the status chance stage's one modifier and the
     -- damage modifiers by priority.
     hookHandlers = {} :: {[number]: any},
+    -- Every subscription made on an address, in registration order (hookHandlers keeps only the last one).
+    hooksAt = {} :: {[number]: {any}},
     chance = nil :: any,
     damageHandlers = {} :: {[number]: any},
     policy = nil :: any,
@@ -55,6 +58,8 @@ local F = {
     executionHandlers = {} :: {any},
     executionUnits = {} :: {[number]: any},
     chanceSpec = nil :: any,
+    chances = nil :: any,
+    partyRecords = nil :: any,
     snapshot = false,
     memMap = {} :: {[number]: number},
     callLog = {} :: {any},
@@ -69,7 +74,42 @@ local F = {
     -- The hook catalog the mod checks its seams against, as main.luau declares them.
     seams = {} :: {[number]: string},
     reward = {} :: {[string]: any},
+    -- CHARACTER GEAR (mod_hardmode_gear_test.luau): the items equipped by character * 10 + slot, the passive grants the
+    -- mod holds ("item:skill" keys, in grant order in grantLog) and the cost modifiers by priority.
+    equipment = {} :: {[number]: number},
+    grants = {} :: {[string]: boolean},
+    grantLog = {} :: {string},
+    costHandlers = {} :: {[number]: any},
+    buffHandler = nil :: any,
+    contracts = {} :: {[string]: any}, -- what main.luau published (name -> {version, value})
 }
+F.personas = {} :: {[string]: any}
+F.variant = VARIANT or GEAR -- the sixth argument (traits: "cap"), else the fourth: gear, gear-apt, nokit (the test chunks do not see the arguments)
+if GEAR == "nokit" then
+    F.settings.party_kit = false
+end
+-- CHARACTER TRAITS (mod_hardmode_traits_test.luau): p4.party.persona rows by character name, the skill catalog rows
+-- (element, kind) p4.data.skill answers, native calls with arguments (datCalcHasSkill, datCalcMaxHp), the banner texts
+-- the stance panel was given and the MODS detail pages the mod registered.
+F.partyPersonas = {} :: {[string]: any}
+F.skills = {[10] = {element = "fire"}, [61] = {element = "light"}, [72] = {element = "dark"}} :: {[number]: any}
+F.callFns = {} :: {[number]: any}
+F.banners = {} :: {string}
+F.stock = {} :: {any} -- p4.persona.stock(): Yu's carried Personas ({persona, lead, ...})
+F.details = {} :: {[string]: any}
+if GEAR == "gear" or GEAR == "gear-apt" or GEAR == "traits-gear" then
+    F.settings.character_gear = true
+end
+if GEAR == "enemyld" then
+    F.settings.enemy_light_dark = true
+end
+if GEAR == "traits" or GEAR == "traits-gear" then
+    F.settings.character_traits = true
+end
+if GEAR == "gear-apt" then
+    -- The effective tables already teach Chie's Persona Apt Pupil (Golden's learnset).
+    F.personas["Tomoe"] = {learnset = {{level = 6, skill = {id = 0x08, kind = "skill"}}, {level = 33, skill = {id = 0x207, kind = "skill"}}}}
+end
 FIXTURE = F
 
 -- Runs the enabled handlers of one event, in registration order, as the game does.
@@ -117,6 +157,8 @@ p4 = {
         local s: any = subscription()
         s.fn, s.phase = fn, phase
         F.hookHandlers[address] = s
+        F.hooksAt[address] = F.hooksAt[address] or {}
+        table.insert(F.hooksAt[address], s)
         F.hookPhases[address] = F.hookPhases[address] or {}
         F.hookPhases[address][phase] = fn
         return s
@@ -125,6 +167,10 @@ p4 = {
         assert(not F.snapshot, "native calls are refused in snapshot callbacks")
         local args = table.pack(...)
         table.insert(F.callLog, {address = address, signature = signature, args = args})
+        local fn = F.callFns[address]
+        if fn ~= nil then
+            return fn(...)
+        end
         return F.calls[address] or 0
     end,
     mem = {
@@ -134,10 +180,15 @@ p4 = {
         end,
         write = function(kind: string, address: number, value: number)
             assert(not F.snapshot, "guest writes are refused in snapshot callbacks")
+            if F.refuseWrites then
+                error("guest range is outside the mod memory allowlist")
+            end
             F.memMap[address] = value
         end,
         alloc = function(size: number): any return {address = 0x01f00000, size = size} end,
-        write_string = function(pin: any, capacity: number, text: string) end,
+        write_string = function(pin: any, capacity: number, text: string)
+            table.insert(F.banners, text)
+        end,
     },
     files = {
         read = function(path: string, limit: number): buffer
@@ -158,6 +209,21 @@ p4 = {
         end,
     },
     data = {
+        skill = function(query: number): any
+            local row = (F.skills :: any)[query]
+            assert(row ~= nil, "fixture has no skill " .. tostring(query))
+            return row
+        end,
+        persona = function(query: string): any
+            local row = F.personas[query]
+            assert(row ~= nil, "fixture has no persona " .. query)
+            return row
+        end,
+        skill = function(id: number): any
+            local row = F.skills[id]
+            assert(row ~= nil, "fixture has no skill " .. tostring(id))
+            return row
+        end,
         enemy = function(query: any): any
             local row = F.rows[query]
             assert(row ~= nil, "fixture has no enemy row " .. tostring(query))
@@ -165,7 +231,7 @@ p4 = {
             for element, kind in row.affinities do
                 affinities[element] = kind
             end
-            return {id = query, affinities = affinities}
+            return {id = query, affinities = affinities, rates = row.rates or {}}
         end,
         session = {
             edit = function(fn: any, options: any?)
@@ -193,10 +259,61 @@ p4 = {
             return s
         end,
     },
+    cost = {on = function(spec: any): any
+        local s: any = subscription()
+        s.fn = spec.fn
+        F.costHandlers[spec.priority] = s
+        return s
+    end},
+    -- BUFFS AND CHARGE (mod_hardmode_buffs_test.luau): the buff stage's one modifier (p4.buff, buff@1).
+    buff = {on = function(spec: any): any
+        assert(spec.kind == "multiply")
+        local s: any = subscription()
+        s.fn = spec.fn
+        F.buffHandler = s
+        return s
+    end},
+    persona = {stock = function(): {any} return F.stock end},
+    party = {persona = function(who: any): (any, string?)
+        if type(who) == "number" then
+            return F.partyRecords and F.partyRecords[who] or nil -- the KO rates' lookup by character ID
+        end
+        local row = F.partyPersonas[who] -- CHARACTER TRAITS' lookup by name
+        if row == nil then return nil, "not joined" end
+        return row, nil
+    end},
+    equipment = {get = function(character: number, slot: number): number
+        return F.equipment[character * 10 + slot] or 0
+    end},
+    passive = {
+        grant = function(target: any, skill: number): boolean
+            assert(not F.snapshot, "grants are refused in snapshot callbacks")
+            assert(type(target.item) == "number", "fixture grants only to items")
+            local key = string.format("%d:%d", target.item, skill)
+            table.insert(F.grantLog, "+" .. key)
+            local fresh = not F.grants[key]
+            F.grants[key] = true
+            return fresh
+        end,
+        revoke = function(target: any, skill: number): boolean
+            local key = string.format("%d:%d", target.item, skill)
+            table.insert(F.grantLog, "-" .. key)
+            local held = F.grants[key] == true
+            F.grants[key] = nil
+            return held
+        end,
+    },
     chance = {on = function(spec: any): any
         local s: any = subscription()
         s.fn = spec.fn
-        F.chance = s
+        -- Every chance stage by priority (hard mode registers the boss window guard first, then the KO rates); F.chance and
+        -- F.chanceSpec stay the first registered, the window guard the Gigas witness drives.
+        F.chances = F.chances or {}
+        F.chances[spec.priority] = s
+        local first = F.chance == nil
+        if first then
+            F.chance = s
+        end
         -- The Gigas witness (mod_hardmode_gigas_test.luau) drives the stage the way the
         -- game does: in snapshot mode, where logging, calls and live reads are refused.
         local wrapped = table.clone(spec)
@@ -206,9 +323,12 @@ p4 = {
             F.snapshot = false
             return result
         end
-        F.chanceSpec = wrapped
+        if first then
+            F.chanceSpec = wrapped
+        end
         return s
     end},
+    game = if GAME == "golden-mode" then {mode = function(): string return "golden" end} else nil,
     enemy_reward = {on = function(kind: string, fn: any): any
         local s = subscription()
         F.reward[kind] = {subscription = s, fn = fn}
@@ -261,6 +381,10 @@ p4 = {
         end,
     },
     contract = {
+        publish = function(name: string, version: number, value: any)
+            assert(F.contracts[name] == nil, "a contract is published once")
+            F.contracts[name] = {version = version, value = value}
+        end,
         read = function(owner: string, name: string): any
             if owner == "p4pc.golden" and name == "groups" and GOLDEN == "golden" then
                 return {enemies = true}
@@ -288,6 +412,10 @@ p4 = {
         end,
     },
     ui = {
+        detail = function(spec: any): any
+            F.details[spec.key] = spec
+            return {key = spec.key}
+        end,
         sprite = function(image: string, rect: any): (any, string?)
             assert(image == "badge" and rect.x == 0 and rect.y == 0 and rect.w == 58 and rect.h == 21,
                 "fixture has no sprite " .. image)

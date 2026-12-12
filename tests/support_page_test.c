@@ -105,6 +105,50 @@ static int opener(const char *what, int is_folder, void *user)
     return opener_result;
 }
 
+/* ---- F12's stand-ins: the renderer's picture, the area, the overlay notice, the clock ---- */
+
+static int snap_calls, snap_state, snap_refuse;
+static char snap_path[700];
+static int snap_request(const char *path)
+{
+    snap_calls++;
+    if (snap_refuse) {
+        return -1;
+    }
+    snprintf(snap_path, sizeof snap_path, "%s", path);
+    snap_state = 1;
+    return 0;
+}
+static int snap_get(void)
+{
+    return snap_state;
+}
+static char notice_head[8][80], notice_body[8][80];
+static int notice_error[8], notices;
+static void notice_fn(const char *head, const char *body, int is_error)
+{
+    if (notices < 8) {
+        snprintf(notice_head[notices], sizeof notice_head[0], "%s", head);
+        snprintf(notice_body[notices], sizeof notice_body[0], "%s", body);
+        notice_error[notices] = is_error;
+        notices++;
+    }
+}
+static void context_fn(char *out, size_t cap)
+{
+    snprintf(out, cap, "area: f12:r3 ev 176.1.0");
+}
+static char bundled_dir[600];
+static void bundled_fn(char *out, size_t cap)
+{
+    snprintf(out, cap, "%s", bundled_dir);
+}
+static uint64_t ms_now = 100000;
+static uint64_t now_fn(void)
+{
+    return ms_now;
+}
+
 /* ---- helpers ---- */
 
 static char root[300];
@@ -197,6 +241,23 @@ static int text_ok(const char *s, size_t max)
         }
     }
     return 1;
+}
+
+typedef struct {
+    int zips, parts;
+} ZipCount;
+
+static void count_zips(const char *name, void *user)
+{
+    ZipCount *c = user;
+    const size_t n = strlen(name);
+
+    if (strncmp(name, "p4pc-report-", 12) == 0 && n > 4 && strcmp(name + n - 4, ".zip") == 0) {
+        c->zips++;
+    }
+    if (n > 5 && strcmp(name + n - 5, ".part") == 0) {
+        c->parts++;
+    }
 }
 
 static P4SettingsPageRow get(int index)
@@ -383,6 +444,169 @@ int main(void)
     CHECK(strcmp(by_key("update").value, "Up to date") == 0 && (by_key("update.open").flags & P4_SETTINGS_PAGE_DISABLED));
     CHECK(page.adjust(NULL, "nonsense", 0) == -1 && page.find(NULL, "nonsense") == -1);
     validate_all_rows();
+
+    /* ---- F12: the player's own report ---- */
+    p4support_unregister_for_test();
+    page_registered = entry_registered = 0;
+    {
+        char bundled[500], shot_file[700];
+        P4SupportF12 hooks;
+        int zips;
+
+        snprintf(bundled, sizeof bundled, "%s/bundled", root);
+        p4_host_mkdir(bundled);
+        snprintf(bundled_dir, sizeof bundled_dir, "%s", bundled);
+        {
+            char sub[600];
+
+            snprintf(sub, sizeof sub, "%s/p4pc.demo", bundled);
+            p4_host_mkdir(sub);
+            write_text(sub, "mod.ini", "[mod]\nid = p4pc.demo\nversion = 3.1.4\n");
+        }
+        write_text(profile, "p4pc.log", "p4pc: build abc\np4diag: build: v0.1.5\np4gl: GL 3.3 renderer \"Current GPU\" driver 2\n");
+        write_text(profile, "p4pc.unclean.log", "p4pc: build abc\ncrash for f12\n");
+        touch(profile, "p4pc.unclean.log", base + 200000);
+        memset(&hooks, 0, sizeof hooks);
+        hooks.snapshot_request = snap_request;
+        hooks.snapshot_state = snap_get;
+        hooks.context = context_fn;
+        hooks.notice = notice_fn;
+        hooks.bundled_mods = bundled_fn;
+        memset(&config, 0, sizeof config);
+        config.dir = profile;
+        config.version = "v0.1.5";
+        config.opener = opener;
+        config.f12 = hooks;
+        config.now_ms = now_fn;
+        config.f12_only = 1; /* a harness run: the key works, the page does not exist */
+        CHECK(p4support_register(&config) == 0);
+        CHECK(page_registered == 0 && entry_registered == 0);
+        snprintf(shot_file, sizeof shot_file, "%s/p4pc.f12.png", profile);
+
+        /* nothing happens without a press */
+        p4support_update();
+        CHECK(snap_calls == 0 && notices == 0 && p4report_pending(profile));
+
+        /* the key asks for the picture; the report waits for the next frame */
+        p4support_f12();
+        CHECK(snap_calls == 1 && notices == 0);
+        ms_now += 500;
+        p4support_update();
+        CHECK(notices == 0 && strcmp(p4support_last_report(), "") == 0);
+        p4support_f12(); /* a second press while waiting changes nothing */
+        CHECK(snap_calls == 1);
+        write_text(profile, "p4pc.f12.png", "\x89PNG-PICTURE-BYTES");
+        snap_state = 2; /* the frame was presented and written */
+        p4support_update();
+        CHECK(notices == 2 && !notice_error[0] && !notice_error[1]);
+        CHECK(strcmp(notice_head[0], "DIAGNOSTIC REPORT SAVED") == 0 && strcmp(notice_body[0], p4support_last_report()) == 0);
+        CHECK(strncmp(p4support_last_report(), "p4pc-report-", 12) == 0 && strstr(notice_head[1], "F12 AGAIN") != NULL);
+        CHECK(strstr(notice_body[1], "crash-reports") != NULL);
+        CHECK(text_ok(notice_head[0], 48) && text_ok(notice_body[0], 48) && text_ok(notice_head[1], 48) && text_ok(notice_body[1], 48));
+        {
+            char path[800];
+
+            snprintf(path, sizeof path, "%s/%s", zip_dir, p4support_last_report());
+            CHECK(contains_file(path, "diagnostic report") && contains_file(path, "the player asked for it"));
+            CHECK(contains_file(path, "area: f12:r3 ev 176.1.0") && contains_file(path, "PNG-PICTURE-BYTES") && contains_file(path, "screenshot.png"));
+            CHECK(contains_file(path, "Current GPU") && contains_file(path, "crash for f12")); /* the run's card first, the crashed run's log too */
+            CHECK(contains_file(path, "p4pc.demo  version 3.1.4"));
+            CHECK(!contains_file(path, "SAVEDATA-MARKER"));
+        }
+        CHECK(!p4report_pending(profile)); /* a report in hand settles the crash notice */
+        CHECK(p4_host_stat(shot_file, &(P4HostStat){0}) != 0); /* the temporary picture is gone */
+
+        /* a second press while the notice is up opens the folder, and makes no new report */
+        {
+            char first[200];
+
+            snprintf(first, sizeof first, "%s", p4support_last_report());
+            opener_calls = 0;
+            ms_now += 300;
+            p4support_f12();
+            CHECK(opener_calls == 1 && opened_folder == 1 && strlen(opened_what) > 13 && strcmp(opened_what + strlen(opened_what) - 13, "crash-reports") == 0);
+            CHECK(snap_calls == 1 && strcmp(first, p4support_last_report()) == 0 && notices == 2);
+        }
+
+        /* later (the notice is over), a press makes a new report; no picture arrives: it is made without one after two seconds */
+        ms_now += 20000;
+        notices = 0;
+        snap_state = 0;
+        p4support_f12();
+        CHECK(snap_calls == 2 && opener_calls == 1);
+        ms_now += 1000;
+        p4support_update();
+        CHECK(notices == 0);
+        ms_now += 1500;
+        p4support_update();
+        CHECK(notices == 2 && !notice_error[0]);
+        {
+            char path[800];
+
+            snprintf(path, sizeof path, "%s/%s", zip_dir, p4support_last_report());
+            CHECK(contains_file(path, "diagnostic report") && !contains_file(path, "screenshot.png") && !contains_file(path, "PNG-PICTURE-BYTES"));
+        }
+
+        /* the renderer refuses the request, or a held key repeats: a report without a picture at once, and one report per press */
+        ms_now += 20000;
+        notices = 0;
+        snap_refuse = 1;
+        p4support_f12();
+        p4support_f12();
+        p4support_update();
+        CHECK(notices == 2 && snap_calls == 3);
+        snap_refuse = 0;
+        p4support_update(); /* nothing waits any more */
+        CHECK(notices == 2);
+
+        /* a folder that cannot be opened is said on screen */
+        ms_now += 1000;
+        opener_result = -1;
+        p4support_f12();
+        CHECK(notices == 3 && notice_error[2] && strstr(notice_head[2], "COULD NOT OPEN") != NULL);
+        opener_result = 0;
+
+        /* the files named in the zips: one per press, none half written */
+        zips = 0;
+        {
+            char dirpath[600];
+            ZipCount c = {0, 0};
+
+            snprintf(dirpath, sizeof dirpath, "%s", zip_dir);
+            p4_os_list_dir(dirpath, count_zips, &c);
+            zips = c.zips;
+            CHECK(c.parts == 0);
+        }
+        CHECK(zips >= 5);
+        p4support_unregister_for_test();
+    }
+
+    /* an unwritable report folder: the player is told, nothing crashes */
+    {
+        P4SupportF12 hooks;
+        char blocked[600];
+
+        memset(&hooks, 0, sizeof hooks);
+        hooks.notice = notice_fn;
+        snprintf(blocked, sizeof blocked, "%s/blocked", root);
+        p4_host_mkdir(blocked);
+        write_text(blocked, "crash-reports", "a file where the folder should be");
+        memset(&config, 0, sizeof config);
+        config.dir = blocked;
+        config.opener = opener;
+        config.f12 = hooks;
+        config.now_ms = now_fn;
+        config.f12_only = 1;
+        notices = 0;
+        CHECK(p4support_register(&config) == 0);
+        p4support_f12();
+        p4support_update();
+        CHECK(notices == 1 && notice_error[0] && strcmp(notice_head[0], "REPORT NOT SAVED") == 0 && text_ok(notice_body[0], 48));
+        p4support_unregister_for_test();
+    }
+    /* before anything is registered the key and the update are no-ops */
+    p4support_f12();
+    p4support_update();
 
     p4update_set_fetch(NULL);
     p4update_set_clock(NULL);

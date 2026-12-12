@@ -68,6 +68,13 @@ static int parsePlan(const char *s, unsigned *bits)
     return len;
 }
 
+/* A press lasts five game ticks: the pad is read on the tick updates only, and with the mode on a tick is rate/30 updates (a press of five updates fell between two reads of the 144 Hz
+ * grid, whose ticks are four or five updates apart, and was lost). */
+static unsigned pressFrames(void)
+{
+    return p4_dt_active ? 5u * ((p4dt_effective_rate() + 29u) / 30u) : 5u;
+}
+
 static int ownsPad(void)
 {
     return owns;
@@ -155,7 +162,7 @@ void p4pc_battle_driver_frame(unsigned flipNo)
         }
         if (!waiting) {
             if (flip >= nextSkip) {   /* Help windows, enemy turns, results */
-                p4pc_pad_inject(0x4000, 5);
+                p4pc_pad_inject(0x4000, pressFrames());
                 nextSkip = flip + 24;
             }
             return;
@@ -176,7 +183,7 @@ void p4pc_battle_driver_frame(unsigned flipNo)
                 waitSince = flip - cmdDelay;
             }
             if (acted && step < (unsigned)len && flip >= startAt + step * 14u) {
-                p4pc_pad_inject(bits[step], 5);
+                p4pc_pad_inject(bits[step], pressFrames());
                 if (logOn) {
                     fprintf(stderr, "p4pc: battle driver: flip %u press %u of %d (%04x)\n", flipNo, step + 1, len, bits[step]);
                 }

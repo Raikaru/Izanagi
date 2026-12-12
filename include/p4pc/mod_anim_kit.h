@@ -15,6 +15,8 @@
 
 #define P4_RESOURCES_ANIMATIONS_HANDLER "game-resources.animations"
 extern const P4PackageHandler p4_resources_animations_boot_provider;
+/* Whether the [resource-animation] declaration `key` (owner:name) can be cooked from this player's inputs (data.luau's p4.data.kit). */
+int p4_anim_kit_probe(const char *key);
 
 typedef struct P4AnimKit P4AnimKit;
 /* The kit of the latest selected declaration for party member `unit` holding item `item`, or NULL. */

@@ -52,6 +52,11 @@ or an integer scale. Resolution changes live; Aspect ratio changes need a restar
 movies: bars preserves the full picture, zoom fills/crops, stretch fills freely.
 Key/button rebinding and these choices are saved in p4pc.ini across launches.
 
+Config -> Exit game closes the game and returns to the desktop (select it twice).
+Alt+F4 or the window's close button do the same.
+
+The game's icon (a yellow tile with a 4 on a TV) was drawn for this project.
+
 Config -> Import save accepts PS2/PS3 save containers (including CBS, MAX and PSV),
 PCSX2 memory-card images and folder-card saves. Unzip downloads first. Import
 never replaces the running party: return to LOAD GAME to use the imported save.

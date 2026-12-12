@@ -90,7 +90,7 @@ uint64_t p4pc_ee_heap_sbrk(int32_t increment) {
  * P4PC_OVF_GUEST instead; the retail allocator keeps every request it can satisfy, so PS2 mode and the allocation pattern of a scene that fits are unchanged. A boundary-tag
  * first-fit allocator: 16-byte header {prev size, size | used, -, usable + 4 (the word the heap observer reads at p - 4)}, 16-byte aligned payload. */
 #ifdef P4_GUEST64
-#define P4PC_OVF_GUEST 0x20000000u
+#define P4PC_OVF_GUEST P4PC_HEAP_OVERFLOW_GUEST
 typedef struct OvfBlock { uint32_t prev, size, pad, usable4; } OvfBlock;
 static uint8_t *ovf_host;
 static size_t ovf_bytes;
@@ -149,6 +149,19 @@ static void *ovf_alloc(size_t n) {
     return NULL;
 }
 static size_t ovf_usable(const void *p) { return (((const OvfBlock *)((const uint8_t *)p - 16))->size & ~1u) - 16u; }
+/* 1 when [address, address + size) touches an overflow block's 16-byte header (the boundary tags the allocator owns; a payload is the guest's). Blocks run in address order, so the walk stops
+ * at the end of the range. A damaged chain (a zero size) answers 1: nothing there is the caller's to write. */
+static int ovf_metadata_overlap(uint32_t address, size_t size) {
+    if (!ovf_host || address + (uint64_t)size <= P4PC_OVF_GUEST || address >= P4PC_OVF_GUEST + (uint64_t)ovf_bytes) return 0;
+    const uint64_t begin = address > P4PC_OVF_GUEST ? address - P4PC_OVF_GUEST : 0, end = (uint64_t)address + size - P4PC_OVF_GUEST;
+    for (uint64_t off = 0; off < ovf_bytes && off < end;) {
+        const size_t block = ovf_at((size_t)off)->size & ~1u;
+        if (!block) return 1;
+        if (begin < off + 16u && off < end) return 1;
+        off += block;
+    }
+    return 0;
+}
 /* Grow an overflow block in place when the block after it is free and big enough (dlmalloc extends a block into a free neighbour or the top; a relocated file keeps its absolute
  * pointers only while it does not move). 1 = the block now holds n bytes. */
 static int ovf_grow(void *p, size_t n) {
@@ -207,6 +220,7 @@ static size_t ovf_usable(const void *p) { (void)p; return 0; }
 static int ovf_grow(void *p, size_t n) { (void)p; (void)n; return 0; }
 static void ovf_free(void *p) { (void)p; }
 static void *ovf_host;
+static int ovf_metadata_overlap(uint32_t address, size_t size) { (void)address; (void)size; return 0; }
 #endif
 
 /* Diagnostic (P4PC_HEAP_REPORT=1; P4PC_GOLDEN_BF_TRACE also enables the throttled tick): the retail EE heap (current break, peak break, capacity) next to the Golden overflow arena
@@ -315,6 +329,7 @@ static size_t qbytes;
 #define QUARANTINE_BYTES (2u << 20)
 
 int p4pc_heap_guest_host_overlap(uint32_t address, size_t size) {
+    if (size && ovf_metadata_overlap(address, size)) return 1;   /* Golden's overflow arena: its block headers, with or without the heap check */
     if (size == 0 || dbg_mode <= 0) return 0;
     if (size > UINT64_C(0x100000000) - address) return 1;
     uint64_t end = (uint64_t)address + size;

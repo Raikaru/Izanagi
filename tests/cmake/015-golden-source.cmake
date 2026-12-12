@@ -33,6 +33,14 @@ target_link_libraries(golden_ps2_packs_test m)
 add_test(NAME golden_ps2_packs COMMAND golden_ps2_packs_test)
 set_tests_properties(golden_ps2_packs PROPERTIES TIMEOUT 60)
 
+add_executable(golden_camp_layout_test golden_camp_layout_test.c
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_camp_layout.c")
+target_include_directories(golden_camp_layout_test PRIVATE "${CMAKE_SOURCE_DIR}/include")
+target_compile_definitions(golden_camp_layout_test PRIVATE ${P4_PORT_DEFINES})
+target_link_libraries(golden_camp_layout_test m)
+add_test(NAME golden_camp_layout COMMAND golden_camp_layout_test)
+set_tests_properties(golden_camp_layout PROPERTIES TIMEOUT 30)
+
 add_executable(golden_flags_test golden_flags_test.c
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_flags.c")
 target_compile_definitions(golden_flags_test PRIVATE ${P4_PORT_DEFINES})
@@ -638,6 +646,15 @@ target_include_directories(golden_ai_knowledge_test PRIVATE "${CMAKE_SOURCE_DIR}
 target_compile_definitions(golden_ai_knowledge_test PRIVATE ${P4_PORT_DEFINES})
 add_test(NAME golden_ai_knowledge COMMAND golden_ai_knowledge_test)
 set_tests_properties(golden_ai_knowledge PROPERTIES TIMEOUT 30)
+
+add_executable(golden_ai_item_test golden_ai_item_test.c
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_ai_item.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_domains.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_formats.c")
+target_include_directories(golden_ai_item_test PRIVATE "${CMAKE_SOURCE_DIR}/include")
+target_compile_definitions(golden_ai_item_test PRIVATE ${P4_PORT_DEFINES})
+add_test(NAME golden_ai_item COMMAND golden_ai_item_test)
+set_tests_properties(golden_ai_item PROPERTIES TIMEOUT 30)
 
 add_executable(golden_levels_test golden_levels_test.c
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_levels.c"

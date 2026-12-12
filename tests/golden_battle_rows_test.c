@@ -111,6 +111,37 @@ static void clock_and_cue_vectors(void)
     p4_golden_cue_cache_reset();
     puts("R2 live clock/cache: scheduler ns -> f32 60Hz step; clamp=.01..3; all16 rows expire at step1/6 and step2/3; resets independent");
 }
+static int added_resolver(uint32_t port, P4GoldenAddedSkill *out)
+{
+    if (port == 700) { out->anchor = 10; return 1; } /* Derived: borrows Golden skill 10's widened rows. */
+    if (port == 701) { /* Authored: PS2-shaped bytes only. */
+        out->have_metadata = 1;
+        for (unsigned i = 0; i < 40; ++i) out->metadata[i] = (uint8_t)(0x50 + i);
+        out->presentation[0] = 3; out->presentation[1] = 0x44; out->presentation[2] = 0x21; out->presentation[3] = 0x43;
+        return 1;
+    }
+    return 0;
+}
+static void added_skill_vectors(const uint8_t *expected_skill, const uint8_t *expected_effect)
+{
+    assert(!p4_golden_skill_raw(700) && !p4_golden_effect_raw(700)); /* No resolver: unchanged refusal. */
+    p4_golden_added_skills_bind(added_resolver);
+    assert(!memcmp(p4_golden_skill_raw(700), expected_skill + 10 * 44, 44));
+    assert(!memcmp(p4_golden_effect_raw(700), expected_effect + 10 * 12, 12));
+    assert(p4_golden_skill_flags(700) == p4_golden_skill_flags(10));
+    assert(p4_golden_skill_selector(700) == p4_golden_skill_selector(10));
+    assert(p4_golden_effect_flags(700) == 0xf00fc241 && p4_golden_effect_timing(700) == -12);
+    assert(p4_golden_effect_interval(700) == 1);
+    const uint8_t *skill = p4_golden_skill_raw(701);
+    assert(skill[0] == 0x50 && !skill[1] && !skill[2] && !skill[3] && !memcmp(skill + 4, "\x51\x52\x53", 3));
+    assert(!memcmp(skill + 8, (const uint8_t[]){0x54, 0x55}, 2) && skill[43] == 0x50 + 39);
+    assert(p4_golden_skill_flags(701) == 0x50 && p4_golden_skill_selector(701) == 0);
+    assert(p4_golden_effect_flags(701) == 0x4321 && p4_golden_effect_interval(701) == 3 && p4_golden_effect_timing(701) == 0);
+    /* Golden's own rows and unregistered ids are not routed through the resolver. */
+    assert(!memcmp(p4_golden_skill_raw(607), expected_skill + 471 * 44, 44) && !p4_golden_skill_raw(702));
+    p4_golden_added_skills_bind(NULL);
+    assert(!p4_golden_skill_raw(701));
+}
 int main(void)
 {
     clock_and_cue_vectors();
@@ -171,6 +202,7 @@ int main(void)
     metadata[0] ^= 1; presentation[2] ^= 1;
     assert(prepare(NULL) == P4_TABLE_CONFLICT && !allocations);
     presentation[2] ^= 1;
+    metadata[0 * 40 + 18] ^= 0x55; metadata[7 * 40 + 4] ^= 1; /* A mod's delta/edit changed numeric fields: not a conflict. */
     assert(prepare(NULL) == P4_TABLE_OK && allocations == 1);
     assert(prepare(NULL) == P4_TABLE_OK && allocations == 1); /* Other participant may need another prepare pass. */
     commit(NULL);
@@ -196,6 +228,7 @@ int main(void)
     assert(p4_golden_effect_flags(10) == 0xf00fc241 && p4_golden_effect_timing(10) == -12);
     assert(p4_golden_effect_interval(10) == 1 && p4_golden_effect_interval(11) == 255);
     assert(p4_golden_effect_flags(440) == 0xefefefef); /* Actual allocator backing, not clamped or synthesized. */
+    added_skill_vectors(expected_skill, expected_effect);
 #ifdef P4_GOLDEN_LIFETIME_FIXTURE
     lifetime_vectors(&mode);
 #endif

@@ -52,7 +52,7 @@ mapping. Other player keys are:
   `0` never connects; it is always off when `RECOMPLAUNCHER=1` (the launcher installs the releases). One request, no identifier, no telemetry: see [diagnostics](diagnostics.md#update-check) and its [privacy note](diagnostics.md#privacy). The
   **SUPPORT** page (player runs only) also saves a crash report and has this setting as a toggle ([crash reports](diagnostics.md#crash-reports)).
 - `[retroachievements] enabled` / `P4PC_RA`, `user`, `token`: RetroAchievements in Casual mode, off by default; `p4pc --ra-login` stores the user and the connect token (never the password). The token is private: the generic
-  getters and the logs show `[redacted]`. It runs only in plain PS2 mode with no gameplay-changing mod or pack. **Config > RETROACHIEVEMENTS** signs in (user name and password typed with the controller), signs out, switches it on and off and lists the achievements. See [RetroAchievements](retroachievements.md).
+  getters and the logs show `[redacted]`. It runs only in plain PS2 mode with no gameplay-changing mod or pack. **Config > RETROACHIEVEMENTS** signs in (user name and password typed with the controller), signs out, switches it on and off and lists the achievements. See [RetroAchievements](retroachievements.md). When RecompLauncher starts the game it also reports memory-rule achievements to the launcher (no setting, no account; [Recomp Achievements](recomp_achievements.md)).
 - `audio.volume` / `P4PC_VOLUME`: 0..100, default 100, applied to the device stream via
   `p4snd_set_user_volume`. Offline test renders do not observe device volume.
 - `audio.latency` / `P4PC_AUDIO_LATENCY`: `normal` (default), `low` or `safe`; read when the output device opens. `normal` is the ordinary output path with the system's own buffer
@@ -197,6 +197,10 @@ are not applied to any live binding.
 `P4PC_CONFIG=none` refuses writes, and environment overrides retain their
 precedence. Automated menu tests must explicitly opt into `P4PC_SETTINGS_TEST`
 in addition to `P4PC_INPUT=script`; ordinary gates never accept menu input.
+
+## Exit game (desktop)
+
+A player run on a desktop OS ends its Config page with an **Exit game** row (`p4_settings_exit_row_init`, `src/platform/config/p4settings.c`, registered by the loader after Import save and SUPPORT; not in test, gate or capture runs, so their menu captures keep their rows). Activating it shows "Press again"; a second activation within five seconds posts the SDL quit event, which the input backend turns into the same clean exit as the window's close button (the mods' exit event first, when a mod subscribes). Left and Right do nothing. The title screen and the camp both open this Config (the title's Config row, the camp's System, Esc/F1, or Select + Start held), so the exit is reachable from both. Android and iOS have no such row (the system's back and home do that). `tests/settings_render_test.c` covers the row (flags, arming, the quit event).
 
 ## Extension registration
 

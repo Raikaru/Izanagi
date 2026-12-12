@@ -39,6 +39,7 @@ steps.ready = function()
 end
 steps.clock = function()
     log(string.format("CLOCK updates=%d retail=%d", p4.clock.updates(), p4.clock.retail()))
+    log("MODE " .. p4.game.mode() .. " has=" .. tostring(p4.has("game.mode")))
     log("HUD rows=" .. tostring(p4.ui.status({ "SERVICES HUD ONE", "SERVICES HUD TWO" }, "hud")))
     go("clock2", 60)
 end

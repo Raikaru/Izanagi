@@ -120,7 +120,7 @@ static _Noreturn void recover(const P4PackageProvider *provider,const char *reas
     char text[4096];
     const char *detail=reason&&reason[0]?reason:"No further diagnostic was available";
     if(info)
-        snprintf(text,sizeof text,"%s %s failed after replacement files/native work were exposed:\n%s\n\nThe game must restart. This package will be disabled in your settings before restarting or quitting. Restart starts the game again without it; Quit closes the game.",
+        snprintf(text,sizeof text,"%s %s failed after replacement files/native work were exposed:\n%s\n\nThe game must restart. This package will be disabled in your settings before restarting or quitting. Restart starts the game again without it; Quit closes the game. You can turn it back on under CONFIG > MODS.",
             info->kind==P4_PACKAGE_ENGINE_PACK?"Engine pack":"Mod",id,detail);
     else
         snprintf(text,sizeof text,"%s\n%s\n\nNo individual mod has been identified. Safe restart turns off every mod and content pack selector for the next launch. Quit leaves your selections unchanged. Native game data files are not modified.",

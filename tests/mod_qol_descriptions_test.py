@@ -84,6 +84,11 @@ SKILLS = {
     # buffs: single stat (unchanged), and a multi-part one that does not fit three lines
     50: (17, record(target=ONE_ALLY, buff=0x5)),
     51: (17, record(target=ONE_ALLY, buff=0x155)),
+    # defense up/down and Power/Mind Charge (hard mode's family 6 factors change what they state)
+    52: (17, record(target=ONE_ALLY, buff=0x40)),
+    53: (17, record(target=ALL_FOES, buff=0x80)),
+    54: (17, record(target=ONE_ALLY, buff=0x400)),
+    55: (17, record(target=ONE_ALLY, buff=0x800)),
 }
 SIMPLE = {
     # Crit is always the last item of the last line, as on a plain physical skill (16); accuracy
@@ -104,6 +109,18 @@ SIMPLE = {
     33: ["Cures Poison.", "1 ally."],
     42: ["30% base Rage.", "All foes.", "Luck and resists apply."],
     50: ["Dmg dealt x1.50.", "1 ally, 3 turns."],
+    52: ["Dmg taken x0.50.", "1 ally, 3 turns."],
+    53: ["Dmg taken x1.50.", "All foes, 3 turns."],
+    54: ["Next Phys dmg x2.5.", "Self. Lasts until used."],
+    55: ["Next Magic dmg x2.5.", "Self. Lasts until used."],
+}
+# With p4pc.hardmode's contract buff-factors (x1.2/x0.8 ranks, Charge x1.8) only the buffs say something else.
+HARD = {
+    50: ["Dmg dealt x1.20.", "1 ally, 3 turns."],
+    52: ["Dmg taken x0.80.", "1 ally, 3 turns."],
+    53: ["Dmg taken x1.20.", "All foes, 3 turns."],
+    54: ["Next Phys dmg x1.80.", "Self. Lasts until used."],
+    55: ["Next Magic dmg x1.80.", "Self. Lasts until used."],
 }
 EXACT = {
     10: ["60 power Phys dmg.", "1 foe, 1 hit, 90% Acc.", "20% Confusion, 5% Crit."],
@@ -150,14 +167,15 @@ def compose(source, driver):
     return driver.replace(marker, "\n".join((head.group(0), body.group(0), valid.group(0), reference.group(0))))
 
 
-def generate(runner, workdir, skills, style):
+def generate(runner, workdir, skills, style, hard=False):
     chunk = workdir / "composed.luau"
     source = MOD.read_bytes().decode("utf-8").replace("\r\n", "\n")
     driver = DRIVER.read_bytes().decode("utf-8").replace("\r\n", "\n")
     chunk.write_text(compose(source, driver), encoding="utf-8", newline="\n")
     table = workdir / "skills.img"
     table.write_bytes(image(skills))
-    result = subprocess.run([*runner, str(chunk), "--", str(table), style], capture_output=True, text=True,
+    result = subprocess.run([*runner, str(chunk), "--", str(table), style, *(["hard"] if hard else [])],
+                            capture_output=True, text=True,
                             timeout=120)
     if result.returncode != 0:
         raise AssertionError(f"runner failed ({result.returncode}): {result.stderr}{result.stdout[-2000:]}")
@@ -185,6 +203,10 @@ def main(argv):
             crit_last(style, got)
             if style == "Simple":
                 assert got.get(51) is None, "a three-part buff must keep the game's text"
+        got = generate(runner, work, SKILLS, "Simple", hard=True)
+        for skill, lines in {**SIMPLE, **HARD}.items():
+            assert got.get(skill) == lines, ("hard", skill, got.get(skill), lines)
+        assert got.get(51) is None, "a three-part buff must keep the game's text"
         # Every ailment x target x hits x crit x power x style (216 skills): each generated line fits the window.
         grid, skill = {2: SKILLS[2]}, 100
         for (name, mask), target, hits, crit, power in itertools.product(

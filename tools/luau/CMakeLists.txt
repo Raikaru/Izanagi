@@ -260,7 +260,7 @@ function(p4_luau_profile suffix)
   # window-boss weakness rule and its one-way step-down and in-place boss retry
   # (the p4.battle.defeat handler) in the real VM over a synthetic p4 provider;
   # not gameplay witnesses.
-  foreach(_hm IN ITEMS lifecycle weakness retry gigas)
+  foreach(_hm IN ITEMS lifecycle weakness retry gigas gear severe ko enemyld buffs traits)
     add_test(NAME mod_hardmode_${_hm}${suffix} COMMAND "${Python3_EXECUTABLE}"
       "${P4_LUAU_ROOT}/tests/mod_hardmode_${_hm}_test.py" -- ${emulator} "$<TARGET_FILE:luau_script_runner${suffix}>")
     set_tests_properties(mod_hardmode_${_hm}${suffix} PROPERTIES LABELS "host" TIMEOUT 120

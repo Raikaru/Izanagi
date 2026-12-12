@@ -185,6 +185,9 @@ static int decode(Decoder *decoder, const uint8_t *bytes, size_t size)
 static int gate_field(const char *name)
 {
     if (!strcmp(name, P4_MOD_SETTING_GATE_FIELD)) return 1; /* evaluated by p4_mod_setting_section_gate */
+#ifdef P4_MOD_MODE_GATE_FIELD
+    if (!strcmp(name, P4_MOD_MODE_GATE_FIELD)) return 1;
+#endif
 #ifdef P4_MOD_COMPANION_GATE_FIELD
     if (!strcmp(name, P4_MOD_COMPANION_GATE_FIELD)) return 1;
 #endif

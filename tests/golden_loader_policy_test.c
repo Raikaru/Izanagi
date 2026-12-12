@@ -45,6 +45,7 @@ int p4_golden_voice_load(char *reason, size_t capacity)
 int p4_os_restart_init(int argc, char **argv) { (void)argc; (void)argv; return 0; }
 __attribute__((weak)) void p4_os_crash_build_set(const char *id) { (void)id; } /* the 64-bit and Windows mirrors link the real os file, which defines it */
 const char *p4_build_id(void) { return "test"; }
+int p4cards_cli(int *argc, char **argv) { (void)argc; (void)argv; return -1; }
 int p4save_import_cli(int argc, char **argv) { (void)argc; (void)argv; return -1; }
 int p4ra_login_cli(int argc, char **argv) { (void)argc; (void)argv; return -1; }
 void p4ra_init(const char *iso_path) { (void)iso_path; }
@@ -59,8 +60,12 @@ void p4_golden_cpk_vfs_set_bgm_builder(P4GoldenVfsBgmBuilder builder) { (void)bu
 void p4_golden_cpk_vfs_set_heap_probe(uint32_t (*probe)(uint32_t *capacity)) { (void)probe; }
 uint32_t p4pc_heap_break_used(uint32_t *capacity) { if (capacity) *capacity = 0; return 0; }
 int p4pc_heap_overflow_enable(size_t bytes) { (void)bytes; return 0; }
+void p4_golden_arena_declare(size_t bytes) { (void)bytes; }
 int p4_golden_bgm_track_to_adx(const P4GoldenBgmSource *source, unsigned track, uint8_t **out, size_t *out_size, char *reason, size_t capacity)
 { (void)source; (void)track; (void)out; (void)out_size; (void)reason; (void)capacity; return 1; }
+void p4_golden_ps2_packs_set_se_builder(P4GoldenPacSeBuilder builder) { (void)builder; }
+int p4_golden_enemy_se_pac(const uint8_t *member, size_t size, const char *model, uint8_t **hd, size_t *hd_size, uint8_t **bd, size_t *bd_size, uint8_t **sq, size_t *sq_size, char *reason, size_t capacity)
+{ (void)member; (void)size; (void)model; (void)hd; (void)hd_size; (void)bd; (void)bd_size; (void)sq; (void)sq_size; (void)reason; (void)capacity; return 1; }
 int p4_golden_vm_native_bf_present(void *context, const char *key, unsigned group, unsigned index)
 { (void)context; (void)key; (void)group; (void)index; return 0; }
 int p4_golden_watchdog_start(void) { return 0; }
@@ -119,6 +124,8 @@ int p4_content_finish(void) { return 0; }
 void p4save_import_settings_init(void) { }
 void p4_golden_difficulty_settings_init(void) { }
 void p4support_init(void) { }
+void p4f12_install(void) { }
+void p4_settings_exit_row_init(void) { }
 void p4pc_start(int argc, char **argv) { (void)argc; (void)argv; ++started; }
 static int run(void) { char *args[] = {"test", "synthetic.elf", NULL}; return p4pc_loader_test_entry(2, args); }
 static int run_no_path(void) { char *args[] = {"test", NULL}; return p4pc_loader_test_entry(1, args); }

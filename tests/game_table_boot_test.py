@@ -18,7 +18,8 @@ class TableSourceBoot(unittest.TestCase):
         for mode in ("empty", "good", "gated-on", "gated-off", "gated-live", "companion-on", "companion-off", "companion-undeclared",
                      "companion-setting-on", "companion-setting-off", "companion-setting-invalid", "companion-setting-malformed",
                      "families", "item-only", "skill-only", "bound-category", "unbound-category", "bad-format", "zero-revision", "bad-schema",
-                     "outside", "missing", "unknown-record", "truncated", "split-dtd"):
+                     "outside", "missing", "unknown-record", "truncated", "split-dtd", "mode-ps2", "mode-golden",
+                     "mode-invalid"):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory(prefix="p4-table-boot-") as temporary:
                 root = Path(temporary)
                 package = root / "owner"
@@ -51,7 +52,7 @@ class TableSourceBoot(unittest.TestCase):
                         encoding="utf-8", newline="\n")
                     if mode != "companion-undeclared":
                         gate = "[companion source.companion]\nversion=1.0\n"
-                api = "1.6" if companion else "1.2" if gate else "1.1"
+                api = "1.6" if companion else "1.2" if gate or mode.startswith("mode-") else "1.1"
                 gating = ""
                 if companion:
                     gating = "companion=source.companion\n"
@@ -61,6 +62,10 @@ class TableSourceBoot(unittest.TestCase):
                         gating += f"companion-setting={'nope' if mode == 'companion-setting-invalid' else 'split'}=on\n"
                 elif gate:
                     gating = "when=split\n"
+                elif mode.startswith("mode-"):
+                    # mode-ps2 takes part (this fixture runs in PS2 mode), mode-golden is absent exactly like a
+                    # gated-off section (its retail-row below would need the UNIT input), mode-invalid is refused (a repeated key is refused by the INI parser itself).
+                    gating = {"mode-ps2": "mode=ps2\n", "mode-golden": "mode=golden\n", "mode-invalid": "mode=both\n"}[mode]
                 (package / "mod.ini").write_text(
                     "[mod]\nid=source.owner\nname=Synthetic tables\nversion=1.2.3\n"
                     f"api={api}\npriority=0\norder=0\n" + gate +
@@ -117,7 +122,7 @@ class TableSourceBoot(unittest.TestCase):
                         '<string table="4" id="6" role="1" bytes="4400"/>'
                         '</p4-tables>'
                     )
-                elif mode == "gated-off":
+                elif mode in ("gated-off", "mode-golden"):
                     # A retail-row would need the UNIT input at seal; a gated-off
                     # section must be skipped before the builder ever seals it.
                     xml = xml.removesuffix("</p4-tables>") + (
@@ -136,7 +141,7 @@ class TableSourceBoot(unittest.TestCase):
                                    P4PC_INPUT="script", P4PC_CONFIG="none", SDL_AUDIODRIVER="dummy")
                 environment.pop("P4PC_OVERRIDE_DIR", None)
                 environment.pop("P4PC_ISO", None)
-                if mode in ("good", "gated-on", "companion-on", "companion-setting-on", "families", "item-only", "skill-only",
+                if mode in ("good", "gated-on", "mode-ps2", "companion-on", "companion-setting-on", "families", "item-only", "skill-only",
                             "bound-category", "unbound-category"):
                     image = root / "inputs.iso"
                     image.write_bytes(input_disc(effective_ai=True))

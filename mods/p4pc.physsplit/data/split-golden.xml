@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="us-ascii"?>
+<p4-tables schema="1">
+<alias kind="1" entity="336" native-profile="336" profile="336" knowledge="336" key="p4pc.physsplit:enemy-336"/>
+<affinity kind="1" entity="336" profile="336" element="19" channel="0" retail-row="336" retail-element="0"/>
+<affinity kind="1" entity="336" profile="336" element="20" channel="0" retail-row="336" retail-element="0"/>
+<affinity kind="1" entity="336" profile="336" element="21" channel="0" retail-row="336" retail-element="0"/>
+<alias kind="1" entity="337" native-profile="337" profile="337" knowledge="337" key="p4pc.physsplit:enemy-337"/>
+<affinity kind="1" entity="337" profile="337" element="19" channel="0" retail-row="337" retail-element="0"/>
+<affinity kind="1" entity="337" profile="337" element="20" channel="0" retail-row="337" retail-element="0"/>
+<affinity kind="1" entity="337" profile="337" element="21" channel="0" retail-row="337" retail-element="0"/>
+<alias kind="1" entity="338" native-profile="338" profile="338" knowledge="338" key="p4pc.physsplit:enemy-338"/>
+<affinity kind="1" entity="338" profile="338" element="19" channel="0" retail-row="338" retail-element="0"/>
+<affinity kind="1" entity="338" profile="338" element="20" channel="0" retail-row="338" retail-element="0"/>
+<affinity kind="1" entity="338" profile="338" element="21" channel="0" retail-row="338" retail-element="0"/>
+<alias kind="1" entity="339" native-profile="339" profile="339" knowledge="339" key="p4pc.physsplit:enemy-339"/>
+<affinity kind="1" entity="339" profile="339" element="19" channel="0" retail-row="339" retail-element="0"/>
+<affinity kind="1" entity="339" profile="339" element="20" channel="0" retail-row="339" retail-element="0"/>
+<affinity kind="1" entity="339" profile="339" element="21" channel="0" retail-row="339" retail-element="0"/>
+<alias kind="1" entity="340" native-profile="340" profile="340" knowledge="340" key="p4pc.physsplit:enemy-340"/>
+<affinity kind="1" entity="340" profile="340" element="19" channel="0" retail-row="340" retail-element="0"/>
+<affinity kind="1" entity="340" profile="340" element="20" channel="0" retail-row="340" retail-element="0"/>
+<affinity kind="1" entity="340" profile="340" element="21" channel="0" retail-row="340" retail-element="0"/>
+<alias kind="1" entity="341" native-profile="341" profile="341" knowledge="341" key="p4pc.physsplit:enemy-341"/>
+<affinity kind="1" entity="341" profile="341" element="19" channel="0" retail-row="341" retail-element="0"/>
+<affinity kind="1" entity="341" profile="341" element="20" channel="0" retail-row="341" retail-element="0"/>
+<affinity kind="1" entity="341" profile="341" element="21" channel="0" retail-row="341" retail-element="0"/>
+<alias kind="1" entity="342" native-profile="342" profile="342" knowledge="342" key="p4pc.physsplit:enemy-342"/>
+<affinity kind="1" entity="342" profile="342" element="19" channel="0" retail-row="342" retail-element="0"/>
+<affinity kind="1" entity="342" profile="342" element="20" channel="0" retail-row="342" retail-element="0"/>
+<affinity kind="1" entity="342" profile="342" element="21" channel="0" retail-row="342" retail-element="0"/>
+<alias kind="1" entity="343" native-profile="343" profile="343" knowledge="343" key="p4pc.physsplit:enemy-343"/>
+<affinity kind="1" entity="343" profile="343" element="19" channel="0" retail-row="343" retail-element="0"/>
+<affinity kind="1" entity="343" profile="343" element="20" channel="0" retail-row="343" retail-element="0"/>
+<affinity kind="1" entity="343" profile="343" element="21" channel="0" retail-row="343" retail-element="0"/>
+<alias kind="1" entity="344" native-profile="344" profile="344" knowledge="344" key="p4pc.physsplit:enemy-344"/>
+<affinity kind="1" entity="344" profile="344" element="19" channel="0" retail-row="344" retail-element="0"/>
+<affinity kind="1" entity="344" profile="344" element="20" channel="0" retail-row="344" retail-element="0"/>
+<affinity kind="1" entity="344" profile="344" element="21" channel="0" retail-row="344" retail-element="0"/>
+<alias kind="1" entity="345" native-profile="345" profile="345" knowledge="345" key="p4pc.physsplit:enemy-345"/>
+<affinity kind="1" entity="345" profile="345" element="19" channel="0" retail-row="345" retail-element="0"/>
+<affinity kind="1" entity="345" profile="345" element="20" channel="0" retail-row="345" retail-element="0"/>
+<affinity kind="1" entity="345" profile="345" element="21" channel="0" retail-row="345" retail-element="0"/>
+<alias kind="1" entity="346" native-profile="346" profile="346" knowledge="346" key="p4pc.physsplit:enemy-346"/>
+<affinity kind="1" entity="346" profile="346" element="19" channel="0" retail-row="346" retail-element="0"/>
+<affinity kind="1" entity="346" profile="346" element="20" channel="0" retail-row="346" retail-element="0"/>
+<affinity kind="1" entity="346" profile="346" element="21" channel="0" retail-row="346" retail-element="0"/>
+<alias kind="1" entity="347" native-profile="347" profile="347" knowledge="347" key="p4pc.physsplit:enemy-347"/>
+<affinity kind="1" entity="347" profile="347" element="19" channel="0" retail-row="347" retail-element="0"/>
+<affinity kind="1" entity="347" profile="347" element="20" channel="0" retail-row="347" retail-element="0"/>
+<affinity kind="1" entity="347" profile="347" element="21" channel="0" retail-row="347" retail-element="0"/>
+<alias kind="1" entity="348" native-profile="348" profile="348" knowledge="348" key="p4pc.physsplit:enemy-348"/>
+<affinity kind="1" entity="348" profile="348" element="19" channel="0" retail-row="348" retail-element="0"/>
+<affinity kind="1" entity="348" profile="348" element="20" channel="0" retail-row="348" retail-element="0"/>
+<affinity kind="1" entity="348" profile="348" element="21" channel="0" retail-row="348" retail-element="0"/>
+<alias kind="1" entity="349" native-profile="349" profile="349" knowledge="349" key="p4pc.physsplit:enemy-349"/>
+<affinity kind="1" entity="349" profile="349" element="19" channel="0" retail-row="349" retail-element="0"/>
+<affinity kind="1" entity="349" profile="349" element="20" channel="0" retail-row="349" retail-element="0"/>
+<affinity kind="1" entity="349" profile="349" element="21" channel="0" retail-row="349" retail-element="0"/>
+<alias kind="1" entity="350" native-profile="350" profile="350" knowledge="350" key="p4pc.physsplit:enemy-350"/>
+<affinity kind="1" entity="350" profile="350" element="19" channel="0" retail-row="350" retail-element="0"/>
+<affinity kind="1" entity="350" profile="350" element="20" channel="0" retail-row="350" retail-element="0"/>
+<affinity kind="1" entity="350" profile="350" element="21" channel="0" retail-row="350" retail-element="0"/>
+<alias kind="1" entity="351" native-profile="351" profile="351" knowledge="351" key="p4pc.physsplit:enemy-351"/>
+<affinity kind="1" entity="351" profile="351" element="19" channel="0" retail-row="351" retail-element="0"/>
+<affinity kind="1" entity="351" profile="351" element="20" channel="0" retail-row="351" retail-element="0"/>
+<affinity kind="1" entity="351" profile="351" element="21" channel="0" retail-row="351" retail-element="0"/>
+<alias kind="1" entity="352" native-profile="352" profile="352" knowledge="352" key="p4pc.physsplit:enemy-352"/>
+<affinity kind="1" entity="352" profile="352" element="19" channel="0" retail-row="352" retail-element="0"/>
+<affinity kind="1" entity="352" profile="352" element="20" channel="0" retail-row="352" retail-element="0"/>
+<affinity kind="1" entity="352" profile="352" element="21" channel="0" retail-row="352" retail-element="0"/>
+<alias kind="1" entity="353" native-profile="353" profile="353" knowledge="353" key="p4pc.physsplit:enemy-353"/>
+<affinity kind="1" entity="353" profile="353" element="19" channel="0" retail-row="353" retail-element="0"/>
+<affinity kind="1" entity="353" profile="353" element="20" channel="0" retail-row="353" retail-element="0"/>
+<affinity kind="1" entity="353" profile="353" element="21" channel="0" retail-row="353" retail-element="0"/>
+<alias kind="1" entity="354" native-profile="354" profile="354" knowledge="354" key="p4pc.physsplit:enemy-354"/>
+<affinity kind="1" entity="354" profile="354" element="19" channel="0" retail-row="354" retail-element="0"/>
+<affinity kind="1" entity="354" profile="354" element="20" channel="0" retail-row="354" retail-element="0"/>
+<affinity kind="1" entity="354" profile="354" element="21" channel="0" retail-row="354" retail-element="0"/>
+<alias kind="1" entity="355" native-profile="355" profile="355" knowledge="355" key="p4pc.physsplit:enemy-355"/>
+<affinity kind="1" entity="355" profile="355" element="19" channel="0" retail-row="355" retail-element="0"/>
+<affinity kind="1" entity="355" profile="355" element="20" channel="0" retail-row="355" retail-element="0"/>
+<affinity kind="1" entity="355" profile="355" element="21" channel="0" retail-row="355" retail-element="0"/>
+<alias kind="1" entity="356" native-profile="356" profile="356" knowledge="356" key="p4pc.physsplit:enemy-356"/>
+<affinity kind="1" entity="356" profile="356" element="19" channel="0" retail-row="356" retail-element="0"/>
+<affinity kind="1" entity="356" profile="356" element="20" channel="0" retail-row="356" retail-element="0"/>
+<affinity kind="1" entity="356" profile="356" element="21" channel="0" retail-row="356" retail-element="0"/>
+<alias kind="1" entity="357" native-profile="357" profile="357" knowledge="357" key="p4pc.physsplit:enemy-357"/>
+<affinity kind="1" entity="357" profile="357" element="19" channel="0" retail-row="357" retail-element="0"/>
+<affinity kind="1" entity="357" profile="357" element="20" channel="0" retail-row="357" retail-element="0"/>
+<affinity kind="1" entity="357" profile="357" element="21" channel="0" retail-row="357" retail-element="0"/>
+<alias kind="1" entity="358" native-profile="358" profile="358" knowledge="358" key="p4pc.physsplit:enemy-358"/>
+<affinity kind="1" entity="358" profile="358" element="19" channel="0" retail-row="358" retail-element="0"/>
+<affinity kind="1" entity="358" profile="358" element="20" channel="0" retail-row="358" retail-element="0"/>
+<affinity kind="1" entity="358" profile="358" element="21" channel="0" retail-row="358" retail-element="0"/>
+<alias kind="1" entity="359" native-profile="359" profile="359" knowledge="359" key="p4pc.physsplit:enemy-359"/>
+<affinity kind="1" entity="359" profile="359" element="19" channel="0" retail-row="359" retail-element="0"/>
+<affinity kind="1" entity="359" profile="359" element="20" channel="0" retail-row="359" retail-element="0"/>
+<affinity kind="1" entity="359" profile="359" element="21" channel="0" retail-row="359" retail-element="0"/>
+<alias kind="1" entity="360" native-profile="360" profile="360" knowledge="360" key="p4pc.physsplit:enemy-360"/>
+<affinity kind="1" entity="360" profile="360" element="19" channel="0" retail-row="360" retail-element="0"/>
+<affinity kind="1" entity="360" profile="360" element="20" channel="0" retail-row="360" retail-element="0"/>
+<affinity kind="1" entity="360" profile="360" element="21" channel="0" retail-row="360" retail-element="0"/>
+<alias kind="1" entity="361" native-profile="361" profile="361" knowledge="361" key="p4pc.physsplit:enemy-361"/>
+<affinity kind="1" entity="361" profile="361" element="19" channel="0" retail-row="361" retail-element="0"/>
+<affinity kind="1" entity="361" profile="361" element="20" channel="0" retail-row="361" retail-element="0"/>
+<affinity kind="1" entity="361" profile="361" element="21" channel="0" retail-row="361" retail-element="0"/>
+<alias kind="1" entity="362" native-profile="362" profile="362" knowledge="362" key="p4pc.physsplit:enemy-362"/>
+<affinity kind="1" entity="362" profile="362" element="19" channel="0" retail-row="362" retail-element="0"/>
+<affinity kind="1" entity="362" profile="362" element="20" channel="0" retail-row="362" retail-element="0"/>
+<affinity kind="1" entity="362" profile="362" element="21" channel="0" retail-row="362" retail-element="0"/>
+<alias kind="1" entity="363" native-profile="363" profile="363" knowledge="363" key="p4pc.physsplit:enemy-363"/>
+<affinity kind="1" entity="363" profile="363" element="19" channel="0" retail-row="363" retail-element="0"/>
+<affinity kind="1" entity="363" profile="363" element="20" channel="0" retail-row="363" retail-element="0"/>
+<affinity kind="1" entity="363" profile="363" element="21" channel="0" retail-row="363" retail-element="0"/>
+<alias kind="1" entity="364" native-profile="364" profile="364" knowledge="364" key="p4pc.physsplit:enemy-364"/>
+<affinity kind="1" entity="364" profile="364" element="19" channel="0" retail-row="364" retail-element="0"/>
+<affinity kind="1" entity="364" profile="364" element="20" channel="0" retail-row="364" retail-element="0"/>
+<affinity kind="1" entity="364" profile="364" element="21" channel="0" retail-row="364" retail-element="0"/>
+<alias kind="1" entity="365" native-profile="365" profile="365" knowledge="365" key="p4pc.physsplit:enemy-365"/>
+<affinity kind="1" entity="365" profile="365" element="19" channel="0" retail-row="365" retail-element="0"/>
+<affinity kind="1" entity="365" profile="365" element="20" channel="0" retail-row="365" retail-element="0"/>
+<affinity kind="1" entity="365" profile="365" element="21" channel="0" retail-row="365" retail-element="0"/>
+<alias kind="1" entity="366" native-profile="366" profile="366" knowledge="366" key="p4pc.physsplit:enemy-366"/>
+<affinity kind="1" entity="366" profile="366" element="19" channel="0" retail-row="366" retail-element="0"/>
+<affinity kind="1" entity="366" profile="366" element="20" channel="0" retail-row="366" retail-element="0"/>
+<affinity kind="1" entity="366" profile="366" element="21" channel="0" retail-row="366" retail-element="0"/>
+<alias kind="1" entity="367" native-profile="367" profile="367" knowledge="367" key="p4pc.physsplit:enemy-367"/>
+<affinity kind="1" entity="367" profile="367" element="19" channel="0" retail-row="367" retail-element="0"/>
+<affinity kind="1" entity="367" profile="367" element="20" channel="0" retail-row="367" retail-element="0"/>
+<affinity kind="1" entity="367" profile="367" element="21" channel="0" retail-row="367" retail-element="0"/>
+</p4-tables>

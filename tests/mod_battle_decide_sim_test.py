@@ -147,7 +147,7 @@ def main():
     legs = {
         "base": ([], {}, False, False),
         "focus": ([witness], {PACKAGE: {}}, True, False),
-        "hard": ([physsplit, ailments, hardmode, witness], {"p4pc.physsplit": {"split": "on"},
+        "hard": ([physsplit, ailments, hardmode, witness], {"p4pc.physsplit": {"split": "on", "light_dark": "on"},
                  "p4pc.ailments": {"riders": "on", "dive_riders": "on"},
                  "p4pc.hardmode": {"mode": "Hard", "adopt_on_load": "on"}, PACKAGE: {}}, True, True),
     }

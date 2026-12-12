@@ -1,3 +1,3 @@
---!capability table-source.offense@1
+--!capability table-source.offense@2
 --!covers section:table-source.offense
--- Table-source offensive-effect rows join native HP Boost/Amp composition.
+-- Table-source offensive-effect rows join native HP Boost/Amp composition. @2: flags bit 4 (Ignore Resist) makes a carrier's weapon attacks of a physical leaf read a plain Resist as neutral.

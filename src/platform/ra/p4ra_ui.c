@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "p4pc/mod_services.h"
 #include "p4pc/ui_overlay.h"
 
 #define TOAST_TICKS 150      /* 5 s at the PS2's 30 ticks a second */
@@ -15,6 +16,9 @@
 #define LINE_GLYPHS 40       /* of the overlay's 47: room for the plate's margin */
 #define CORNER_GLYPHS 36
 #define LABEL "RETROACHIEVEMENTS"
+
+static int sShownBefore; /* whether the game services were last told that an item is on screen */
+static void sShownBefore_release(void);
 
 typedef struct Toast {
     char head[P4_UI_OVERLAY_TEXT_MAX];
@@ -210,6 +214,7 @@ void p4ra_ui_release(void)
     progress_text[0] = '\0';
     challenge_count = 0;
     challenge_dirty = 0;
+    sShownBefore_release();
 }
 
 int p4ra_ui_challenges(void)
@@ -280,7 +285,7 @@ static void sync_corners(int ticks)
     }
 }
 
-void p4ra_ui_update(int ticks)
+static void ui_update(int ticks)
 {
     sync_corners(ticks);
     if (shown >= 0) {
@@ -307,5 +312,34 @@ void p4ra_ui_update(int ticks)
         }
         shown = 0;
         ticks_left = t->ticks;
+    }
+}
+
+/* The overlay is drawn by the frame seam of the game services (src/platform/mods/game_services.c), which is only hooked and switched on for a user of the
+ * overlay that tells it so: a Lua mod does, through the mod VM's start and its overlay calls. RetroAchievements adds its toasts natively, so it tells the
+ * services itself whenever it has the first item on screen or the last one is gone; without it the toasts of a player with no mod were queued, timed and
+ * never drawn. */
+static void overlay_changed(void)
+{
+    const int any = head_item >= 0 || body_item >= 0 || progress_item >= 0 || challenge_item >= 0;
+
+    if (any != sShownBefore) {
+        sShownBefore = any;
+        p4_mod_services_prepare();
+        p4_mod_hud_status_changed();
+    }
+}
+
+void p4ra_ui_update(int ticks)
+{
+    ui_update(ticks);
+    overlay_changed();
+}
+
+static void sShownBefore_release(void)
+{
+    if (sShownBefore) {
+        sShownBefore = 0;
+        p4_mod_hud_status_changed();
     }
 }

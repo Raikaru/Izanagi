@@ -151,7 +151,7 @@ static int prepare_image(const P4PackageProvider *provider, const P4PackageField
     ImageInput image = {0};
     if (!info || !p4_package_provider_selected(provider) || !qualified(key, image.owner))
         return refuse(provider, key, NULL, "expected a bounded lowercase owner:key");
-    size_t whens = 0, companions = 0, settings = 0;
+    size_t whens = 0, companions = 0, settings = 0, modes = 0;
     for (size_t i = 0; i < count; ++i) {
         if (!strcmp(fields[i].key, "file")) file = fields[i].value;
         else if (!strcmp(fields[i].key, "format")) format = fields[i].value;
@@ -160,10 +160,11 @@ static int prepare_image(const P4PackageProvider *provider, const P4PackageField
         else if (!strcmp(fields[i].key, P4_MOD_SETTING_GATE_FIELD)) ++whens; /* evaluated by prepare() */
         else if (!strcmp(fields[i].key, P4_MOD_COMPANION_GATE_FIELD)) ++companions; /* evaluated by prepare() */
         else if (!strcmp(fields[i].key, P4_MOD_COMPANION_SETTING_FIELD)) ++settings; /* evaluated by prepare() */
+        else if (!strcmp(fields[i].key, P4_MOD_MODE_GATE_FIELD)) ++modes; /* evaluated by prepare() */
         else return refuse(provider, key, file, "unknown declaration field");
     }
     uint32_t schema_number;
-    if (whens > 1 || companions > 1 || settings > 1 || count - whens - companions - settings != 4 || !file || !*file ||
+    if (whens > 1 || companions > 1 || settings > 1 || modes > 1 || count - whens - companions - settings - modes != 4 || !file || !*file ||
         !format ||
         strcmp(format, "png") ||
         !decimal(schema, &schema_number) || schema_number != 1 || !decimal(revision, &image.revision))

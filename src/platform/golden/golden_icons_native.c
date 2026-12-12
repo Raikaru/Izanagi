@@ -37,7 +37,7 @@ int p4_golden_icon_native_item(uint32_t item, float x, float y, float depth,
     uint32_t rgba, float scale_y)
 {
     if (p4_game_mode() != P4_GAME_MODE_GOLDEN) return 0;
-    if (item >= 2560) p4_package_boot_runtime_failed("icons.item-index");
+    if (item > 32765u) p4_package_boot_runtime_failed("icons.item-index"); /* above 2559: a mod's item (mod_ids.h), drawn by its flags */
     const uint32_t flags = datEntryGetFlags((int16_t)item);
     const int sprite = p4_golden_item_sprite(flags);
     if (sprite < 0) return 1; /* Specified no draw, not a missing resource. */

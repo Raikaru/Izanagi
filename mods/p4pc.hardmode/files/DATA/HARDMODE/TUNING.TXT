@@ -8,7 +8,7 @@
 # hexadecimal with 0x. Unknown sections or keys, missing keys and values
 # outside their limits stop the mod with an error rather than being ignored.
 
-revision = 10
+revision = 13
 
 # An encounter is a boss encounter when its formation flags (the first word of
 # its 0x18-byte ENCOUNT.TBL row) share a bit with this mask. In the retail
@@ -142,21 +142,22 @@ harder.hp = 1.10
 harder.damage = 1.62
 
 [epoch 7]
-# Magatsu Inaba, until Ameno-sagiri.
+# Magatsu Inaba, until Ameno-sagiri. hp 1.25 -> 1.30 (revision 11): the party's severe spells (level 68 on) shorten
+# a late ordinary fight by about a third, so these two epochs' HP gives back a part of it.
 encounter = 0x20a
 enemy = 266
-hard.hp = 1.25
+hard.hp = 1.30
 hard.damage = 1.83
-harder.hp = 1.25
+harder.hp = 1.30
 harder.damage = 1.83
 
 [epoch 8]
-# Yomotsu Hirasaka, until Izanami-no-Okami.
+# Yomotsu Hirasaka, until Izanami-no-Okami. hp 1.00 -> 1.15 (revision 11), see epoch 7.
 encounter = 0x215
 enemy = 270
-hard.hp = 1.00
+hard.hp = 1.15
 hard.damage = 1.78
-harder.hp = 1.00
+harder.hp = 1.15
 harder.damage = 1.78
 
 # Enemy support discipline, for enemies driven by the game's own AI tables, in
@@ -225,6 +226,14 @@ silence = electric
 # the party's buffs (Dekaja), else attacks, Kill Rush and Rampage in turn (no
 # Rampage right after Kanji hit everyone).
 #
+# Family 6 (the [buffs] section below) made Charge x1.8 instead of x2.5 and a buff rank x1.2 / x0.8 instead of x1.4 / x0.6,
+# which weakened every charged burst below by 28% (and made the party's buffed hits and the enemies' ranks different). The
+# factors were re-fitted so each v1 cell keeps its retail-numbers win rate (Hard, attentive bot, PARTY KIT, Split, paired
+# seeds 0..199, retail buff numbers / family 6 with the old factors / family 6 with these): Shadow Yukiko 59 / 182 / 57
+# of 200 (29.5% / 91.0% / 28.5%), Shadow Kanji 174 / 181 / 177 (87.0% / 90.5% / 88.5%), Avenger Knight 199 / 200 / 198
+# (99.5% / 100% / 99.0%, a saturated cell). Strike and finisher carry the x1.389 (= 2.5 / 1.8) that Charge lost; Kanji's
+# Fanatical Spark is not charged and is unchanged; Yukiko's x1.60 over her old 0.80 is larger because the rank change adds
+# to her easier fight (Charge alone: 85.5%, ranks alone: 50.5%). The Harder values keep their old ratio, unscreened.
 # The factors set each burst's final damage (after the charge, guard and the
 # game's own variance), so Guard on the warning roughly halves it:
 # knight_sweep, yukiko_burst (Burn to Ashes), kanji_strike (Swift Strike),
@@ -239,19 +248,19 @@ silence = electric
 # 1.00 / 0.70 won 59 (31 rounds), 0.75 / 0.80 won 58 (19.5 rounds; retail 17).
 [bosses]
 knight.cycle = 3
-hard.knight_sweep = 0.50
-harder.knight_sweep = 0.50
-hard.yukiko_burst = 0.80
-harder.yukiko_burst = 0.85
+hard.knight_sweep = 0.69
+harder.knight_sweep = 0.69
+hard.yukiko_burst = 1.28
+harder.yukiko_burst = 1.36
 yukiko.prince_at = 0.65
 yukiko.final_at = 0.30
 yukiko.prince_heal_turns = 3
-hard.kanji_strike = 1.00
-harder.kanji_strike = 1.00
+hard.kanji_strike = 1.39
+harder.kanji_strike = 1.39
 hard.kanji_spark = 0.75
 harder.kanji_spark = 0.75
-hard.kanji_finisher = 0.75
-harder.kanji_finisher = 0.75
+hard.kanji_finisher = 1.04
+harder.kanji_finisher = 1.04
 kanji.formation_at = 0.60
 kanji.final_at = 0.25
 kanji.heal_below = 0.40
@@ -309,6 +318,28 @@ skill.0xf1 = 1
 band.259 = 4
 # Contrarian King's walls are reactions, not protected windups.
 none.304 = 1
+
+# BUFFS AND CHARGE (skill rebalance family 6; the PARTY KIT setting; both sides, applied through the buff stage).
+# The game keeps one buff rank per stat, -1, 0 or +1 (Tarukaja/Rakukaja raise it, Tarunda/Rakunda lower it, three
+# turns, a recast refreshes the turns, an opposite spell cancels); this section sets what the rank is worth.
+#   attack.up / attack.down     the attack and magic multiplier of rank +1 / -1 (Tarukaja, Tarunda; retail 1.4 / 0.6)
+#   defense.up / defense.down   the damage-TAKEN multiplier of rank +1 / -1 (Rakukaja, Rakunda; retail 0.6 / 1.4)
+#   charge                      Power Charge and Mind Charge on the next physical / magic attack (retail 2.5)
+#   boss_charge_comp            extra multiplier on a CHARGED enemy attack of the bosses outside the three v1 cells that
+#                               charge (Daring Gigas 311, Dominating Machine 314, World Balance 315, Adachi 265, the
+#                               Reaper 288/289); 1.389 = 2.5 / 1.8 keeps their charged hit at the retail damage. The v1
+#                               bosses carry their own burst factors ([bosses]); ordinary enemies stay at plain x1.8.
+#                               HardBalance's cell screens tune it (1.0 = the full x1.8 nerf).
+# Sukukaja and Sukunda (accuracy, evasion) are not part of family 6 and keep the retail rank values. The Lead boost
+# and every other factor in the game's own multiplier are kept: only the rank and Charge parts are replaced.
+# Limits: 0.25..4.0; a buff may not weaken its holder, nor a debuff strengthen it.
+[buffs]
+attack.up = 1.20
+attack.down = 0.80
+defense.up = 0.80
+defense.down = 1.20
+charge = 1.80
+boss_charge_comp = 1.389
 
 # Per-enemy overrides replace a class or epoch value for one enemy ID and one
 # difficulty (`<mode>.<field>`, fields as above plus damage). `golden.` before
@@ -391,3 +422,97 @@ hard.damage = 1.25
 harder.damage = 1.25
 golden.hard.damage = 1.25
 golden.harder.damage = 1.25
+
+# CHARACTER TRAITS (setting CHARACTER TRAITS): one innate habit per companion, a conditional bonus the character earns by
+# playing a certain way (never a flat bonus, never random, never on an enemy), upgraded when the Persona evolves (Social Link
+# rank 10: Susano-o, Suzuka Gongen, Amaterasu, Rokuten Maoh, Kamui, Yamato Takeru). Every damage factor joins the gear damage
+# stage, whose product is capped by [gear] damage_cap; every cost factor joins the cost stage, floored by [gear] cost_floor.
+# A <name>_base / <name>_evolved pair is the factor before and after the evolution.
+#   window         the character's own base turns a primed bonus lasts (a One More turn is not a base turn)
+#   yu_*           Wild Resonance: after Yu switches Personas, his next skill that turn costs this share of its SP or HP;
+#                  yu_evolved_damage: evolved, that skill also deals this factor; evolved = the compendium has at least
+#                  yu_compendium of the Personas 1..191 (about half; Yu has no evolution of his own)
+#   chie_*         Follow-Through: a critical hit or a hit on a Down foe restores this share of her max HP (once per base
+#                  turn); chie_evolved_follow: evolved, her One More action deals this factor
+#   teddie_turns   Showstopper: the buffs and debuffs Teddie casts last this many turns longer (1; they last 3 otherwise);
+#   teddie_evolved_sp   evolved, they also cost this share of their SP
+#   yosuke_*       Crosswind Rhythm: a Wind skill and a physical attack (Slash, Strike, Pierce) alternate: after a hit of one,
+#                  the other deals this factor on his next hit of it (the bonus is spent on that hit)
+#   yukiko_*       Ember Grace: after a heal (Dia, Media line, Salvation) her next Fire spell deals this factor (spent on the cast);
+#   yukiko_evolved_sp   evolved, that Fire spell also costs this share of its SP
+#   kanji_*        Brawler's Grit: after an enemy deals HP damage to him, his next attack deals this factor (spent on the
+#                  attack); evolved, kanji_low instead while his HP is below kanji_low_below of his maximum
+#   naoto_*        Cross-Examination: Light damage arms Dark (and Dark arms Light) for this factor; the hit that spends it
+#                  does not arm the other element again
+[traits]
+window = 2
+yu_base = 0.80
+yu_evolved = 0.75
+yu_evolved_damage = 1.10
+yu_compendium = 96
+chie_base = 0.06
+chie_evolved = 0.10
+chie_evolved_follow = 1.10
+teddie_turns = 1
+teddie_evolved_sp = 0.85
+yosuke_base = 1.15
+yosuke_evolved = 1.20
+yukiko_base = 1.15
+yukiko_evolved = 1.20
+yukiko_evolved_sp = 0.85
+kanji_base = 1.15
+kanji_evolved = 1.20
+kanji_low = 1.25
+kanji_low_below = 0.50
+naoto_base = 1.20
+naoto_evolved = 1.25
+
+# CHARACTER GEAR (setting CHARACTER GEAR; data/chargear.xml is generated by tools/mods/hardmode_gear_gen.py, where
+# the pieces' names, anchors, attack (ATK_PCT 0.90) and price (PRICE_PCT 0.95) live: those are table numbers fixed at
+# boot, not read here). These are the dials of the three effects that run as stages.
+#   sp_thrift   Yu's Traveller's Coat: his skills cost this share of their SP (item 1707); Naoto's Judge's Vestment: her Light
+#               and Dark skills do (item 1730).
+#   magic_pct   Yu's Spirit-Caller: his magic (elemental, Light, Dark, Almighty skills) deals this factor (1709).
+#   strike_amp  Chie's Frostbite Boots, while FREEZE, SHOCK AND BURN is off: her Strike damage factor (1717).
+#   crit_damage Chie's Dragontail Boots, only when her Personas already learn Apt Pupil (Golden's table; the boots
+#               otherwise grant Apt Pupil, critical RATE x2): the damage factor of her critical hits (1716).
+#   cost_floor  the stacking floor of every Luau cost cut, SP or HP, gear and traits together: the factors multiply and
+#               the product never goes below this (0.70: at most 30% off in total).
+#   arms_master_floor  with the retail Spell Master (SP) or Arms Master (HP), which already halve a cost, the whole price stays
+#               at or above this share of the unreduced cost (0.40), so the Luau floor rises to this over 0.5.
+#   damage_cap  the stacking cap of every Luau damage bonus, gear and traits together: the factors multiply and the product
+#               never goes over this (Boost and Amp are table rows under the offense policy, capped at 1.55 there).
+#   arbiter_weak Naoto's Arbiter Revolver: the damage factor of her Light and Dark hits on a weakness (1732).
+# piece.<item ID> = 0 switches that piece's Luau effect (grant or stage) off without removing its row.
+[gear]
+sp_thrift = 0.85
+cost_floor = 0.70
+arms_master_floor = 0.40
+magic_pct = 1.10
+strike_amp = 1.30
+damage_cap = 1.35
+crit_damage = 1.25
+arbiter_weak = 1.30
+
+# SEVERE SPELLS (PARTY KIT; every skill number and learn level is generated from one table, tools/mods/hardmode_severe_gen.py:
+# data/severe-deltas.xml, data/severe.xml, data.luau): the severe single targets (Ragnarok, Panta Rhei, Niflheim, Thunder Reign, Naoto's Radiant
+# Verdict) hit for power 325 at 30-32 SP, the all-target severe rows (Meltdown, Divine Wind, Cocytus Pain, Narukami, Naoto's Umbral Verdict)
+# for 208 at 45-48 SP, Chie's Frost Lance and Hailfall and Kanji's Thunder Lance and Storm Hammer are the severe Ice and Elec
+# physicals (225-230 / 220-225 power). Those are table numbers fixed at boot, not read
+# here. This is the one dial that retunes the whole tier from a playtest without editing a row:
+#   damage      a factor on the party's formula damage from the severe skills (0x07 0x08 0x14 0x15 0x20 0x21 0x2D 0x2E, 706,
+#               707, 714, 715, 718, 719). 1.00 = the rows as written (the stage is then not registered). Limits 0.5..1.5.
+[severe]
+damage = 1.00
+
+# ENEMY LIGHT AND DARK (setting ENEMY LIGHT AND DARK; data/enemyld.xml is generated by tools/mods/hardmode_enemyld_gen.py, where the four
+# skills' numbers live: 728 Makouga and 730 Maeiga 51 power / 12 SP, 729 Makougaon and 731 Maeigaon 102 / 18, all-target, magic delivery).
+# Only twelve ordinary enemies carry a Hama or Mudo line (Grave Beetle, Venus Eagle, Almighty Hand, Order Giant, Hell Knight, Dark Eagle,
+# Phantom Lord, Dry Dixie, Light Balance, Purple Sigil, Phantom King, Phantom Hero). The pick the enemy's own AI makes is the instant kill; every
+# `share`-th of an enemy unit's such picks (a per-unit counter, no random draw: 0.5 turns the 2nd, 4th, ... into damage, 0 none, 1 all) becomes the
+# damage skill of the same element: Hama, Hamaon, Mahama -> Makouga; Mahamaon -> Makougaon; Mudo, Mudoon, Mamudo -> Maeiga; Mamudoon -> Maeigaon.
+# A pick on a One More action and a boss's picks never change; the unit's first pick stays the retail instant kill.
+#   share        0..1
+#   enemy.<ID>   = 0 switches one enemy (1..335) off
+[enemy_light_dark]
+share = 0.50

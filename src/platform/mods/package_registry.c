@@ -23,6 +23,7 @@
 #define CLAIM_BUDGET (8u * 1024u * 1024u)
 #define MANIFEST_LIMIT (64u * 1024u)
 #define FIELD_LIMIT 2048u
+#define REQUIRES_LINES_MAX 16u /* mod.ini `requires=` lines per manifest */
 #define HANDLER_LIMIT 16u
 struct P4PackageProvider {
     P4PackageRegistry *registry;
@@ -39,7 +40,10 @@ struct P4PackageProvider {
     P4PackageField *fields;
     size_t field_count, field_capacity, manifest_bytes;
     int require_cosmetic;
-    const char *requires; /* mod.ini `requires=` capability list, inside manifest */
+    /* mod.ini `requires=` capability lists inside the manifest: one per `requires` line, each within the 511-byte line limit
+     * (the key may repeat, so a mod can name more capabilities than one line holds). */
+    const char *requires[REQUIRES_LINES_MAX];
+    unsigned requires_count;
     const char *diagnostic;
     unsigned diagnostic_line;
 };
@@ -257,6 +261,14 @@ static int copy_value(char *dst, size_t cap, const char *value)
     memcpy(dst, value, size + 1);
     return 0;
 }
+/* Checks every `requires` line of a manifest in order; the first line that fails names its reason. */
+static int requires_lines_check(const P4PackageProvider *provider, char *reason, size_t capacity)
+{
+    if (capacity) reason[0] = 0;
+    for (unsigned i = 0; i < provider->requires_count; ++i)
+        if (p4_capability_requires_check(provider->requires[i], reason, capacity)) return -1;
+    return 0;
+}
 static void registry_release(P4PackageRegistry *registry);
 static int registry_retain_storage(P4PackageRegistry *registry)
 {
@@ -418,14 +430,19 @@ static int manifest(const P4PackageClient *client, const char *directory, P4Pack
         else if (!strcmp(key, "order")) { bit = 32; result = number(value, &info->order); }
         else if (!strcmp(key, "requires")) {
             bit = 64;
-            if (!(seen & bit) && p4_capability_requires_valid(value)) {
+            if (p4_capability_requires_valid(value)) {
                 provider->diagnostic = "Invalid requires= list: use comma-separated capability keys such as events.ailment@1";
                 goto fail;
             }
-            provider->requires = value;
+            if (provider->requires_count == REQUIRES_LINES_MAX) {
+                provider->diagnostic = "More than 16 requires= lines: merge entries onto fewer lines";
+                goto fail;
+            }
+            provider->requires[provider->requires_count++] = value;
             result = 0;
         }
-        if (seen & bit) { provider->diagnostic = "Duplicate metadata key"; goto fail; }
+        /* Every other metadata key appears once; `requires` may repeat, its lists are joined in order. */
+        if ((seen & bit) && bit != 64) { provider->diagnostic = "Duplicate metadata key"; goto fail; }
         if (result) {
             provider->diagnostic = !strcmp(key, "api") ? "Unsupported required API version (runtime" P4_PACKAGE_API_TEXT ")" :
                 "Unknown metadata key or invalid bounded value";
@@ -612,7 +629,7 @@ int p4_package_check_directory(const P4PackageClient *client, const char *direct
         goto done;
     }
     if (info) *info = provider.info; /* named even when a later check refuses it */
-    if (p4_capability_requires_check(provider.requires, reason, capacity)) goto done;
+    if (requires_lines_check(&provider, reason, capacity)) goto done;
     P4PackageFiles *files = p4_package_files_create(directory, provider.info.id,
         P4_PACKAGE_FILES_CASEFOLD | P4_PACKAGE_FILES_PROVIDER, p4_packages_memory_usage().limit);
     if (!files) {
@@ -1255,7 +1272,8 @@ static int renew_candidate(void)
             copy->field_count = data->field_count;
             copy->field_capacity = data->field_capacity;
             copy->manifest_bytes = data->manifest_bytes;
-            copy->requires = data->requires;
+            memcpy(copy->requires, data->requires, sizeof copy->requires);
+            copy->requires_count = data->requires_count;
         }
     }
     P4PackageRegistry *old = first, *replacement = next_first;
@@ -1500,7 +1518,7 @@ rebuild:
     for (size_t i = 0; i < catalog_count; ++i) {
         P4PackageProvider *provider = catalog[i];
         char missing[256];
-        if (p4_capability_requires_check(provider->requires, missing, sizeof missing)) {
+        if (requires_lines_check(provider, missing, sizeof missing)) {
             if (reject_provider(provider, missing)) goto fail;
             goto rebuild;
         }

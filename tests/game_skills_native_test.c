@@ -10,6 +10,7 @@
 #include "p4pc/guest.h"
 #include "p4pc/game_mode.h"
 #include <setjmp.h>
+#include <string.h>
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -92,6 +93,17 @@ int main(void)
     expecting_cast_failure=1;
     if (!setjmp(cast_failure)) { (void)p4_game_skill_effect(600); assert(!"Golden expanded cast escaped refusal"); }
     expecting_cast_failure=0;
+    {   /* Mod-owned skills cast in Golden mode through their retail effect source; Golden's own and unknown ids stay gated. */
+        P4GameSkillView mod = {0}, golden = {0};
+        strcpy(mod.owner, "p4pc.hardmode"); mod.desc.id = 700; mod.desc.effect_source = 0x7A;
+        strcpy(golden.owner, "golden-mode"); golden.desc.id = 600;
+        assert(!p4_game_skill_cast_gated(1, &mod) && !p4_game_skill_cast_gated(0, &mod));
+        mod.desc.effect_source = 0; /* A mod skill with no effect source keeps its own named refusal. */
+        assert(p4_game_skill_cast_gated(1, &mod) && !p4_game_skill_cast_gated(0, &mod));
+        assert(p4_game_skill_cast_gated(1, &golden) && p4_game_skill_cast_gated(1, NULL) && !p4_game_skill_cast_gated(0, NULL));
+        golden.desc.effect_source = 5; /* Owner decides, not the source: Golden rows never borrow a PS2 effect. */
+        assert(p4_game_skill_cast_gated(1, &golden));
+    }
     test_mode=P4_GAME_MODE_PS2;
     assert(p4_game_skill_effect(600)==600);
     P4GameTables *tables = p4_game_tables_create(); assert(tables);

@@ -4,6 +4,13 @@
 #include "p4pc/ui_overlay.h"
 #include "p4pc/dt.h"
 
+/* Golden's Quest row (include/p4pc/golden_camp_ui.h): identity / zero outside Golden mode */
+extern int p4_golden_camp_quest_rows(void);
+extern int p4_golden_camp_quest_cursor(int, int);
+extern void p4_golden_camp_quest_select(u8 *, int);
+extern int p4_golden_camp_quest_confirm(void);
+extern void p4_golden_camp_quest_reset(void);
+
 /* 0012c510..0012cc4c: retail Camp dispatcher, verified against the ELF.
  * An accepted field request selects the real enabled System command only after
  * the native title has settled; all task, nLine, SFX and exit paths stay native. */
@@ -44,6 +51,7 @@ s32 cmpMainTaskStep(u8 *unusedTask) {
         *(s32 *)&menu->title.y = 0;
         menu->title.alpha = 0xFF;
         menu->title.selection = 0;
+        p4_golden_camp_quest_reset();
         menu->state.signedValue = 1;
         sdkSndStartStream(0, 2, 0, 3);
         break;
@@ -69,7 +77,9 @@ s32 cmpMainTaskStep(u8 *unusedTask) {
                     }
                 }
             }
-            if (shortcut || (D_008C024E[0] & 0x40)) {
+            if (!shortcut && (D_008C024E[0] & 0x40) && p4_golden_camp_quest_confirm()) {
+                /* Golden's Quest row: handled natively, the PS2 confirm (the seven PS2 options) must not run */
+            } else if (shortcut || (D_008C024E[0] & 0x40)) {
                 menu->detailState = 0;
                 menu->state.signedValue = 3;
                 commandOffset = menu->title.selection * 4;
@@ -113,11 +123,12 @@ s32 cmpMainTaskStep(u8 *unusedTask) {
                 nLineSelectSet(2);
                 sdkSndStartStream(0, 2, 0, 4);
             } else {
-                sdkListStateConfigure(&inputState, menu->title.slotCount, menu->title.slotCount,
-                              menu->title.selection, 0);
+                /* Golden mode: the list runs with Golden's eight rows (Quest before System) and its cursor is mapped back */
+                sdkListStateConfigure(&inputState, menu->title.slotCount + p4_golden_camp_quest_rows(), menu->title.slotCount + p4_golden_camp_quest_rows(),
+                              p4_golden_camp_quest_cursor(menu->title.selection, menu->title.slotCount), 0);
                 sdkListStateSetSecondaryMasks(&inputState, 0x4000, 0x1000, 0, 0);
                 if (sdkListStateHandleInput(&inputState) != 0) {
-                    titleSelectSlot(work + 0x18, ((SdkListState *)&inputState)->cursor);
+                    p4_golden_camp_quest_select(work + 0x18, ((SdkListState *)&inputState)->cursor);
                 }
             }
         }

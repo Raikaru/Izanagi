@@ -72,6 +72,60 @@ class EffectEdges(unittest.TestCase):
         self.assertFalse(effect_edges.loading([self.png("c.png", lambda x, y: (0, 0, 0))])[0])   # no spinner at all
         self.assertFalse(effect_edges.loading([self.png("d.png", lambda x, y: (90, 90, 90))])[0])  # not a loading frame
 
+    def test_camp_status_needs_the_yellow_backdrop_in_both_margins(self):
+        margin = effect_edges.margin(WIDTH, HEIGHT)
+        yellow, wall = (250, 230, 40), (160, 145, 110)
+
+        self.assertTrue(effect_edges.camp_status([self.png("a.png", lambda x, y: yellow)])[0])
+        # the backdrop 4 units short of the left edge of the 4:3 screen: the left margin shows the field's wall colour
+        self.assertFalse(effect_edges.camp_status([self.png("b.png", lambda x, y: wall if x < margin else yellow)])[0])
+        self.assertFalse(effect_edges.camp_status([self.png("c.png", lambda x, y: wall if x >= WIDTH - margin else yellow)])[0])
+        self.assertFalse(effect_edges.camp_status([self.png("d.png", lambda x, y: yellow, 240, 180)])[0])  # a 4:3 capture
+
+    def test_camp_slink_needs_the_art_past_the_canvas(self):
+        margin = effect_edges.margin(WIDTH, HEIGHT)
+        edge = WIDTH - margin
+
+        def page(flower, portrait):
+            def fill(x, y):
+                if flower and y < HEIGHT // 4 and edge <= x < edge + 8:
+                    return (255, 120, 30)
+                if portrait and y >= HEIGHT // 3 and edge <= x < edge + 8:
+                    return (50, 50, 50)
+                return (250, 230, 40)
+            return fill
+
+        whole, cut = self.png("w.png", page(True, True)), self.png("c.png", page(False, False))
+        self.assertTrue(effect_edges.camp_slink([whole, self.png("w2.png", page(True, False))])[0])
+        self.assertFalse(effect_edges.camp_slink([cut, whole])[0])                                      # the flower cut at the canvas
+        self.assertFalse(effect_edges.camp_slink([whole, cut])[0])                                      # the flower cut on a detail page
+        self.assertFalse(effect_edges.camp_slink([self.png("p.png", page(True, False))])[0])            # the portrait cut on the list
+
+    def test_title_menu_needs_the_photograph_in_the_right_margin(self):
+        margin = effect_edges.margin(WIDTH, HEIGHT)
+        yellow, floor = (250, 230, 40), (190, 160, 110)
+
+        self.assertTrue(effect_edges.title_menu([self.png("a.png", lambda x, y: floor if x >= WIDTH - margin else yellow)])[0])
+        # the photograph cut at the 4:3 canvas: the backdrop's yellow all the way to the edge
+        self.assertFalse(effect_edges.title_menu([self.png("b.png", lambda x, y: yellow)])[0])
+        self.assertFalse(effect_edges.title_menu([self.png("c.png", lambda x, y: floor, 240, 180)])[0])  # a 4:3 capture
+
+    def test_town_map_needs_the_ring_in_the_left_margin(self):
+        margin = effect_edges.margin(WIDTH, HEIGHT)
+        ring, map_photo = (250, 230, 40), (120, 130, 60)
+
+        self.assertTrue(effect_edges.town_map([self.png("a.png", lambda x, y: ring if x < margin // 2 and y > HEIGHT // 2 else map_photo)])[0])
+        # the interface centred: the left margin is the map's photograph
+        self.assertFalse(effect_edges.town_map([self.png("b.png", lambda x, y: map_photo)])[0])
+        self.assertFalse(effect_edges.town_map([self.png("c.png", lambda x, y: ring, 240, 180)])[0])  # a 4:3 capture
+    def test_dojima_edge_refuses_the_void_in_the_lower_right(self):
+        road = (70, 70, 66)
+
+        self.assertTrue(effect_edges.dojima_edge([self.png("a.png", lambda x, y: road)])[0])
+        # the road cut at the right: black from the lower right edge in (a 21:9 picture: the 85 % column on)
+        self.assertFalse(effect_edges.dojima_edge([self.png("b.png", lambda x, y: (0, 0, 0) if x > WIDTH * 0.9 and y > HEIGHT // 2 else road)])[0])
+        self.assertFalse(effect_edges.dojima_edge([self.png("c.png", lambda x, y: road, 240, 180)])[0])  # a 4:3 capture
+
     def test_card_screen_refuses_blocks_where_circles_belong(self):
         margin = effect_edges.margin(WIDTH, HEIGHT)
 

@@ -37,10 +37,10 @@ CLOSE_CONFIG = "settings-key:Escape,wait120,circle,wait120,shot:closed"
 
 
 def case(seed, walk, script, settings=None, expect=(), shots=(), stored=None, gate="40000", saved=(),
-         meter=None, env=None, absent=(), timed=None):
+         meter=None, env=None, absent=(), timed=None, extra_mods=()):
     return {"seed": seed, "walk": walk, "script": script, "settings": settings or {},
             "expect": expect, "shots": shots, "stored": stored or {}, "gate": gate, "saved": saved,
-            "meter": meter, "env": env or {}, "absent": absent, "timed": timed}
+            "meter": meter, "env": env or {}, "absent": absent, "timed": timed, "extra_mods": extra_mods}
 
 
 # Frames a walk command took, by case (the walk log's frame of that command and
@@ -261,6 +261,18 @@ CASES = {
         settings={"reserve_exp": "on"},
         expect=(r"QOL_RESERVE id=(\d+) level=(\d+) award=([1-9]\d*) exp=(\d+)->(\d+) leveled=(\w+) now=(\d+)",),
         gate="60000"),
+    # The same battle with every reserve member's eight skill slots taken and each one's EXP just under the level six
+    # above (tests/mod_fixtures/reserve_full_slots): the level-ups happen, and a skill they teach that has no free slot
+    # is held back and reported (public issue 49: it used to vanish), never dropped. The learned skills of the same
+    # level-up that fit are applied by the game's own routine.
+    "reserve_full": case(
+        "playthrough0320tv", "qol_reserve_0320.walk", "",
+        settings={"reserve_exp": "on"}, extra_mods=("reserve_full_slots",),
+        expect=(r"RESERVE_FULL member=\d+ level=\d+ filled=[0-8] exp=\d+->\d+",
+                r"QOL_RESERVE id=(\d+) level=(\d+) award=([1-9]\d*) exp=(\d+)->(\d+) leveled=true now=(\d+)",
+                r"QOL_RESERVE_SKILLS id=(\d+) now=(\d+) learned=\S+ held=[^\s-]\S*",
+                r"QOL_RESERVE_NOTICE rows=([1-4]) shown=true"),
+        gate="60000"),
     # The INHERITANCE page lists the carried Personas' skills; marking the
     # first one stores it (the inherit.wanted data key) when the menus close.
     "inherit_page": case(
@@ -313,7 +325,10 @@ def run_case(name, spec, args, work, iso, elf, saves):
     mods = root / "mods"
     shutil.copytree(ROOT / "mods/p4pc.qol", mods / "p4pc.qol")
     config = root / "p4pc.ini"
-    config.write_text("[mods]\nenabled=p4pc.qol\n", encoding="ascii")
+    for fixture in spec["extra_mods"]:
+        shutil.copytree(ROOT / "tests/mod_fixtures" / fixture, mods / ("witness." + fixture.replace("_", "-")))
+    enabled = ",".join(["p4pc.qol"] + ["witness." + f.replace("_", "-") for f in spec["extra_mods"]])
+    config.write_text(f"[mods]\nenabled={enabled}\n", encoding="ascii")
     if spec["settings"]:
         (root / "mod-settings").mkdir()
         (root / "mod-settings/p4pc.qol.ini").write_text(

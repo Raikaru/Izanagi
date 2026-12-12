@@ -117,6 +117,8 @@ def main():
         for name, entries in archives.items():
             (root / name).write_bytes(fx.cpk(entries))
         (root / 'FOO.BIN').write_bytes(b'retail')
+        (root / 'modview' / 'DATA' / 'MODX').mkdir(parents=True)
+        (root / 'modview' / 'DATA' / 'MODX' / 'TUNING.TXT').write_bytes(b'mod-tuning')
         subprocess.run(command + [str(root)], check=True)
         subprocess.run(command + [str(root), 'dormant'], check=True)
     return 0

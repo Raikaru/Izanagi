@@ -34,6 +34,30 @@ settings are kept in app storage, not in the APK. Back up your saves before
 uninstalling. Use the on-screen controls or a supported controller; display,
 audio and input options are available from the game's Config screen.
 
+## Memory cards, importing and exporting saves
+
+The launcher's **Memory cards: choose, import, export** screen is where saves are managed; nothing there needs a storage permission, because the system's own file picker does
+the access, and you never have to find the app's private folder.
+
+- **Memory cards.** A card is a whole set of 16 save slots. **Memory card 1** is the one every earlier version used (`files/saves`: an update changes nothing, your saves are
+  already on it). **New memory card** makes another, so a fresh run and an old save never mix: tap a card to make it **ACTIVE**, and the game starts with it (the launcher's
+  status line says which). **Rename** and **Delete** act on the active card; deleting asks first and names how many saves go with it, and Memory card 1 is never deleted.
+  Switching cards takes effect at the next **Start**, because the game opens its card when it boots.
+- **Import save...** asks which card the save goes on (the active one, or a new one), then opens the picker: **Choose file(s)** (a `.psv`, `.psu`, `.max`, `.cbs`, `.sps`, `.xps` or
+  PCSX2 `.ps2` image; several at once; or a `.zip` of them) or **Choose folder** (a PCSX2 folder card, or one `BASLUS-21782SaveN` folder). The picks are copied into the app's cache,
+  checked and imported by the game's own importer (the same code as `p4pc --import-save`, [saves](platform/saves_memcard.md#importing-ps2-saves): it recognises the format by content, checks sizes, names
+  and checksums, accepts only NTSC-U Persona 4 saves, never overwrites a slot in use and writes through the journaled save transaction), and a dialog says which slots arrived (as LOAD GAME
+  numbers them) or why a file was refused. The card that received a save becomes active; a new card that received nothing is not kept. The cache copy is deleted afterwards.
+- **Export...** lists the active card's saves (all ticked), then asks where to put one zip (the picker's save dialog: Downloads, a cloud folder). The zip holds `BASLUS-21782SaveN/` folders with every
+  file of each save, the layout of a PCSX2 folder card and of what Import reads: import it on another phone, or unzip it on a PC and use `p4pc --import-save` or copy the folders into a PCSX2 folder card.
+- The in-game **Config > Import save** row still reads `Android/media/org.p4pc.game/files/import` (for files copied there with a computer); the launcher screen is the easier way.
+
+Code: `SaveCards.java` (the cards: `files/saves`, `files/cards/<id>/`, names in `files/cards/index.txt`, the active card in `files/cards/active`), `SaveArchive.java` (the export zip and the checks on an
+imported one: no path outside its folder, at most 512 files and 64 MB), `SaveImporter.java` (what goes to the importer and the result text), `SaveNative.java` and `android_main.c`
+(`nativeImport`, the JNI call into `libmain.so` as for mod checks), `P4CardsActivity.java` (the screen) and `P4Activity.java` (the active card becomes `P4PC_SAVE_DIR`; a test launch's own `env=P4PC_SAVE_DIR=...`
+still wins). The Java logic runs on a host JDK in `tests/SaveCardsTest.java` (with `android_pad_layout`); the importer itself is covered by `save_import_formats` and, on a phone, by the witness in
+[saves](platform/saves_memcard.md).
+
 ## Mods
 
 The APK carries the bundled mods (the committed `mods/` tree, as assets). The first start after an install or

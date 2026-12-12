@@ -228,6 +228,19 @@ int p4_golden_message_native_require(const void *record,int32_t id,const char *c
     open_record(record,&message,consumer,(uint32_t)id);
     return require(&message,(uint32_t)id,consumer);
 }
+/* The first page of a dialog as a borrowed token stream, without any refusal (the caller falls back to the PS2 window when this answers non-zero): the camp's help text is drawn natively in Golden's own font. */
+int p4_golden_message_native_peek(const void *record,int32_t id,P4GoldenText *out)
+{
+    P4GoldenMessage message;
+    P4GoldenDialog dialog;
+    if(p4_game_mode()!=P4_GAME_MODE_GOLDEN || !record || !out || id<0 || !p4_guest_asset_buffer_contains(record,32)) return -1;
+    const uint8_t *bytes=record;
+    const uint32_t size=(uint32_t)bytes[4]|(uint32_t)bytes[5]<<8|(uint32_t)bytes[6]<<16|(uint32_t)bytes[7]<<24;
+    if(size<32 || !p4_guest_asset_buffer_contains(record,size)) return -1;
+    if(p4_golden_message_open_guest(bytes,size,P4_H2G(record),&message)) return -1;
+    if(p4_golden_message_dialog(&message,(uint32_t)id,&dialog) || !dialog.count) return -1;
+    return p4_golden_message_page(&dialog,0,out) ? -1 : 0;
+}
 int p4_golden_message_native_row_require(const void *record,const void *dialog,const char *consumer)
 {
     if(p4_game_mode()!=P4_GAME_MODE_GOLDEN) return 0;

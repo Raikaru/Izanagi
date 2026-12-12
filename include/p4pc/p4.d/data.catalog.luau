@@ -72,6 +72,9 @@ item: (query: string | number) -> P4Item,
 find: (kind: P4DataKind, filter: P4DataFilter?) -> { P4Ref },
 -- Every named row of a kind, in ID order.
 all: (kind: P4DataKind) -> { P4Ref },
+-- Whether a [resource-animation] declaration (owner:name) of a selected mod can be cooked from this player's own inputs
+-- (the disc, a configured Golden install): a mod gives a weapon class to a character only when its animation kit exists.
+kit: (key: string) -> boolean,
 fusion_recipe: ((index: number) -> P4FusionRecipe)?,
 fusion_recipes: (() -> { P4FusionRecipe })?,
 --!example

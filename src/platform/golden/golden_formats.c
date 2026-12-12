@@ -99,7 +99,9 @@ int p4_golden_utf_open(P4GoldenUtf *utf, uint8_t *packet, size_t size)
         } else if (column->storage & 0x40) {
             column->value = row_cursor;
             row_cursor += (uint32_t)width;
-            if (row_cursor > utf->row_width) return -1;
+            /* A one-row table (the boss cue sheets' header cell: its row_width is 24 bytes less than the columns need, the row area holds them all) may exceed the
+             * declared width while its columns still fit the row area; with more rows the width is the stride and must hold. */
+            if (row_cursor > utf->row_width && (utf->row_count != 1 || row_cursor > utf->strings_offset - utf->rows_offset)) return -1;
         }
     }
     return 0;

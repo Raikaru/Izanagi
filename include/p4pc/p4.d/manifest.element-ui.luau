@@ -1,3 +1,4 @@
---!capability manifest.element-ui@2
+--!capability manifest.element-ui@3
 --!covers section:element-ui section:element-column
--- mod.ini [element-ui] and [element-column]: element presentation, header icons and native-size art.
+-- mod.ini [element-ui] and [element-column]: element presentation, header icons and native-size art. Revision 3: an
+-- [element-column] takes `when`/`companion`, and [element-column KEY@VARIANT] replaces KEY's plain section while its gate holds.

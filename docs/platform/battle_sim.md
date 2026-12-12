@@ -42,6 +42,35 @@ control after fixed `battleturn:` commands, so a witness can assert a decision
 state. The tests under `tests/battle_expert_*` check the scorer, its Zig/C-reference
 parity, the observation boundary and such witnesses.
 
+## Veteran candidate policy
+
+Policy 10 (`{"kind":"veteran","version":1}`) is a study candidate that plays a turn the way an experienced player would, still from the
+copied observation only. It is not a human benchmark and a simulator win rate does not establish human expertise. Its inputs are the party's
+HP, SP, ailments and buff ranks; the enemies' KO, Down and Technical icons, buff ranks and visible Charge; the Persona menu (stats, skills and
+the affinity panel of each stocked Persona); and outcomes it has watched (WEAK, absorbed or nulled hits, which enemy healed, what each heal
+restored, the elements of the moves enemies used, how hard hits and charged bursts landed on each member). In a boss encounter (`is_boss`) it
+also reads a small guide table (the elements a boss and its adds use, an add that heals, an add's weakness) written from published walkthroughs;
+what the policy has seen overrides it. It reads no enemy HP, hidden affinity, script or random state. Its turn: revive a fallen ally, heal by a
+threshold learned from the hits it has seen, Guard only when a visible Charge would hurt that member, open a long fight with the defense debuff,
+attack a weakness only on an enemy that is not already down (and the one that completes an All-Out), kill an enemy seen healing first, keep
+SP for heals and drink an SP restorer when it is low, and change Persona (a free action) when the Persona menu shows a stocked Persona that
+resists the elements the enemies use. `options.trace_decisions` records, for every decision, the visible state, the candidates, the winner, the
+runner-up's score and a reason. `tests/battle_veteran_test.c` holds scripted scenarios from expert advice.
+
+Against a boss the guide calls armoured (the Avenger Knight: physical skills barely scratch him) a skill of the resisted element is rated as a poor
+attack while any other attack exists, and what one skill of an element was watched to do is expected of the next skill of that element (a physical hit
+that did 3 is not retried with another physical skill). Before this the policy spent about four actions a fight probing physical skills on the Knight.
+
+`options.first_attempt: true` (entry flag 128, veteran only) removes the guide table and the party guide: the policy then plays as a first-time player who
+has read no walkthrough. It still sees the Status-menu affinities, the Charge icons and every hit it has watched, and learns who heals, what each element
+did and how hard each hit landed as the fight goes; which add to kill first, which element a boss answers to and which member is Fire-weak are known only
+once they have been seen. It brackets a first attempt from below the way the default veteran (guide in play) is the player who already knows the boss.
+
+Every party policy (5-10) now moves the target cursor to the target it chose. Before this, only the selection's remembered key was set, which the
+menu honours only when the target list is rebuilt afterwards; in traces about a third of single-target ally commands (heals, buffs) and, in fights
+with more than one enemy, about half of the enemy-targeted ones landed on another unit. `options.legacy_target: true` (entry flag 64) keeps the old
+behaviour byte for byte, to regenerate cells measured before the fix.
+
 CMake remains the authoritative release build; `zig build` is experimental.
 Compare paired batches of the same existing scenarios and source baseline with
 `python tools/battle_sim_compare.py /private/c-batch /private/zig-batch`.

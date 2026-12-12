@@ -12,6 +12,7 @@ struct P4ModMemoryRegion {
     P4ModMemoryRegion *next;
 };
 static P4ModMemoryRegion *regions;
+static int heap_writes_without_image;   /* set by the Golden loader only (a Golden image has no ELF to read sections from); PS2 mode never sets it */
 static size_t region_count;
 static uint32_t *function_cells;
 static size_t function_cell_count;
@@ -196,6 +197,8 @@ static const char *check_function_word(uint32_t cell, uint32_t address,
     return p4_mod_memory_function_known(word) ? NULL : "unknown function-pointer entry";
 }
 
+void p4_mod_memory_allow_heap_writes_without_image(int on) { heap_writes_without_image = on != 0; }
+
 const char *p4_mod_memory_check(uint32_t address, size_t size, int write,
                               int owned_scratch, const void *bytes)
 {
@@ -231,12 +234,18 @@ const char *p4_mod_memory_check(uint32_t address, size_t size, int write,
     }
     int retail = contains(0x00100000u, 0x01f00000u, address, size);
     if (!write && retail) admitted = 1;
-    if (write && retail && !owned_scratch && image == NULL)
-        return "ELF section evidence is unavailable for guest writes";
     uint32_t begin, end;
+    /* Golden loader only (p4_mod_memory_allow_heap_writes_without_image): a Golden image is composed from native objects and has no ELF to read sections from (image == NULL), so a retail-range write could never be admitted
+     * (a hard-mode run could not scale its second enemy unit once the heap recycled blocks). The EE heap holds the game's objects, never its code or readonly sections, so a
+     * write inside it is admitted there without ELF evidence. Every other retail-range write still needs the evidence; PS2 mode (an ELF image) keeps the exact old rule. */
+    int golden_heap = write && image == NULL && heap_writes_without_image &&
+                      p4pc_heap_guest_span(&begin, &end) == 0 && contains(begin, end - begin, address, size);
+    if (write && retail && !owned_scratch && image == NULL && !golden_heap)
+        return "ELF section evidence is unavailable for guest writes";
     if (write && image != NULL && p4pc_heap_guest_span(&begin, &end) == 0 &&
         contains(begin, end - begin, address, size))
         admitted = 1;
+    if (golden_heap) admitted = 1;
     if (!admitted) return "guest range is outside the mod memory allowlist";
     if (!write) return NULL;
     if (prepare_index() != 0) return "function-pointer policy allocation failed";

@@ -28,6 +28,7 @@ static const char *const gated[] = {
     "Golden BF command compatibility", "Golden script feature compatibility", "native Golden asset families"
 };
 static unsigned char capability_open[REQUIRED_COUNT];
+static const P4GoldenModeAdapters *prepared_adapters;
 static int is_gated(const char *name)
 {
     for (size_t i = 0; i < sizeof gated / sizeof gated[0]; ++i)
@@ -121,5 +122,12 @@ int p4_golden_mode_boot_prepare(P4GameMode mode, P4GameTablesDefinitionBuilder *
     }
     int result = adapters->publish(adapters->context, builder, reason, capacity);
     if (result) adapters->rollback(adapters->context);
+    else prepared_adapters = adapters;
     return result;
+}
+void p4_golden_mode_boot_abandon(void)
+{
+    const P4GoldenModeAdapters *adapters = prepared_adapters;
+    prepared_adapters = NULL;
+    if (adapters && adapters->rollback) adapters->rollback(adapters->context);
 }

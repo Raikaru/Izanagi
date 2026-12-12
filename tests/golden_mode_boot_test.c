@@ -84,6 +84,13 @@ int main(void)
     CHECK(!p4_golden_mode_boot_prepare(P4_GAME_MODE_GOLDEN, &builder, &ops, reason, sizeof reason));
     CHECK(converted == sizeof entries / sizeof entries[0] && published == 1);
     CHECK(p4_golden_mode_capability_available("Golden BF command compatibility"));
+    /* A prepared boot abandoned before it reaches the game (a later package refusal) rolls back once, and only then. */
+    rolled_back = 0;
+    p4_golden_mode_boot_abandon();
+    CHECK(rolled_back == 1);
+    p4_golden_mode_boot_abandon();
+    CHECK(rolled_back == 1);
+    rolled_back = 0;
     converted = published = 0; entries[2].convert = reject;
     CHECK(p4_golden_mode_boot_prepare(P4_GAME_MODE_GOLDEN, &builder, &ops, reason, sizeof reason) == -1);
     CHECK(converted == 2 && !published && rolled_back == 1 && strstr(reason, "synthetic refusal"));

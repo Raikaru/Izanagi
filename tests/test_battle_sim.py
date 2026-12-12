@@ -446,7 +446,7 @@ class BattleSimTest(unittest.TestCase):
         opening = "battle:plan=circle,cross,cross;skip=0;delay=80\nbattleturn:circle,down,cross,skill:14,cross,cross\n"
         seeds = sim.derive_seeds(self.scenario["master_seed"], 0)
         image = self.image.read_bytes()
-        for kind in ("strategic", "expert"):
+        for kind in ("strategic", "expert", "veteran"):
             self.scenario["policy"] = {"kind": kind, "version": 1, "opening": opening}
             sim.validate_scenario(self.scenario)
             blob = sim.compile_entry(self.scenario, image, seeds)
@@ -461,10 +461,39 @@ class BattleSimTest(unittest.TestCase):
         with self.assertRaisesRegex(sim.ScenarioError, "policy.opening"):
             sim.validate_scenario(self.scenario)
 
+    def test_legacy_target_option_sets_entry_flag_64(self):
+        seeds = sim.derive_seeds(self.scenario["master_seed"], 0)
+        image = self.image.read_bytes()
+        plain = struct.unpack_from("<I", sim.compile_entry(self.scenario, image, seeds), 12)[0]
+        self.assertEqual(plain & 64, 0)
+        self.scenario["options"]["legacy_target"] = True
+        sim.validate_scenario(self.scenario)
+        self.assertEqual(struct.unpack_from("<I", sim.compile_entry(self.scenario, image, seeds), 12)[0], plain | 64)
+        self.scenario["options"]["legacy_target"] = 1
+        with self.assertRaisesRegex(sim.ScenarioError, "legacy_target"):
+            sim.validate_scenario(self.scenario)
+
+    def test_first_attempt_option_sets_entry_flag_128_for_the_veteran_only(self):
+        seeds = sim.derive_seeds(self.scenario["master_seed"], 0)
+        image = self.image.read_bytes()
+        self.scenario["policy"] = {"kind": "veteran", "version": 1}
+        plain = struct.unpack_from("<I", sim.compile_entry(self.scenario, image, seeds), 12)[0]
+        self.assertEqual(plain & 128, 0)
+        self.scenario["options"]["first_attempt"] = True
+        sim.validate_scenario(self.scenario)
+        self.assertEqual(struct.unpack_from("<I", sim.compile_entry(self.scenario, image, seeds), 12)[0], plain | 128)
+        self.scenario["options"]["first_attempt"] = 1
+        with self.assertRaisesRegex(sim.ScenarioError, "first_attempt"):
+            sim.validate_scenario(self.scenario)
+        self.scenario["options"]["first_attempt"] = True
+        self.scenario["policy"] = {"kind": "expert", "version": 1}
+        with self.assertRaisesRegex(sim.ScenarioError, "first_attempt"):
+            sim.validate_scenario(self.scenario)
+
     def test_decision_trace_envelope(self):
         seeds = sim.derive_seeds(self.scenario["master_seed"], 0)
         image = self.image.read_bytes()
-        for kind in ("strategic", "expert"):
+        for kind in ("strategic", "expert", "veteran"):
             self.scenario["policy"] = {"kind": kind, "version": 1}
             self.scenario["options"]["trace_decisions"] = True
             sim.validate_scenario(self.scenario)
@@ -567,8 +596,19 @@ class BattleSimTest(unittest.TestCase):
         expert["party_policy"].update(id=9, name="expert-player-v1",
                                       knowledge="visible_observation_observed_hits_scenario_boss_context")
         sim.validate_result(expert)
+        veteran = copy.deepcopy(base)
+        veteran["party_policy"].update(id=10, name="veteran-player-v1",
+                                       knowledge="visible_observation_observed_hits_persona_affinity_panel_remembered_damage_scenario_boss_context_boss_guide")
+        sim.validate_result(veteran)
         with self.assertRaises(sim.ScenarioError):
-            sim.validate_result(dict(base, party_policy=dict(base["party_policy"], id=10)))
+            sim.validate_result(dict(base, party_policy=dict(base["party_policy"], id=11)))
+
+    def test_veteran_policy_is_named_policy_ten(self):
+        scenario = dict(self.scenario, policy={"kind": "veteran", "version": 1})
+        sim.validate_scenario(scenario)
+        binary = sim.compile_entry(scenario, self.image.read_bytes(), sim.derive_seeds(self.scenario["master_seed"], 0))
+        fields = struct.unpack("<8s14I", binary[:64])
+        self.assertEqual(fields[11], 10)
 
     def ratings_table(self, split=False):
         def row(base):

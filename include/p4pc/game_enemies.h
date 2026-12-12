@@ -101,6 +101,9 @@ size_t p4_game_enemies_count(const P4GameEnemies *enemies);
 uint32_t p4_game_enemies_limit(const P4GameEnemies *enemies);
 const P4GameEnemyView *p4_game_enemies_at(const P4GameEnemies *enemies, size_t index);
 const P4GameEnemyView *p4_game_enemies_find(const P4GameEnemies *enemies, uint32_t id);
+/* The 32-byte declared affinity row of a registered added enemy, readable before the family seals (the baseline
+ * affinity a retail-row reference past the UNIT input's end resolves against); NULL if none is registered. */
+const uint8_t *p4_game_enemies_registered_affinity(const P4GameEnemies *enemies, uint32_t id);
 /* Model resource ID for an enemy: the ID itself for retail rows, the declared
  * model_source for added rows (the ID itself for a NATIVE row); NOT_FOUND beyond
  * the sealed domain. */

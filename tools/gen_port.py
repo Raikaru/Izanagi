@@ -2405,6 +2405,105 @@ def check_vec3_out_params(mirror):
     return 0
 
 
+# A local whose object is smaller than the structure or vector the function then lays over its address: matching C keeps retail's stack layout, where the
+# neighbouring local filled the gap (cmmScriptSpawnHandle's `s64 pos` followed by `f32 originZ`, read back as a three-float CmmFishingPosition). A host
+# compiler lays the frame out its own way and the overflow lands on something else: on arm64 it was the saved frame pointer, so the first bite of the
+# fishing minigame crashed every Android player (public issue 50); the btlUnit* getters above were the same class on x64. This check finds the two
+# shapes without a callee table: a cast of a local's address to a struct/union type larger than the local, and a float index past the local's end
+# through such a cast; plus a table of vector readers and writers for the locals that are only handed over.
+SIZED_BASE_TYPES = {"s8": 1, "u8": 1, "char": 1, "s16": 2, "u16": 2, "short": 2, "s32": 4, "u32": 4, "int": 4, "f32": 4, "float": 4,
+                    "s64": 8, "u64": 8, "f64": 8, "double": 8}
+VEC3_ANY_WRITERS = {"mdlEffectGetPosition": 1, "mdlEffectSetChildPositionVec": 1}
+
+
+def _sized_type(name, types):
+    name = re.sub(r"\b(?:const|volatile|unsigned|signed)\b\s*", "", name).strip() or "int"
+    if "*" in name:
+        return None
+    if name in SIZED_BASE_TYPES:
+        return SIZED_BASE_TYPES[name], SIZED_BASE_TYPES[name]
+    return types.get(name)
+
+
+def collect_sized_types(text, types):
+    """Adds `typedef struct|union {...} Name;` sizes and alignments of plain scalar/array members (anything else is left out, so it is never judged)."""
+    for m in re.finditer(r"typedef\s+(struct|union)\s*\w*\s*\{([^{}]*)\}\s*(\w+)\s*;", text):
+        kind, body, name = m.groups()
+        size, align, ok = 0, 1, True
+        for decl in body.split(";"):
+            decl = decl.strip()
+            if not decl:
+                continue
+            d = re.match(r"([A-Za-z_][\w \t]*?)\s+(\w+)((?:\[(?:0x[0-9A-Fa-f]+|\d+)\])*)$", decl)
+            member = _sized_type(d.group(1), types) if d else None
+            if not member:
+                ok = False
+                break
+            count = 1
+            for n in re.findall(r"\[(0x[0-9A-Fa-f]+|\d+)\]", d.group(3)):
+                count *= int(n, 0)
+            width, a = member
+            size = (size + a - 1) // a * a + width * count if kind == "struct" else max(size, width * count)
+            align = max(align, a)
+        if ok:
+            types[name] = ((size + align - 1) // align * align, align)
+    return types
+
+
+def local_overlay_overflows(text, types):
+    """(function header, local, declaration, what is laid over it, bytes needed) for each local smaller than what its address is cast to."""
+    found = []
+    for fm in re.finditer(r"(?ms)^[A-Za-z_][^\n;{}]*\)\s*\n?\{.*?^\}", text):
+        body = fm.group(0)
+        head = body.split("\n", 1)[0].strip()
+        for d in re.finditer(r"(?m)^[ \t]+((?:unsigned[ \t]+)?[A-Za-z_]\w*)[ \t]+(\w+)((?:\[(?:0x[0-9A-Fa-f]+|\d+)\])*)[ \t]*;", body):
+            kind, local, dims = d.groups()
+            base = _sized_type(kind, types)
+            if not base:
+                continue
+            size = base[0]
+            for n in re.findall(r"\[(0x[0-9A-Fa-f]+|\d+)\]", dims):
+                size *= int(n, 0)
+            addr = r"&[ \t]*" + re.escape(local) + r"\b"
+            over = r"\([ \t]*(\w+)[ \t]*\*[ \t]*\)[ \t]*\(?[ \t]*(?:\([ \t]*void[ \t]*\*[ \t]*\)[ \t]*)?" + addr + r"(?![ \t]*\[)"
+            for u in re.finditer(over, body):
+                target = _sized_type(u.group(1), types)
+                if target and target[0] > size and u.group(1) not in ("u8", "void"):
+                    found.append((head, local, d.group(0).strip(), u.group(1), target[0]))
+            for u in re.finditer(r"\([ \t]*(?:f32|float|s32|u32)[ \t]*\*[ \t]*\)[ \t]*\(?[ \t]*(?:\([ \t]*void[ \t]*\*[ \t]*\)[ \t]*)?" + addr + r"[ \t]*\)[ \t]*\[(\d+)\]", body):
+                if (int(u.group(1)) + 1) * 4 > size:
+                    found.append((head, local, d.group(0).strip(), "f32[%s]" % u.group(1), (int(u.group(1)) + 1) * 4))
+            for callee, index in VEC3_ANY_WRITERS.items():
+                for c in re.finditer(r"\b" + callee + r"\(", body):
+                    depth, j = 1, c.end()
+                    while j < len(body) and depth:
+                        depth += (body[j] == "(") - (body[j] == ")")
+                        j += 1
+                    args = _split_call_args(body[c.end():j - 1])
+                    if index < len(args) and re.fullmatch(r"(?:\([^()]*\)\s*)*\(?\s*(?:\(\s*void\s*\*\s*\)\s*)?" + addr + r"\s*\)?", args[index]) and size < 12:
+                        found.append((head, local, d.group(0).strip(), callee, 12))
+    return found
+
+
+def check_local_overlays(mirror):
+    """Dies if a mirrored unit lays a larger structure or vector over a local that is too small for it (see the comment above)."""
+    types = {}
+    paths = sorted(Path(mirror).rglob("*.h")) + sorted(Path(mirror).rglob("*.c"))
+    texts = {}
+    for path in paths:
+        texts[path] = path.read_text(encoding="utf-8", errors="surrogateescape")
+        collect_sized_types(texts[path], types)
+    errors = []
+    for path in paths:
+        if path.suffix != ".c":
+            continue
+        for head, local, decl, over, need in local_overlay_overflows(texts[path], types):
+            errors.append(f"{path.relative_to(mirror).as_posix()}: {head}: `{decl}` is {over} ({need} bytes) in use")
+    if errors:
+        die("local too small for the structure laid over its address (widen it in config/mirror_fixes.txt):\n  " + "\n  ".join(errors))
+    return 0
+
+
 # ---------------------------------------------------------------- soft-double helpers
 # The EE has no double hardware: the retail soft-double helpers (and the double libm cores behind them) take and return the 64-bit double BIT PATTERN
 # (MIPS passes it in a register pair; the port's natives in src/platform/ps2_fpbit.c, overrides/0044b310.c, src/platform/ps2_libc.c and the decomp's own
@@ -4055,6 +4154,7 @@ def generate_mirror(a):
     fixes = contracts.run(apply_mirror_fixes, stage)
     print(f"gen_port: mirror: applied {fixes} mirror fixes (config/mirror_fixes.txt)")
     check_vec3_out_params(stage)
+    check_local_overlays(stage)
     aligned_structs, aligned_files = contracts.run(align_matrix_structs, stage)
     print(f"gen_port: mirror: aligned {aligned_structs} matrix-shaped local structs to 16 bytes in {aligned_files} files")
     changed = contracts.run(apply_overrides, ROOT, stage, units)

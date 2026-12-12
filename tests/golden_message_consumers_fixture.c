@@ -14,6 +14,7 @@ typedef int32_t s32;
 typedef uint32_t u32;
 typedef int16_t s16;
 typedef float f32;
+typedef uint8_t u8;
 static P4GameMode mode;
 static unsigned count=608,draws,skill_streams,item_streams,queued,bank_indices;
 static unsigned direct_item_draws,direct_item_pairs;
@@ -29,6 +30,10 @@ uint32_t p4_h2g_slow(const void *p) { (void)p; abort(); }
 int p4_guest_asset_buffer_contains(const void *p,size_t n) { (void)p; (void)n; abort(); }
 _Noreturn void p4_package_boot_runtime_failed(const char *message)
 { snprintf(reason,sizeof reason,"%s",message); longjmp(escape,1); }
+/* the camp's help queue hook of overrides/002bc4b0.c: none outside the Golden camp's Show Info card */
+u8 *p4_golden_camp_help_queue(void) { return NULL; }
+s32 itfMesWindowQueueEntry(f32 x, f32 y, f32 scale, s32 color, s32 slot, s32 effect, s32 flags, s32 handle, s32 record, u8 *queue)
+{ (void)x; (void)y; (void)scale; (void)color; (void)slot; (void)effect; (void)flags; (void)handle; (void)record; (void)queue; abort(); }
 s32 itfMesWindowRecordCount(s32 handle) { assert(handle==7); return (s32)count; }
 s32 itfMesWindowDrawEntry(float x,float y,float depth,s32 color,s32 font,s32 effect,s32 flags,s32 handle,s32 id)
 {
@@ -44,6 +49,8 @@ void p4_game_tables_text_draw(uint32_t stream,float x,float y,float depth,uint32
     if(stream==88) ++direct_item_draws; else ++draws;
 }
 uint32_t p4_game_tables_items_native_description(uint32_t id) { assert(id==expected); ++item_streams; return 88; }
+int p4_game_tables_items_native_registry_description(uint32_t id)
+{ return p4_game_tables_items_native_id_is_new(id) && (mode!=P4_GAME_MODE_GOLDEN || id>=2560u); }
 int64_t datItemBankOffset(int16_t id) { assert((uint16_t)id==expected); ++bank_indices; return id+3; }
 void fclMesWindowDraw(int32_t index,int32_t color,int32_t font,int32_t effect,int32_t table,int32_t list,float x,float y,float depth)
 { assert(index==(int32_t)expected+3 && color==123 && font==1 && effect==8 && table==4 && list==2 && x==10 && y==20 && depth==19); ++queued; }
@@ -141,6 +148,10 @@ int main(void)
         { const unsigned before_pairs=golden_pairs; fclMesWindowDrawItemEntry(10,20,19,123,1,8,1,1,(608<<16)|10); assert(golden_pairs==before_pairs); }
         /* none of it reaches the mod-authored descriptions or the unbound refusal */
         assert(item_streams==streams && direct_item_pairs==pairs && direct_item_draws==direct && queued==before_queued);
+        /* an item a mod added above Golden's own range (mod_ids.h) is the exception: its registry description draws */
+        expected=3000; item_kind_value=0; item_flags_value=0;
+        fclMesWindowDrawItemEntry(10,20,19,123,1,8,1,0,3000);
+        assert(direct_item_draws==direct+1 && item_streams==streams+1);
     }
     puts("golden_message_consumers: passed"); return 0;
 }

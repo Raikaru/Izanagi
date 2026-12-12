@@ -398,6 +398,46 @@ static void element_headers(void)
     discard(tables, ui);
 }
 
+/* manifest.element-ui@3: which [element-column] section supplies each key (the boot provider supplies the gate results). */
+static void column_variants(void)
+{
+    const char order[3][P4_TABLE_KEY_SIZE] = {"p4:fire", "p4:light", "p4:dark"};
+    int32_t chosen[3];
+    const char *reason = NULL;
+    /* Plain sections only: each key takes its own, a key without one stays unset. */
+    P4GameElementUiColumnSection plain[] = {{"p4:fire", 1, 0}, {"p4:light", 1, 0}};
+    assert(p4_game_elements_ui_column_pick(plain, 2, order, 3, chosen, &reason) == 0);
+    assert(chosen[0] == 0 && chosen[1] == 1 && chosen[2] == -1);
+    /* A variant whose gate holds replaces the plain section; off, the plain one stays (either section order). */
+    P4GameElementUiColumnSection on[] = {{"p4:light", 1, 0}, {"p4:light@damage", 1, 1}, {"p4:dark", 1, 0}, {"p4:dark@damage", 1, 1}};
+    assert(p4_game_elements_ui_column_pick(on, 4, order, 3, chosen, &reason) == 0);
+    assert(chosen[0] == -1 && chosen[1] == 1 && chosen[2] == 3);
+    P4GameElementUiColumnSection off[] = {{"p4:light", 1, 0}, {"p4:light@damage", 0, 1}, {"p4:dark@damage", 0, 1}, {"p4:dark", 1, 0}};
+    assert(p4_game_elements_ui_column_pick(off, 4, order, 3, chosen, &reason) == 0);
+    assert(chosen[1] == 0 && chosen[2] == 3);
+    P4GameElementUiColumnSection reversed[] = {{"p4:light@damage", 1, 1}, {"p4:light", 1, 0}};
+    assert(p4_game_elements_ui_column_pick(reversed, 2, order, 3, chosen, &reason) == 0);
+    assert(chosen[1] == 0);
+    /* A gated plain section that is off leaves its key unset. */
+    P4GameElementUiColumnSection gated[] = {{"p4:fire", 0, 1}};
+    assert(p4_game_elements_ui_column_pick(gated, 1, order, 3, chosen, &reason) == 0 && chosen[0] == -1);
+    /* Refusals: a key outside the order, a variant without a gate or a name, two active variants of one key. */
+    P4GameElementUiColumnSection stray[] = {{"p4:ice", 1, 0}};
+    assert(p4_game_elements_ui_column_pick(stray, 1, order, 3, chosen, &reason) == -1 && *reason);
+    P4GameElementUiColumnSection ungated[] = {{"p4:light@damage", 1, 0}};
+    assert(p4_game_elements_ui_column_pick(ungated, 1, order, 3, chosen, &reason) == -1 && *reason);
+    P4GameElementUiColumnSection nameless[] = {{"p4:light@", 1, 1}};
+    assert(p4_game_elements_ui_column_pick(nameless, 1, order, 3, chosen, &reason) == -1 && *reason);
+    P4GameElementUiColumnSection twice[] = {{"p4:light@a", 1, 1}, {"p4:light@b", 1, 1}};
+    assert(p4_game_elements_ui_column_pick(twice, 2, order, 3, chosen, &reason) == -1 && *reason);
+    /* A variant of a key outside the order refuses even while gated off. */
+    P4GameElementUiColumnSection offstray[] = {{"p4:ice@x", 0, 1}};
+    assert(p4_game_elements_ui_column_pick(offstray, 1, order, 3, chosen, &reason) == -1);
+    /* One variant active and the other off is fine. */
+    P4GameElementUiColumnSection one[] = {{"p4:light@a", 0, 1}, {"p4:light@b", 1, 1}};
+    assert(p4_game_elements_ui_column_pick(one, 2, order, 3, chosen, &reason) == 0 && chosen[1] == 1);
+}
+
 int main(void)
 {
     if (p4t_guest_init()) return 77;
@@ -406,6 +446,7 @@ int main(void)
     freeze_and_pins();
     header_art();
     element_headers();
-    puts("game_elements_ui: layout, CPU coverage, art set, header and element-header art, exact image pins and marker stream passed; no draw/boot/capture claim");
+    column_variants();
+    puts("game_elements_ui: layout, CPU coverage, art set, header and element-header art, exact image pins and marker stream and column variants passed; no draw/boot/capture claim");
     return 0;
 }

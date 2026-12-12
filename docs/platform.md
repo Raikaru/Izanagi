@@ -23,6 +23,7 @@ Repository-relative source paths in the pages identify the implementation owners
 - [Delta time](platform/delta_time.md): the display-rate update loop (`video.framerate`, 30 to 144, default 60) for the converted parts of the game, the tick rule for everything else, the roster, the pad, the pacing.
 - [Input-to-screen latency](platform/latency.md): the P4PC_LATENCY_TRACE stage stamps, what each stage costs, the swap-queue, vblank phase-lock and pad-read trims.
 - [RetroAchievements](platform/retroachievements.md): Casual-mode achievements for the PS2 game through rcheevos: the policy, `--ra-login`, when it refuses, how the set reads the guest block, the twice-per-tick evaluation and the transport.
+- [Recomp Achievements](platform/recomp_achievements.md): RecompLauncher's achievement system through the vendored `rl-achievements` library: memory rules on PS2 RAM, the one shared reader and update call with RetroAchievements, the gate, the licence, the local patch and the fake-launcher test.
 - [Diagnostics and bug reports](platform/diagnostics.md): the log header, frame-time and audio statistics per area, where the logs are, Android's Export logs.
 - [Numeric determinism](platform/numeric_determinism.md): floating-point state and cross-target checks.
 - [Game CRT boundary](platform/crt_boundary.md): retail bindings, caller inventories, reviewed host

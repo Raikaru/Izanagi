@@ -122,6 +122,7 @@ cp "$src/third_party/miniz/LICENSE" "$assets/licenses/miniz-MIT.txt"
 cp "$src/third_party/licenses/LodePNG-zlib.txt" "$src/third_party/licenses/cgltf-MIT.txt" "$src/third_party/licenses/yxml-MIT.txt" "$src/third_party/licenses/fdlibm-Sun.txt" "$src/third_party/licenses/newlib-BSD.txt" \
   "$src/third_party/licenses/recvx-decomp-MIT.txt" "$src/third_party/licenses/sky2hook-permission.txt" "$assets/licenses/"
 cp "$src/third_party/licenses/bcdec-MIT.txt" "$assets/licenses/"
+cp "$src/third_party/licenses/cJSON-MIT.txt" "$src/third_party/licenses/rcheevos-MIT.txt" "$src/third_party/licenses/RecompAchievements-License-1.0.txt" "$assets/licenses/"
 cp "$src/LICENSE" "$assets/licenses/p4pc-MIT.txt"
 cp "$src/NOTICE" "$assets/licenses/NOTICE.txt"
 cp "$src/third_party/licenses/Luau-MIT.txt" "$src/third_party/licenses/Lua-MIT.txt" \
@@ -140,6 +141,33 @@ mkdir -p "$assets/source/ci/android"
 cp "$src/ci/android/build_deps.sh" "$assets/source/ci/android/"
 cp "$src/ci/ffmpeg-7.1.1-hca-window-alignment.patch" "$assets/source/ci/"
 cp "$src/packaging/NOTICES_android.txt" "$assets/THIRD_PARTY_NOTICES.txt"
+# The Vulkan backend's bundled driver (src/platform/vk/p4vk_android.c): Mesa Turnip 26.3.1 and libadrenotools' four hook libraries as assets (p4vk/), copied into the
+# app's files directory at the first Vulkan start. Only an arm64 build configured with -DP4_VULKAN=ON carries them; the driver is the unmodified Mesa release build
+# staged in $cache/dl (pinned by hash), never committed.
+rm -rf "$assets/p4vk"
+if [ "$abi" = arm64-v8a ] && grep -q '^P4_VULKAN:BOOL=ON' "$nb/CMakeCache.txt" 2>/dev/null; then
+  turnip_sha=7f224d46f5fd660429077411bbdf589fec50e06c0c0ad334b345b80bd4e0ffc6
+  mkdir -p "$assets/p4vk"
+  for hook in libhook_impl.so libmain_hook.so libfile_redirect_hook.so libgsl_alloc_hook.so; do
+    hook_path=$(find "$nb/libadrenotools" -name "$hook" | head -n 1)
+    [ -n "$hook_path" ] || { echo "P4PC android: $hook was not built"; exit 1; }
+    "$strip" --strip-unneeded -o "$assets/p4vk/$hook" "$hook_path"
+  done
+  if [ -f "$cache/dl/libvulkan_freedreno.so" ]; then
+    echo "$turnip_sha  $cache/dl/libvulkan_freedreno.so" | sha256sum -c - > /dev/null || { echo "P4PC android: libvulkan_freedreno.so does not match the pinned Mesa 26.3.1 build"; exit 1; }
+    cp "$cache/dl/libvulkan_freedreno.so" "$assets/p4vk/"
+    cp "$src/third_party/licenses/Mesa-MIT.txt" "$src/third_party/licenses/libadrenotools-BSD-2.txt" "$src/third_party/licenses/linkernsbypass-BSD-2.txt" "$assets/licenses/"
+  else
+    echo "P4PC android: no bundled Turnip staged (the Vulkan backend would use the stock driver)"
+  fi
+  # the program pack (tools/vkrt/p4vk_build_pack.py: the game's GLSL translated to SPIR-V; glslang is not in this image, so the pack is built on a host and staged
+  # next to the driver; tools/vkrt/p4vk_check_dump.py --pack proves it holds every program a run builds)
+  if [ -f "$cache/dl/p4vk.pack" ]; then
+    cp "$cache/dl/p4vk.pack" "$assets/p4vk/p4vk.pack"
+  else
+    echo "P4PC android: no p4vk.pack staged (the Vulkan backend finds no programs and the game stays on GL)"
+  fi
+fi
 # The mods that ship with every package: the committed mods/ tree, as assets. The app unpacks them read-only on its first start after an
 # install or update (android/app/src/main/java/org/p4pc/game/BundledMods.java); nothing is enabled by their presence.
 rm -rf "$assets/mods"

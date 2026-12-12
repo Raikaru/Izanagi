@@ -49,6 +49,13 @@ p4 = {
         end,
     },
 }
+if args[3] == "hard" then
+    -- p4pc.hardmode as a companion: its family 6 factors, contract buff-factors version 1
+    (p4 :: any).contract = {read = function(owner: string, name: string): (any, number?)
+        assert(owner == "p4pc.hardmode" and name == "buff-factors")
+        return {attackUp = 1.2, attackDown = 0.8, defenseUp = 0.8, defenseDown = 1.2, charge = 1.8}, 1
+    end}
+end
 --@@SLICE@@
 local style = args[2] or "Simple"
 local reference = description_reference()

@@ -22,6 +22,13 @@
 --     status chance stage (p4.chance, 0x00238940); it costs the boss one turn,
 --     once per phase, and is shrugged off on scripted and charged turns, each
 --     change on the stance panel; and no window boss keeps an elemental weakness;
+--   * ENEMY LIGHT AND DARK (setting enemy_light_dark, data/enemyld.xml): an ordinary enemy that carries a Hama/Mudo line
+--     casts all-target Light/Dark DAMAGE (Makouga, Maeiga and their heavy tiers) in place of every second one of those
+--     picks (p4.battle.substitute; never on a One More, never a boss);
+--   * BUFFS AND CHARGE (skill rebalance family 6, setting PARTY KIT): through the
+--     buff stage (p4.buff, datCalcBuffMultiplier 0x00233BC0) a buff rank moves
+--     attack or magic x1.2 (debuff x0.8) and damage taken x0.8 (debuff x1.2),
+--     and Power and Mind Charge give x1.8 instead of x2.5, for both sides;
 --   * BATTLE RETRY: a lost boss battle can be fought again at once from its
 --     start (p4.battle.defeat) instead of the Game Over;
 --   * DIFFICULTY changed mid-run only steps the run down (a Harder save to
@@ -197,6 +204,20 @@ type Bosses = {
     kanjiFormationAt: number, kanjiFinalAt: number, kanjiHealBelow: number, kanjiHealTurns: number,
     kanjiStrike: {[string]: number}, kanjiSpark: {[string]: number}, kanjiFinisher: {[string]: number},
 }
+-- CHARACTER GEAR dials ([gear]); `off` lists the pieces whose Luau effect is switched off.
+type Gear = {spThrift: number, magicPct: number, strikeAmp: number, critDamage: number, arbiterWeak: number, damageCap: number,
+    costFloor: number, armsMasterFloor: number, off: {[number]: boolean}}
+-- ENEMY LIGHT AND DARK dials ([enemy_light_dark]): the share of an enemy's KO-line picks that become damage, and the
+-- enemies switched off (enemy.<ID> = 0).
+type EnemyLd = {share: number, off: {[number]: boolean}}
+-- BUFFS AND CHARGE ([buffs]): the multipliers a buff rank and Charge give. Ranks are the game's -1/0/+1.
+type Buffs = {attackUp: number, attackDown: number, defenseUp: number, defenseDown: number, charge: number, bossChargeComp: number}
+-- CHARACTER TRAITS dials ([traits]): every factor is a multiplier of the stage it joins (damage: capped with the gear
+-- pieces by [gear] damage_cap; cost: floored with them by [gear] cost_floor); `window` is the number of the character's own
+-- base turns a primed bonus lasts.
+type Traits = {window: number, yu: {number}, yuDamage: number, yuCompendium: number, yosuke: {number}, chie: {number},
+    chieFollow: number, teddieTurns: number, teddieSp: number, yukiko: {number}, yukikoSp: number, kanji: {number}, kanjiLow: number, kanjiLowBelow: number,
+    naoto: {number}}
 type Tuning = {
     revision: number,
     bossFlags: number,
@@ -208,6 +229,11 @@ type Tuning = {
     bosses: Bosses,
     windows: Windows,
     guards: Guards,
+    traits: Traits,
+    gear: Gear,
+    severe: {damage: number},
+    enemyLd: EnemyLd,
+    buffs: Buffs,
     enemy: {[number]: Overrides},
 }
 type Run = {mode: string, stats: boolean, ai: boolean, rewards: boolean, technical: boolean, bosses: boolean,
@@ -318,6 +344,9 @@ local function takeFactor(keys: {[string]: string}, key: string, where: string):
     checkRange(value, 0.25, 4.0, string.format("%s [%s] %s", TUNING_PATH, where, key))
     return value
 end
+
+-- The item IDs of CHARACTER GEAR (data/chargear.xml, written by tools/mods/hardmode_gear_gen.py).
+local GEAR_FIRST, GEAR_LAST = 1706, 1732
 
 local function loadTuning(): Tuning
     local sections = readSections()
@@ -490,6 +519,97 @@ local function loadTuning(): Tuning
         end
     end
 
+    -- [buffs]: the family 6 factors (a buff rank's attack/magic and damage-taken multipliers, and Charge).
+    local buffKeys = takeSection(sections, "buffs")
+    local buffs: Buffs = {
+        attackUp = takeFactor(buffKeys, "attack.up", "buffs"), attackDown = takeFactor(buffKeys, "attack.down", "buffs"),
+        defenseUp = takeFactor(buffKeys, "defense.up", "buffs"), defenseDown = takeFactor(buffKeys, "defense.down", "buffs"),
+        charge = takeFactor(buffKeys, "charge", "buffs"), bossChargeComp = takeFactor(buffKeys, "boss_charge_comp", "buffs"),
+    }
+    noLeftovers(buffKeys, "buffs")
+    if buffs.attackUp < 1 or buffs.attackDown > 1 or buffs.defenseUp > 1 or buffs.defenseDown < 1 then
+        error(TUNING_PATH .. ": [buffs] a buff must not weaken its holder, nor a debuff strengthen it")
+    end
+
+    -- [gear]: the CHARACTER GEAR dials, and piece.<item ID> = 0 to switch one piece's Luau effect off.
+    local gearKeys = takeSection(sections, "gear")
+    local function gearFactor(key: string, low: number, high: number): number
+        local value = takeNumber(gearKeys, key, "gear")
+        checkRange(value, low, high, string.format("%s [gear] %s", TUNING_PATH, key))
+        return value
+    end
+    local spThrift = gearFactor("sp_thrift", 0.5, 1.0)
+    local magicPct = gearFactor("magic_pct", 1.0, 2.0)
+    local damageCap = gearFactor("damage_cap", 1.0, 2.0)
+    local costFloor = gearFactor("cost_floor", 0.5, 1.0)
+    local armsMasterFloor = gearFactor("arms_master_floor", 0.25, 1.0)
+    local strikeAmp = gearFactor("strike_amp", 1.0, 2.0)
+    local critDamage = gearFactor("crit_damage", 1.0, 2.0)
+    local arbiterWeak = gearFactor("arbiter_weak", 1.0, 2.0)
+    local gearOff: {[number]: boolean} = {}
+    for key, text in gearKeys do
+        local idText = string.match(key, "^piece%.(%d+)$")
+        local id = if idText then tonumber(idText) else nil
+        local value = parseNumber(text, string.format("%s [gear] %s", TUNING_PATH, key))
+        if id == nil or id < GEAR_FIRST or id > GEAR_LAST or (value ~= 0 and value ~= 1) then
+            error(string.format("%s: [gear] %s must be piece.<item %d..%d> = 0 or 1", TUNING_PATH, key, GEAR_FIRST, GEAR_LAST))
+        end
+        if value == 0 then
+            gearOff[id :: number] = true
+        end
+    end
+
+    -- [severe]: the dial of the severe spells' party damage.
+    local severeKeys = takeSection(sections, "severe")
+    local severeDamage = takeNumber(severeKeys, "damage", "severe")
+    checkRange(severeDamage, 0.5, 1.5, string.format("%s [severe] damage", TUNING_PATH))
+    noLeftovers(severeKeys, "severe")
+    -- [enemy_light_dark]: ENEMY LIGHT AND DARK. `share` is the fraction of an ordinary enemy's Hama/Mudo-line picks that
+    -- become Light/Dark damage (a pick counter per unit, no random draw); enemy.<ID> = 0 switches one enemy off.
+    local ldKeys = takeSection(sections, "enemy_light_dark")
+    local ldShare = takeNumber(ldKeys, "share", "enemy_light_dark")
+    checkRange(ldShare, 0, 1, TUNING_PATH .. " [enemy_light_dark] share")
+    local ldOff: {[number]: boolean} = {}
+    for key, text in ldKeys do
+        local idText = string.match(key, "^enemy%.(%d+)$")
+        local id = if idText then tonumber(idText) else nil
+        local value = parseNumber(text, string.format("%s [enemy_light_dark] %s", TUNING_PATH, key))
+        if id == nil or id < 1 or id > 335 or value ~= 0 then
+            error(string.format("%s: [enemy_light_dark] %s must be enemy.<ID 1..335> = 0", TUNING_PATH, key))
+        end
+        ldOff[id :: number] = true
+    end
+
+    -- [traits]: the CHARACTER TRAITS dials (base, then evolved, for each trait).
+    local traitKeys = takeSection(sections, "traits")
+    local function traitFactor(key: string, low: number, high: number): number
+        local value = takeNumber(traitKeys, key, "traits")
+        checkRange(value, low, high, string.format("%s [traits] %s", TUNING_PATH, key))
+        return value
+    end
+    local traitWindow = traitFactor("window", 1, 4)
+    checkWhole(traitWindow, TUNING_PATH .. " [traits] window")
+    local traits: Traits = {
+        window = traitWindow,
+        yu = {traitFactor("yu_base", 0.5, 1.0), traitFactor("yu_evolved", 0.5, 1.0)},
+        yuDamage = traitFactor("yu_evolved_damage", 1.0, 1.5),
+        yuCompendium = traitFactor("yu_compendium", 1, 255),
+        chie = {traitFactor("chie_base", 0.01, 0.5), traitFactor("chie_evolved", 0.01, 0.5)},
+        chieFollow = traitFactor("chie_evolved_follow", 1.0, 1.5),
+        teddieTurns = traitFactor("teddie_turns", 1, 2),
+        teddieSp = traitFactor("teddie_evolved_sp", 0.5, 1.0),
+        yosuke = {traitFactor("yosuke_base", 1.0, 1.5), traitFactor("yosuke_evolved", 1.0, 1.5)},
+        yukiko = {traitFactor("yukiko_base", 1.0, 1.5), traitFactor("yukiko_evolved", 1.0, 1.5)},
+        yukikoSp = traitFactor("yukiko_evolved_sp", 0.5, 1.0),
+        kanji = {traitFactor("kanji_base", 1.0, 1.5), traitFactor("kanji_evolved", 1.0, 1.5)},
+        kanjiLow = traitFactor("kanji_low", 1.0, 1.5),
+        kanjiLowBelow = traitFactor("kanji_low_below", 0.1, 0.9),
+        naoto = {traitFactor("naoto_base", 1.0, 1.5), traitFactor("naoto_evolved", 1.0, 1.5)},
+    }
+    checkWhole(traits.yuCompendium, TUNING_PATH .. " [traits] yu_compendium")
+    checkWhole(traits.teddieTurns, TUNING_PATH .. " [traits] teddie_turns")
+    noLeftovers(traitKeys, "traits")
+
     -- [enemy <ID>]: <mode>.<field> for the retail row, golden.<mode>.<field>
     -- for Golden's.
     local enemy: {[number]: Overrides} = {}
@@ -521,9 +641,13 @@ local function loadTuning(): Tuning
 
     return {revision = revision, bossFlags = bossFlags, modes = modes, epochs = epochs, skipHealAbove = skipHealAbove,
         rescueBelow = rescueBelow, technical = {partyFactor = partyFactor, enemyFactor = enemyFactor, masks = masks},
-        bosses = bosses,
+        bosses = bosses, traits = traits,
         windows = {chance = chance, bosses = windowBosses},
-        guards = {skills = guardSkills, bands = guardBands, noSkills = noGuardSkills}, enemy = enemy}
+        guards = {skills = guardSkills, bands = guardBands, noSkills = noGuardSkills},
+        gear = {spThrift = spThrift, magicPct = magicPct, strikeAmp = strikeAmp, critDamage = critDamage, arbiterWeak = arbiterWeak, damageCap = damageCap,
+            costFloor = costFloor, armsMasterFloor = armsMasterFloor, off = gearOff},
+        severe = {damage = severeDamage},
+        enemyLd = {share = ldShare, off = ldOff}, buffs = buffs, enemy = enemy}
 end
 
 local tuningData: Tuning = loadTuning()
@@ -537,7 +661,14 @@ end
 -- companion) may publish its admitted groups; without it, or with its ENEMIES
 -- group off, the rows are retail and only the retail-fit overrides apply. No
 -- bundled package publishes it now (the PS2-mode Golden overlay was removed).
+-- In Golden mode itself (p4.game.mode, game.mode@1) the rows are Golden's: its numbers apply.
 local goldenEnemies = false
+do
+    local gameApi: any = (p4 :: any).game -- absent before game.mode@1 (and in script runners without the game namespace)
+    if gameApi ~= nil and gameApi.mode() == "golden" then
+        goldenEnemies = true
+    end
+end
 do
     local groups = p4.contract.read("p4pc.golden", "groups")
     if type(groups) == "table" and (groups :: {[any]: any}).enemies == true then
@@ -555,6 +686,7 @@ local currentBoss = false -- class of the encounter being built or fought
 local unitBoss: {[number]: boolean} = {} -- DatUnit address -> boss class
 local rewardLogged: {[string]: boolean} = {}
 local knightTurns: {[number]: number} = {} -- the Knight's base turns, per DatUnit; cleared per encounter
+local koPicks: {[number]: number} = {} -- ENEMY LIGHT AND DARK: an ordinary enemy's Hama/Mudo-line base-turn picks, per DatUnit
 -- Boss redesigns (design §4.A/§4.B), per enemy DatUnit; cleared per encounter.
 -- A state is the unit's phase, its position in the phase's base-turn rotation
 -- and its once-only entries; a plan is the steering of the one script
@@ -858,6 +990,7 @@ end
 local function resetFightState()
     table.clear(rewardLogged)
     table.clear(knightTurns)
+    table.clear(koPicks)
     table.clear(bossStates)
     table.clear(plans)
     finisherArmed = false
@@ -888,6 +1021,13 @@ local unitInitHook = p4.hook(A.datUnitInit.address, A.datUnitInit.signature, "af
     end
     local unit = context.args[1] :: number
     unitBoss[unit] = currentBoss
+    -- BUFFS AND CHARGE boss_charge_comp: the bosses outside the three v1 cells that charge (Gigas, Dominating Machine,
+    -- World Balance, Adachi, the Reaper's two rows). The buff stage may not read guest memory, so the unit is marked
+    -- here, under the negated address (a key no class lookup uses; cleared with the table).
+    local charger = context.args[3] :: number
+    if charger == GIGAS or charger == 314 or charger == 315 or charger == 265 or charger == 288 or charger == 289 then
+        unitBoss[-unit] = true
+    end
     local current = run
     if current == nil or not current.stats then
         return
@@ -1159,6 +1299,13 @@ end)
 local technicalBanner = false
 -- Declared at the stance-panel section below; the frame handler needs it visible.
 local showBanner: (text: string, why: string) -> ()
+-- Declared with the character traits below: the end of a party member's action (their state and cues).
+-- CHARACTER TRAITS' hooks into the rest of the mod (one local: the chunk is at its limit of 200; the block below fills it in).
+type TraitApi = {on: boolean, active: boolean, damage: (hit: P4DamageHit) -> number, cost: (cost: P4CostHit) -> number,
+    costFloor: (cost: P4CostHit) -> number, hooks: {P4Subscription}, actionEnd: (action: number) -> ()}
+local TR: TraitApi = {on = p4.settings.get("character_traits") == true, active = false,
+    damage = function(hit: P4DamageHit): number return 1.0 end, cost = function(cost: P4CostHit): number return 1.0 end,
+    costFloor = function(cost: P4CostHit): number return 0.0 end, hooks = {}, actionEnd = function(action: number) end}
 local technicalModifier = p4.damage.on({kind = "multiply", priority = TECHNICAL_PRIORITY,
     fn = function(hit: P4DamageHit): number?
     local element = hit.element
@@ -1566,6 +1713,7 @@ end
 
 local bannerHook = p4.hook(A.btlActionEndInit.address, A.btlActionEndInit.signature, "after", function(context)
     local action = context.args[1] :: number
+    TR.actionEnd(action) -- may queue a cue for this action
     local text = pendingBanners[action]
     if text ~= nil then
         pendingBanners[action] = nil
@@ -2169,6 +2317,58 @@ local summonHook = p4.hook(A.setActionParams.address, A.setActionParams.signatur
     end
 end)
 
+-- Enemy Light and Dark ---------------------------------------------------------------
+-- ENEMY LIGHT AND DARK (setting enemy_light_dark, restart): only 12 ordinary enemies carry a Hama/Mudo line, and its
+-- instant kill is a gamble at the rebalance's rates. Every second such pick of an ordinary enemy's own choice (the
+-- unit's count of them, share 0.5 by default: no random draw) becomes the all-target Light/Dark DAMAGE skill of the same
+-- element (data/enemyld.xml, ids 728..731): Hama, Hamaon, Mahama -> Makouga; Mahamaon -> Makougaon; Mudo, Mudoon,
+-- Mamudo -> Maeiga; Mamudoon -> Maeigaon. p4.battle.substitute takes only self or all-target skills, which is why the
+-- damage is all-target. Never on a One More (a Weak hit's Down must not chain into a second cast), never for a boss or
+-- a boss's summon (their scripts are tuned per phase), and the first pick stays the retail KO.
+local ENEMYLD_ON = p4.settings.get("enemy_light_dark") == true
+local KO_TO_DAMAGE: {[number]: number} = {
+    [0x3D] = 728, [0x3E] = 728, [0x3F] = 728, [0x40] = 729, -- Hama, Hamaon, Mahama, Mahamaon (Light)
+    [0x48] = 730, [0x49] = 730, [0x4A] = 730, [0x4B] = 731, -- Mudo, Mudoon, Mamudo, Mamudoon (Dark)
+}
+local enemyLdHook = p4.hook(A.btlAICommandSetActionCode.address, A.btlAICommandSetActionCode.signature, "before",
+    function(context)
+    if run == nil then
+        return
+    end
+    local native = bit32.band(context.args[3] :: number, 0xffff)
+    local wanted = KO_TO_DAMAGE[native]
+    if wanted == nil then
+        return
+    end
+    local action = context.args[1] :: number
+    local actor = p4.mem.read("u32", action + 0x30)
+    if actor == 0 or p4.mem.read("u8", actor + 0xA2) ~= 1 then
+        return
+    end
+    local unit = p4.mem.read("u32", actor + 0xA64)
+    if unit == 0 or isBoss(unit) then
+        return
+    end
+    local enemy = p4.mem.read("u16", unit + 2)
+    local data = tuning().enemyLd
+    if data.off[enemy] then
+        return
+    end
+    if isExtra(action) then
+        log(string.format("HARDMODE_LD enemy=%d unit=0x%x native=%d chosen=%d pick=extra", enemy, unit, native, native))
+        return
+    end
+    local picks = (koPicks[unit] or 0) + 1
+    koPicks[unit] = picks
+    if math.floor(picks * data.share) <= math.floor((picks - 1) * data.share) then
+        log(string.format("HARDMODE_LD enemy=%d unit=0x%x native=%d chosen=%d pick=%d retail", enemy, unit, native, native, picks))
+        return
+    end
+    local chosen, refused = substitute(context, native, wanted)
+    log(string.format("HARDMODE_LD enemy=%d unit=0x%x native=%d chosen=%d pick=%d damage%s", enemy, unit, native, chosen, picks,
+        if refused then " refused=" .. refused else ""))
+end)
+
 local bossTurnHook = p4.hook(A.btlAICommandSetActionCode.address, A.btlAICommandSetActionCode.signature, "before",
     function(context)
     local current = run
@@ -2299,6 +2499,848 @@ local bossHooks: {P4Subscription} = {bossModifier, summonHook}
 for _, hook in STEERING_HOOKS do
     table.insert(bossHooks, hook)
 end
+-- Character traits ---------------------------------------------------------------
+-- CHARACTER TRAITS (setting character_traits, restart; default on): one innate habit per companion, a conditional bonus
+-- earned by playing a certain way (Persona 3 Reload's Characteristics, kept deterministic): never a flat bonus, never random,
+-- self-only (a party member's own hits and costs, never an enemy's), never a way round a boss window (damage only). Each is
+-- upgraded when the character's Persona evolves (Social Link rank 10; Golden's third forms keep the second tier).
+--   Yosuke  Crosswind Rhythm   a Wind skill and a physical attack alternate: after a hit of one the other deals more on his next hit
+--   Yukiko  Ember Grace        a heal (Dia, Media line, Salvation) primes her next Fire spell (2 base turns); evolved it costs less
+--   Kanji   Brawler's Grit     an enemy's HP damage to him primes his next attack (2 base turns); evolved, more below half HP
+--   Naoto   Cross-Examination  Light damage arms Dark (and Dark arms Light) for 2 base turns; the hit that spends it does not re-arm
+-- -- The factors join the gear stages below, never a stage of their own: ONE damage stage multiplies gear and trait factors and
+-- caps the product at [gear] damage_cap, ONE cost stage multiplies them and floors the product at [gear] cost_floor (SP and HP),
+-- raised to arms_master_floor / 0.5 for a unit that already has the retail Spell Master (SP) or Arms Master (HP).
+-- State is per battle: the stage callbacks (snapshot mode) read plain Lua values and note what they saw, the synchronous
+-- execution observer opens each action (its base turn, its facts) and btlActionEndInit closes it (consumes and arms, cues).
+;(function() -- its own function: the chunk is at its limit of local variables
+local TRAITS_ON = TR.on
+local T_YU, T_YOSUKE, T_CHIE, T_YUKIKO, T_KANJI, T_TEDDIE, T_NAOTO = 1, 2, 3, 4, 6, 8, 7
+-- Teddie's buffs and debuffs (Tarunda .. Marakunda, Tarukaja .. Marakukaja, Heat Riser, Debilitate; not Dekaja or Dekunda).
+local TEDDIE_BUFFS: {[number]: boolean} = {[0xD3] = true, [0xD4] = true, [0xD5] = true, [0xD6] = true, [0xD7] = true,
+    [0xD8] = true, [0xDA] = true, [0xDB] = true, [0xDC] = true, [0xDD] = true, [0xDE] = true, [0xDF] = true,
+    [0xE1] = true, [0xE2] = true}
+-- datCalcAdvanceSecondaryBuffs(unit) (0x00235110) adds one to the age of every active buff of a unit at its turn; a buff
+-- ends when its age reaches 3 (datCalcFindStrongBuff). A DatUnit holds the active-buff bits at +0x14 (indices 0..15) and
+-- the ages as 4-bit nibbles from +0x24 (index / 2, the odd index in the high nibble).
+local BUFF_FLAGS, BUFF_AGES = 0x14, 0x24
+-- The two writes the traits make go through the game's own functions (the memory policy refuses a mod's direct store into a
+-- party unit's record): datCalcAddHp(unit, delta) clamps to 0..max HP, datCalcSetSecondaryBuffLevel(unit, index, age).
+local DAT_CALC_ADD_HP, DAT_CALC_SET_AGE = 0x002325A0, 0x00233490
+local TRAIT_NAMES: {[number]: string} = {[2] = "Yosuke", [3] = "Chie", [4] = "Yukiko", [6] = "Kanji", [7] = "Naoto", [8] = "Teddie"}
+local UNIT_DOWN = 0x100000 -- DatUnit ailment word: Down (the semantic events' P4_SEMANTIC_DOWN_BIT)
+-- Yu's Wild Resonance upgrade: the Persona compendium (datPersonaCachedRecord's flags, 0x30-byte rows at 0x007981CC, bit 0
+-- = registered) holds at least [traits] yu_compendium of the Personas 1..0xBF.
+local COMPENDIUM_ROWS, COMPENDIUM_LAST = 0x007981CC, 0xBF
+-- The evolved Personas: the second form, and Golden's third.
+local TRAIT_EVOLVED: {[number]: {number}} = {[2] = {0xC1, 0xCF}, [3] = {0xC3, 0xD0}, [4] = {0xC5, 0xD1}, [6] = {0xC7, 0xD2},
+    [8] = {0xCB, 0xD4}, [7] = {0xCD, 0xD5}}
+local TRAIT_HEALS: {[number]: boolean} = {[0xC0] = true, [0xC1] = true, [0xC2] = true, [0xC3] = true, [0xC4] = true,
+    [0xC5] = true, [0xC6] = true} -- Dia, Diarama, Diarahan, Media, Mediarama, Mediarahan, Salvation
+local SPELL_MASTER, ARMS_MASTER = 0x20A, 0x20B
+local DAT_CALC_HAS_SKILL = 0x00232730 -- datCalcHasSkill(unit, skill), signature "ipi"
+local TRAIT_PARTY_SLOTS = 0x00796E50 -- party IDs 2..10: slot (ID - 2) * 0x88, DatUnit at +4
+type ActionFacts = {applied: {[string]: boolean}, landed: {[number]: boolean}, cats: {[string]: boolean}}
+local traitTurns: {[number]: number} = {} -- each party member's base turns begun this battle
+local traitTier: {[number]: number} = {} -- 1 base, 2 evolved (read at the battle's start)
+local traitFacts: {[number]: ActionFacts} = {} -- the action in progress, per character
+local traitOwner: {[number]: number} = {} -- BtlAction address -> character
+local traitCommit: {[number]: {command: number, skill: number}} = {} -- the command each character chose
+local traitFollow: {[number]: boolean} = {} -- the action in progress is a One More follow-up turn
+local traitData: {[number]: number} = {} -- each character's DatUnit address in this battle
+local chieRefunded = -1 -- the base turn (of hers) that already had its Follow-Through refund
+local chieRefused = false -- the memory policy refused her HP store once: no more attempts
+local yuBase = 0 -- Yu's lead Persona when his turn began; a different one now is a switch this turn
+local yuLead = 0 -- his lead Persona now (read each frame of his turn)
+local yuTurn = false
+local buffRefused = false -- the memory policy refused a buff-age store once: no extension any more
+local buffBefore: {[number]: {[number]: boolean}} = {} -- DatUnit -> buff indices (and their age 0) before Teddie's action
+local buffExtend: {[number]: {[number]: number}} = {} -- DatUnit -> buff index -> advances still to skip
+local traitMasters: {[number]: {spell: boolean, arms: boolean}} = {} -- retail Spell Master / Arms Master, per character
+local yosukePrime: string? = nil -- "wind" or "phys": the category his next hit deals more in
+local yosukeStamp = 0
+local yukikoStamp: number? = nil -- her heal's base turn
+local kanjiStamp: number? = nil -- the base turn an enemy hurt him in
+local kanjiLow = false -- his HP is below kanji_low_below at the action's start
+local kanjiMax = 0
+local naotoPrime: number? = nil -- 6 (Light) or 7 (Dark): the element her next hit deals more in
+local naotoStamp = 0
+local traitElements: {[number]: string} = {}
+
+local function newFacts(): ActionFacts
+    return {applied = {}, landed = {}, cats = {}}
+end
+local function traitReset()
+    table.clear(traitTurns)
+    table.clear(traitFacts)
+    table.clear(traitOwner)
+    table.clear(traitCommit)
+    table.clear(traitFollow)
+    table.clear(traitData)
+    chieRefunded, yuBase, yuLead, yuTurn = -1, 0, 0, false
+    table.clear(buffBefore)
+    table.clear(buffExtend)
+    yosukePrime, yukikoStamp, kanjiStamp, naotoPrime = nil, nil, nil, nil
+    yosukeStamp, naotoStamp = 0, 0
+    kanjiLow = false
+end
+local function traitFresh(unit: number, stamp: number?): boolean
+    return stamp ~= nil and (traitTurns[unit] or 0) - stamp <= tuning().traits.window
+end
+local function traitValue(values: {number}, unit: number): number
+    return values[traitTier[unit] or 1] or values[1]
+end
+-- The catalog's element name of a skill ("fire", "light", ...), cached.
+local function skillElement(skill: number): string
+    local known = traitElements[skill]
+    if known == nil then
+        local ok, element = pcall(function(): string? return (p4.data.skill(skill) :: any).element end)
+        known = if ok and element ~= nil then element else ""
+        traitElements[skill] = known
+    end
+    return known
+end
+-- A Yosuke hit's category: his Wind skills, and a weapon attack or a Slash, Strike or Pierce skill.
+local function traitCategory(hit: P4DamageHit): string?
+    if hit.origin == "attack" then
+        return "phys"
+    elseif hit.origin ~= "skill" then
+        return nil
+    end
+    local element = hit.element
+    if element == 4 then
+        return "wind"
+    elseif element == 0 or element == 19 or element == 20 or element == 21 then
+        return "phys"
+    end
+    return nil
+end
+
+-- The DatUnit addresses of every live battle unit, and one unit's active buffs (index -> age).
+local function battleUnitData(): {number}
+    local out: {number} = {}
+    local ok, units = pcall(p4.battle.units)
+    if ok and units ~= nil then
+        for _, entry in (units :: any).party do
+            table.insert(out, entry.data)
+        end
+        for _, entry in (units :: any).enemies do
+            table.insert(out, entry.data)
+        end
+    end
+    return out
+end
+local function buffAges(data: number): {[number]: number}
+    local active: {[number]: number} = {}
+    local flags = p4.mem.read("u32", data + BUFF_FLAGS)
+    for index = 0, 15 do
+        if bit32.band(flags, bit32.lshift(1, index)) ~= 0 then
+            local byte = p4.mem.read("u8", data + BUFF_AGES + bit32.rshift(index, 1))
+            active[index] = if index % 2 == 1 then bit32.rshift(byte, 4) else bit32.band(byte, 15)
+        end
+    end
+    return active
+end
+
+-- Yu's lead Persona (p4.persona.stock is legal in every callback mode); 0 when it cannot be read.
+local function yuLeadPersona(): number
+    local ok, stock = pcall(p4.persona.stock)
+    if ok and stock ~= nil then
+        for _, entry in stock :: {P4StockEntry} do
+            if entry.lead then
+                return entry.persona
+            end
+        end
+    end
+    return 0
+end
+-- Whether Yu has switched Personas this turn (a lead different from the one his turn began with).
+local function yuSwitched(): boolean
+    return yuTurn and yuBase ~= 0 and yuLead ~= yuBase
+end
+
+-- The damage factor of the traits for one hit (a pure function of the Lua state), and the notes the action's end needs.
+-- Called by the gear damage stage for every offered hit; an enemy's hit on Kanji primes his Grit.
+TR.damage = function(hit: P4DamageHit): number
+    if not TR.active then
+        return 1.0
+    end
+    if hit.source_side == "enemy" then
+        if hit.resolved and hit.target_side == "party" and hit.target_id == T_KANJI and not hit.reflected then
+            kanjiStamp = traitTurns[T_KANJI] or 0
+        end
+        return 1.0
+    end
+    if hit.reflected or hit.origin == "item" then
+        return 1.0
+    end
+    local unit = hit.source_id
+    local facts = if hit.resolved then traitFacts[unit] else nil
+    local element = hit.element
+    local data = tuning().traits
+    if unit == T_YU then
+        if traitTier[unit] == 2 and hit.origin == "skill" and yuSwitched() then
+            return data.yuDamage
+        end
+    elseif unit == T_CHIE then
+        if facts ~= nil and hit.hit_kind ~= "other"
+            and (hit.hit_kind == "critical" or bit32.band(hit.target_status, UNIT_DOWN) ~= 0) then
+            facts.applied.chie = true
+        end
+        if traitTier[unit] == 2 and traitFollow[unit] == true then
+            return data.chieFollow
+        end
+    elseif unit == T_YOSUKE then
+        local category = traitCategory(hit)
+        if category ~= nil then
+            if facts ~= nil then
+                facts.cats[category] = true
+            end
+            if yosukePrime == category and traitFresh(unit, yosukeStamp) then
+                if facts ~= nil then
+                    facts.applied.yosuke = true
+                end
+                return traitValue(data.yosuke, unit)
+            end
+        end
+    elseif unit == T_YUKIKO then
+        if hit.origin == "skill" and element == 1 and traitFresh(unit, yukikoStamp) then
+            if facts ~= nil then
+                facts.applied.yukiko = true
+            end
+            return traitValue(data.yukiko, unit)
+        end
+    elseif unit == T_KANJI then
+        if (hit.origin == "skill" or hit.origin == "attack") and traitFresh(unit, kanjiStamp) then
+            if facts ~= nil then
+                facts.applied.kanji = true
+            end
+            if traitTier[unit] == 2 and kanjiLow then
+                return data.kanjiLow
+            end
+            return traitValue(data.kanji, unit)
+        end
+    elseif unit == T_NAOTO then
+        if (element == 6 or element == 7) and hit.hit_kind ~= "other" then
+            if facts ~= nil then
+                facts.landed[element :: number] = true
+            end
+            if naotoPrime == element and traitFresh(unit, naotoStamp) then
+                if facts ~= nil then
+                    facts.applied.naoto = true
+                end
+                return traitValue(data.naoto, unit)
+            end
+        end
+    end
+    return 1.0
+end
+
+-- The cost factor of the traits for one skill cost.
+TR.cost = function(cost: P4CostHit): number
+    if not TR.active or cost.side ~= "party" then
+        return 1.0
+    end
+    if cost.unit == T_YU then
+        -- Wild Resonance: after a Persona switch this turn, his next skill costs less SP or HP (priced for the lead Persona only).
+        if yuSwitched() and cost.persona == yuLead then
+            return traitValue(tuning().traits.yu, T_YU)
+        end
+        return 1.0
+    end
+    if cost.resource ~= "sp" then
+        return 1.0
+    end
+    if cost.unit == T_TEDDIE then
+        -- Kamui Encore: his buffs and debuffs cost less SP.
+        if traitTier[T_TEDDIE] == 2 and TEDDIE_BUFFS[cost.skill] == true then
+            return tuning().traits.teddieSp
+        end
+        return 1.0
+    end
+    if cost.unit == T_YUKIKO and traitTier[T_YUKIKO] == 2 and traitFresh(T_YUKIKO, yukikoStamp)
+        and skillElement(cost.skill) == "fire" then
+        return tuning().traits.yukikoSp
+    end
+    return 1.0
+end
+
+-- The floor of the cost stage for this cost: [gear] cost_floor, and over a unit that already halves this kind of cost natively.
+TR.costFloor = function(cost: P4CostHit): number
+    local gear = tuning().gear
+    local masters = traitMasters[cost.unit]
+    if masters ~= nil and ((cost.resource == "sp" and masters.spell) or (cost.resource == "hp" and masters.arms)) then
+        return math.max(gear.costFloor, gear.armsMasterFloor / 0.5)
+    end
+    return gear.costFloor
+end
+
+-- How many of the Personas 1..0xBF the compendium has registered.
+local function compendiumCount(): number
+    local count = 0
+    for id = 1, COMPENDIUM_LAST do
+        if bit32.band(p4.mem.read("u16", COMPENDIUM_ROWS + id * 0x30), 1) ~= 0 then
+            count += 1
+        end
+    end
+    return count
+end
+
+-- Tiers, Kanji's maximum HP and the retail masters: read at each battle's start (services are allowed in an event).
+local function traitRefresh()
+    for unit, ids in TRAIT_EVOLVED do
+        local tier = 1
+        local ok, persona = pcall(p4.party.persona, TRAIT_NAMES[unit])
+        if ok and persona ~= nil and table.find(ids, (persona :: P4PartyPersona).id) ~= nil then
+            tier = 2
+        end
+        traitTier[unit] = tier
+    end
+    for unit in TRAIT_NAMES do
+        local record = TRAIT_PARTY_SLOTS + (unit - 2) * 0x88 + 4
+        local okSpell, spell = pcall(p4.call, DAT_CALC_HAS_SKILL, "ipi", record, SPELL_MASTER)
+        local okArms, arms = pcall(p4.call, DAT_CALC_HAS_SKILL, "ipi", record, ARMS_MASTER)
+        traitMasters[unit] = {spell = okSpell and spell ~= 0, arms = okArms and arms ~= 0}
+    end
+    local record = TRAIT_PARTY_SLOTS + (T_KANJI - 2) * 0x88 + 4
+    local ok, maximum = pcall(p4.call, A.datCalcMaxHp.address, A.datCalcMaxHp.signature, record)
+    kanjiMax = if ok then maximum :: number else 0
+    local registered = compendiumCount()
+    traitTier[T_YU] = if registered >= tuning().traits.yuCompendium then 2 else 1
+    log(string.format("HARDMODE_TRAIT tiers yosuke=%d chie=%d yukiko=%d kanji=%d teddie=%d naoto=%d kanji_max=%d yu=%d compendium=%d",
+        traitTier[2] or 1, traitTier[3] or 1, traitTier[4] or 1, traitTier[6] or 1, traitTier[8] or 1, traitTier[7] or 1,
+        kanjiMax, traitTier[T_YU], registered))
+end
+
+if TRAITS_ON then
+    p4.events.on("battle_start", function()
+        traitReset()
+        if TRAITS_ON then
+            traitRefresh() -- also for the first battle of a run, which arms after this handler
+        end
+    end)
+    p4.events.on("battle_end", function()
+        traitReset()
+    end)
+
+    -- The synchronous observer opens an action: a base turn counts, the action's facts start empty, Kanji's HP is read. It stays
+    -- registered (a subscription changes outside battle only); TR.active gates it.
+    -- Showstopper: Teddie's buffs and debuffs last one turn longer. A buff ends when its age (one more at each turn of the unit
+    -- that has it, datCalcAdvanceSecondaryBuffs) reaches 3; the first advance after his cast is taken back, so it lasts
+    -- 3 + teddie_turns turns. Without the hook in this build's catalog the trait only keeps its SP cut.
+    do
+        local okAdvance, advance = pcall(function(): Seam
+            return seam("datCalcAdvanceSecondaryBuffs", 0x00235110, "vp")
+        end)
+        if okAdvance then
+            local seamInfo = advance :: Seam
+            table.insert(TR.hooks, p4.hook(seamInfo.address, seamInfo.signature, "after", function(context)
+                local data = context.args[1] :: number
+                local pending = buffExtend[data]
+                if pending == nil or buffRefused then
+                    return
+                end
+                local flags = p4.mem.read("u32", data + BUFF_FLAGS)
+                for index, remaining in pending do
+                    if bit32.band(flags, bit32.lshift(1, index)) == 0 then
+                        pending[index] = nil -- the buff ended or was cleared before its first advance
+                    else
+                        local at = data + BUFF_AGES + bit32.rshift(index, 1)
+                        local byte = p4.mem.read("u8", at)
+                        local age = if index % 2 == 1 then bit32.rshift(byte, 4) else bit32.band(byte, 15)
+                        if age >= 1 then
+                            local younger = age - 1
+                            -- the game's own age setter; a call it refuses is reported once and the extension stays off
+                            local info = p4.describe(DAT_CALC_SET_AGE)
+                            local stored, why = false, "datCalcSetSecondaryBuffLevel is not in this build's hook catalog"
+                            if info ~= nil then
+                                stored, why = pcall(p4.call, DAT_CALC_SET_AGE, (info :: any).signature :: string, data, index, younger)
+                            end
+                            if stored then
+                                pending[index] = if remaining > 1 then remaining - 1 else nil
+                            else
+                                table.clear(buffExtend)
+                                buffRefused = true
+                                log(string.format("HARDMODE_TRAIT teddie buff age call refused: %s", tostring(why)))
+                                return
+                            end
+                        end
+                    end
+                end
+            end))
+        else
+            log("HARDMODE_TRAIT teddie advance hook is not in this build's catalog; Showstopper keeps its SP cut only")
+        end
+    end
+    p4.events.on("frame_start", function()
+        if yuTurn then
+            local lead = yuLeadPersona()
+            if lead ~= 0 then
+                yuLead = lead
+            end
+        end
+    end)
+
+    -- The synchronous observer (below, in this block) needs nothing else.
+    p4.battle.execution.on(function(event: P4BattleExecutionEvent)
+        if event.kind == "battle_start" or event.kind == "battle_end" then
+            traitReset()
+            return
+        end
+        local execution = event.execution
+        if not TR.active or execution == nil or execution.actor.side ~= "party" then
+            return
+        end
+        local unit = execution.actor.id
+        if event.kind == "admitted" then
+            if execution.base_turn then
+                traitTurns[unit] = (traitTurns[unit] or 0) + 1
+            end
+            traitFacts[unit] = newFacts()
+            traitOwner[execution.actor.action] = unit
+            traitCommit[unit] = nil
+            traitFollow[unit] = not execution.base_turn
+            traitData[unit] = execution.actor.data
+            if unit == T_YU then
+                yuTurn = true
+                yuBase = yuLeadPersona()
+                yuLead = yuBase
+            elseif unit == T_TEDDIE then
+                -- The buffs and debuffs in play before his action: the ones it applies are the ones at age 0 afterwards.
+                table.clear(buffBefore)
+                for _, data in battleUnitData() do
+                    local ages = buffAges(data)
+                    local before: {[number]: boolean} = {}
+                    for index, age in ages do
+                        before[index] = age == 0
+                    end
+                    buffBefore[data] = before
+                end
+            end
+            if unit == T_KANJI and execution.actor.data ~= 0 then
+                local hp = p4.mem.read("u16", execution.actor.data + 8)
+                kanjiLow = kanjiMax > 0 and hp < kanjiMax * tuning().traits.kanjiLowBelow
+            end
+        elseif event.kind == "committed" then
+            traitCommit[unit] = {command = execution.command, skill = execution.skill}
+        end
+    end)
+end
+
+-- The end of a party member's action: spend what the action used, arm what it earned, say so on the stance panel.
+local function traitNote(action: number, unit: number, name: string, text: string?, what: string)
+    log(string.format("HARDMODE_TRAIT %s %s tier=%d turn=%d", name, what, traitTier[unit] or 1, traitTurns[unit] or 0))
+    if text ~= nil then
+        queueBanner(action, text)
+    end
+end
+TR.actionEnd = function(action: number)
+    local unit = traitOwner[action]
+    if unit == nil then
+        return
+    end
+    traitOwner[action] = nil
+    local facts = traitFacts[unit]
+    if not TR.active or facts == nil then
+        return
+    end
+    local commit = traitCommit[unit]
+    local now = traitTurns[unit] or 0
+    local skill = if commit ~= nil and commit.command == 2 then commit.skill else nil
+    if unit == T_YU then
+        local lead = yuLeadPersona()
+        if lead ~= 0 then
+            yuLead = lead
+        end
+        if skill ~= nil and yuSwitched() then
+            traitNote(action, unit, "yu", "RESONANCE!", string.format("applied persona=%d from=%d", yuLead, yuBase))
+        end
+        yuBase = yuLead
+        yuTurn = false
+    elseif unit == T_CHIE then
+        if facts.applied.chie and not chieRefused and chieRefunded ~= now then
+            chieRefunded = now
+            local data = traitData[unit]
+            local hp = if data ~= nil and data ~= 0 then p4.mem.read("u16", data + 8) else 0
+            if hp > 0 and bit32.band(p4.mem.read("u32", (data :: number) + 0xC), UNIT_KO) == 0 then
+                local ok, maximum = pcall(p4.call, A.datCalcMaxHp.address, A.datCalcMaxHp.signature, data :: number)
+                local full = if ok and maximum ~= nil then maximum :: number else 0
+                local add = math.max(1, math.floor(full * traitValue(tuning().traits.chie, unit)))
+                local healed = math.min(full, hp + add)
+                if full > 0 and healed > hp then
+                    -- The game's own clamped HP-add. A build without it in the hook catalog, or a call it refuses, is reported
+                    -- once and the refund stays off; it must never fail the mod.
+                    local info = p4.describe(DAT_CALC_ADD_HP)
+                    local stored, result = false, "datCalcAddHp is not in this build's hook catalog"
+                    if info ~= nil then
+                        stored, result = pcall(p4.call, DAT_CALC_ADD_HP, (info :: any).signature :: string, data :: number, healed - hp)
+                    end
+                    if stored then
+                        traitNote(action, unit, "chie", "FOLLOW-THROUGH!", string.format("applied hp=%d>%d max=%d", hp, healed, full))
+                    else
+                        chieRefused = true
+                        log(string.format("HARDMODE_TRAIT chie refund refused: %s", tostring(result)))
+                    end
+                end
+            end
+        end
+    elseif unit == T_TEDDIE then
+        if skill ~= nil and TEDDIE_BUFFS[skill] == true then
+            local extended = 0
+            for _, data in battleUnitData() do
+                local before = buffBefore[data] or {}
+                for index, age in buffAges(data) do
+                    if age == 0 and before[index] ~= true and not buffRefused then
+                        local pending = buffExtend[data] or {}
+                        pending[index] = tuning().traits.teddieTurns
+                        buffExtend[data] = pending
+                        extended += 1
+                    end
+                end
+            end
+            if extended > 0 then
+                traitNote(action, unit, "teddie", "SHOWSTOPPER!", string.format("applied buffs=%d skill=%d", extended, skill))
+            end
+        end
+        table.clear(buffBefore)
+    elseif unit == T_YOSUKE then
+        if facts.applied.yosuke then
+            traitNote(action, unit, "yosuke", "CROSSWIND!", "applied " .. tostring(yosukePrime))
+        end
+        local category = if facts.cats.wind then "wind" elseif facts.cats.phys then "phys" else nil
+        if category ~= nil then
+            yosukePrime = if category == "wind" then "phys" else "wind"
+            yosukeStamp = now
+        end
+    elseif unit == T_YUKIKO then
+        if skill ~= nil and TRAIT_HEALS[skill] then
+            yukikoStamp = now
+            traitNote(action, unit, "yukiko", "EMBER READY!", "primed")
+        elseif skill ~= nil and traitFresh(unit, yukikoStamp) and skillElement(skill) == "fire" then
+            yukikoStamp = nil
+            traitNote(action, unit, "yukiko", "EMBER GRACE!", "applied skill=" .. tostring(skill))
+        end
+    elseif unit == T_KANJI then
+        if facts.applied.kanji then
+            kanjiStamp = nil
+            traitNote(action, unit, "kanji", "GRIT!", string.format("applied low=%s", tostring(kanjiLow)))
+        end
+    elseif unit == T_NAOTO then
+        if facts.applied.naoto then
+            naotoPrime = nil -- the consuming hit does not arm again
+            traitNote(action, unit, "naoto", "CROSS-EXAM!", "applied")
+        else
+            local armed = if facts.landed[6] then 7 elseif facts.landed[7] then 6 else nil
+            if armed ~= nil and not (naotoPrime == armed and traitFresh(unit, naotoStamp)) then
+                naotoPrime = armed
+                naotoStamp = now
+                traitNote(action, unit, "naoto", "VERDICT READY!", "armed element=" .. tostring(armed))
+            end
+        end
+    end
+    traitFacts[unit] = newFacts()
+end
+
+-- The readout: MODS > Hard mode > CHARACTER TRAITS lists every trait with its two tiers and which one each companion has now.
+type TraitText = {unit: number, who: string, base: string, evolved: string, baseText: string, evolvedText: string}
+local TRAIT_TEXTS: {TraitText} = {
+    {unit = T_YU, who = "YU", base = "Wild Resonance", evolved = "True Resonance",
+        baseText = "After he switches Personas, his next skill that turn costs 20% less SP or HP.",
+        evolvedText = "25% less, and the skill deals +10%. Grows when half the Persona compendium is registered."},
+    {unit = T_YOSUKE, who = "YOSUKE", base = "Crosswind Rhythm", evolved = "Gale Cadence",
+        baseText = "A Wind skill and a physical hit (Slash, Strike, Pierce) alternate: after one, his next hit of the other kind deals +15%. The bonus is spent on that hit.",
+        evolvedText = "+20%."},
+    {unit = T_CHIE, who = "CHIE", base = "Follow-Through", evolved = "Dragon's Momentum",
+        baseText = "A critical hit, or a hit on a foe that is Down, restores 6% of her max HP (once per turn).",
+        evolvedText = "10% of her max HP, and her One More action deals +10%."},
+    {unit = T_TEDDIE, who = "TEDDIE", base = "Showstopper", evolved = "Kamui Encore",
+        baseText = "The buffs and debuffs he casts (Tarukaja, Rakunda, ...) last one turn longer.",
+        evolvedText = "One turn longer, and they cost 15% less SP."},
+    {unit = T_YUKIKO, who = "YUKIKO", base = "Ember Grace", evolved = "Phoenix Grace",
+        baseText = "After she heals (Dia, Media line, Salvation) her next Fire spell within 2 of her turns deals +15%. Spent on the cast.",
+        evolvedText = "+20% and costs 15% less SP."},
+    {unit = T_KANJI, who = "KANJI", base = "Brawler's Grit", evolved = "Unbreakable Grit",
+        baseText = "After an enemy deals HP damage to him, his next attack within 2 of his turns deals +15%. Spent on the attack.",
+        evolvedText = "+20%, +25% while his HP is below half."},
+    {unit = T_NAOTO, who = "NAOTO", base = "Cross-Examination", evolved = "Final Verdict",
+        baseText = "Landing Light damage arms Dark for 2 of her turns: her next Dark hit deals +20% (and the reverse). The hit that spends it does not arm the other element.",
+        evolvedText = "+25%."},
+}
+local function traitPageText(): string
+    local lines: {string} = {
+        "One innate habit per companion, earned by how they fight. Never random, never used by enemies, never a way round a boss window.",
+        "Bonuses share the gear caps: damage +35% in all, SP and HP costs -30% in all. Each trait grows when the Persona evolves at Social Link rank 10 (Golden's third forms keep it).",
+        "",
+    }
+    for _, entry in TRAIT_TEXTS do
+        local joined, evolved = true, false
+        if entry.unit == T_YU then
+            evolved = compendiumCount() >= tuning().traits.yuCompendium
+        else
+            local ok, persona = pcall(p4.party.persona, TRAIT_NAMES[entry.unit])
+            joined = ok and persona ~= nil
+            evolved = joined and table.find(TRAIT_EVOLVED[entry.unit], (persona :: P4PartyPersona).id) ~= nil
+        end
+        table.insert(lines, string.format("%s - %s%s", entry.who, if evolved then entry.evolved else entry.base,
+            if not joined then " (not joined)" elseif evolved then " (evolved)" else ""))
+        table.insert(lines, entry.baseText)
+        table.insert(lines, string.format("Evolved, %s: %s", entry.evolved, entry.evolvedText))
+        table.insert(lines, "")
+    end
+    return table.concat(lines, "\n")
+end
+if TRAITS_ON then
+    p4.ui.detail({key = "traits", title = "CHARACTER TRAITS", detail = traitPageText})
+end
+end)() -- the traits' block
+
+-- Character gear ----------------------------------------------------------------
+-- CHARACTER GEAR (setting character_gear, restart): data/chargear.xml adds 23 derived items (one per piece, see
+-- tools/mods/hardmode_gear_gen.py for the names and anchors). Weapon words, counters, accessory skills, Boost/Amp and
+-- Ignore Resist are table rows and need nothing here. This section adds what a table cannot: passive grants
+-- (p4.passive, whoever wears the item) and three stage modifiers filtered by p4.equipment.get (a party unit's
+-- DatUnit ID is its character ID: 1 Yu, 2 Yosuke, 3 Chie, 4 Yukiko, 6 Kanji, 7 Naoto, 8 Teddie). All of it runs only
+-- while a hard-mode run is armed; with the setting off nothing is registered and the game is as before.
+local GEAR_ON = p4.settings.get("character_gear") == true
+local GEAR_PRIORITY = 60 -- multiplicative, after the boss and pressure factors, before Technical
+local GEAR_COAT, GEAR_SPIRIT, GEAR_FROSTBITE = 1707, 1709, 1717 -- Yu's Traveller's Coat and Spirit-Caller, Chie's Frostbite Boots
+local CHIE = 3
+local NAOTO = 7
+local GEAR_VESTMENT, GEAR_ARBITER = 1730, 1732 -- Naoto's Judge's Vestment (armour) and Arbiter Revolver (weapon)
+local GEAR_GRANTS: {{item: number, skill: number}} = {
+    {item = 1706, skill = 0x202}, -- Yu's Vanguard Blade: Auto-Tarukaja
+    {item = 1711, skill = 0x1DC}, -- Yosuke's Swallow Coat: Dodge Physical
+    {item = 1714, skill = 0x1F9}, -- Chie's Vigor Cleats: Regenerate 1
+    {item = 1716, skill = 0x207}, -- Chie's Dragontail Boots: Apt Pupil (crit damage instead when she already learns it)
+    {item = 1721, skill = 0x20E}, -- Yukiko's Priestess Gown: Divine Grace
+    {item = 1723, skill = 0x20F}, -- Kanji's Tough-Guy Happi: Endure
+    {item = 1727, skill = 0x1FA}, -- Teddie's Soothing Pelt: Regenerate 2
+    {item = 1729, skill = 0x21F}, -- Naoto's Verdict Revolver: Hama Boost
+    {item = 1729, skill = 0x220}, --   and Mudo Boost (a skill's Boost and an item's count once)
+    -- Naoto's Judgment Scales carry Endure Light (0x221) as their own granted skill (a table row); these are the other three.
+    {item = 1731, skill = 0x211}, -- Survive Light
+    {item = 1731, skill = 0x212}, -- Survive Dark
+    {item = 1731, skill = 0x222}, -- Endure Dark
+}
+-- Dragontail Boots (item 1716) grant Apt Pupil (the critical RATE of the wearer's physical attacks x2, datCalcHitResult
+-- 0x002411A0). When the effective tables already teach it to Chie's Personas (Golden's Tomoe and Suzuka Gongen learn it at 33)
+-- the grant would do nothing, so the boots instead raise the DAMAGE of her critical hits (TUNING [gear] crit_damage): her
+-- crit build gets bigger crits on top of the rate. (Sharp Student is no fallback: it halves the critical rate against the
+-- wearer, a defensive skill.)
+local APT_PUPIL, DRAGONTAIL = 0x207, 1716
+local function chieLearnsAptPupil(): boolean
+    local ok, found = pcall(function(): boolean
+        for _, name in {"Tomoe", "Suzuka Gongen"} do
+            for _, event in p4.data.persona(name).learnset do
+                if event.skill.id == APT_PUPIL then
+                    return true
+                end
+            end
+        end
+        return false
+    end)
+    return ok and found == true
+end
+local dragontailFallback = GEAR_ON and chieLearnsAptPupil()
+if dragontailFallback then
+    log("HARDMODE_GEAR dragontail=crit_damage (Chie already has Apt Pupil)")
+end
+local function gearGrantSkill(grant: {item: number, skill: number}): number?
+    return if grant.item == DRAGONTAIL and dragontailFallback then nil else grant.skill
+end
+local function gearPieceOn(item: number): boolean
+    return tuning().gear.off[item] ~= true
+end
+local GEAR_STAGES: {P4Subscription} = {}
+if GEAR_ON or TR.on then
+    local lightDark: {[number]: boolean} = {}
+    -- ONE cost stage for gear and traits: the factors multiply and the product never goes below [gear] cost_floor (SP and HP,
+    -- raised over a unit that already has the retail Spell/Arms Master). Traveller's Coat (armour, slot 1): Yu's skills cost less SP.
+    table.insert(GEAR_STAGES, p4.cost.on({kind = "multiply", priority = GEAR_PRIORITY,
+        fn = function(cost: P4CostHit): number?
+        if cost.side ~= "party" then
+            return nil
+        end
+        local factor = TR.cost(cost)
+        if GEAR_ON and cost.unit == PROTAGONIST and cost.resource == "sp"
+            and p4.equipment.get(PROTAGONIST, 1) == GEAR_COAT and gearPieceOn(GEAR_COAT) then
+            factor *= tuning().gear.spThrift
+        elseif GEAR_ON and cost.unit == NAOTO and cost.resource == "sp"
+            and p4.equipment.get(NAOTO, 1) == GEAR_VESTMENT and gearPieceOn(GEAR_VESTMENT) then
+            -- Judge's Vestment (armour, slot 1): her Light and Dark skills (by the catalog's element, read once per skill).
+            local known = lightDark[cost.skill]
+            if known == nil then
+                local ok, element = pcall(function(): string? return (p4.data.skill(cost.skill) :: any).element end)
+                known = ok and (element == "light" or element == "dark")
+                lightDark[cost.skill] = known
+            end
+            if known then
+                factor *= tuning().gear.spThrift
+            end
+        end
+        if factor >= 1.0 then
+            return nil
+        end
+        return math.max(factor, TR.costFloor(cost))
+    end}))
+    -- ONE damage stage for gear and traits: the factors multiply and the product never goes over [gear] damage_cap.
+    table.insert(GEAR_STAGES, p4.damage.on({kind = "multiply", priority = GEAR_PRIORITY,
+        fn = function(hit: P4DamageHit): number?
+        local factor = TR.damage(hit) -- also notes an enemy's hit on Kanji and each party hit's facts
+        if hit.source_side ~= "party" or hit.reflected or hit.origin == "item" then
+            return nil
+        end
+        local element = hit.element
+        if not GEAR_ON then
+            -- traits only
+        elseif hit.source_id == PROTAGONIST then
+            -- Spirit-Caller (weapon, slot 0): his magic (a skill of an elemental, Light, Dark or Almighty leaf).
+            if hit.origin == "skill" and element ~= nil and element >= 1 and element <= 7
+                and p4.equipment.get(PROTAGONIST, 0) == GEAR_SPIRIT and gearPieceOn(GEAR_SPIRIT) then
+                factor *= tuning().gear.magicPct
+            end
+        elseif hit.source_id == NAOTO then
+            -- Arbiter Revolver (weapon, slot 0): her Light and Dark hits on a weakness deal more.
+            if hit.hit_kind == "weak" and (element == 6 or element == 7) and p4.equipment.get(NAOTO, 0) == GEAR_ARBITER
+                and gearPieceOn(GEAR_ARBITER) then
+                return tuning().gear.arbiterWeak
+            end
+        elseif hit.source_id == CHIE then
+            local weapon = p4.equipment.get(CHIE, 0)
+            if weapon == DRAGONTAIL then
+                -- Dragontail Boots when Chie already has Apt Pupil: her critical hits hit harder.
+                if dragontailFallback and hit.hit_kind == "critical" and gearPieceOn(DRAGONTAIL) then
+                    factor *= tuning().gear.critDamage
+                end
+            elseif weapon == GEAR_FROSTBITE and element == 20 then
+                -- Frostbite Boots: without FREEZE, SHOCK AND BURN its Freeze rider is inert, so it is Strike Amp
+                -- instead (the 20% Freeze rider is a table row, live only while Freeze is on).
+                local current = run
+                if current ~= nil and not current.freezeShock and gearPieceOn(GEAR_FROSTBITE) then
+                    factor *= tuning().gear.strikeAmp
+                end
+            end
+        end
+        if factor <= 1.0 then
+            return nil
+        end
+        return math.min(factor, tuning().gear.damageCap)
+    end}))
+end
+-- SEVERE SPELLS dial ([severe] damage): the party's formula damage from the severe skills (data/rebalance.xml, data/severe.xml)
+-- is scaled by one factor, so a playtest retunes the whole tier from TUNING.TXT. At 1.00 (the rows as written) nothing is
+-- registered. Reflected hits and enemy casts keep their rows.
+local SEVERE_PRIORITY = 65 -- multiplicative, with the gear stages
+local SEVERE_SKILLS: {[number]: boolean} = {
+    [0x07] = true, [0x08] = true, [0x14] = true, [0x15] = true, [0x20] = true, [0x21] = true, [0x2D] = true, [0x2E] = true,
+    [706] = true, [707] = true, [714] = true, [715] = true, [718] = true, [719] = true,
+}
+local SEVERE_STAGES: {P4Subscription} = {}
+if p4.settings.get("party_kit") == true and tuningData.severe.damage ~= 1.0 then
+    table.insert(SEVERE_STAGES, p4.damage.on({kind = "multiply", priority = SEVERE_PRIORITY,
+        fn = function(hit: P4DamageHit): number?
+        if hit.source_side ~= "party" or hit.reflected or hit.origin ~= "skill" or SEVERE_SKILLS[hit.skill] ~= true then
+            return nil
+        end
+        return tuning().severe.damage
+    end}))
+end
+-- KO RATES (PARTY KIT; skill-rebalance family 4): the Hama and Mudo lines are a gamble, on both sides. The design's base rates per
+-- target (instant-KO-vulnerable / normal; a KO-resistant target never dies of it): Hama and Mudo 40 / 10, Hamaon and Mudoon 60 / 20,
+-- Mahama and Mamudo 30 / 8, Mahamaon and Mamudoon 45 / 15 percent. The disc's rows give the vulnerable rate (SKILL success byte 40, 60,
+-- 30, 40; Golden's Hama/Mudo 25 and Mahamaon/Mamudoon 60) and the native chance multiplies it by the target's affinity word (weak
+-- 125%, normal 100%, resist 50%), so one factor per (skill, kind) lands the table while Luck, Hama/Mudo Boost and the other native
+-- multipliers stay in the product. The kind is the retail Light or Dark word of the target (p4.data affinities and rates): an enemy's
+-- own row, a party member's current Persona (p4.party.persona: the protagonist's included); a target it cannot read counts as normal.
+local KO_ROW: {[number]: {number}} = {
+    -- skill = {vulnerable %, normal %, disc success byte, Golden's}
+    [0x3D] = {40, 10, 40, 25}, [0x3E] = {60, 20, 60, 60}, [0x3F] = {30, 8, 30, 30}, [0x40] = {45, 15, 40, 60},
+    [0x48] = {40, 10, 40, 25}, [0x49] = {60, 20, 60, 60}, [0x4A] = {30, 8, 30, 30}, [0x4B] = {45, 15, 40, 60},
+}
+local KO_ELEMENT: {[number]: string} = {
+    [0x3D] = "light", [0x3E] = "light", [0x3F] = "light", [0x40] = "light",
+    [0x48] = "dark", [0x49] = "dark", [0x4A] = "dark", [0x4B] = "dark",
+}
+local KO_AFFINITY_PERCENT: {[string]: number} = {weak = 125, normal = 100, resist = 50}
+local KO_PRIORITY = 60
+local koGolden = false
+do
+    local gameApi: any = (p4 :: any).game
+    if gameApi ~= nil and gameApi.mode() == "golden" then
+        koGolden = true
+    end
+end
+-- The target's kind (weak/normal/resist/...) and native percent for one element, or "normal", 100 when it cannot be read.
+local function koTarget(side: string, id: number, element: string): (string, number)
+    local ok, kind, percent = pcall(function(): (string, number)
+        local row: any
+        if side == "enemy" then
+            row = p4.data.enemy(id)
+        else
+            local party: any = (p4 :: any).party
+            if party == nil or id < 1 or id > 8 then
+                return "normal", 100
+            end
+            local persona: any = party.persona(id) -- a build without party.persona@1 raises here: the pcall answers normal
+            if persona == nil then
+                return "normal", 100
+            end
+            row = p4.data.persona(persona.id)
+        end
+        local kind: string = row.affinities[element] or "normal"
+        local rate: any = if row.rates ~= nil then row.rates[element] else nil
+        return kind, if type(rate) == "number" and rate > 0 then rate else (KO_AFFINITY_PERCENT[kind] or 100)
+    end)
+    if ok then
+        return kind :: string, percent :: number
+    end
+    return "normal", 100
+end
+local KO_STAGES: {P4Subscription} = {}
+if p4.settings.get("party_kit") == true then
+    table.insert(KO_STAGES, p4.chance.on({kind = "multiply", priority = KO_PRIORITY,
+        fn = function(hit: P4ChanceHit): number?
+        local row = KO_ROW[hit.skill]
+        if row == nil or hit.component ~= "instant_ko" or hit.item or hit.stock <= 0 then
+            return nil
+        end
+        local kind, percent = koTarget(hit.target_side, hit.target_id, KO_ELEMENT[hit.skill])
+        local wanted: number
+        if kind == "weak" then
+            wanted = row[1]
+        elseif kind == "resist" then
+            return 0
+        elseif kind == "normal" then
+            wanted = row[2]
+        else
+            return nil
+        end
+        return (wanted * 100) / ((if koGolden then row[4] else row[3]) * percent)
+    end}))
+end
+local gearGranted = false
+local function setGearGrants(on: boolean)
+    if on == gearGranted then
+        return
+    end
+    gearGranted = on
+    for _, grant in GEAR_GRANTS do
+        local skill = gearGrantSkill(grant)
+        if skill == nil then
+            -- Dragontail Boots on a Chie who has Apt Pupil: no grant, the damage stage does the work.
+        elseif not on then
+            local target: P4PassiveTarget = {item = grant.item :: any}
+            p4.passive.revoke(target, skill)
+        elseif gearPieceOn(grant.item) then
+            local target: P4PassiveTarget = {item = grant.item :: any}
+            local ok, why = pcall(p4.passive.grant, target, skill)
+            if not ok then
+                log(string.format("HARDMODE_GEAR grant refused item=%d skill=0x%x: %s", grant.item, skill, tostring(why)))
+            end
+        end
+    end
+end
+
 local FEATURE_HOOKS: {[string]: {P4Subscription}} = {
     stats = {maxHpHook, maxSpHook, statHook, pressureModifier},
     rewards = {expHook, moneyHook},
@@ -2306,7 +3348,85 @@ local FEATURE_HOOKS: {[string]: {P4Subscription}} = {
     technical = {technicalModifier, technicalLog},
     bosses = bossHooks,
     freezeShock = {freezeShockLog, protagonistGuard, protagonistRetry},
+    buffs = {}, -- BUFFS AND CHARGE: the buff stage modifier and the rank table copy (filled by the block below)
 }
+-- BUFFS AND CHARGE (skill rebalance family 6). The game's rank table (AICALC section 5, percent bytes) and its
+-- x2.5 Charge are retail data and code; this stage rescales what the game computed, once, so the Lead boost and every
+-- other factor in the stock value stay: new = stock * wanted / table percent (* charge / 2.5 while this attack's Charge
+-- is up). The stage callback may not read guest memory, so the table's six bytes are copied each frame while armed.
+-- Accuracy and evasion (Sukukaja, Sukunda) keep the retail rank values; family 6 defines attack and defense only.
+-- (a block of its own and no top-level local: the script's top level is at Luau's 200-local limit; its hooks live in
+-- FEATURE_HOOKS.buffs and are enabled with an armed run that has PARTY KIT, see applyFeatures)
+do
+    local BUFFS_ON = p4.settings.get("party_kit") == true
+    local BUFF_RATES = gp(0xb408) -- pointer to the rank percent bytes: side row (party 0, enemy 3), attack at +1 + rank
+    local RETAIL_CHARGE = 2.5 -- datCalcBuffMultiplier's Charge and Concentrate factor
+    local BUFF_ROW: {[string]: number} = {party = 0, enemy = 3}
+    local buffRates: {number}? = nil -- the party row then the enemy row, ranks -1/0/+1 each; nil until the table is loaded
+
+    local function refreshBuffRates()
+        local rates = p4.mem.read("u32", BUFF_RATES)
+        if rates == 0 then
+            buffRates = nil
+            return
+        end
+        local copy: {number} = {}
+        for index = 0, 5 do
+            copy[index + 1] = p4.mem.read("u8", rates + index)
+        end
+        buffRates = copy
+    end
+
+    -- The factor family 6 wants in place of the retail rank multiplier, for one query; nil leaves it alone.
+    local function buffFactor(query: P4BuffQuery): number?
+        local wanted = tuningData.buffs
+        local stat = query.stat
+        if stat ~= "attack" and stat ~= "magic" and stat ~= "defense" then
+            return nil
+        end
+        local rank = query.rank
+        local ratio = 1.0
+        if rank ~= 0 then
+            local target: number
+            if stat == "defense" then
+                target = if rank > 0 then wanted.defenseUp else wanted.defenseDown
+            else
+                target = if rank > 0 then wanted.attackUp else wanted.attackDown
+            end
+            local rates = buffRates
+            if rates == nil then
+                return nil
+            end
+            -- Defense reads the row backwards (rank +1 is the low percentage).
+            local index = BUFF_ROW[query.side] + 1 + (if stat == "defense" then -rank else rank)
+            local percent = rates[index + 1]
+            if percent == nil or percent <= 0 then
+                return nil
+            end
+            ratio = target * 100 / percent
+        end
+        if query.charged then
+            ratio = ratio * wanted.charge / RETAIL_CHARGE
+            if query.side == "enemy" and unitBoss[-query.unit] == true then
+                ratio = ratio * wanted.bossChargeComp
+            end
+        end
+        if ratio == 1.0 then
+            return nil
+        end
+        return ratio
+    end
+    table.insert(FEATURE_HOOKS.buffs, p4.buff.on({kind = "multiply", priority = 0, fn = buffFactor}))
+    table.insert(FEATURE_HOOKS.buffs, p4.events.on("frame_start", refreshBuffRates))
+    -- The factors p4pc.qol's FULL DESCRIPTIONS prints (a companion reads them; every contract exists before any callback):
+    -- published only while this start has hard mode on with PARTY KIT, so a description never states a factor the run lacks.
+    if BUFFS_ON and p4.settings.get("mode") == "Hard" then
+        local wanted = tuningData.buffs
+        p4.contract.publish("buff-factors", 1, {attackUp = wanted.attackUp, attackDown = wanted.attackDown,
+            defenseUp = wanted.defenseUp, defenseDown = wanted.defenseDown, charge = wanted.charge})
+    end
+end
+
 local CLASS_HOOKS = {encounterHook, unitInitHook, epochHook, weaknessHook}
 -- This policy is owned only while a saved/adopted run is armed. It is not a
 -- final-damage modifier: it replaces the native elemental coefficients before
@@ -2333,10 +3453,19 @@ local function applyFeatures()
     setEnabled(FEATURE_HOOKS.technical, current ~= nil and current.technical)
     setEnabled(FEATURE_HOOKS.bosses, current ~= nil and current.bosses)
     setEnabled(FEATURE_HOOKS.freezeShock, current ~= nil and current.freezeShock)
+    TR.active = current ~= nil and TR.on
+    setEnabled(TR.hooks, TR.active)
+    setEnabled(GEAR_STAGES, current ~= nil and (GEAR_ON or TR.on))
+    setEnabled(SEVERE_STAGES, current ~= nil)
+    setEnabled(KO_STAGES, current ~= nil)
+    setEnabled(FEATURE_HOOKS.buffs, current ~= nil and p4.settings.get("party_kit") == true)
+    setGearGrants(current ~= nil and GEAR_ON)
     setFreezeShock(current ~= nil and current.freezeShock)
     -- The window turns and the stance panel's cues serve both features.
-    setEnabled({bossTurnHook, bannerHook}, current ~= nil and (current.bosses or current.technical))
+    setEnabled({bossTurnHook}, current ~= nil and (current.bosses or current.technical))
+    setEnabled({bannerHook}, current ~= nil and (current.bosses or current.technical or TR.on))
     setEnabled(CLASS_HOOKS, current ~= nil)
+    setEnabled({enemyLdHook}, current ~= nil and ENEMYLD_ON)
     setEnabled(DEFEAT_HOOKS, current ~= nil and current.retry)
 end
 applyFeatures() -- everything but the window guard off until a run is armed

@@ -227,7 +227,7 @@ fn fail(message: [*c]const u8) c_int {
 const WALK_POLICY: u32 = 4;
 // Policy 6: attentive with Persona ratings (policy.zig); +32 is its ratings payload's byte count, as for a walk plan.
 const AFFINITY_POLICY: u32 = 6;
-const LAST_POLICY: u32 = 9; // 7: technical, 8: strategic, 9: expert
+const LAST_POLICY: u32 = 10; // 7: technical, 8: strategic, 9: expert, 10: veteran
 fn text_policy(p: u32) bool {
     return p == WALK_POLICY or p == AFFINITY_POLICY;
 }
@@ -373,7 +373,7 @@ fn read_entry(path: [*c]const u8) c_int {
     // Policies 4 and 6 carry a payload (walk plan, Persona ratings): +32 is its byte count, it follows the RNG block.
     const payload: u64 = if (text_policy(session.policy) or session.flags & 16 != 0) @as(u64, session.tape_count) else @as(u64, session.tape_count) * 12;
     const expected: u64 = 64 + @as(u64, session.save_size) + session.rng_size + payload;
-    if (session.flags & ~@as(u32, 63) != 0 or session.encounter > 65535 or session.limit == 0 or session.boot_limit == 0 or
+    if (session.flags & ~@as(u32, 255) != 0 or session.encounter > 65535 or session.limit == 0 or session.boot_limit == 0 or
         session.action_limit == 0 or session.policy > LAST_POLICY or expected != @as(u64, size) or
         session.rng_size != (if (session.flags & 2 != 0) @as(u32, RNG_WORDS * 4) else 0)) return fail("invalid BattleEntry counts/flags/limits");
     if (session.policy != 0 and !text_policy(session.policy) and session.flags & 16 == 0 and session.tape_count != 0)
@@ -382,10 +382,11 @@ fn read_entry(path: [*c]const u8) c_int {
         return fail("invalid walk battle plan size");
     if (session.policy == AFFINITY_POLICY and (session.tape_count == 0 or session.tape_count > RATINGS_PAYLOAD_MAX))
         return fail("invalid Persona ratings size");
-    if (session.flags & 16 != 0 and ((session.policy != 8 and session.policy != 9) or session.tape_count == 0 or session.tape_count > WALK_PLAN_MAX))
+    if (session.flags & 16 != 0 and ((session.policy != 8 and session.policy != 9 and session.policy != 10) or session.tape_count == 0 or session.tape_count > WALK_PLAN_MAX))
         return fail("invalid scripted opening payload");
-    if (session.flags & 32 != 0 and session.policy != 8 and session.policy != 9)
-        return fail("decision trace requires strategic or expert policy");
+    if (session.flags & 32 != 0 and session.policy != 8 and session.policy != 9 and session.policy != 10)
+        return fail("decision trace requires strategic, expert or veteran policy");
+    if (session.flags & 128 != 0 and session.policy != 10) return fail("first attempt requires the veteran policy");
 
     session.save = session.entry + 64;
     session.rng = session.save + session.save_size;
@@ -421,6 +422,14 @@ fn read_entry(path: [*c]const u8) c_int {
 }
 
 // Context declared by the scenario, not hidden encounter-table data.
+/// Entry flag 64: the party policies keep the old target plumbing (only the remembered key, not the cursor), to regenerate historical cells.
+export fn p4_battle_sim_legacy_target() c_int {
+    return @intFromBool(session.flags & 64 != 0);
+}
+/// Entry flag 128: the veteran policy plays without its boss guide, as a first attempt (scenario options.first_attempt).
+export fn p4_battle_sim_first_attempt() c_int {
+    return @intFromBool(session.flags & 128 != 0);
+}
 export fn p4_battle_sim_is_boss() c_int {
     return @intFromBool(session.flags & 8 != 0);
 }
@@ -847,7 +856,7 @@ fn json_text(f: ?*c.FILE, text: [*c]const u8) void {
 const policy_names = [_][*:0]const u8{
     "controller-tape-v1",   "greedy-weakness-v1",          "cautious-healer-v1",  "typical-player-v1",
     "walk-battle-rules-v1", "attentive-player-v1",         "attentive-player-affinity-v1",
-    "technical-player-v1",  "strategic-player-candidate-v1", "expert-player-v1",
+    "technical-player-v1",  "strategic-player-candidate-v1", "expert-player-v1", "veteran-player-v1",
 };
 const policy_knowledge = [_][*:0]const u8{
     "controller_tape",                                                       "observed_damage_weakness_only", "observed_damage_weakness_only",
@@ -857,6 +866,7 @@ const policy_knowledge = [_][*:0]const u8{
     "observed_damage_weakness_public_charge_guard_ailment_landings",
     "observed_damage_weakness_public_charge_guard_ailment_landings_buff_state_fixed_heal_amounts_owned_persona_skills",
     "visible_observation_observed_hits_scenario_boss_context",
+    "visible_observation_observed_hits_persona_affinity_panel_remembered_damage_scenario_boss_context_boss_guide",
 };
 fn finish(outcome_in: [*c]const u8, cause_in: [*c]const u8, code_in: c_int) noreturn {
     var outcome = outcome_in;

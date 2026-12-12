@@ -11,6 +11,7 @@
 #include <string.h>
 
 extern int32_t datCalcGetAffinity(uint8_t *unit, int32_t element);
+extern int32_t datCalcUsesWeaponProperties(int32_t skill_id);
 extern int32_t datCalcGetElementAffinity(uint8_t *unit, int32_t element);
 
 typedef struct RequiredPair { uint32_t leaf, channel; } RequiredPair;
@@ -341,6 +342,14 @@ uint32_t p4_game_elements_native_offensive_effects(void *unit, uint32_t leaf)
     int result = p4_game_elements_offensive_effects(offensive_tables, unit, leaf, 1, &flags);
     if (result) refuse(result);
     return flags;
+}
+uint32_t p4_game_elements_native_ignore_resist(void *source, uint32_t skill_id, const P4GameActionFrame *frame, uint32_t word)
+{
+    if (!(word & P4_AFF_RESIST) || !frame || !p4_game_action_element_is_physical(&frame->element) ||
+        !datCalcUsesWeaponProperties((int32_t)skill_id) ||
+        !(p4_game_elements_native_offensive_effects(source, frame->element.element_id) & P4_OFFENSE_IGNORE_RESIST))
+        return word;
+    return p4_game_affinity_ignore_resist(word);
 }
 int p4_game_elements_native_preview_primary_frame(void *unit, uint32_t skill_id,
     uint32_t native_options, P4GameActionFrame *frame)

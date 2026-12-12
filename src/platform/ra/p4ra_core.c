@@ -7,13 +7,14 @@
 #include <string.h>
 
 #include "p4pc/guest.h"
+#include "p4pc/os.h"
 #include "rc_client.h"
 #include "rc_consoles.h"
 #include "rc_error.h"
+#include "rc_hash.h"
 
 #define PENDING_MAX 64
 #define UNMAPPED_LOGGED 16
-#define TICK_EVALUATIONS 2 /* the PS2 game updates every second vsync; an emulator evaluates the set at each vsync */
 
 typedef struct Pending {
     uint32_t id; /* 0: free */
@@ -86,7 +87,7 @@ static rc_clock_t clock_ms(const rc_client_t *client)
 uint32_t p4ra_core_peek(P4RaCore *core, uint32_t address, uint8_t *buffer, uint32_t bytes)
 {
     core->stats.reads++;
-    if (bytes == 0 || address < P4RA_RAM_FIRST || (uint64_t)address + bytes - 1u > P4RA_RAM_LAST) {
+    if (p4ra_mem_read(address, buffer, bytes) == 0) {
         unsigned i;
 
         core->stats.unmapped_reads++;
@@ -104,7 +105,6 @@ uint32_t p4ra_core_peek(P4RaCore *core, uint32_t address, uint8_t *buffer, uint3
         }
         return 0;
     }
-    memcpy(buffer, P4_G2H(address), bytes);
     return bytes;
 }
 
@@ -454,10 +454,24 @@ static void load_result(int result, const char *error_message, rc_client_t *clie
     say(core, "p4ra: game %u loaded: %s (%u achievements)", (unsigned)game->id, core->stats.game_title, core->stats.achievements);
 }
 
+static void *open_disc(const char *path_utf8)
+{
+    return p4_os_fopen_rb(path_utf8);
+}
+
 int p4ra_core_load_iso(P4RaCore *core, const char *iso_path)
 {
     if (iso_path == NULL || iso_path[0] == '\0') {
         return -1;
+    }
+    if (strncmp(iso_path, "fd:", 3) == 0) {
+        /* Android hands the disc over as an open descriptor ("fd:N", the game's own p4_os_fopen_rb syntax): rcheevos' default reader would fopen() that text. Only `open` is
+         * replaced; seek, tell, read and close stay rcheevos' own (they work on the FILE* it returns). */
+        rc_hash_filereader_t reader;
+
+        memset(&reader, 0, sizeof reader);
+        reader.open = open_disc;
+        rc_hash_init_custom_filereader(&reader);
     }
     core->stats.loading = 1;
     rc_client_begin_identify_and_load_game(core->client, RC_CONSOLE_PLAYSTATION_2, iso_path, NULL, 0, load_result, core);
@@ -494,7 +508,7 @@ void p4ra_core_tick(P4RaCore *core, int ticks)
         rc_client_idle(core->client);
         return;
     }
-    for (i = 0; i < ticks * TICK_EVALUATIONS; i++) {
+    for (i = 0; i < ticks * P4RA_TICK_EVALUATIONS; i++) {
         core->stats.frames++;
         rc_client_do_frame(core->client);
     }

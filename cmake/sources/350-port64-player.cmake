@@ -42,6 +42,7 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
     endif()
   endif()
   list(APPEND P4_HOSTLIB_ARGS64 ${P4_MOD_HOST_ARGS64})
+  list(APPEND P4_MOD_CRT_PROJECT64 ${P4_VK_CRT_PROJECT64})
   set(P4_X64_FLAGS ${P4_X64_TARGET_FLAGS} ${P4_X64_EXTRA_FLAGS} -DP4_GUEST_CHECK=1)
   foreach(tgt p4port p4portee)
     get_target_property(srcs ${tgt} SOURCES)
@@ -84,7 +85,7 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
             --objects-file "${P4_GEN}/objects64.txt"
             ${P4_RETAIL_ARGS} --out "${P4_TABLES64}" --abi "${P4_G64}/abi.json"
             ${P4_HOSTLIB_ARGS64} ${P4_MOD_CRT_PROJECT64}
-    DEPENDS p4decomp64 p4port64 p4portee64 ${P4_OBJS64} "${P4_G64}/abi.json"
+    DEPENDS p4decomp64 p4port64 p4portee64 ${P4_OBJS64} "${P4_G64}/abi.json" ${P4_VK_ANDROID_LIBS}
       "${P4_CRT_native64_STAMP}" "${P4_NOFMA_native64_STAMP}"
       "${P4_GEN}/units.txt" "${P4_GEN}/objects64.txt" "${CMAKE_SOURCE_DIR}/tools/gen_port.py"
       "${CMAKE_SOURCE_DIR}/config/inactive_movie_decoder.json"
@@ -99,7 +100,10 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
     # The game as SDL's `main` library, as the 32-bit block above, from the 64-bit objects. libmain.so is the whole product: no p4pc64 executable.
     set_source_files_properties(src/viewer/p4pc_viewer.c PROPERTIES COMPILE_DEFINITIONS "main=p4pc_viewer_main")
     add_library(main SHARED src/loader.c src/viewer/p4pc_viewer.c src/platform/android/android_main.c "${P4_TABLES64}" ${P4_OBJS64})
-    target_link_libraries(main m dl log android ${P4_SDL3_LIB64} ${P4_FFMPEG_LIBS64})
+    target_link_libraries(main m dl log android ${P4_SDL3_LIB64} ${P4_FFMPEG_LIBS64} ${P4_VK_ANDROID_LIBS})
+    if(P4_VK_ANDROID_DEPS)
+      add_dependencies(main ${P4_VK_ANDROID_DEPS}) # the Vulkan backend's driver loader: its hook libraries are packaged beside the bundled driver
+    endif()
     target_compile_options(main PRIVATE ${P4_X64_FLAGS} -fno-builtin)
     target_include_directories(main PRIVATE src/platform/files)
     target_compile_definitions(main PRIVATE ${P4_PORT_DEFINES})
@@ -116,7 +120,7 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
     option(P4_ANDROID_PHONE_RUNNER "Build the separate headless adb-shell game runner" OFF)
     if(P4_ANDROID_PHONE_RUNNER)
       add_executable(p4pc_phone src/loader.c src/platform/android/phone_main.c "${P4_TABLES64}" ${P4_OBJS64})
-      target_link_libraries(p4pc_phone m dl log android ${P4_SDL3_LIB64} ${P4_FFMPEG_LIBS64})
+      target_link_libraries(p4pc_phone m dl log android ${P4_SDL3_LIB64} ${P4_FFMPEG_LIBS64} ${P4_VK_ANDROID_LIBS})
       target_compile_options(p4pc_phone PRIVATE ${P4_X64_FLAGS} -fno-builtin)
       target_include_directories(p4pc_phone PRIVATE src/platform/files)
       target_compile_definitions(p4pc_phone PRIVATE ${P4_PORT_DEFINES})

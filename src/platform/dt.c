@@ -29,6 +29,7 @@ int32_t p4_dt_ticks = 1;
 int32_t p4_dt_active = 0;
 float p4_dt_phase = 0.0f;
 static uint64_t sGameTicks;
+static int sSpecNodes; /* the speculative ordering-table nodes of this update (see p4dt_spec_node) */
 volatile float p4_dt_swap_hz = 0.0f;
 
 extern int32_t p4pc_pad_peek_packet(uint8_t *out) __attribute__((weak));
@@ -173,6 +174,9 @@ static const struct {
 
 static int taskCont(const char *name)
 {
+    /* P4PC_DT_TICKONLY=<names> runs those tasks on the tick only whatever the roster says (the battle gate's negative control: a battle that is on the roster but not converted) */
+    if (envList("P4PC_DT_TICKONLY", name))
+        return 0;
     return nameIn(p4dt_cont_names, name) || envList("P4PC_DT_CONT", name);
 }
 
@@ -182,7 +186,18 @@ static int taskOk(const char *name)
 
     if (any < 0)
         any = getenv("P4PC_DT_ANY") != NULL && getenv("P4PC_DT_ANY")[0] == '1';
-    return any || nameIn(p4dt_ok_names, name) || envList("P4PC_DT_OK", name);
+    return any || nameIn(p4dt_ok_names, name) || envList("P4PC_DT_OK", name) || envList("P4PC_DT_TICKONLY", name);
+}
+
+/* P4PC_DT_BTL_SUBSIM=1: the battle task runs its whole sim on the sub-tick updates too (the battle gate's negative control: a conversion that moved the sim off the tick). */
+int p4dt_battle_subsim(void);
+int p4dt_battle_subsim(void)
+{
+    static int on = -1;
+
+    if (on < 0)
+        on = getenv("P4PC_DT_BTL_SUBSIM") != NULL;
+    return on;
 }
 
 int p4dt_task_runs_sub(const char *name)
@@ -214,8 +229,11 @@ static int rosterAllows(void)
         while (node != 0 && guard++ < 2048) {
             const char *name = (const char *)P4_G2H(node);
 
-            /* The mode runs where a converted state lives: the field (its root task) or a shop (the shop controller; the shop loads its own scene and the field root is gone). */
-            if (strncmp(name, "field root", 0x18) == 0 || strncmp(name, "Y_FclShopMainProc", 0x18) == 0 || strncmp(name, "46ShopSystem", 0x18) == 0)
+            /* The mode runs where a converted state lives: the field (its root task), a shop (the shop controller; the shop loads its own scene and the field root is gone), a
+             * battle (its task: the harness battle has no field underneath) or the city map (its task: the exit script ends the field before the map's scene loads). A home task
+             * alone is never enough: every other task alive must be on the roster too. */
+            if (strncmp(name, "field root", 0x18) == 0 || strncmp(name, "Y_FclShopMainProc", 0x18) == 0 || strncmp(name, "46ShopSystem", 0x18) == 0 ||
+                strncmp(name, "battle", 0x18) == 0 || strncmp(name, "L map", 0x18) == 0)
                 field = 1;
             {
                 size_t k;
@@ -268,7 +286,7 @@ static void goOff(float dt)
         sOn = 0;
         p4pc_dt_carry_slack_ns(0);
         if (getenv("P4PC_DT_LOG") != NULL)
-            fprintf(stderr, "p4pc dt: off at flip %u after %llu updates (%llu sub-tick)\n", (unsigned)p4pc_flip_count(), (unsigned long long)sUpdates,
+            fprintf(stderr, "p4pc dt: off at flip %u tick %llu after %llu updates (%llu sub-tick)\n", (unsigned)p4pc_flip_count(), (unsigned long long)sGameTicks, (unsigned long long)sUpdates,
                     (unsigned long long)sSubs);
     }
     p4_dt = dt;
@@ -305,6 +323,14 @@ void p4dt_stash(void *ptr, uint32_t len)
     sStashN++;
 }
 
+/* a position (three floats, 12 bytes) */
+void p4dt_stash_v3(void *v);
+void p4dt_stash_v3(void *v)
+{
+    p4dt_stash(v, 8);
+    p4dt_stash((uint8_t *)v + 8, 4);
+}
+
 static void stashRestore(void)
 {
     int i;
@@ -315,12 +341,31 @@ static void stashRestore(void)
     sStashN = 0;
 }
 
+/* The field camera's frame (the current camera's parent frame: its modelling matrix at +0x10 and the world matrix at +0x50) is a continuous state that the camera task
+ * rewrites on every update from the player's (shown) position; the PS2's tick logic reads it (the player's heading is the stick turned by the camera's yaw), so a
+ * tick must find what the last tick's update left, as at 30: a sub-tick update stashes it before any task runs and the next update puts it back. */
+#define GP_CURRENT_CAMERA 0x00764B70u /* iGpffffba80: kwlnGetCamera() */
+
+static void p4dtStashCameraFrame(void)
+{
+    uint32_t cam = P4_G32(GP_CURRENT_CAMERA), frame, k;
+
+    if (cam < 0x100000u || cam > 0x02000000u)
+        return;
+    frame = P4_G32(cam + 4u);
+    if (frame < 0x100000u || frame > 0x02000000u)
+        return;
+    for (k = 0x10u; k < 0x90u; k += 8u)
+        p4dt_stash(P4_G2H(frame + k), 8);
+}
+
 void p4dt_begin_update(void)
 {
     const uint32_t rate = p4dt_effective_rate();
     int hold = 0;
 
     stashRestore();
+    sSpecNodes = 0;
 
     if (rate <= P4DT_RATE_MIN || !rosterAllows()) {
         /* The mode ends on a tick boundary: the plain tick updates after it then begin where the mode's tick updates would have, on the same 1/30 s grid
@@ -347,7 +392,7 @@ void p4dt_begin_update(void)
             p4pc_dt_carry_slack_ns(sl != NULL ? (uint64_t)(atof(sl) * 1e6) : 0);
         }
         if (getenv("P4PC_DT_LOG") != NULL)
-            fprintf(stderr, "p4pc dt: on at flip %u (%u/s)\n", (unsigned)p4pc_flip_count(), (unsigned)rate);
+            fprintf(stderr, "p4pc dt: on at flip %u tick %llu (%u/s)\n", (unsigned)p4pc_flip_count(), (unsigned long long)sGameTicks, (unsigned)rate);
     }
     p4dtc_begin(&sMeasure, p4pc_dt_clock_ns() * P4DT_NS_UNITS, &p4_dt, &p4_dt_ticks);
     if (hold && p4_dt_ticks != 0) {
@@ -360,8 +405,25 @@ void p4dt_begin_update(void)
     sStaleWakeups = 1;
     sUpdates++;
     sTicks += (uint64_t)p4_dt_ticks;
-    if (p4_dt_ticks == 0)
+    if (p4_dt_ticks == 0) {
         sSubs++;
+        p4dtStashCameraFrame();
+    }
+    {
+        /* P4PC_DT_TICKLOG=<from>,<to> logs the tick, phase and step of every update between two flips: the shown time of a captured frame (tools/dt_battle_smooth.py) */
+        static int init;
+        static unsigned lo, hi;
+
+        if (!init) {
+            const char *e = getenv("P4PC_DT_TICKLOG");
+
+            init = 1;
+            if (e != NULL)
+                sscanf(e, "%u,%u", &lo, &hi);
+        }
+        if (hi != 0 && p4pc_flip_count() >= lo && p4pc_flip_count() <= hi)
+            fprintf(stderr, "p4pc dtu: flip %u ticks %d phase %.3f dt %.4f\n", (unsigned)p4pc_flip_count(), (int)p4_dt_ticks, (double)p4_dt_phase, (double)p4_dt);
+    }
 }
 
 /* RetroAchievements, Casual mode (include/p4pc/p4ra.h, docs/platform/retroachievements.md): the end of every update is where the set is evaluated, after the
@@ -371,11 +433,27 @@ extern void p4_ra_after_update(int completed);
 
 static void p4dtStateLog(void);
 
+static void p4dtPacketLog(void);
+static void p4dtFieldLog(void);
+static void p4dtRngLogOutside(void);
+static void p4dtPlayerLog(void);
+
+/* Called at the end of every update by p4dt_end_update when set (the F12 report: src/platform/diag/p4f12_glue.c); NULL in every run that has no use for it. Declared where it is
+ * used, not in dt.h: that header reaches every game source, and the 64-bit rewriter's census counts what it sees there. */
+void (*p4dt_update_hook)(void);
+
 void p4dt_end_update(void)
 {
+    p4dtPlayerLog();
+    p4dtRngLogOutside();
     p4dtStateLog();
+    p4dtPacketLog();
+    p4dtFieldLog();
     if (p4_ra_active) {
         p4_ra_after_update(1);
+    }
+    if (p4dt_update_hook != NULL) {
+        p4dt_update_hook();
     }
 }
 
@@ -405,8 +483,66 @@ static uint8_t *sSpecRngTable;
 static uint32_t sSpecRngTableLen;
 static int sSpecDir = 1; /* the direction of the counters the step advances: 1 up, -1 down */
 
+/* A model's look-at blend (mdlUpdateHierarchyPose: the head turns toward its target by `blend` of the remaining distance each tick): the factor (1 - blend) one update keeps. */
+float p4dt_keep_step(float keep, float dt);
+float p4dt_look_keep(float keep);
+float p4dt_look_keep(float keep)
+{
+    return p4dt_keep_step(keep, p4_dt);
+}
+
+/* The slerp factor of one look-at update (the head's rotation moves `blend` of the way to its target each tick): the factor of the p4_dt of a tick, 1 - (1 - blend) ^ p4_dt; blend itself at 1.0f. */
+float p4dt_look_blend(float blend);
+float p4dt_look_blend(float blend)
+{
+    if (p4_dt == 1.0f || blend <= 0.0f || blend >= 1.0f)
+        return blend;
+    return 1.0f - p4dt_keep_step(1.0f - blend, p4_dt);
+}
+
 int p4dt_spec_begin(void *work, uint32_t len);
 void p4dt_spec_end(void);
+/* the field camera task ("field camera controler", FldCameraTaskUpdate): its block is 0x2D8 bytes */
+
+/* The field camera runs on every update; its persistent state (the wall slide's owed yaw, the distance, its caches) advances on the tick with the PS2's whole step, and
+ * a sub-tick update is a speculative step on a copy of the block (shown between the ticks, put back by p4dt_spec_end). Returns 1 when a step was begun. */
+int p4dt_task_spec_begin(const void *task);
+int p4dt_task_spec_begin(const void *task)
+{
+    uint32_t guest;
+
+    if (!p4_dt_active || p4_dt_ticks != 0)
+        return 0;
+    guest = P4_H2G(task);
+    if (strncmp((const char *)task, "field camera controler", 22) != 0)
+        return 0;
+    {
+        /* the frames the camera keeps its state in (the follow target's frame at +0xC and the camera's parent frame at +0x10 of its block): their matrices are rewritten by
+         * every update, so they are put back by the next one, as the camera's own frame is */
+        uint32_t work = g32(guest, 0x38u), slot, k, fr;
+
+        for (slot = 0xCu; slot <= 0x10u; slot += 4u) {
+            fr = g32(work, slot);
+            if (fr < 0x100000u || fr > 0x02000000u)
+                continue;
+            for (k = 0x10u; k < 0x90u; k += 8u)
+                p4dt_stash(P4_G2H(fr + k), 8);
+        }
+    }
+    {
+        /* the three matrices the camera block points to (slotBuffer +0x2BC, matrix +0x2C0, cachedMatrix +0x2C4: the follow smoothing's memory) */
+        uint32_t work = g32(guest, 0x38u), slot, k, m;
+
+        for (slot = 0x2BCu; slot <= 0x2C4u; slot += 4u) {
+            m = g32(work, slot);
+            if (m < 0x100000u || m > 0x02000000u)
+                continue;
+            for (k = 0; k < 0x40u; k += 8u)
+                p4dt_stash(P4_G2H(m + k), 8);
+        }
+    }
+    return p4dt_spec_begin(P4_G2H(g32(guest, 0x38u)), 0x2D8u);
+}
 float p4dt_spec_frame(void);
 void p4dt_spec_direction(int direction);
 
@@ -472,6 +608,41 @@ int p4dt_spec_active(void)
     return sSpecDepth != 0;
 }
 
+/* ---- speculative ordering-table nodes (battle slices) ----
+ * A task whose draw callbacks step their own state (the battle's panel, the sky) queues the node of such a callback on every update; on a sub-tick update it registers
+ * the node (p4dt_spec_node, before it appends it) with the work block the callback steps. The ordering table's walker (sdkOtFlushBuckets) asks p4dt_ot_spec_begin for
+ * every node it calls: a registered node runs as a speculative callback (p4dt_spec_begin / p4dt_spec_end around the call: the block and the random generator are put
+ * back, so the tick that follows steps the same state from the same values and draws the same random numbers). Nothing is registered on a tick update or with the mode off. */
+#define SPEC_NODES 64
+static struct {
+    const void *node;
+    void *region;
+    uint32_t len;
+} sSpecNode[SPEC_NODES];
+
+void p4dt_spec_node(const void *node, void *region, uint32_t len);
+int p4dt_ot_spec_begin(const void *node);
+
+void p4dt_spec_node(const void *node, void *region, uint32_t len)
+{
+    if (!p4_dt_active || p4_dt_ticks != 0 || node == NULL || region == NULL || len == 0 || sSpecNodes >= SPEC_NODES)
+        return;
+    sSpecNode[sSpecNodes].node = node;
+    sSpecNode[sSpecNodes].region = region;
+    sSpecNode[sSpecNodes].len = len;
+    sSpecNodes++;
+}
+
+int p4dt_ot_spec_begin(const void *node)
+{
+    int i;
+
+    for (i = 0; i < sSpecNodes; i++)
+        if (sSpecNode[i].node == node)
+            return p4dt_spec_begin(sSpecNode[i].region, sSpecNode[i].len);
+    return 0;
+}
+
 /* ---- P4PC_DT_STATELOG=<file>: the battle gate (docs/platform/delta_time.md, "The battle gate") ----
  * After every tick update (every update at 30) while a battle is alive, one line of the battle's discrete state and the random generator, keyed by the tick since
  * the battle began. A converted battle must write the same lines at every frame rate: its sim is the PS2's, on the tick. */
@@ -517,6 +688,135 @@ static void p4dtStateLog(void)
             P4_G32(ctx + 0xC), P4_G32(ctx + 0x10), (int)(int16_t)(P4_G32(ctx + 0x1C) & 0xFFFFu), (int)P4_G32(ctx + 0x20), P4_G32(ctx + 0x290) & 0xFFFFu, (int)P4_G32(ctx + 0x294),
             (unsigned long long)h);
     fflush(out);
+}
+
+/* ---- P4PC_DT_PKTLOG=<n>: which battle packets live on each of the four lists (step sides 0 and 1 of the battle task, 2 of the 3D draw, 3 of the 2D draw) ----
+ * Every n updates, for each list the distinct (type, update function) pairs and how many packets share them; the lines show what a side that draws runs. */
+static void p4dtPacketLog(void)
+{
+    static int init;
+    static uint32_t every;
+    uint32_t ctx, list;
+
+    if (!init) {
+        const char *e = getenv("P4PC_DT_PKTLOG");
+
+        init = 1;
+        every = e != NULL && e[0] != '\0' ? (uint32_t)atoi(e) : 0;
+    }
+    if (every == 0 || (p4_dt_active && p4_dt_ticks == 0) || sGameTicks % every != 0)
+        return;
+    ctx = P4_G32(BTL_CTX_PTR);
+    if (ctx < 0x100000u || ctx > 0x02000000u || (P4_G32(ctx + 0xC) & 1u) == 0)
+        return;
+    for (list = 0; list < 4; list++) {
+        uint32_t seen[16][3];
+        int n = 0, i, guard = 0;
+        uint32_t pk = P4_G32(ctx + 0x198 + list * 8 + 4);
+
+        while (pk != 0 && guard++ < 4096) {
+            uint32_t type = g32(pk, 0x40), fn = g32(pk, 0x6C);
+
+            for (i = 0; i < n; i++)
+                if (seen[i][0] == type && seen[i][1] == fn)
+                    break;
+            if (i == n && n < 16) {
+                seen[n][0] = type;
+                seen[n][1] = fn;
+                seen[n][2] = 0;
+                n++;
+            }
+            if (i < 16)
+                seen[i][2]++;
+            pk = g32(pk, 0x7C);
+        }
+        for (i = 0; i < n; i++)
+            fprintf(stderr, "p4pc dtpkt: t=%llu list %u type %04x update %08x x%u\n", (unsigned long long)sGameTicks, (unsigned)list, (unsigned)seen[i][0], (unsigned)seen[i][1],
+                    (unsigned)seen[i][2]);
+    }
+}
+
+/* ---- P4PC_DT_FLDLOG=<file>: the field's actors (F2: enemies and followers) at every game tick ----
+ * After every tick update (every update at 30), one line per live actor of the field's table (15 actors of 0x750 bytes at D_007E8C00: the model at +0x50, the active word at
+ * +0x54, the kind at +0x1C8; the model's matrix position at +0x30) with its position, then the random generator's hash: the AI, the pop scheduler and the movement are on
+ * the tick, so a walk with a still player must write the same lines at every frame rate. */
+#define FLD_ACTORS 0x007E8C00u
+#define FLD_ACTOR_STRIDE 0x750u
+#define FLD_ACTOR_COUNT 15u
+
+static void p4dtFieldLog(void)
+{
+    static int init;
+    static FILE *out;
+    uint32_t i, gen, st, base, max, k;
+    uint64_t h = 1469598103934665603ull;
+    int n = 0;
+
+    if (!init) {
+        const char *e = p4_host_getenv("P4PC_DT_FLDLOG");
+
+        init = 1;
+        if (e != NULL && e[0] != '\0')
+            out = p4_host_fopen(e, "w");
+    }
+    if (out == NULL || (p4_dt_active && p4_dt_ticks == 0))
+        return;
+    for (i = 0; i < FLD_ACTOR_COUNT; i++) {
+        uint32_t a = FLD_ACTORS + i * FLD_ACTOR_STRIDE, model = g32(a, 0x50);
+
+        if (g32(a, 0x54) == 0 || model < 0x100000u || model > 0x02000000u)
+            continue;
+        {
+            const float *pos = (const float *)P4_G2H(model + 0x30);
+
+            fprintf(out, "t=%llu a%u kind=%u pos=%.3f,%.3f,%.3f\n", (unsigned long long)sGameTicks, (unsigned)i, (unsigned)(g32(a, 0x1C8) & 0xFFFFu), (double)pos[0], (double)pos[1], (double)pos[2]);
+        }
+        n++;
+    }
+    gen = P4_G32(RNG_GEN_SLOT);
+    st = RNG_GEN_TABLE + gen;
+    base = P4_G32(st);
+    max = P4_G32(st + 0xC);
+    for (k = 0; k < 16; k++)
+        h = (h ^ ((const uint8_t *)P4_G2H(st))[k]) * 1099511628211ull;
+    if (max > base && max - base <= 0x4000u)
+        for (k = 0; k < max - base; k++)
+            h = (h ^ ((const uint8_t *)P4_G2H(base))[k]) * 1099511628211ull;
+    fprintf(out, "t=%llu actors=%d rng=%016llx\n", (unsigned long long)sGameTicks, n, (unsigned long long)h);
+}
+
+/* P4PC_DT_PLAYERLOG=<file>: the player's model position after every update (tick or sub-tick), with the game tick and the update's phase (the model pointer is D_007EFA00[0]) */
+static void p4dtPlayerLog(void)
+{
+    static int init;
+    static FILE *out;
+    uint32_t model;
+
+    if (!init) {
+        const char *e = p4_host_getenv("P4PC_DT_PLAYERLOG");
+
+        init = 1;
+        if (e != NULL && e[0] != '\0')
+            out = p4_host_fopen(e, "w");
+    }
+    if (out == NULL)
+        return;
+    model = g32(0x007EFA00u, 0);
+    if (model < 0x100000u || model > 0x02000000u)
+        return;
+    {
+        const float *pos = (const float *)P4_G2H(model + 0x30);
+        const float *at = (const float *)P4_G2H(model + 0x20);
+
+        {
+            uint32_t cam = P4_G32(0x00764B70u), fr = cam >= 0x100000u && cam < 0x02000000u ? P4_G32(cam + 4u) : 0;
+            const float *cm = fr >= 0x100000u && fr < 0x02000000u ? (const float *)P4_G2H(fr + 0x10u) : (const float *)at;
+
+            fprintf(out, "t=%llu %s ph=%.3f pos=%.3f,%.3f,%.3f at=%.6f,%.6f cam_at=%.6f,%.6f cam_pos=%.4f,%.4f,%.4f pad=%04x,%02x%02x\n", (unsigned long long)sGameTicks,
+                    p4_dt_active && p4_dt_ticks == 0 ? "SUB " : "tick", (double)p4_dt_phase, (double)pos[0], (double)pos[1], (double)pos[2], (double)at[0], (double)at[2], (double)cm[8], (double)cm[10],
+                    (double)cm[12], (double)cm[13], (double)cm[14], (unsigned)(g32(0x008C024Cu, 0) & 0xFFFFu), (unsigned)(g32(0x008C025Cu, 0) & 0xFFu), (unsigned)((g32(0x008C025Cu, 0) >> 8) & 0xFFu));
+        }
+    }
 }
 
 /* ---- P4PC_DT_BFLOG: the BF commands' tick timestamps ---- */
@@ -597,6 +897,37 @@ void p4dt_stale_wakeups_done(void)
     sStaleWakeups = 0;
 }
 
+/* The step of an animation layer's clock (mdlAdvanceLayer): p4_dt of the update, except a prop's layer (p4dt_layer_ticks_only: the Midnight Channel's TV in the room, whose
+ * static is a looping animation of a few nodes whose every sample is a different picture), which takes the whole tick on a tick update and nothing between the ticks, as the
+ * PS2 shows it. `layer` is the layer's state inside the model (layer 0 at +0xEC, layer 1 at +0x190; the model's class is at +0xD4, its animation hierarchy at layer +0x20 with
+ * the node count at +4). P4PC_DT_PROPS=0 turns the rule off. */
+float p4dt_layer_dt(const void *layer);
+float p4dt_layer_dt(const void *layer)
+{
+    static int rule = -1;
+    uint32_t la, h;
+    int nodes;
+
+    if (!p4_dt_active || layer == NULL)
+        return p4_dt;
+    if (rule < 0) {
+        const char *e = p4_host_getenv("P4PC_DT_PROPS");
+
+        rule = e == NULL || atoi(e) != 0;
+    }
+    if (!rule)
+        return p4_dt;
+    la = (uint32_t)P4_H2G(layer);
+    h = g32(la, 0x20u);
+    if (h < 0x100000u || h > 0x02000000u)
+        return p4_dt;
+    nodes = (int)g32(h, 4u);
+    /* the layer is slot 0 (+0xEC) or slot 1 (+0x190) of its model: either model's class qualifies (the other candidate reads the model's matrices) */
+    if (!p4dt_layer_ticks_only(g32(la - 0xECu, 0xD4u) & 0xFFFFu, nodes) && !p4dt_layer_ticks_only(g32(la - 0x190u, 0xD4u) & 0xFFFFu, nodes))
+        return p4_dt;
+    return p4_dt_ticks != 0 ? 1.0f : 0.0f;
+}
+
 int p4dt_sub_update(void)
 {
     return p4_dt_active != 0 && p4_dt_ticks == 0;
@@ -612,7 +943,22 @@ void p4dt_flip(void)
         return;
     }
     /* The deadline of the next update: the fixed grid of the rate, on the scheduler's time. */
-    p4pc_dt_flip(p4dtc_deadline(&sGrid, p4pc_dt_sched_ns() * P4DT_NS_UNITS) / P4DT_NS_UNITS, p4_dt_ticks != 0);
+    {
+        /* The grid sits a hair after the 60 Hz boundaries (P4PC_DT_GRID_NS, default 100 us): a deadline that ties with a boundary of the CRI server's pass (every
+         * deadline at 60, every other one at 120) woke the game thread before the pass that completes a disc read, so the tick saw the read one tick late (the
+         * battle gate at 60: the loading states 2 to 6 lasted 2 to 4 ticks longer than at 30). */
+        static int64_t skew = -1;
+        if (skew < 0) {
+            const char *e = getenv("P4PC_DT_GRID_NS");
+            skew = e != NULL ? atoll(e) : 100000;
+        }
+        static int aligned = -1;
+        uint64_t now = p4pc_dt_sched_ns() * P4DT_NS_UNITS;
+
+        if (aligned < 0)
+            aligned = p4_os_virtual_clock() && getenv("P4PC_DT_NOALIGN") == NULL; /* a real clock keeps its even grid: the update starts when the display lets it */
+        p4pc_dt_flip((aligned ? p4dtc_deadline_aligned(&sGrid, now) : p4dtc_deadline(&sGrid, now)) / P4DT_NS_UNITS + (uint64_t)skew, p4_dt_ticks != 0);
+    }
 }
 
 /* ---- the pad of a sub-tick update ---- */
@@ -721,9 +1067,66 @@ static int probeOn(void)
     return sProbeOn;
 }
 
+/* P4PC_DT_RNGTRACE=1: a task whose update changed the random generator on a sub-tick update is logged (a sub-tick update draws no random number: the draws are the PS2's, on the tick) */
+static uint64_t rngHash(void)
+{
+    uint32_t gen = P4_G32(RNG_GEN_SLOT), st = RNG_GEN_TABLE + gen, base = P4_G32(st), max = P4_G32(st + 0xC), k;
+    uint64_t h = 1469598103934665603ull;
+
+    for (k = 0; k < 16; k++)
+        h = (h ^ ((const uint8_t *)P4_G2H(st))[k]) * 1099511628211ull;
+    if (max > base && max - base <= 0x4000u)
+        for (k = 0; k < max - base; k++)
+            h = (h ^ ((const uint8_t *)P4_G2H(base))[k]) * 1099511628211ull;
+    return h;
+}
+
+static int rngTraceOn(void)
+{
+    static int on = -1;
+
+    if (on < 0)
+        on = getenv("P4PC_DT_RNGTRACE") != NULL;
+    return on && p4_dt_active && p4_dt_ticks == 0;
+}
+static uint64_t sRngBefore;
+
+/* P4PC_DT_RNGLOG=<file>: every task update that changed the random generator, on every update (a tick or a sub-tick one), with the game tick: runs at different
+ * rates must write the same lines (the task, its update function and the generator after it) */
+static FILE *rngLogFile(void)
+{
+    static int init;
+    static FILE *out;
+
+    if (!init) {
+        const char *e = p4_host_getenv("P4PC_DT_RNGLOG");
+
+        init = 1;
+        if (e != NULL && e[0] != '\0')
+            out = p4_host_fopen(e, "w");
+    }
+    return out;
+}
+
+static uint64_t sRngLogged;
+
+/* a draw made outside every task's update (the update's own code, a draw callback of the ordering table): logged at the end of the update */
+static void p4dtRngLogOutside(void)
+{
+    if (rngLogFile() != NULL) {
+        uint64_t now = rngHash();
+
+        if (now != sRngLogged)
+            fprintf(rngLogFile(), "t=%llu %s OUTSIDE rng=%016llx\n", (unsigned long long)sGameTicks, p4_dt_active && p4_dt_ticks == 0 ? "SUB" : "tick", (unsigned long long)now);
+        sRngLogged = now;
+    }
+}
+
 void p4dt_probe_task_begin(const void *task)
 {
     (void)task;
+    if (rngTraceOn() || rngLogFile() != NULL)
+        sRngBefore = rngHash();
     if (probeOn()) {
         sNodesBefore = otNodes();
         sRecordsBefore = recordsNow();
@@ -745,11 +1148,118 @@ static void probeReport(void)
     }
 }
 
+static uint64_t fnvRange(uint32_t addr, uint32_t len)
+{
+    uint64_t h = 1469598103934665603ull;
+    uint32_t k;
+
+    for (k = 0; k < len; k++)
+        h = (h ^ ((const uint8_t *)P4_G2H(addr))[k]) * 1099511628211ull;
+    return h;
+}
+
+/* P4PC_DT_CAMLOG=<file>: at every update the field camera task ran, a hash of its block, of the matrices and frames it keeps its state in */
+static void camLog(const void *task)
+{
+    static int init;
+    static FILE *out;
+    uint32_t g, work, k, v;
+
+    if (!init) {
+        const char *e = p4_host_getenv("P4PC_DT_CAMLOG");
+
+        init = 1;
+        if (e != NULL && e[0] != '\0')
+            out = p4_host_fopen(e, "w");
+    }
+    if (out == NULL)
+        return;
+    g = P4_H2G(task);
+    if (strncmp((const char *)task, "field camera controler", 22) != 0)
+        return;
+    work = g32(g, 0x38u);
+    fprintf(out, "t=%llu %s block=%016llx", (unsigned long long)sGameTicks, p4_dt_active && p4_dt_ticks == 0 ? "SUB " : "tick", (unsigned long long)fnvRange(work, 0x2D8u));
+    for (k = 0xCu; k <= 0x10u; k += 4u) {
+        v = g32(work, k);
+        fprintf(out, " fr%x=%016llx", (unsigned)k, (unsigned long long)(v > 0x100000u && v < 0x02000000u ? fnvRange(v + 0x10u, 0x80u) : 0));
+    }
+    for (k = 0x2BCu; k <= 0x2C4u; k += 4u) {
+        v = g32(work, k);
+        fprintf(out, " m%x=%016llx", (unsigned)k, (unsigned long long)(v > 0x100000u && v < 0x02000000u ? fnvRange(v, 0x40u) : 0));
+    }
+    fprintf(out, "\n");
+    {
+        static unsigned lo = 1, hi;
+        static int hinit;
+
+        if (!hinit) {
+            const char *e = p4_host_getenv("P4PC_DT_CAMHEX");
+
+            hinit = 1;
+            if (e != NULL)
+                sscanf(e, "%u,%u", &lo, &hi);
+        }
+        if (hi != 0 && !(p4_dt_active && p4_dt_ticks == 0) && sGameTicks >= lo && sGameTicks <= hi) {
+            fprintf(out, "hex t=%llu", (unsigned long long)sGameTicks);
+            for (k = 0; k < 0x2D8u; k += 4u)
+                fprintf(out, " %x:%08x", (unsigned)k, (unsigned)g32(work, k));
+            fprintf(out, "\n");
+        }
+    }
+}
+
 void p4dt_probe_task_end(const void *task)
 {
     const char *name = (const char *)task;
     uint32_t added, i;
 
+    {
+        /* P4PC_DT_TASKFIRST=<file>: the game tick at which each task name was first seen (and when it comes back after a gap of more than 3 ticks) */
+        static int init;
+        static FILE *out;
+        static struct {
+            char name[24];
+            uint64_t last;
+        } seen[512];
+        static int n;
+
+        if (!init) {
+            const char *e = p4_host_getenv("P4PC_DT_TASKFIRST");
+
+            init = 1;
+            if (e != NULL && e[0] != '\0')
+                out = p4_host_fopen(e, "w");
+        }
+        if (out != NULL) {
+            int i;
+
+            for (i = 0; i < n; i++)
+                if (strncmp(seen[i].name, (const char *)task, 23) == 0)
+                    break;
+            if (i == n && n < 512) {
+                memset(seen[n].name, 0, sizeof seen[n].name);
+                memcpy(seen[n].name, task, 23);
+                seen[n].last = sGameTicks + 4;
+                n++;
+                fprintf(out, "t=%llu first %.23s\n", (unsigned long long)sGameTicks, (const char *)task);
+            } else if (i < n) {
+                if (sGameTicks > seen[i].last + 3)
+                    fprintf(out, "t=%llu again %.23s (gap %llu)\n", (unsigned long long)sGameTicks, (const char *)task, (unsigned long long)(sGameTicks - seen[i].last));
+                seen[i].last = sGameTicks;
+            }
+        }
+    }
+    camLog(task);
+    if (rngLogFile() != NULL) {
+        uint64_t now = rngHash();
+
+        sRngLogged = now;
+        if (now != sRngBefore)
+            fprintf(rngLogFile(), "t=%llu %s task \"%.24s\" fn %08x rng=%016llx\n", (unsigned long long)sGameTicks, p4_dt_active && p4_dt_ticks == 0 ? "SUB" : "tick", name,
+                    (unsigned)g32(P4_H2G(task), TASK_UPDATE_FN), (unsigned long long)now);
+    }
+    if (rngTraceOn() && rngHash() != sRngBefore)
+        fprintf(stderr, "p4pc dtrng: flip %u phase %.2f: task \"%.24s\" (update %08x) drew a random number on a sub-tick update\n", (unsigned)p4pc_flip_count(), (double)p4_dt_phase, name, (unsigned)g32(P4_H2G(task), TASK_UPDATE_FN));
     if (!probeOn())
         return;
     added = otNodes() - sNodesBefore;

@@ -371,6 +371,12 @@ fn domainExecutables(m: *const M) []const Domain {
         }),
         .libs = m.a.dupe(core.Lib, &.{.m}) catch @panic("OOM"),
     } });
+    // desktop memory cards (include/p4pc/save_cards.h)
+    add(&out, m.a, .{ .spec = .{
+        .name = "save_cards_test",
+        .sources = m.strs(&.{ m.t("save_cards_test.c"), m.s("src/platform/memcard/save_cards.c"), m.s("src/platform/diag/p4report.c"), v.os_src }),
+        .libs = m.a.dupe(core.Lib, &.{.m}) catch @panic("OOM"),
+    } });
     add(&out, m.a, .{ .spec = .{
         .name = "import_cbs_test",
         .sources = m.strs(&.{ m.t("import_cbs_test.c"), m.s("src/platform/memcard/import_cbs.c"), m.s("third_party/miniz/miniz_tinfl.c") }),

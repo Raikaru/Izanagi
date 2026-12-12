@@ -505,6 +505,7 @@ struct Section {
 struct Manifest {
     std::map<std::string, std::string> fields;
     std::map<std::string, int> lines;
+    int requires_lines = 0; /* `requires` lines read (the key may repeat) */
     std::vector<Section> sections; /* extension sections */
 };
 static Manifest read_manifest(const fs::path &dir, Report &report, const Capabilities &caps)
@@ -569,10 +570,18 @@ static Manifest read_manifest(const fs::path &dir, Report &report, const Capabil
                                                   "Use id, name, version, api, priority, order or requires");
             continue;
         }
+        if (key == "requires" && manifest.fields.count(key)) {
+            /* requires may repeat: the lists are joined in order (the game reads up to 16 lines of 511 bytes). */
+            if (++manifest.requires_lines > 16)
+                report.add(shown, number, 1, "error", "more than 16 requires lines. The game refuses the manifest. Merge entries onto fewer lines");
+            manifest.fields[key] += ", " + value;
+            continue;
+        }
         if (manifest.fields.count(key)) {
             report.add(shown, number, 1, "error", "\"" + key + "\" appears twice. The game refuses duplicate keys. Keep one");
             continue;
         }
+        if (key == "requires") manifest.requires_lines = 1;
         manifest.fields[key] = value;
         manifest.lines[key] = number;
     }
@@ -1028,9 +1037,9 @@ static int command_check(const fs::path &dir, bool quiet_summary = false)
     for (const Section &section : manifest.sections) {
         auto key = caps.provider("section:" + section.name);
         if (key && !needed.count(*key)) needed[*key] = {"[" + section.name + "]", "mod.ini", {section.line, 1}};
-        /* Boot-section companion gates (mod_setting_gate.h): `companion` and `companion-setting`. */
+        /* Boot-section gates (mod_setting_gate.h): `companion`, `companion-setting` and `mode`. */
         for (const Field &field : section.fields) {
-            if (field.key != "companion" && field.key != "companion-setting") continue;
+            if (field.key != "companion" && field.key != "companion-setting" && field.key != "mode") continue;
             auto gate = caps.provider("section:" + section.name + "." + field.key);
             if (gate && !needed.count(*gate))
                 needed[*gate] = {"[" + section.name + "] " + field.key + "=", "mod.ini", {field.line, 1}};

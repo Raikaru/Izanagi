@@ -20,7 +20,7 @@ Defaults differ between a player run and a test or harness run: gates and tests 
 | [DIV-VIDEO-VSYNC](#div-video-vsync) | Display vsync policy | `video.vsync`, `P4PC_VSYNC` | no | accepted |
 | [DIV-VIDEO-DELTA-TIME](#div-video-delta-time) | Delta-time update above 30 Hz (field free roam) | `video.framerate`, `P4PC_FRAMERATE`, `P4PC_DT_LOG` ... | no | to-check |
 | [DIV-RENDER-GLES-SEAM](#div-render-gles-seam) | RenderWare back end replaced by OpenGL ES / OpenGL | `P4PC_GL_API` | no | accepted |
-| [DIV-RENDER-RAIN-HAZE](#div-render-rain-haze) | Rain haze: the GS's per-layer blend floor | `P4PC_GS_BLEND_PTANK`, `P4PC_PTANK_BIAS`, `P4PC_PTANK_EXACT` | no | accepted |
+| [DIV-RENDER-RAIN-HAZE](#div-render-rain-haze) | Rain haze: the GS's per-layer blend floor | `P4PC_GS_BLEND_PTANK`, `P4PC_PTANK_BIAS`, `P4PC_PTANK_EXACT` ... | no | accepted |
 | [DIV-RENDER-ZF-ANDROID](#div-render-zf-android) | Android draws ADD/SUB (ALPHA_1 0x48 / 0x42 / 0x68 / 0x62) Im2D layers with the GL blend | `P4PC_GS_BLEND_IM2D_ZF` | no | to-check |
 | [DIV-RENDER-TITLE-COVER-WIDE](#div-render-title-cover-wide) | Title cover at 16:9 / 21:9: the backdrop is stretched to the wide frame, the rest is the retail 4:3 draw list | `P4PC_GS_BLEND_IM2D_ZF` | no | accepted |
 | [DIV-RENDER-THREAD](#div-render-thread) | Render thread, one frame in flight | `P4PC_RENDER_THREAD_DEPTH` | no | accepted |
@@ -43,7 +43,7 @@ Defaults differ between a player run and a test or harness run: gates and tests 
 | [DIV-MOD-FUSION-ARTS](#div-mod-fusion-arts) | Bundled mod: Fusion Arts | `mod:p4pc.fusion-arts` | yes | accepted |
 | [DIV-MOD-HARDMODE](#div-mod-hardmode) | Bundled mod: Hard mode | `mod:p4pc.hardmode` | yes | accepted |
 | [DIV-MOD-PHYSSPLIT](#div-mod-physsplit) | Bundled mod: Physical Split | `mod:p4pc.physsplit` | yes | accepted |
-| [DIV-MOD-FES-WEAPONS](#div-mod-fes-weapons) | Bundled mod: FES Weapons | `mod:p4pc.fes-weapons` | yes | accepted |
+| [DIV-MOD-YU-ARSENAL](#div-mod-yu-arsenal) | Bundled mod: Wild Card Arsenal | `mod:p4pc.yu-arsenal` | yes | accepted |
 | [DIV-MOD-AILMENTS](#div-mod-ailments) | Bundled mod: Freeze and Shock library | `mod:p4pc.ailments` | yes | accepted |
 | [DIV-MOD-PRACTICE](#div-mod-practice) | Bundled mod: Practice tools | `mod:p4pc.practice` | yes | accepted |
 | [DIV-MOD-QOL](#div-mod-qol) | Bundled mod: Quality of life | `mod:p4pc.qol` | no | accepted |
@@ -54,6 +54,7 @@ Defaults differ between a player run and a test or harness run: gates and tests 
 | [DIV-DIAG-PERTURBING](#div-diag-perturbing) | Developer switches that change behaviour | `P4PC_EE_ROUNDING`, `P4PC_HEAP_CHECK`, `P4PC_TRAP_CONTINUE` ... | yes | diagnostic |
 | [DIV-RENDER-WIDE-VOID-FILL](#div-render-wide-void-fill) | Widescreen margins: the void past a level's geometry is filled | `P4PC_VOID_FILL` | no | accepted |
 | [DIV-RENDER-WIDE-WALL-PATCH](#div-render-wide-wall-patch) | Widescreen near-plane patches: a shade is cut where its wall is cut | `P4PC_WIDE_WALL_PATCH` | no | accepted |
+| [DIV-RENDER-WIDE-GROUND-SKIRT](#div-render-wide-ground-skirt) | Widescreen ground skirts: the PS2 room's ground continues past its cut | `P4PC_WIDE_WALL_PATCH` | no | accepted |
 
 ## Video and presentation
 
@@ -183,6 +184,20 @@ Defaults differ between a player run and a test or harness run: gates and tests 
 - **Code:** [`src/render/p4gl_atomic.c`](../src/render/p4gl_atomic.c), [`src/render/p4gl_camera.c`](../src/render/p4gl_camera.c)
 - **Docs:** [`docs/platform/video_presentation.md`](platform/video_presentation.md)
 
+### DIV-RENDER-WIDE-GROUND-SKIRT
+
+**Widescreen ground skirts: the PS2 room's ground continues past its cut**
+
+- **PS2:** A 4:3 room is authored to the edge of what its camera can see: the street of the Dojima residence (field 7 room 1) ends in a vertical cut of its road and bank a little right of the 4:3 picture, where a wider camera sees nothing.
+- **Port:** At a wider aspect (a widened camera only) a table (field, room, vertex and triangle counts and world position of one atomic, a set of its materials, a direction and a length) draws the atomic a second time with extra triangles: every boundary edge of the chosen materials' triangles that lies past a distance along the direction is extruded along it in its own triangle's plane, with the texture coordinates continued by the triangle's own mapping and the colours and normals of the edge's vertices. The data is the PS2 room's own (no Persona 4 Golden asset). Rooms without an entry, 4:3 pictures and P4PC_WIDE_WALL_PATCH=0 are untouched.
+- **Switch:** `P4PC_WIDE_WALL_PATCH`
+- **Default:** on at a wider aspect than 4:3 in the listed rooms; no effect at 4:3
+- **Game state:** no, presentation only
+- **How it shows:** The road and the bank of the Dojima street continue to the right edge of a 16:9 or wider picture instead of ending in black or a smeared block (public issue 44).
+- **Status:** accepted
+- **Code:** [`src/render/p4gl_atomic.c`](../src/render/p4gl_atomic.c)
+- **Docs:** [`docs/platform/video_presentation.md`](platform/video_presentation.md)
+
 ## Renderer
 
 ### DIV-RENDER-GLES-SEAM
@@ -204,13 +219,13 @@ Defaults differ between a player run and a test or harness run: gates and tests 
 **Rain haze: the GS's per-layer blend floor**
 
 - **PS2:** The GS computes a fragment's alpha as an integer ((texel alpha * vertex alpha) >> 7) and blends each layer into the 8-bit frame as Cd = Cd + ((Cs - Cd) * As >> 7), flooring every layer. The field rain's haze is about twenty screen-sized PTank sprites of fragment alpha 2 to 4 of 128, about seven of them over any pixel.
-- **Port:** Im3D and PTank draws take the GS's fog stage and the integer fragment alpha (p4gl_im3d.c). The PTank draws (ALPHA_1 0x44) then blend as the GS does, layer by layer: on a desktop context the fragment shader reads the destination from a copy of the pixels the draw covers (the draw is split into layers of quads that overlap no earlier quad of their layer, one copy per layer), on an ES context with GL_EXT_shader_framebuffer_fetch from the frame buffer, and writes Cd + ((Cs - Cd) * As >> 7) exactly. On a phone-class context (ES with the fetch extension and a colour output that rounds to nearest, as its blend does) the same result comes from the GL blend itself: the GL blend rounds a layer where the GS floors it, and rounding the real sum less half a step is the floor, so the shader lowers the source colour by 64 / As steps (As the 0..128 fragment alpha, for As 1 to 16) and no destination is read. That form is exact while the lowered colour stays above zero (a haze colour darker than 64 / As steps rounds as the plain blend does). Against the exact form on an Adreno 650, 99.7 percent of the pixels of the shopping-district rain frame and 94 percent of the flood frame are identical and the rest one level off, and both score the same against the retail frame (shopping 2.128 / 2.128 percent, flood 1.933 / 1.941; the GL blend 2.778 / 2.509). Cost on a Galaxy S20+ in ms per flip (GL blend / exact with the fetch / bias form): the rain scene 5.27 / 5.87 / 5.25, the field-68 corridor 13.36 / 18.82 / 13.91. The bias form would be one level off per layer on a context whose blend does not round to nearest: the colour-output probe keeps such contexts (llvmpipe floors both) on the exact form, and no GPU whose output rounds but whose blend does not has been seen. Before this the blend rounded once per layer, so a stack of faint layers ended about 4 percent brighter than retail and, where one more layer overlapped, left columns in the rain (public issue 34).
-- **Switch:** `P4PC_GS_BLEND_PTANK`, `P4PC_PTANK_BIAS`, `P4PC_PTANK_EXACT`
+- **Port:** Im3D and PTank draws take the GS's fog stage and the integer fragment alpha (p4gl_im3d.c). The PTank draws (ALPHA_1 0x44) then blend as the GS does, layer by layer: on a desktop context the fragment shader reads the destination from a copy of the pixels the draw covers (the draw is split into layers of quads that overlap no earlier quad of their layer, one copy per layer), on an ES context with GL_EXT_shader_framebuffer_fetch from the frame buffer, and writes Cd + ((Cs - Cd) * As >> 7) exactly. On a phone-class context (ES with the fetch extension and a colour output that rounds to nearest, as its blend does) the same result comes from the GL blend itself: the GL blend rounds a layer where the GS floors it, and rounding the real sum less half a step is the floor, so the shader lowers the source colour by 64 / As steps (As the 0..128 fragment alpha, for As 1 to 16) and no destination is read. That form is exact while the lowered colour stays above zero (a haze colour darker than 64 / As steps rounds as the plain blend does). Against the exact form on an Adreno 650, 99.7 percent of the pixels of the shopping-district rain frame and 94 percent of the flood frame are identical and the rest one level off, and both score the same against the retail frame (shopping 2.128 / 2.128 percent, flood 1.933 / 1.941; the GL blend 2.778 / 2.509). Cost on a Galaxy S20+ in ms per flip (GL blend / exact with the fetch / bias form): the rain scene 5.27 / 5.87 / 5.25, the field-68 corridor 13.36 / 18.82 / 13.91. The bias form would be one level off per layer on a context whose blend does not round to nearest: the colour-output probe keeps such contexts (llvmpipe floors both) on the exact form, and a startup probe (probe_ptank_bias, p4gl_gl.c) measures the rest: it blends 32 layers of the haze's alphas 2 to 4 of 128 over every destination level with the bias statement and compares the result with the integer blend; a GPU that lands more than 2 levels off, or more than 1 level off on over 1 percent of the judged pixels, takes the exact form (an Adreno 650 measures one level at most, never two; P4PC_PTANK_PROBE=0 keeps the bias form, =fail forces the exact one). A public report from an Adreno 619 still showed the columns with the bias form on (public issue 34). Before this the blend rounded once per layer, so a stack of faint layers ended about 4 percent brighter than retail and, where one more layer overlapped, left columns in the rain (public issue 34).
+- **Switch:** `P4PC_GS_BLEND_PTANK`, `P4PC_PTANK_BIAS`, `P4PC_PTANK_EXACT`, `P4PC_PTANK_PROBE`
 - **Default:** always (rain and fog weather; the bias form on phone-class contexts, the exact form elsewhere)
 - **Game state:** no, presentation only
 - **How it shows:** The rain's haze is as bright as the PS2's, evenly over the 3D picture and without columns where one more layer overlaps; the rain tone gates (scenes weather-*-w1 of the retail corpus) hold the size; clear and cloudy days are unaffected.
 - **Status:** accepted
-- **Code:** [`src/render/p4gl_im3d.c`](../src/render/p4gl_im3d.c), [`src/render/p4gl_atomic.c`](../src/render/p4gl_atomic.c)
+- **Code:** [`src/render/p4gl_im3d.c`](../src/render/p4gl_im3d.c), [`src/render/p4gl_gl.c`](../src/render/p4gl_gl.c), [`src/render/p4gl_atomic.c`](../src/render/p4gl_atomic.c)
 - **Docs:** [`docs/renderer_port.md`](renderer_port.md)
 
 ### DIV-RENDER-ZF-ANDROID
@@ -218,12 +233,12 @@ Defaults differ between a player run and a test or harness run: gates and tests 
 **Android draws ADD/SUB (ALPHA_1 0x48 / 0x42 / 0x68 / 0x62) Im2D layers with the GL blend**
 
 - **PS2:** The GS adds or subtracts a layer as Cd + ((Cs * As) >> 7), floored in whole 8-bit steps.
-- **Port:** On Windows, Linux and macOS the Im2D ADD/SUB draws compute that product in the fragment shader and add it with GL_ONE, GL_ONE (zero-fetch exact blend, bit-exact over all 8-bit inputs when the GPU rounds the shader's output to nearest before the blend). On Android the same draws use the GL blend (ADD with the source alpha) of v0.1.5.3, because v0.1.6 drew a faint grid of rectangular tiles in the Persona birth background and in some battle effects on an Adreno 619 (public issue 38) and no phone GPU but the Adreno 650 of the lab phone has been checked (it draws the exact blend as the GL blend to within 2 levels and no tiles). P4PC_GS_BLEND_IM2D_ZF=1 turns the exact blend on again on a phone for a test.
+- **Port:** On Windows, Linux and macOS the Im2D ADD/SUB draws compute that product in the fragment shader and add it with GL_ONE, GL_ONE (zero-fetch exact blend, bit-exact over all 8-bit inputs: ADD writes the product a quarter step high; SUB writes the colour that a start-up probe on the driver itself found exact (t + 1/4, t, or t - 1/4, over the issue-38 tile case), and the draws use the GL blend where none is). On Android the same draws use the GL blend (ADD with the source alpha) of v0.1.5.3, because v0.1.6 drew a faint grid of rectangular tiles in the Persona birth background and in some battle effects on an Adreno 619 (public issue 38) and no phone GPU but the Adreno 650 of the lab phone has been checked (it draws the exact blend as the GL blend to within 2 levels and no tiles). The likely cause of the tiles is the SUB colour of the old shader, (t + 1/4) / 255, which a blend that floors the sum, or a conversion biased down, turns into Cd - t - 1 (the faint grid was 8 x 7 tiles of SUB 0x42); the probe now picks the colour per driver, but no Adreno 619 has confirmed it, so the default stays off. P4PC_GS_BLEND_IM2D_ZF=1 turns the exact blend on again on a phone for a test.
 - **Switch:** `P4PC_GS_BLEND_IM2D_ZF`
 - **Default:** Android: off; other platforms: on
 - **Game state:** no, presentation only
 - **How it shows:** On a phone the additive and subtractive layers (title and Velvet Room glows, fades, Persona birth background, battle effects) differ from the PS2 by up to a level or two per layer, as in v0.1.5.3.
-- **Status:** to-check (open: Find what the Adreno 619 (Snapdragon 695) does differently (output conversion of the shader's 8-bit step, framebuffer compression, precision) and re-enable the exact ADD/SUB per GPU where it is proven.)
+- **Status:** to-check (open: Find what the Adreno 619 (Snapdragon 695) does differently (output conversion of the shader's 8-bit step, framebuffer compression, precision) and re-enable the exact ADD/SUB per GPU where it is proven (likely cause: the ZF SUB colour, now measured per driver; re-enable pending evidence from an Adreno 619: the GPU check app's zf_tiles_sub line).)
 - **Code:** [`src/render/p4gl_im2d.c`](../src/render/p4gl_im2d.c)
 - **Docs:** [`docs/renderer_port.md`](renderer_port.md)
 
@@ -535,19 +550,19 @@ Defaults differ between a player run and a test or harness run: gates and tests 
 - **Code:** [`mods/p4pc.physsplit/mod.ini`](../mods/p4pc.physsplit/mod.ini)
 - **Docs:** [`docs/modding/README.md`](modding/README.md)
 
-### DIV-MOD-FES-WEAPONS
+### DIV-MOD-YU-ARSENAL
 
-**Bundled mod: FES Weapons**
+**Bundled mod: Wild Card Arsenal**
 
-- **PS2:** No retail weapon has an attack element, and no weapon has an aura.
-- **Port:** Four weapons get an attack element, the matching Boost and a lower hit rate (Persona 3 FES's elemental weapons), and each elemental weapon shows its element (flames, frost, sparks, wind). Off by default.
-- **Switch:** `mod:p4pc.fes-weapons`
+- **PS2:** Each party member has one weapon class and one animation set; Yu uses swords only.
+- **Port:** Yu also equips the party's fans, shields, revolvers and, with a Golden install, claws, moving and hitting like their owners while he holds one (the weapons are the retail rows). Beside Physical Split each class hits with its own type. Off by default; Persona 3 FES's wild card.
+- **Switch:** `mod:p4pc.yu-arsenal`
 - **Default:** off
 - **Game state:** can change
-- **How it shows:** Fire, Ice, Electric and Wind weapon attacks, and an effect on each elemental weapon.
+- **How it shows:** Yu with a fan, shield, revolver or claws, and their owners' animations.
 - **Status:** accepted
-- **Code:** [`mods/p4pc.fes-weapons/mod.ini`](../mods/p4pc.fes-weapons/mod.ini)
-- **Docs:** [`docs/modding/models.md`](modding/models.md)
+- **Code:** [`mods/p4pc.yu-arsenal/mod.ini`](../mods/p4pc.yu-arsenal/mod.ini)
+- **Docs:** [`docs/modding/animations.md`](modding/animations.md)
 
 ### DIV-MOD-AILMENTS
 

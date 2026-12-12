@@ -191,6 +191,9 @@ static int retail_model_file(uint32_t id, const char *suffix)
 static int check_retail_models(void *unused, uint32_t right, uint32_t left, uint32_t category_mask)
 {
     (void)unused;
+    /* Golden mode has no disc image to probe: a weapon an added item borrows is one of the install's own, served by the
+     * Golden model route, which refuses by name when a model is absent as the weapon is shown. */
+    if (p4_game_mode() == P4_GAME_MODE_GOLDEN) return P4_TABLE_OK;
     if (!(category_mask & 0x40u) || (category_mask & 0x7fa0u)) {
         int result = retail_model_file(right, "");
         if (result) return result;
@@ -352,6 +355,12 @@ static uint32_t text_binding(uint32_t table, uint32_t id, uint32_t role)
 }
 uint32_t p4_game_tables_items_native_name(uint32_t id) { return text_binding(P4_TEXT_ITEM, id, P4_TEXT_NAME); }
 uint32_t p4_game_tables_items_native_description(uint32_t id) { return text_binding(P4_TEXT_ITEM, id, P4_TEXT_DESCRIPTION); }
+int p4_game_tables_items_native_registry_description(uint32_t id)
+{
+    if (!p4_game_tables_items_native_id_is_new(id)) return 0;
+    /* Golden's own items (1536..2559) keep the native BMD help; mods' items sit above them (mod_ids.h). */
+    return p4_game_mode() != P4_GAME_MODE_GOLDEN || id >= 2560u;
+}
 uint32_t p4_game_tables_items_native_category_name(uint32_t id)
 {
     if (id < P4_ITEM_RETAIL_COUNT) return 0;
@@ -449,7 +458,8 @@ void p4_game_tables_items_native_queue_icon(uint32_t id, float x, float y, float
     /* Validate the owned binding at enqueue as well as draw. Boot-only item
      * snapshots retain their resource pins until all native task queues drain. */
     if (p4_game_mode() == P4_GAME_MODE_GOLDEN) {
-        if (id >= 2560) p4_game_tables_items_native_refuse(P4_TABLE_INVALID);
+        if (id > P4_ITEM_MAX_ID) p4_game_tables_items_native_refuse(P4_TABLE_INVALID);
+        if (id >= 2560) (void)view(id); /* a mod's item: it must be registered */
     } else (void)view(id);
     uint8_t *node = PrimAllocQueueNode();
     if (!node) p4_game_tables_items_native_refuse(P4_TABLE_NOMEM);

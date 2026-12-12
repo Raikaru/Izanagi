@@ -35,7 +35,7 @@ typedef struct P4LuaSave {
     uint32_t schema;
     size_t maximum;
     int callbacks_ref;
-    int authorize_load, authorize_save, published;
+    int authorize_load, authorize_save, published, optional;
     int staged_origin, origin;
 } P4LuaSave;
 /* One bounded authorization answer: (ok, reason?). Nil/false refuses. */
@@ -246,7 +246,7 @@ static int encode_snapshot(const P4ModSaveContext *context,P4ModSaveWriter *writ
     }
     if(p4_mod_save_capture_stage(writer,e.result)){dispose(save,e.result);return -1;}
     if(!e.result)return 1;
-    if(p4_mod_save_require_provider(writer,mod->provider,1)||p4_mod_save_write(writer,e.result->bytes,e.result->size))return -1;
+    if(p4_mod_save_require_provider(writer,mod->provider,!save->optional)||p4_mod_save_write(writer,e.result->bytes,e.result->size))return -1;
     return 0;
 }
 static int take(Decode *d,size_t n,const unsigned char **out)
@@ -475,13 +475,19 @@ static int register_save(lua_State *L)
         present[i]=!lua_isnil(L,-1);
         lua_rawseti(L,-2,CB_AUTHORIZE_LOAD+i);
     }
+    /* optional=true: the block only records provenance, so a save that carries
+     * it loads without this mod (with the ordinary historical warning) instead
+     * of refusing; the mod's own value is then ignored, never migrated. */
+    lua_rawgetfield(L,1,"optional");
+    if(!lua_isnil(L,-1)&&!lua_isboolean(L,-1))luaL_error(L,"p4.save.register optional must be a boolean or nil");
+    int optional_block=lua_toboolean(L,-1);lua_pop(L,1);
     int callbacks=lua_ref(L,-1);
     P4LuaSave *save=calloc(1,sizeof *save);
     if(!save){lua_unref(L,callbacks);luaL_error(L,"cannot allocate save snapshot provider");}
     save->mod=mod;save->schema=schema;save->maximum=maximum;save->callbacks_ref=callbacks;
-    save->authorize_load=present[0];save->authorize_save=present[1];save->published=present[2];
+    save->optional=optional_block;save->authorize_load=present[0];save->authorize_save=present[1];save->published=present[2];
     P4ModSaveProvider provider={.struct_size=sizeof provider,.abi_version=P4_MOD_SAVE_ABI_VERSION,
-        .owner=mod->info->id,.key="lua.value",.schema_version=schema,.flags=P4_MOD_SAVE_REQUIRED,
+        .owner=mod->info->id,.key="lua.value",.schema_version=schema,.flags=optional_block?0u:P4_MOD_SAVE_REQUIRED,
         .max_bytes=maximum,.user=save,.encode=encode_snapshot,.decode=decode_snapshot,
         .validate=save->authorize_load?validate_snapshot:NULL,
         .commit=commit_snapshot,.discard=discard_snapshot,

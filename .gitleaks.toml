@@ -14,3 +14,10 @@ paths = ['''(^|/)tests/(config_test\.c|golden_audio_test\.py)$''']
 description = "SHA256 census pins of the Golden audio fallback membership (docs/golden_mode/audio.md, tests/golden_audio_steam_test.py): a digest of compact JSON keys, not a credential."
 paths = ['''(^|/)(docs/golden_mode/audio\.md|tests/golden_audio_steam_test\.py)$''']
 regexes = ['''ccb3e628e1f0292abd4f1eddd130faace16f3cb34a4bc9920d2663574d15cbe8''']
+
+[[allowlists]]
+description = "Variable names, not credentials: the Golden enemy sound builder's `user_key` parameter and the Vulkan self-test cache's `key` parameter and the render probe's `sProbeKey` cache-key builder (function signatures and a progkey_add call, no secret value)."
+condition = "AND"
+paths = ['''(^|/)src/(platform/golden/golden_enemy_se\.[ch]|platform/vk/p4vk_dev\.c|render/p4gl_gl\.c)$''']
+regexTarget = "line"
+regexes = ['''(p4_golden_enemy_se_build\(|selftest_cache_load\(|p4gl_progkey_add\(&sProbeKey, "ptank-bias-verdict-2")''']

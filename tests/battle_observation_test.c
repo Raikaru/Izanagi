@@ -31,7 +31,12 @@ uint16_t btlSkillClassifyTargets(void *a, void *selection, uint16_t skill, uint3
 void btlEffectCollectTargetUnits(void *a, void *s, uint32_t x, uint32_t y, uint32_t z)
 { (void)a; (void)s; (void)x; (void)y; (void)z; assert(0); }
 int p4_battle_sim_is_boss(void) { return 1; }
+int p4_battle_sim_first_attempt(void) { return 0; }
 void *datPersonaRosterSlot(int16_t slot) { (void)slot; return 0; }
+int32_t datPersonaRunSkillSlot(void *p, int32_t s) { (void)p; (void)s; return 0; }
+int32_t datCalcGetElementAffinity(void *u, int32_t e) { (void)u; (void)e; return 0; }
+int p4_game_elements_native_enabled(void) { return 0; }
+int p4_game_elements_native_profile_affinity(void *u, uint32_t l, uint32_t c, uint32_t k, uint32_t *v) { (void)u; (void)l; (void)c; (void)k; (void)v; return -1; }
 int32_t datPersonaGetLeadSlot(void) { return 0; }
 uint16_t datPersonaCountValidMembers(void) { return 0; }
 uint16_t *datPersonaGetSkillsByPcId(uint16_t id) { (void)id; return 0; }

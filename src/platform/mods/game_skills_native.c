@@ -7,6 +7,8 @@
 #include "p4pc/gmem.h"
 #include "p4pc/package_boot.h"
 #include "../golden/golden_battle_rows.h"
+#include "p4pc/golden_battle_rows_native.h"
+#include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -84,14 +86,31 @@ uint16_t p4_game_skill_endurance_sentinel(void)
 {
     return active ? (uint16_t)(P4_SKILL_MAX_ID + 1u) : P4_SKILL_RETAIL_COUNT;
 }
+/* Golden mode: a mod-owned skill resolves its widened battle rows through this binding (see
+ * golden_battle_rows_native.h); Golden's own rows (owner "golden-mode") are not mod skills. */
+static int added_skill_resolver(uint32_t port, P4GoldenAddedSkill *out)
+{
+    const P4GameSkillView *row = active ? p4_game_skills_find(active, port) : NULL;
+    if (!row || !strcmp(row->owner, "golden-mode")) return 0;
+    if (row->desc.derive) { out->anchor = row->desc.derive; return 1; }
+    out->have_metadata = 1;
+    memcpy(out->metadata, row->desc.metadata, sizeof out->metadata);
+    memcpy(out->presentation, row->desc.presentation, sizeof out->presentation);
+    return 1;
+}
+/* Gated refusal (G-D1): in Golden mode a skill above the retail rows casts only when a mod added it with a retail
+ * effect source. Golden's own skills (owner "golden-mode", no effect source) and ids no package registers refuse
+ * until the Golden effect renderer is qualified. */
+int p4_game_skill_cast_gated(int golden_mode, const P4GameSkillView *row)
+{
+    return golden_mode && (!row || !strcmp(row->owner, "golden-mode") || !row->desc.effect_source);
+}
 uint32_t p4_game_skill_effect(uint32_t id)
 {
-    /* Gated refusal (G-D1): only a Golden-only skill has no effect source; the retail skills below the
-     * expansion base cast through the PS2 effect files unchanged. */
-    if (p4_game_mode() == P4_GAME_MODE_GOLDEN && id >= P4_SKILL_RETAIL_COUNT)
-        p4_package_boot_runtime_failed("pending:M8f-res:skill-cast (M8f-O03/O04/O05/O06)");
     if (id < P4_SKILL_RETAIL_COUNT) return id;
     const P4GameSkillView *row = p4_game_skills_find(active, id);
+    if (p4_game_skill_cast_gated(p4_game_mode() == P4_GAME_MODE_GOLDEN, row))
+        p4_package_boot_runtime_failed("pending:M8f-res:skill-cast (M8f-O03/O04/O05/O06)");
     if (!row) return id; /* Not an added skill: the original file name. */
     use_owned(id);
     if (!row->desc.effect_source) {
@@ -279,6 +298,7 @@ static void commit_complete(void *user)
     p4_game_table_slot_publish(SKILL_ELEMENT_SLOT, p4_game_skills_elements(staged.skills), rows * P4_SKILL_ELEMENT_SIZE);
     p4_game_table_slot_publish(SKILL_PRESENTATION_SLOT, p4_game_skills_presentation(staged.skills), rows * 4u);
     active = staged.skills;
+    if (p4_game_mode() == P4_GAME_MODE_GOLDEN) p4_golden_added_skills_bind(added_skill_resolver);
 }
 int p4_game_skills_session_end(int image_live)
 {
@@ -294,6 +314,6 @@ int p4_game_skills_session_end(int image_live)
     staged = (SkillStage){0};
     original_metadata = original_elements = original_presentation = 0;
     original_metadata_bytes = original_element_bytes = original_presentation_bytes = 0;
-    if (p4_game_mode() == P4_GAME_MODE_GOLDEN) p4_golden_battle_rows_reset();
+    if (p4_game_mode() == P4_GAME_MODE_GOLDEN) { p4_golden_added_skills_bind(NULL); p4_golden_battle_rows_reset(); }
     return P4_TABLE_OK;
 }

@@ -44,4 +44,19 @@ typedef int (*P4GoldenItemEmit)(void *, uint32_t, uint32_t);
  * Emit failure stops; no sorting/flattening of game-owned range records. */
 int p4_golden_item_list(const P4GoldenItemSort *, int selector,
     P4GoldenItemRead flags, P4GoldenItemRead quantity, P4GoldenItemEmit emit, void *);
+/* Items a mod added sit above Golden's own id range (2560 and up, see mod_ids.h), outside every cmpTable range.
+ * The same lists take them after Golden's own entries: a camp or sell group appends the added items whose exact
+ * flags equal the group's (in the order given), a shop/category list appends those of that category (the weapon
+ * list sorts them in with the rest). count/id enumerate registered rows; category is p4_golden_item_category of
+ * the item's kind for an added item and negative for any other id (those are skipped). NULL added is
+ * p4_golden_item_list. */
+typedef struct P4GoldenAddedItems {
+    size_t (*count)(void *context);
+    uint32_t (*id)(void *context, size_t index);
+    int32_t (*category)(void *context, uint32_t id);
+    void *context;
+} P4GoldenAddedItems;
+int p4_golden_item_list_added(const P4GoldenItemSort *, int selector,
+    P4GoldenItemRead flags, P4GoldenItemRead quantity, P4GoldenItemEmit emit, void *,
+    const P4GoldenAddedItems *added);
 #endif

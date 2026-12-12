@@ -23,6 +23,7 @@ import java.io.File;
  *              SLUS_217.82 from the disc image.
  *   env, env0, env1, ...   one NAME=VALUE each, set as environment variables (the P4PC_* test switches: P4PC_AUTOPRESS, P4PC_CAPTURE_FRAMES, ...).
  *   pad        "0" hides the touch pad.
+ * The save folder is the active memory card (SaveCards, chosen in the launcher's Memory cards screen); an `env=P4PC_SAVE_DIR=...` extra still replaces it.
  *   padedit    "1" opens the pad's layout editor as soon as the pad is up (the in-game route is Config > Edit touch layout; tests use this one).
  */
 public class P4Activity extends SDLActivity implements InputManager.InputDeviceListener {
@@ -175,7 +176,7 @@ public class P4Activity extends SDLActivity implements InputManager.InputDeviceL
 
     private void setupEnvironment(Intent in) throws Exception {
         final File files = getFilesDir();
-        final File saves = new File(files, "saves");
+        final File saves = new SaveCards(files).root(new SaveCards(files).activeId()); // the memory card chosen in the launcher (Memory card 1 = files/saves)
         final String iso = in.getStringExtra("iso");
         final String elf = in.getStringExtra("elf");
 
@@ -207,6 +208,14 @@ public class P4Activity extends SDLActivity implements InputManager.InputDeviceL
     }
 
     /** A file the game reads: a path stays a path, a URI becomes an open descriptor ("fd:N") that the native side duplicates. */
+    /**
+     * The RetroAchievements transport (src/platform/ra/p4ra_net.c calls it through JNI from the game's network thread, only when the player turned RetroAchievements on):
+     * the answer is the HTTP status (4 bytes, big endian) then the body, or null when no answer came. See RaHttp.
+     */
+    public static byte[] raRequest(String url, String post, String contentType, String userAgent) {
+        return RaHttp.request(url, post, contentType, userAgent);
+    }
+
     private String open(String name) throws Exception {
         if (name.startsWith("/")) {
             return name;

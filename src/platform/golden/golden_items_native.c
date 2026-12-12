@@ -2,6 +2,7 @@
 #include "p4pc/golden_items.h"
 #include "p4pc/golden_battle_rows_native.h"
 #include "p4pc/game_items_native.h"
+#include "p4pc/game_items.h"
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -55,10 +56,27 @@ void p4_golden_items_reset(void)
         p4_game_tables_battle_complete_unregister("golden-items",prepare,commit,NULL)) abort();
     free(items.cmp); memset(&items,0,sizeof items);
 }
+/* An item a mod added: registered above Golden's own range (mod_ids.h), so no CTD range or aux table covers it. */
+static int added_item(uint32_t id)
+{
+    return id>=2560 && p4_game_tables_items_metadata(p4_game_tables_items_active(),id)!=NULL;
+}
+static size_t added_count(void *unused) { (void)unused; return p4_game_tables_items_count(p4_game_tables_items_active()); }
+static uint32_t added_id(void *unused,size_t index)
+{
+    (void)unused;
+    const P4GameItemView *row=p4_game_tables_items_at(p4_game_tables_items_active(),index);
+    return row?row->id:0;
+}
+static int32_t added_category(void *unused,uint32_t id)
+{
+    (void)unused;
+    return added_item(id) ? p4_golden_item_category(datEntryGetKind((int16_t)id)) : -1;
+}
 int32_t p4_golden_item_native_category(uint32_t id)
 {
     ready();
-    if (id>=2560) p4_game_tables_items_native_refuse(P4_TABLE_INVALID);
+    if (id>=2560 && !added_item(id)) p4_game_tables_items_native_refuse(P4_TABLE_INVALID);
     return p4_golden_item_category(datEntryGetKind((int16_t)id));
 }
 int32_t p4_golden_item_native_aux_index(uint32_t id)
@@ -70,7 +88,7 @@ int32_t p4_golden_item_native_aux_index(uint32_t id)
 int32_t p4_golden_item_native_route(uint32_t id)
 {
     ready();
-    if (id>=2560) return P4_GOLDEN_ITEM_UNAVAILABLE;
+    if (id>=2560 && !added_item(id)) return P4_GOLDEN_ITEM_UNAVAILABLE;
     const P4ItemRow *row=(const P4ItemRow *)p4_game_tables_items_native_metadata(id);
     uint32_t golden=0;
     if (row->granted_skill && p4_golden_domain_from_port(&items.map,P4_GOLDEN_DOMAIN_SKILL,row->granted_skill,&golden))
@@ -92,7 +110,9 @@ static int emit(void *context,uint32_t id,uint32_t n)
 uint16_t p4_golden_item_native_inventory(void *rows,uint32_t capacity)
 {
     ready(); Output out={rows,0,capacity};
-    if (!rows || p4_golden_item_list(&items.sort,-1,flags,quantity,emit,&out)<0)
+    /* Golden rows are registered under the same registry; the added ones are the ids above Golden's own range. */
+    P4GoldenAddedItems added={added_count,added_id,added_category,NULL};
+    if (!rows || p4_golden_item_list_added(&items.sort,-1,flags,quantity,emit,&out,&added)<0)
         p4_game_tables_items_native_refuse(P4_TABLE_INVALID);
     return (uint16_t)out.count;
 }

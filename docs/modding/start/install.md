@@ -24,7 +24,7 @@ location; `P4PC_MOD_DIR` takes precedence over the mod directory.
 ## Android
 
 The game ships with the same bundled mods as the desktop packages (Hard mode, Challenge, Randomizer, QoL,
-Fusion Arts, Physical Split and Practice). They need no installing and nothing is on until
+Fusion Arts, Physical Split, Wild Card Arsenal and Practice). They need no installing and nothing is on until
 you turn it on.
 
 The app's `mods` folder is private storage that file managers cannot open, so mods of your own go in through

@@ -30,6 +30,8 @@ void p4dt_pad_live(uint8_t *out) { (void)out; }
 void p4dt_probe_task_begin(const void *task) { (void)task; }
 void p4dt_probe_task_end(const void *task) { (void)task; }
 void p4dt_bf_log(const void *task) { (void)task; }
+int p4dt_task_spec_begin(const void *task) { (void)task; return 0; }
+void p4dt_spec_end(void) {}
 
 /* The unit reads gp-relative globals, the allocator slots and strings as linker symbols at retail
  * addresses on the i386 build (the 64-bit build rewrites them to guest-block accesses). */

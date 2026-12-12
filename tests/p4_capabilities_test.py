@@ -81,11 +81,23 @@ class Fragments(unittest.TestCase):
         # manifest.resource-animation@1 only declares the [resource-animation] boot section (a party member's borrowed
         # animation set, weapon grip and hit timing by equipped weapon class); it adds no script surface, creates no
         # item action and touches no stock.
+        # data.catalog's p4.data.kit(key) (reviewed at the fifth pin) is a boolean read of whether a [resource-animation]
+        # declaration can be cooked from the player's files; data.luau asks it before giving a weapon class to a character.
+        # It reads boot-time file availability only: no action, stock or use.
+        # game.mode@1 (reviewed at the sixth pin) is the read-only query p4.game.mode(): it returns the game mode's
+        # name and creates no action, stock or use. game.ids@1 (p4.game.item_id) is a pure number conversion for item ids a mod declares; it creates no action, stock or use.
+        # manifest.mode-gate@1 only declares the `mode =` boot-section gate (a
+        # section takes part in one game mode or the other); it adds no script surface, action or stock use.
+        # Reviewed at the sixth pin: table-source.offense rev 2 adds bit 4 (Ignore Resist) to an offensive-effect row: a
+        # table flag that makes a carrier's weapon attacks read a plain Resist as neutral in the damage formula; it
+        # creates no item action, stock or use.
+        # manifest.element-ui rev 3 lets an [element-column] carry its own `when` and adds [element-column KEY@VARIANT], a
+        # gated alternative for one key's column: a boot-time presentation choice, no script surface, action or stock use.
         # Other landed paths that do not advertise a surface were read too (see the "Review of
         # later main changes" section of docs/private/challenge_item_boundaries.md).
         index = caps.index(caps.load())
         self.assertEqual(hashlib.sha256(index.encode("utf-8")).hexdigest(),
-                         "ae8fb3fc165438013cfa3408def0e88c1e3eab39debf336e2d91f9d57d965f3a")
+                         "19f7761d110b4c26db652ed0c2562098aa9a884e3792c491f712a5b7f0dcd3b8")
 
     def test_cmake_and_python_accept_the_same_headers(self):
         cmake = (ROOT / "cmake/sources/052-capabilities.cmake").read_text(encoding="utf-8")

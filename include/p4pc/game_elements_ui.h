@@ -125,6 +125,15 @@ int p4_game_elements_ui_native_detached(const P4GameElementUi *ui);
 /* Core-only, after task/queue/graphics quiescence and before boot session end. */
 void p4_game_elements_ui_native_session_end(void);
 
+/* Which [element-column] section supplies each ordered key (manifest.element-ui@3). A section's argument is KEY or
+ * KEY@VARIANT. active: the section's gate (`when`/`companion`) holds or it has none; gated: it declares one. A
+ * variant must be gated, and an active variant replaces the key's plain section; two active variants of one key, a
+ * variant of a key outside the order, and a variant without a gate refuse with *reason. chosen[i] is the index of
+ * order[i]'s section, or -1 when no active section names it. Pure: the provider supplies the gate results. */
+typedef struct P4GameElementUiColumnSection { const char *argument; int active, gated; } P4GameElementUiColumnSection;
+int p4_game_elements_ui_column_pick(const P4GameElementUiColumnSection *sections, size_t count,
+    const char (*order)[P4_TABLE_KEY_SIZE], uint32_t keys, int32_t *chosen, const char **reason);
+
 /* UI300 package provider: [element-ui] / [element-column KEY] manifest layout,
  * depending on the table-source and resource products. */
 #define P4_GAME_ELEMENTS_UI_BOOT_PROVIDER "game-elements.ui"

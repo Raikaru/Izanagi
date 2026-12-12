@@ -255,9 +255,14 @@ enum {
     P4GL_CAP_PROGRAM_BINARY = 1u << 6,    /* glGetProgramBinary (ES 3.0, GL 4.1) */
     P4GL_CAP_INVALIDATE = 1u << 7,        /* glInvalidateFramebuffer (ES 3.0, GL 4.3) */
     P4GL_CAP_ASTC = 1u << 8,
-    P4GL_CAP_ETC2 = 1u << 9
+    P4GL_CAP_ETC2 = 1u << 9,
+    P4GL_CAP_GATHER = 1u << 10            /* textureGather with a component argument (ES 3.1, GL 4.0) */
 };
 unsigned p4gl_gl_caps(void);
+/* 1 when the exact GS texture filter is on (P4PC_GS_TEX_EXACT), 1 with textureGather taps when the context has it (the programs are then built for it, and the filter needs the sampler wrap of the
+ * texture itself: p4gl_texture_bind_sampler). */
+int p4gl_gl_tex_exact(void);
+int p4gl_gl_tex_gather(void);
 /* Compiles both stages and links them into one program, or loads the program from the binary cache when the context offers program binaries and an earlier run
  * stored this exact program for this driver (P4PC_PROGCACHE=0 turns the cache off). The bodies are what p4gl_gl_compile_shader takes. Returns the program, 0 when
  * a stage does not compile or the link fails (the reason is on stderr). */
@@ -300,6 +305,9 @@ void p4gl_raster_context_lost(void);
 int p4gl_gl_round_bias(void);
 /* 1 when the zero-fetch ADD/SUB blend (P4GL_GSBLEND_ZF_STMT) is exact on this context, measured at load (probe_zf_blend); 0: the GL blend draws those layers. */
 int p4gl_gl_zf_usable(void);
+/* 1 when the PTank blend's bias form (P4GL_PTANK_BIAS_STMT) lands within tolerance of the GS's integer blend on this context's own blend, measured at load (probe_ptank_bias, only on a
+ * context that would use it: ES with the frame buffer fetch and a rounding colour output); 1 when it was not measured. 0: the PTank draws take the exact form. */
+int p4gl_gl_ptank_bias_ok(void);
 /* Clears the bound framebuffer's colour to black, ignoring the colour mask the game recorded (the letterbox bars of the present blit). */
 void p4gl_gl_clear_black(void);
 /* 1 when the window framebuffer still sRGB-encodes what is written to it after GL_FRAMEBUFFER_SRGB was switched off (checked at p4gl_gl_load). */

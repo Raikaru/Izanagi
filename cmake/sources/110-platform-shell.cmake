@@ -8,6 +8,7 @@ target_sources(p4port PRIVATE
   src/platform/diag/p4latency.c
   src/platform/diag/p4latency_install.c
   src/platform/diag/p4report.c
+  src/platform/diag/p4f12_glue.c
   src/platform/diag/p4update.c
   src/platform/diag/p4update_net.c
   src/platform/pad/ps2_pad.c

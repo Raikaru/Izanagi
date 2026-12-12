@@ -43,6 +43,7 @@ uint64_t p4pc_dt_clock_ns(void);
 uint64_t p4pc_dt_sched_ns(void);
 void p4pc_dt_carry_slack_ns(uint64_t ns);
 void p4pc_dt_wait_until(uint64_t due_ns);
+void p4pc_dt_yield(void);
 void p4pc_dt_flip(uint64_t due_ns, int tick);
 /* Drops the wakeups queued for the game thread (the main thread) while it was not asleep: the CRI server's handshake queues one at every server pass that
  * lands in the thread's timed flip wait, which in the delta-time mode is every pass, and the first SleepThread of the plain 30 Hz update after the mode
@@ -78,6 +79,8 @@ int32_t p4pc_cancel_alarm(int32_t id);
 /* Heap. Initialize the retail EE newlib arena and guest-word bin state.
  * Return zero, or -1 if already initialized. Storage must be mapped guest RAM. */
 int32_t p4pc_heap_init(void *base, size_t capacity);
+/* Golden mode's heap overflow arena starts at this guest address (kernel_heap.c p4pc_heap_overflow_enable; the loader declares it to mods). */
+#define P4PC_HEAP_OVERFLOW_GUEST 0x20000000u
 /* Readonly initialized arena bounds [begin,end). Returns 0 on success, -1 for
  * null outputs or an uninitialized/invalid arena; failure leaves outputs alone. */
 int p4pc_heap_guest_span(uint32_t *begin, uint32_t *end);

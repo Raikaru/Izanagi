@@ -121,7 +121,7 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
   if(TARGET p4pc64)
     p4_gate_renderer(widescreen_battle_16_9_nvidia64 gateRenderer)
     add_test(NAME widescreen_battle_16_9_nvidia64 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/battle_mad.sh"
-      $<TARGET_FILE:p4pc64> 532 port-wide-battle-16-9-${nvidiaFrame}-uv-sf-tv-tf-gw-pp2-eb-zf-pk 0 0.1
+      $<TARGET_FILE:p4pc64> 532 port-wide-battle-16-9-${nvidiaFrame}-uv-sf-tv-tf-gw-pp2-eb-zf-pk-ps 0 0.1
       "cross@360:2/150,start@500:2/300" P4PC_ASPECT=16:9
       "P4PC_GATE_RENDERER=${gateRenderer}"
       P4PC_VIRTUAL_CLOCK=1 P4PC_CAPTURE_STATE=battle-menu,40,1,4000)
@@ -131,9 +131,9 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
       # Conversation busts hang from the screen edge in the wide picture (-bu) and event cameras are framed as PCSX2's widescreen
       # patch frames them (-fv): the pinned 4080 witness moved twice (issue #12). The later entry overrides the reference the
       # private file names. -em: the RpMatFX environment-map pass draws the Velvet Room shelf glasses (issue #19). -bx: the conversation
-      # window runs to the edges of the screen under the bust (issue #12).
+      # window runs to the edges of the screen under the bust (issue #12). -gb: the window starts 2.4 % from the left edge with its text 6 % in and its button prompt ring sits at 93 % of the width, as Persona 4 Golden's do (issue #44).
       set_property(TEST widescreen_dialogue_16_9_nvidia64 APPEND PROPERTY ENVIRONMENT
-        "P4PC_EVENT_REF=port-wide-dialogue-16-9-${nvidiaFrame}-pt-sf-ft-bu-fv-em-bx")
+        "P4PC_EVENT_REF=port-wide-dialogue-16-9-${nvidiaFrame}-pt-sf-ft-bu-fv-em-bx-gb")
     endif()
     foreach(wideRatio IN ITEMS 16-9 21-9)
       string(REPLACE "-" "_" wideName "${wideRatio}")
@@ -146,7 +146,8 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
         if(wideScene STREQUAL "allout")
           set(wideVariant masked)
           set(wideRef port-wide-allout-masked-${wideRatio})
-          set(wideRefTag -uv-ft)
+          # -um: the panels' faces scroll by the material's UV transform in a widened panel as they do at 4:3, and the glasses glints stay on their lenses (public issue 44)
+          set(wideRefTag -uv-ft-um)
         endif()
         p4_gate_renderer(widescreen_${wideScene}_${wideVariant}_${wideName}_nvidia64 gateRenderer)
         if(wideScene STREQUAL "shuffle")
@@ -168,7 +169,7 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
         if(wideCutin STREQUAL "cast-eyes")
           set(wideCutinRef port-wide-cast-eyes-date-${wideRatio})
           # -rl: the frame after the atomic cache rebuilds geometry an effect rewrites every frame (the cast-eyes light streaks)
-          set(wideCutinTag -uv-ft-rl-pp3-wl-pu) # -pp3: the party portraits at Golden's size, low enough for the COMMAND spin circle, in the menu's size and place also when the game draws the panel larger (Rush, the action cut-ins: the digits no longer run off the picture); -wl: the lit world sectors of the arena; -pu: untextured prelit atomics unscaled
+          set(wideCutinTag -uv-ft-rl-pp3-wl-pu-ps) # -ps: the party portraits from the sprite state the game sets (public issue 12); -pp3: the party portraits at Golden's size, low enough for the COMMAND spin circle, in the menu's size and place also when the game draws the panel larger (Rush, the action cut-ins: the digits no longer run off the picture); -wl: the lit world sectors of the arena; -pu: untextured prelit atomics unscaled
         endif()
         p4_gate_renderer(widescreen_${wideCutinName}_${wideName}_nvidia64 gateRenderer)
         add_test(NAME widescreen_${wideCutinName}_${wideName}_nvidia64 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/widescreen_saved_gate.sh"
@@ -180,13 +181,18 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
     endforeach()
     # Full-screen effects that one producer draws with ordinary 4:3 interface (issue #12): statistics on the retained
     # window capture's side margins, no reference image, so any renderer may judge them (widescreen_effect_gate.sh).
-    foreach(wideEffect IN ITEMS forecast card-screen tv-tunnel battle-frame calendar loading)
+    foreach(wideEffect IN ITEMS forecast card-screen tv-tunnel battle-frame calendar loading camp-status camp-slink title-menu town-map)
       string(REPLACE "-" "_" wideEffectName "${wideEffect}")
       add_test(NAME widescreen_effect_${wideEffectName}_16_9_64 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/widescreen_effect_gate.sh"
         $<TARGET_FILE:p4pc64> ${wideEffect} 16:9)
       set_tests_properties(widescreen_effect_${wideEffectName}_16_9_64 PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "gl;scenes64;widescreen;port64" TIMEOUT 900)
     endforeach()
+    # The street of the Dojima residence at its start camera (field 7 room 1) at 21:9: the ground skirt of the room's widened camera continues the road past the PS2 room's cut.
+    add_test(NAME widescreen_effect_dojima_edge_21_9_64 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/widescreen_effect_gate.sh"
+      $<TARGET_FILE:p4pc64> dojima-edge 21:9)
+    set_tests_properties(widescreen_effect_dojima_edge_21_9_64 PROPERTIES
+      SKIP_RETURN_CODE 77 LABELS "gl;scenes64;widescreen;port64" TIMEOUT 900)
     # The event-scene camera (video.cutscene_fov): the field of view an event camera gets in the wide picture, judged from the
     # run's own log (no picture compared): PCSX2's widescreen zoom at 16:9, the same width at 21:9 and 32:9, untouched for `wide`.
     foreach(sceneFov IN ITEMS 16:9 21:9 32:9 wide)
@@ -196,6 +202,14 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
       set_tests_properties(widescreen_scene_fov_${sceneFovName}_64 PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "gl;scenes64;widescreen;port64" TIMEOUT 900)
     endforeach()
+    # The HUD filter's sharp mode on the Velvet Room's fusion glow (public issue 38): the Apollo save's fusion walk runs with pixel and with sharp at a 1440x1080 target and the
+    # glow frames must agree (tests/hud_filter_fusion_gate.sh, tests/hud_filter_glow.py): no reference image, so any renderer may judge it.
+    add_test(NAME hud_filter_fusion_glow_64 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/hud_filter_fusion_gate.sh" $<TARGET_FILE:p4pc64>)
+    set_tests_properties(hud_filter_fusion_glow_64 PROPERTIES SKIP_RETURN_CODE 77 LABELS "gl;scenes64;port64" TIMEOUT 1500)
+    # The same fusion result without a rectangle cut out of its glow (public issue 47): the game's alpha-0 rectangles fail their alpha test and write no Z
+    # (tests/fusion_glow_notch_gate.sh, tests/fusion_glow_notch.py).
+    add_test(NAME fusion_glow_notch_64 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/fusion_glow_notch_gate.sh" $<TARGET_FILE:p4pc64>)
+    set_tests_properties(fusion_glow_notch_64 PROPERTIES SKIP_RETURN_CODE 77 LABELS "gl;scenes64;port64" TIMEOUT 1500)
     # The battle TV frame is one frame, not stretched to the target: the same check at 21:9 (the frame stays centred there).
     add_test(NAME widescreen_effect_battle_frame_21_9_64 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/widescreen_effect_gate.sh"
       $<TARGET_FILE:p4pc64> battle-frame 21:9)

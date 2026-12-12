@@ -76,6 +76,9 @@ short=$(printf '%s' "$version" | sed -n 's/^v\{0,1\}\([0-9][0-9]*\(\.[0-9][0-9]*
 [ -n "$short" ] || short=0.0.0
 sed "s|@SHORT_VERSION@|$short|g; s|@VERSION@|$version|g; s|@MACOS_MIN@|$macos_min|g" "$root/packaging/Info_macos.plist" > "$contents/Info.plist"
 plutil -lint "$contents/Info.plist"
+# The bundle's icon (CFBundleIconFile p4pc): drawn by tools/make_icons.py from the project icon (nothing binary is committed).
+mkdir -p "$contents/Resources"
+python3 "$root/tools/make_icons.py" --icns "$contents/Resources/p4pc.icns"
 printf 'APPL????' > "$contents/PkgInfo"
 
 # 3. Checks: what every Mach-O in the bundle loads (system libraries, or the bundle's own through @rpath / @loader_path), then the FFmpeg
@@ -125,6 +128,7 @@ for f in FFmpeg-LGPL-2.1.txt SDL3-zlib.txt LodePNG-zlib.txt cgltf-MIT.txt Luau-M
   cp "$root/third_party/licenses/$f" "$stage/$name/licenses/"
 done
 cp "$root/third_party/licenses/bcdec-MIT.txt" "$stage/$name/licenses/"
+cp "$root/third_party/licenses/cJSON-MIT.txt" "$root/third_party/licenses/rcheevos-MIT.txt" "$root/third_party/licenses/RecompAchievements-License-1.0.txt" "$stage/$name/licenses/"
 cp "$root/third_party/miniz/LICENSE" "$stage/$name/licenses/miniz-MIT.txt"
 [ -f "$deps/share/angle/LICENSES.chromium.html" ] && [ -f "$deps/share/angle/Electron-LICENSE.txt" ] || {
   echo "package_macos: ANGLE/Electron licence files are missing from the Electron zip (ci/macos/build_deps.sh must extract LICENSE and LICENSES.chromium.html)" >&2; exit 1; }

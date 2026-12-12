@@ -28,7 +28,9 @@ static int skill_facts(const P4GameSkills *skills, uint32_t id, SkillElementFact
         return P4_TABLE_NOT_FOUND;
     const uint32_t raw = definition.authored ? definition.authored->element_id : definition.retail_element[0];
     if (!definition.authored && raw > 127u && raw != P4_SKILL_LEGACY_ELEMENT_INVALID) return P4_TABLE_INVALID;
-    *facts = (SkillElementFacts){definition.authored || raw != P4_SKILL_LEGACY_ELEMENT_INVALID,
+    /* An authored row whose element is NONE (UINT32_MAX: Golden's declared skills the install ships without an element,
+     * game_skills.c seal) names no leaf: no element frame, like retail's invalid element. */
+    *facts = (SkillElementFacts){definition.authored ? raw != UINT32_MAX : raw != P4_SKILL_LEGACY_ELEMENT_INVALID,
         raw, definition.active, definition.active ? definition.metadata[0] : 0, definition.metadata,
         definition.authored ? definition.authored->delivery : P4_DELIVERY_DEFAULT};
     return P4_TABLE_OK;

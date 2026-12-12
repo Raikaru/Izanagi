@@ -3,7 +3,7 @@
  * bytes are needed (tests/mod_anim_boot_test.py runs it).
  *
  *   mod_anim_boot_test fixture <developer dir>
- *   mod_anim_boot_test boot <packages root> <enabled ids> <unit> <item>
+ *   mod_anim_boot_test boot <packages root> <enabled ids> <unit> <item> [probe keys]
  *
  * fixture writes DATA/MODEL/PACK/BC001.PAC (member bc001.RMD, the host) and BC004.PAC (bc004.RMD, the donor) and a
  * BTL/BATTLE/MODEL.TBL whose row 4 holds a known pattern. boot prints "publish <rc>", then for a published admission "runtime <rc>",
@@ -55,6 +55,25 @@ static void write_pack(const char *root, const char *path, const char *member, c
     free(pack.p);
 }
 
+/* p4_anim_kit_probe (data.luau's p4.data.kit) is asked while the tables build, before the resources phase cooks the kits: this handler
+ * stands in for that moment and prints "probe <key> <0|1>" for each key of the optional last argument (comma separated). */
+static const char *probeKeys; /* argv[6] of boot: an environment variable would not reach the phone runner */
+static int probe_prepare(void *unused)
+{
+    (void)unused;
+    const char *keys = probeKeys;
+    while (keys && *keys) {
+        const char *end = strchr(keys, ',');
+        size_t n = end ? (size_t)(end - keys) : strlen(keys);
+        char key[128];
+        snprintf(key, sizeof key, "%.*s", (int)n, keys);
+        printf("probe %s %d\n", key, p4_anim_kit_probe(key));
+        keys += n + (end ? 1 : 0);
+    }
+    return p4_package_boot_provide(NULL);
+}
+static const P4PackageHandler probeHandler = {.name = "anim-probe-test", .prepare = probe_prepare, .boot_phase = P4_PACKAGE_BOOT_TABLES};
+
 int main(int argc, char **argv)
 {
     if (argc >= 3 && !strcmp(argv[1], "fixture")) {
@@ -67,16 +86,18 @@ int main(int argc, char **argv)
         write_file(argv[2], "BTL/BATTLE/MODEL.TBL", table, 4 + 11 * 332);
         return 0;
     }
-    if (argc != 6 || strcmp(argv[1], "boot")) {
-        fprintf(stderr, "usage: mod_anim_boot_test fixture <dir> | boot <root> <enabled> <unit> <item>\n");
+    if ((argc != 6 && argc != 7) || strcmp(argv[1], "boot")) {
+        fprintf(stderr, "usage: mod_anim_boot_test fixture <dir> | boot <root> <enabled> <unit> <item> [probe keys]\n");
         return 2;
     }
     const uint32_t unit = (uint32_t)atoi(argv[4]), item = (uint32_t)atoi(argv[5]);
+    probeKeys = argc == 7 ? argv[6] : NULL;
     p4_os_setenv("P4PC_CONFIG", "none", 1);
     p4_os_setenv("P4PC_MODS", "0", 1);
     p4_os_setenv("P4PC_PACKS", "0", 1);
     assert(!p4_package_handler_register(&p4_mod_settings_boot_provider)); /* the `when` gate */
     assert(!p4_package_handler_register(&p4_resources_animations_boot_provider));
+    assert(!p4_package_handler_register(&probeHandler));
     /* the retail path's only cost: with nothing declared one word is zero before and after */
     assert(!p4_anim_kits_on && !p4_anim_kit_for(unit, item));
     P4PackageClient client = {.diagnostic_name = "anim boot fixture", .manifest_name = "mod.ini", .section = "[mod]",

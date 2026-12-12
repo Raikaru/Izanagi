@@ -22,8 +22,9 @@ is for a player run (no test, capture or headless switch); a test or a gate sees
 - The logs never include a path of yours in the lines the game adds for diagnostics (the profile folder and the user name are replaced). Lines
   from before (such as the one naming the settings file) can still hold your user name: look before you post a log in public.
 
-**Windows, Linux, macOS:** open the folder (Windows: press Win+R, paste `%APPDATA%\p4pc\Persona4\`), and attach `p4pc.log`, and
-`p4pc.prev.log` or `p4pc.unclean.log` or `p4pc-crash.log` if the problem was in an earlier run. `p4pc --help` prints the folder.
+**Windows, Linux, macOS:** press **F12** in the game ([below](#f12-one-key-report)): one zip with everything a report needs. Or open the folder by hand (Windows: press
+Win+R, paste `%APPDATA%\p4pc\Persona4\`), and attach `p4pc.log`, and `p4pc.prev.log` or `p4pc.unclean.log` or `p4pc-crash.log` if the problem was in an earlier run.
+`p4pc --help` prints the folder.
 
 **Android:** open the app (the first screen) and tap **Export logs (for a bug report)**. The system's file dialog asks where to save one zip
 (for example Downloads); attach that zip. After a crash the app offers it directly. The zip holds the logs, the settings without any path, and
@@ -98,6 +99,34 @@ thread prints it:
 - With `P4PC_LATENCY_TRACE` set, a `latency (ms, mean/p50/p95/max) window ...` line follows each perf line and a `run` line the summary: the
   stages from the pad read to the blank that shows the frame, and the pad-read throttle ([Input-to-screen latency](latency.md)).
 
+## F12: one-key report
+
+Press **F12** at any moment of a desktop game (Windows, Linux, macOS) and it writes one zip, `p4pc-report-YYYYMMDD-HHMMSS.zip`, into `crash-reports/` inside the profile folder
+(`%APPDATA%\p4pc\Persona4\crash-reports\` on Windows). The game does not stop. A notice at the top of the screen says `DIAGNOSTIC REPORT SAVED` with the file name, then where it is
+(your home folder shows as `~`). **Press F12 again while the notice is up** (about ten seconds) and your file manager opens that folder. The same zip is made by **Config > SUPPORT >
+Save crash report**; F12 is the quick way, with the picture of what you were looking at. Attach the zip to an issue at <https://github.com/Raikaru/Izanagi/issues> and say what went wrong.
+
+What it holds, the same as the crash report below plus what only a running game can add:
+
+- `report.txt`: that you asked for it, the release and build, where the game was (`area: f12:r3 ev 176.1.0`, the field and room, the event, a battle), and the facts from the **current** run's
+  log header: the operating system, the CPU, the graphics card with its driver and GL version, the display, the effective settings and the mods.
+- `screenshot.png`: the game's last frame, as the game drew it (the picture at the resolution it renders, without the window's borders and without the notice). It is the one thing in the zip that is
+  not text; it shows only what the game window showed.
+- the logs: `p4pc.log` (this run so far), `p4pc.prev.log` and, if the run before it did not end by itself, `p4pc.unclean.log` and `p4pc-crash.log` (the end of each, at most 2 MiB; your home folder and user name are
+  replaced).
+- `p4pc.ini`, the settings, without any key that names a path or holds the private Golden key.
+- `mods.txt`: the mods and packs that come with the game and the ones you installed, with the version each declares (`name  version 1.1.0 (api 1.6)`), and `dumps/` when a crash dump exists. Which are on is in `p4pc.ini`.
+- **Saves are not in it.** Turn on **Config > SUPPORT > Include my saves** first if a maintainer asks for them (it is off every time you start the game; `report.txt` says when they are in). Never the disc image
+  or game files.
+
+Pressing F12 several times in a second makes one report. If the report cannot be written (a full disk, a folder you cannot write in) the notice says so in red. The keys of the game are not used by it: F12 is not bound to
+a pad button, and while you rebind a key it is simply the key you pressed. Nothing is sent anywhere. Android has no keyboard key for this: its launcher's **Export logs** is the same idea
+([above](#where-the-logs-are)).
+
+How it works (`src/platform/config/support_page.c`, `src/platform/diag/p4f12_glue.c`): the key handler in the event pump only records the press; the renderer is asked for the next presented frame as a PNG
+(`p4gl_context_snapshot_request`), and the zip is written at the end of the next game update (so no GL or file work happens inside the key event), with a two-second limit after which it is made without the picture (a
+minimised window presents nothing). The notice is two text lines of the mod overlay's screen layer, shown one after the other for five seconds each.
+
 ## Crash reports
 
 When a run does not end by itself (a crash, a kill, a power cut) the next start offers a crash report. It is a notice in the settings, never a window:
@@ -165,7 +194,7 @@ The game can tell you when a newer release is out; there is no store that would.
 ## Reporting a problem
 
 The GitHub issue form asks for the package or app version (the `build:` line, or `report.txt`), the platform, what happened, where and when,
-the settings that matter (Resolution, in particular), and the files above or the crash-report zip. Do not attach the disc image, the game executable, extracted
+the settings that matter (Resolution, in particular), and the files above or the zip from F12 (desktop) / Export logs (Android) / the crash-report page. Do not attach the disc image, the game executable, extracted
 game files, or save/memory-card files (unless a maintainer asks and you chose **Include my saves**).
 
 ## Tests
@@ -174,6 +203,6 @@ game files, or save/memory-card files (unless a maintainer asks and you chose **
 line), `p4iso` (the log rotation: previous and unclean logs), `mixer_diag` (a slow callback is counted and reported with the device's
 buffer, on SDL's dummy driver), `crash_log` (the context line in the native crash report) and `android_pad_layout` (the Export-logs zip:
 its entries, the settings without paths or the Golden key, a long log cut to its end, on a host JDK), `p4report` (the crash notice and its acknowledgement, the zip's
-entries and CRCs, the redaction, no disc image, no saves unless asked, no path or key), `p4update` (versions, the release JSON, the once-a-day schedule and cache, the opt-out,
-a fake transport: an answer, being offline, a cancel), `support_page` (the Config page driven through its provider callbacks with the real writer and check) and, on a host
+entries and CRCs, the redaction, no disc image, no saves unless asked, no path or key, the player's own report with its picture and area and the mod versions), `p4update` (versions, the release JSON, the once-a-day schedule and cache, the opt-out,
+a fake transport: an answer, being offline, a cancel), `support_page` (the Config page driven through its provider callbacks with the real writer and check, and F12's whole flow: the picture requested and written, the zip made at the next update with and without the picture, the notice, the second press opening the folder, one report per press, a folder that cannot be written) and, on a host
 JDK, `UpdateCheckTest` (the launcher's check with a fake transport; run by `android_pad_layout`).

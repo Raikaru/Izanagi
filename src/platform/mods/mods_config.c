@@ -108,7 +108,7 @@ typedef struct AutoInstall {
 } AutoInstall;
 typedef struct AutoScan { AutoInstall items[AUTO_MAX]; size_t count; } AutoScan;
 static AutoScan *autoScan;
-static struct { char id[64], dependent[64]; } autoNotices[AUTO_MAX];
+static struct { char id[64], dependent[64]; int moved; } autoNotices[AUTO_MAX];
 static size_t autoNoticeCount;
 static int auto_collect(const P4PackageInstallation *source, void *user)
 {
@@ -152,6 +152,62 @@ static void auto_free(AutoScan *scan)
     }
     free(scan);
 }
+/* Settings that moved into a mod of their own. Wild Card Arsenal (p4pc.yu-arsenal) took Yu's weapon classes from Physical Split
+ * (its YU USES EVERY WEAPON CLASS setting, on by default beside PHYSICAL SPLIT) and from FES Weapons (which gave him the fans,
+ * shields and revolvers). A player whose settings enabled the old mod with the old behaviour on gets the new mod enabled ONCE, so
+ * Yu can still equip what he could. `mods.migrated` in the settings file lists the moves that have run: p4_mods_migrations_stamp
+ * writes it at the first start after the update even when no mod is enabled, so a player who enables Physical Split later is not
+ * given the arsenal (a settings file that does not exist yet cannot be stamped: that player's first session may still be migrated,
+ * which only enables a mod that adds a feature). A mod the player disabled after the move stays disabled. Nothing is refused here:
+ * a missing, older or player-copied target is simply not enabled. */
+typedef struct MovedSetting {
+    const char *stamp, *from, *key, *needKey, *needValue, *to;
+} MovedSetting;
+static const MovedSetting moved[] = {
+    /* the old mod is enabled with PHYSICAL SPLIT on and `yu-classes` not turned off */
+    {"yu-arsenal", "p4pc.physsplit", "yu-classes", "split", "on", "p4pc.yu-arsenal"},
+    /* the old mod is enabled (it had no setting for this) */
+    {"yu-arsenal", "p4pc.fes-weapons", NULL, NULL, NULL, "p4pc.yu-arsenal"},
+};
+static int moved_done(const char *stamp)
+{
+    const char *list = p4cfg_get("mods.migrated");
+    size_t length = strlen(stamp);
+    for (const char *p = list ? list : ""; *p;) {
+        while (*p == ' ' || *p == '\t' || *p == ',') ++p;
+        const char *end = p;
+        while (*end && *end != ',' && *end != ' ' && *end != '\t') ++end;
+        if ((size_t)(end - p) == length && !memcmp(p, stamp, length)) return 1;
+        p = end;
+    }
+    return 0;
+}
+static void moved_stamp(const char *stamp)
+{
+    const char *list = p4cfg_get("mods.migrated");
+    char text[256];
+    if (moved_done(stamp)) return;
+    snprintf(text, sizeof text, "%s%s%s", list && list[0] ? list : "", list && list[0] ? "," : "", stamp);
+    if (p4cfg_set_str("mods.migrated", text)) fprintf(stderr, "p4pc: mods: the migration stamp could not be saved to the settings file\n");
+}
+/* Stamps every move that has not run, without enabling anything: called at a start with no mod enabled. */
+void p4_mods_migrations_stamp(void)
+{
+    for (size_t i = 0; i < sizeof moved / sizeof moved[0]; ++i) moved_stamp(moved[i].stamp);
+}
+static int moved_applies(const MovedSetting *rule, const AutoInstall *from)
+{
+    char stored[P4_MOD_SETTING_VALUE_MAX], reason[192];
+    if (rule->needKey) {
+        int found = p4_mod_setting_stored(from->id, rule->needKey, stored, sizeof stored, reason, sizeof reason);
+        if (found <= 0 || strcmp(stored, rule->needValue)) return 0;
+    }
+    if (rule->key) {
+        int found = p4_mod_setting_stored(from->id, rule->key, stored, sizeof stored, reason, sizeof reason);
+        if (found > 0 && !strcmp(stored, "off")) return 0; /* absent is the old default, on */
+    }
+    return 1;
+}
 /* Returns `enabled`, or `out` holding the extended list (the extended list is also saved as mods.enabled). */
 const char *p4_mods_auto_enable_required(const char *root, const char *bundled_root, const char *enabled,
                                         char *out, size_t capacity)
@@ -176,6 +232,22 @@ const char *p4_mods_auto_enable_required(const char *root, const char *bundled_r
     if (!scan) return enabled;
     if (p4_mods_installations_scan_bundled(root, bundled_root, auto_collect, scan)) { auto_free(scan); return enabled; }
     size_t before = count;
+    for (size_t m = 0; m < sizeof moved / sizeof moved[0]; ++m) { /* moved settings: once per stamp */
+        const MovedSetting *rule = &moved[m];
+        if (moved_done(rule->stamp) || !auto_listed(ids, count, rule->from) || auto_listed(ids, count, rule->to)) continue;
+        const AutoInstall *from = auto_find(scan, rule->from), *target = auto_find(scan, rule->to);
+        if (!from || !target || !target->bundled || count == AUTO_MAX || !moved_applies(rule, from)) continue;
+        snprintf(ids[count], sizeof ids[0], "%s", target->id);
+        ++count;
+        if (autoNoticeCount < AUTO_MAX) {
+            snprintf(autoNotices[autoNoticeCount].id, sizeof autoNotices[0].id, "%s", target->id);
+            snprintf(autoNotices[autoNoticeCount].dependent, sizeof autoNotices[0].dependent, "%s", from->name);
+            autoNotices[autoNoticeCount].moved = 1;
+            ++autoNoticeCount;
+        }
+        fprintf(stderr, "p4pc: mods: enabled %s automatically: it took over a setting of %s\n", target->id, from->id);
+    }
+    for (size_t m = 0; m < sizeof moved / sizeof moved[0]; ++m) moved_stamp(moved[m].stamp);
     for (size_t i = 0; i < count; ++i) { /* newly listed libraries are checked for their own requirements too */
         const AutoInstall *dependent = auto_find(scan, ids[i]);
         for (size_t r = 0; dependent && r < dependent->requireCount; ++r) {
@@ -200,6 +272,7 @@ const char *p4_mods_auto_enable_required(const char *root, const char *bundled_r
             if (autoNoticeCount < AUTO_MAX) {
                 snprintf(autoNotices[autoNoticeCount].id, sizeof autoNotices[0].id, "%s", library->id);
                 snprintf(autoNotices[autoNoticeCount].dependent, sizeof autoNotices[0].dependent, "%s", dependent->name);
+                autoNotices[autoNoticeCount].moved = 0;
                 ++autoNoticeCount;
             }
             fprintf(stderr, "p4pc: mods: enabled %s automatically: %s requires it\n", library->id, dependent->id);
@@ -221,7 +294,10 @@ void p4_mods_auto_notices_record(void)
 {
     for (size_t i = 0; i < autoNoticeCount; ++i) {
         char text[160];
-        snprintf(text, sizeof text, "Enabled automatically because %s requires it.", autoNotices[i].dependent);
+        if (autoNotices[i].moved)
+            snprintf(text, sizeof text, "Enabled automatically: this used to be part of %s.", autoNotices[i].dependent);
+        else
+            snprintf(text, sizeof text, "Enabled automatically because %s requires it.", autoNotices[i].dependent);
         p4_package_warning_record(P4_PACKAGE_MOD, autoNotices[i].id, text);
     }
     autoNoticeCount = 0;
@@ -241,7 +317,10 @@ int p4_mods_init(void)
     }
     p4cfg_load();
     const char *enabled = p4cfg_get("mods.enabled");
-    if (!enabled || !enabled[0]) return p4_mods_stage(NULL, NULL);
+    if (!enabled || !enabled[0]) {
+        p4_mods_migrations_stamp();
+        return p4_mods_stage(NULL, NULL);
+    }
     /* Ordinary automation never consumes player settings. Only the explicitly
      * labelled, non-fidelity mod-test lane may exercise the real player loader. */
     if (!p4_mod_witness_enabled() && p4_packages_automation_requested()) {

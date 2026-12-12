@@ -775,6 +775,8 @@ fn frag185to189(r: *Registry) void {
     frag188Package(r);
     modWitness(r, "mod_physsplit_game", "mod-physsplit-witness", 10800, &all_pairs, false);
     modWitness(r, "mod_qol_game", "mod-qol-witness", 5400, &all_pairs, false);
+    // 188-yu-arsenal-mod.cmake: Yu with the party's weapon classes, alone and beside Physical Split.
+    modWitness(r, "mod_yu_arsenal_game", "mod-yu-arsenal-witness", 10800, &all_pairs, false);
     modWitness(r, "mod_hardmode_game", "mod-hardmode-witness", 7200, &all_pairs, false);
     modWitness(r, "mod_item_game", "mod-item-witness", 5400, &all_pairs, false);
     modWitness(r, "mod_skill_game", "mod-skill-witness", 5400, &all_pairs, false);
@@ -1496,6 +1498,8 @@ fn frag112(r: *Registry) void {
     r.props(&.{ "save_import_load" }, .{ .skip = 77, .labels = &.{ "gl", "scenes" }, .timeout = 600 });
     r.add("import_settings_native", &.{ lit("sh"), src("tests/import_settings_native_gate.sh"), tf("p4pc") });
     r.props(&.{ "import_settings_native" }, .{ .skip = 77, .labels = &.{ "gl", "scenes" }, .timeout = 600 });
+    r.add("f12_report", &.{ lit("sh"), src("tests/f12_report_gate.sh"), tf("p4pc"), py });
+    r.props(&.{ "f12_report" }, .{ .skip = 77, .labels = &.{"gl"}, .timeout = 600 });
 }
 
 /// 120-story-early.cmake
@@ -2081,12 +2085,26 @@ fn frag220(r: *Registry) void {
         r.props(&.{ "widescreen_effect_tv_tunnel_16_9_64" }, .{ .skip = 77, .labels = &.{ "gl", "scenes64", "widescreen", "port64" }, .timeout = 900 });
         r.add("widescreen_effect_battle_frame_16_9_64", &.{ lit("sh"), src("tests/widescreen_effect_gate.sh"), tf("p4pc64"), lit("battle-frame"), lit("16:9") });
         r.props(&.{ "widescreen_effect_battle_frame_16_9_64" }, .{ .skip = 77, .labels = &.{ "gl", "scenes64", "widescreen", "port64" }, .timeout = 900 });
+        r.add("hud_filter_fusion_glow_64", &.{ lit("sh"), src("tests/hud_filter_fusion_gate.sh"), tf("p4pc64") });
+        r.props(&.{ "hud_filter_fusion_glow_64" }, .{ .skip = 77, .labels = &.{ "gl", "scenes64", "port64" }, .timeout = 1500 });
+        r.add("fusion_glow_notch_64", &.{ lit("sh"), src("tests/fusion_glow_notch_gate.sh"), tf("p4pc64") });
+        r.props(&.{ "fusion_glow_notch_64" }, .{ .skip = 77, .labels = &.{ "gl", "scenes64", "port64" }, .timeout = 1500 });
         r.add("widescreen_effect_battle_frame_21_9_64", &.{ lit("sh"), src("tests/widescreen_effect_gate.sh"), tf("p4pc64"), lit("battle-frame"), lit("21:9") });
         r.props(&.{ "widescreen_effect_battle_frame_21_9_64" }, .{ .skip = 77, .labels = &.{ "gl", "scenes64", "widescreen", "port64" }, .timeout = 900 });
         r.add("widescreen_effect_calendar_16_9_64", &.{ lit("sh"), src("tests/widescreen_effect_gate.sh"), tf("p4pc64"), lit("calendar"), lit("16:9") });
         r.props(&.{ "widescreen_effect_calendar_16_9_64" }, .{ .skip = 77, .labels = &.{ "gl", "scenes64", "widescreen", "port64" }, .timeout = 900 });
         r.add("widescreen_effect_loading_16_9_64", &.{ lit("sh"), src("tests/widescreen_effect_gate.sh"), tf("p4pc64"), lit("loading"), lit("16:9") });
         r.props(&.{ "widescreen_effect_loading_16_9_64" }, .{ .skip = 77, .labels = &.{ "gl", "scenes64", "widescreen", "port64" }, .timeout = 900 });
+        r.add("widescreen_effect_camp_status_16_9_64", &.{ lit("sh"), src("tests/widescreen_effect_gate.sh"), tf("p4pc64"), lit("camp-status"), lit("16:9") });
+        r.props(&.{ "widescreen_effect_camp_status_16_9_64" }, .{ .skip = 77, .labels = &.{ "gl", "scenes64", "widescreen", "port64" }, .timeout = 900 });
+        r.add("widescreen_effect_camp_slink_16_9_64", &.{ lit("sh"), src("tests/widescreen_effect_gate.sh"), tf("p4pc64"), lit("camp-slink"), lit("16:9") });
+        r.props(&.{ "widescreen_effect_camp_slink_16_9_64" }, .{ .skip = 77, .labels = &.{ "gl", "scenes64", "widescreen", "port64" }, .timeout = 900 });
+        r.add("widescreen_effect_title_menu_16_9_64", &.{ lit("sh"), src("tests/widescreen_effect_gate.sh"), tf("p4pc64"), lit("title-menu"), lit("16:9") });
+        r.props(&.{ "widescreen_effect_title_menu_16_9_64" }, .{ .skip = 77, .labels = &.{ "gl", "scenes64", "widescreen", "port64" }, .timeout = 900 });
+        r.add("widescreen_effect_town_map_16_9_64", &.{ lit("sh"), src("tests/widescreen_effect_gate.sh"), tf("p4pc64"), lit("town-map"), lit("16:9") });
+        r.props(&.{ "widescreen_effect_town_map_16_9_64" }, .{ .skip = 77, .labels = &.{ "gl", "scenes64", "widescreen", "port64" }, .timeout = 900 });
+        r.add("widescreen_effect_dojima_edge_21_9_64", &.{ lit("sh"), src("tests/widescreen_effect_gate.sh"), tf("p4pc64"), lit("dojima-edge"), lit("21:9") });
+        r.props(&.{ "widescreen_effect_dojima_edge_21_9_64" }, .{ .skip = 77, .labels = &.{ "gl", "scenes64", "widescreen", "port64" }, .timeout = 900 });
         r.add("widescreen_scene_fov_16_9_64", &.{ lit("sh"), src("tests/widescreen_scene_fov_gate.sh"), tf("p4pc64"), lit("16:9") });
         r.props(&.{ "widescreen_scene_fov_16_9_64" }, .{ .skip = 77, .labels = &.{ "gl", "scenes64", "widescreen", "port64" }, .timeout = 900 });
         r.add("widescreen_scene_fov_21_9_64", &.{ lit("sh"), src("tests/widescreen_scene_fov_gate.sh"), tf("p4pc64"), lit("21:9") });

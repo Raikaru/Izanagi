@@ -10,6 +10,8 @@ u8 *datCalcGetIdRecord(s32 skillId)
     u16 id = (u16)skillId;
     if (p4_game_mode() == P4_GAME_MODE_GOLDEN) {
         u32 name = p4_golden_skill_name(id);
+        /* A skill a mod adds (an id the Golden bank has no row for) keeps its name in the registry, as in PS2 mode. */
+        if (!name && id >= P4_SKILL_RETAIL_COUNT) name = p4_game_skill_name(id);
         if (!name) p4_package_boot_runtime_failed("Golden skill name unavailable");
         return (u8 *)P4_G2H(name);
     }

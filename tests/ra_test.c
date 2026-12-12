@@ -17,6 +17,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef _WIN32
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 
 #include "guest_test.h"
 #include "p4pc/packages.h"
@@ -72,6 +76,16 @@ void p4_ui_overlay_release_owner(uint32_t owner)
     (void)owner;
     memset(overlay_on, 0, sizeof overlay_on);
     overlay_live = 0;
+}
+
+/* The game services' overlay draw seam (src/platform/mods/game_services.c): it is hooked by p4_mod_services_prepare and switched by p4_mod_hud_status_changed, which
+ * reads the overlay's item counts. A native overlay user must tell it: RetroAchievements' toasts were never drawn for a player with no mod because nobody did. */
+static int services_prepared, status_calls, status_rows;
+void p4_mod_services_prepare(void) { services_prepared++; }
+void p4_mod_hud_status_changed(void)
+{
+    status_calls++;
+    status_rows = overlay_live;
 }
 
 /* ---- the disc ---------------------------------------------------------------------------------------------------------------------------------- */
@@ -499,6 +513,7 @@ static void test_toast(void)
     p4ra_ui_update(1);
     CHECK(overlay_live == 2 && overlay_added == 2);
     CHECK(!strcmp(overlay_text[0], "RETROACHIEVEMENT UNLOCKED (5)")); /* labelled as RetroAchievements */
+    CHECK(services_prepared >= 1 && status_calls == 1 && status_rows == 2); /* the first toast switches the draw seam on */
     CHECK(strncmp(overlay_text[1], "Defeat Shadow Yosuke ", 21) == 0);
     for (i = 0; i < 149; i++) {
         p4ra_ui_update(1);
@@ -506,6 +521,7 @@ static void test_toast(void)
     CHECK(overlay_live == 2 && overlay_removed == 0); /* 149 ticks after it appeared: still up */
     p4ra_ui_update(1);
     CHECK(overlay_live == 0 && overlay_removed == 2); /* the 150th (5 s): gone */
+    CHECK(status_calls == 2 && status_rows == 0); /* and the last one gone switches it off */
     p4ra_ui_update(1);
     CHECK(overlay_live == 2 && !strcmp(overlay_text[2], "RETROACHIEVEMENT UNLOCKED (10)")); /* the second one starts next */
     p4ra_ui_release();
@@ -779,6 +795,26 @@ static void test_completed_and_sign_in(void)
     p4ra_core_destroy(core);
 }
 
+/* Android gives the game the disc as an open descriptor ("fd:N", p4_os_fopen_rb): the same hash and the same set come out of it (POSIX only: Windows has no fd: syntax). */
+static void test_fd_disc(void)
+{
+#ifndef _WIN32
+    P4RaCore *core = make_core();
+    const P4RaStats *s = p4ra_core_stats(core);
+    char path[32];
+    int fd = open(ISO_NAME, O_RDONLY);
+
+    CHECK(fd >= 0);
+    snprintf(path, sizeof path, "fd:%d", fd);
+    hash_seen[0] = '\0';
+    CHECK(p4ra_core_login_token(core, "Tester", kToken) == 0 && p4ra_core_load_iso(core, path) == 0);
+    pump(core, 40);
+    CHECK(!strcmp(hash_seen, ELF_HASH) && s->game_loaded && s->game_id == GAME_ID);
+    p4ra_core_destroy(core);
+    close(fd);
+#endif
+}
+
 int main(void)
 {
     P4RaCore *core;
@@ -930,6 +966,7 @@ int main(void)
     write_disc();
     test_events();
     test_completed_and_sign_in();
+    test_fd_disc();
 
     remove(ISO_NAME);
     printf("ra_test: ok (%d requests seen, last agent %s)\n", seen_count, agent_seen);

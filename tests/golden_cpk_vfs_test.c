@@ -59,8 +59,18 @@ int main(int argc, char **argv)
         return 0;
     }
     CHECK(!p4_golden_cpk_vfs_register(argv[1], 0));
+    char modview[1024];
+    CHECK(snprintf(modview, sizeof modview, "%s/modview", argv[1]) < (int)sizeof modview);
+    CHECK(!vfs_override_register(modview, "test.mod", NULL, NULL));
     CHECK(!vfs_mount(NULL, NULL));
-    int fd = vfs_open("DATA/foo.bin", 0);
+    /* A mod's own files stay reachable in Golden mode (hard mode reads DATA/HARDMODE/TUNING.TXT through p4.files.read): the mod layer sits above the Golden source. */
+    int fd = vfs_open("DATA/MODX/TUNING.TXT", 0);
+    CHECK(fd >= 0 && vfs_read(fd, bytes, sizeof bytes) == 10 && !memcmp(bytes, "mod-tuning", 10));
+    CHECK(!vfs_origin(fd, &origin) && origin.kind == P4_VFS_MOD && !vfs_close(fd));
+    CHECK(!vfs_stat("DATA/MODX/TUNING.TXT", &is_dir, &size) && !is_dir && size == 10);
+    CHECK(!vfs_stat("DATA/MODX", &is_dir, &size) && is_dir);
+    CHECK(vfs_open("DATA/MODX/NOPE.TXT", 0) < 0);
+    fd = vfs_open("DATA/foo.bin", 0);
     CHECK(fd >= 0 && vfs_read(fd, bytes, sizeof bytes) == 6 && !memcmp(bytes, "locale", 6));
     CHECK(!vfs_origin(fd, &origin) && origin.kind == P4_VFS_GOLDEN);
     p4_content_digest("locale", 6, hash);

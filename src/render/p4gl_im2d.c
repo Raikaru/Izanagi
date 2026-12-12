@@ -340,8 +340,11 @@ static const char kImFragmentSource[] =
     "            if (uSharp != 0) {\n"
     "                /* video.hud_filter = sharp (HUD draws above the native sample grid, linear sampler): sharp bilinear. A texel is one colour except within half an output pixel of a seam\n"
     "                 * between two texels, where the sample position runs from one texel centre to the other (the linear sampler then blends them): the blend is one output pixel wide,\n"
-    "                 * however large the texels are on the screen. fwidth is the texel step per pixel; a texel smaller than a pixel (tw capped at 1) is plain bilinear. */\n"
+    "                 * however large the texels are on the screen. fwidth is the texel step per pixel; a texel smaller than a pixel (tw capped at 1) is plain bilinear.\n"
+    "                 * A texture enlarged past 20 canvas units per texel (the glow of a fusion: a 32x32 gradient over 1700 units) is a smooth gradient, not art: the one-pixel blend turned it into\n"
+    "                 * blocks of texels (public issue 38). The blend width grows with the texel's size in canvas units (uPixelDensity: pixels per canvas unit), from 20 units (sharp) to 40 (plain bilinear). */\n"
     "                vec2 tt = (uvq.xy / uvq.z) * texels, tw = clamp(fwidth(tt), vec2(1e-4), vec2(1.0)), seam = floor(tt + 0.5);\n"
+    "                tw = mix(tw, vec2(1.0), clamp((1.0 / (tw * abs(uPixelDensity)) - 20.0) * (1.0 / 20.0), 0.0, 1.0));\n"
     "                tt = clamp((tt - seam) / tw + seam, seam - 0.5, seam + 0.5);\n"
     "                tx = texture(uTexture, tt / texels);\n"
     "            } else\n"
@@ -1420,6 +1423,16 @@ static GLint filter_mode(uint32_t mode)
     return mode == 1 ? GL_NEAREST : GL_LINEAR;
 }
 
+/* P4PC_GS_TEX_EXACT=1 (off by default): every bilinear textured draw filters in the fragment shader as the GS does (p4SampleBorder, mode bit 32: the position in 1/16 texel, 4-bit
+ * weights, whole 8-bit texels and a flooring shift, in fp32: render_smoke checks it against an integer model, and Neon's gl_tex_opt_bench found 0 of 12.3 million texels different on an
+ * RTX 4080 and an Adreno 650), where a GPU's GL_LINEAR weighs with fewer bits and rounds (11.75 percent of the texels differ on the 4080, and each GPU differently). The cost is the four
+ * texture taps (textureGather, one per channel, on ES 3.1 and GL 4.0 contexts; else four texelFetch): Neon measured +3.6 to +4.7 percent on an Adreno 650's battle scene, +3.5 to +7 percent
+ * on an RTX 4080. */
+static int tex_exact_on(void)
+{
+    return p4gl_gl_tex_exact();
+}
+
 static int sBorderMode;
 static int sBorderAddressing; /* the bound texture reads transparent black outside its image (hardware or emulated border addressing) */
 
@@ -1476,20 +1489,30 @@ int p4gl_texture_bind_sampler(uint32_t rasterValue, uint32_t sampler)
     sBorderMode = 0;
     sBorderAddressing = addressU == 4u || addressV == 4u;
     p4gl_glBindTexture(GL_TEXTURE_2D, texture);
-    if ((addressU == 4u || addressV == 4u) && !p4gl_gl_border_native()) {
-        static int told;
+    {
+        const int exact = tex_exact_on() && filter_mode(filter) == GL_LINEAR;
+        const int emulate = (addressU == 4u || addressV == 4u) && !p4gl_gl_border_native();
+        const int gather = exact && !emulate && p4gl_gl_tex_gather(); /* the sampler's own wrap serves the four textureGather taps */
 
-        if (!told) {
-            fprintf(stderr, "p4gl: texture border addressing, emulated in the shader\n");
-            told = 1;
+        if (gather) {
+            sBorderMode = 16 | 32 | 64;
+            p4gl_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, address_mode(addressU));
+            p4gl_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, address_mode(addressV));
+        } else if (emulate || exact) {
+            static int told;
+
+            if (!told && (addressU == 4u || addressV == 4u)) {
+                fprintf(stderr, "p4gl: texture border addressing, emulated in the shader\n");
+                told = 1;
+            }
+            sBorderMode = border_code(addressU) | (border_code(addressV) << 2) |
+                          (filter_mode(filter) == GL_LINEAR ? 16 : 0) | (exact ? 32 : 0);
+            p4gl_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            p4gl_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        } else {
+            p4gl_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, address_mode(addressU));
+            p4gl_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, address_mode(addressV));
         }
-        sBorderMode = border_code(addressU) | (border_code(addressV) << 2) |
-                      (filter_mode(filter) == GL_LINEAR ? 16 : 0);
-        p4gl_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        p4gl_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    } else {
-        p4gl_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, address_mode(addressU));
-        p4gl_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, address_mode(addressV));
     }
     p4gl_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter_mode(filter));
     p4gl_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter_mode(filter));
@@ -1768,7 +1791,20 @@ static void hud_pop(void)
 #define SCENE_QUEUE_END 0x00794c30u
 static uint8_t sSceneStack[64];
 static unsigned sSceneDepth;
-static int sSceneDraw; /* the draw in hand is inside an ordering-table queue of the scene (queue-level draws: the key is the queue) */
+/* The scope the draw in hand is in, as flags (the ordering-table queue's number decides; queue-level draws: the key is the queue). SCENE_DRAW: a queue of the scene (retail layers 0 to
+ * 0x49); BANNER_DRAW: a queue of the field banner and the dungeon minimap (retail layers 0x4a to 0x53), tracked at every aspect because the alpha test of an alpha-0 clip quad depends on it
+ * (im2d_draw: ateOff). */
+#define SCENE_DRAW 1
+#define BANNER_DRAW 2
+#define BANNER_QUEUE_FIRST 0x00794c30u
+#define BANNER_QUEUE_END 0x00794e40u
+static int sSceneDraw;
+
+static int scene_queue_flags(uint32_t queue)
+{
+    return (queue >= SCENE_QUEUE_FIRST && queue < SCENE_QUEUE_END ? SCENE_DRAW : 0) |
+           (queue >= BANNER_QUEUE_FIRST && queue < BANNER_QUEUE_END ? BANNER_DRAW : 0);
+}
 
 static void scene_push(void)
 {
@@ -1842,12 +1878,12 @@ void p4gl_layout_queue_begin(uint32_t queue)
 {
     if (p4gl_aspect_width() == 1.0f && !hud_active()) {
         scene_push(); /* the scope still counts: layout_end pops it */
-        sSceneDraw = queue >= SCENE_QUEUE_FIRST && queue < SCENE_QUEUE_END;
+        sSceneDraw = scene_queue_flags(queue);
         return;
     }
     sHudPending = hud_active() && hud_queue_hidden(queue);
     p4gl_layout_begin(0, 0);
-    sSceneDraw = queue >= SCENE_QUEUE_FIRST && queue < SCENE_QUEUE_END;
+    sSceneDraw = scene_queue_flags(queue);
     if (p4gl_aspect_width() == 1.0f) return;
     sLayoutKey = queue;
     sLayoutCommand = 0;
@@ -1868,6 +1904,9 @@ void p4gl_layout_queue_begin(uint32_t queue)
     }
 }
 
+/* The callback data of the battle party portraits' node (queue 002167f0: the encounter entry at 0x80c of the portrait task's sprite state), kept for the draws it issues. */
+static uint32_t sPartyEntry;
+
 void p4gl_layout_node_begin(const void *node)
 {
     const uint8_t *packet = (const uint8_t *)node;
@@ -1884,6 +1923,7 @@ void p4gl_layout_node_begin(const void *node)
     sHudPending = hud_active() && hud_callback_hidden(callback);
     p4gl_layout_begin(callback, command);
     if (p4gl_aspect_width() == 1.0f) return;
+    if (callback == 0x002167f0u) sPartyEntry = argument;
     if (callback == 0x002add10u && argument != 0)
         sCompactMap = ((const uint8_t *)P4_G2H(argument))[0xb8] == 0;
 }
@@ -1919,7 +1959,7 @@ void p4gl_title_photo_draw(float depth, uint32_t color, uint8_t alpha, int32_t e
  * apart by their scope, so the widescreen mode looks at each draw. Every row was found with P4PC_LAYOUT_LOG on the screen
  * a player reported (docs/platform/video_presentation.md "Widescreen layouts"). A row only applies where the scope's own
  * layout is the unclipped default, never over an explicit queue/callback policy. */
-enum { RULE_ANY, RULE_NOISE_TILE, RULE_TOP_LEFT_SPRITE, RULE_BIG, RULE_BUST, RULE_SIDE, RULE_OVERHANG, RULE_TV_SET, RULE_SCREEN, RULE_BUST_SPRITE };
+enum { RULE_ANY, RULE_NOISE_TILE, RULE_TOP_LEFT_SPRITE, RULE_BIG, RULE_BUST, RULE_SIDE, RULE_OVERHANG, RULE_TV_SET, RULE_SCREEN, RULE_BUST_SPRITE, RULE_PAGE_BACKDROP, RULE_EDGE_ART, RULE_TOWN_MAP, RULE_TITLE_PHOTO, RULE_CHOICE_PANEL, RULE_CHOICE_TEXT, RULE_BOX, RULE_BOX_TEXT, RULE_PROMPT, RULE_LEVELUP_TEXT };
 #define OVER_CENTER 1u
 #define OVER_LEFT 2u
 static const struct { uint32_t first, last; int kind; int layout; unsigned over; } kElementRules[] = {
@@ -1945,12 +1985,41 @@ static const struct { uint32_t first, last; int kind; int layout; unsigned over;
     {0x00796460u, 0x00796460u, RULE_BUST, P4GL_LAYOUT_RIGHT, OVER_CENTER},
     /* The Velvet Room's Fusion Forecast draws Margaret's standing bust (a tall sprite, x 413 to 667 of 0..640) from the sprite callback 0025ec10 that also
      * draws the room's frame, banner and gears (all narrower or shorter): it is cut by the right edge of the screen in the same way. */
+    {0x0025ec10u, 0x0025ec10u, RULE_CHOICE_TEXT, P4GL_LAYOUT_LEFT, OVER_CENTER},
+    /* The conversation window's button prompt (the 28-pixel ring at x 592..620, the same sprite callback) moves with the window's right part: Persona 4 Golden puts it at 93 % of the 16:9 picture. */
+    {0x0025ec10u, 0x0025ec10u, RULE_PROMPT, P4GL_LAYOUT_PROMPT, OVER_CENTER},
     {0x0025ec10u, 0x0025ec10u, RULE_BUST_SPRITE, P4GL_LAYOUT_RIGHT, OVER_CENTER},
+    /* The camp menu's pages (the producer of the yellow backdrop, queue 00795f80 / callback 0034b950, and of everything drawn on it, queue 00795fb0 / callback
+     * 0012cd90). The backdrop is a few quads 640 wide and a sheen triangle: most pages draw them from x 0 to 640 (a screen-wide solid always fills), the Status page 4
+     * units to the left (-4..636, the stripes cover the rest), so centred they left the margins of a wide picture with the field behind the menu (a flat wall colour
+     * with the weather HUD drawn over it: public issue 44). Every such backdrop piece fills the target. The Social Link page's portrait (a 256x512 sprite and its
+     * silhouette) and its rotating flower (a 512x256 sprite and its shadow) reach past the right edge of the 4:3 screen: the 4:3 clip cut them in the middle of the wide
+     * picture, the flower even while it turned. They keep their 4:3 place beside the list, the title and the stripes, unclipped. The rest of the page keeps its 4:3 place. */
+    {0x0034b950u, 0x0034b950u, RULE_PAGE_BACKDROP, P4GL_LAYOUT_FILL, OVER_CENTER},
+    {0x0012cd90u, 0x0012cd90u, RULE_EDGE_ART, P4GL_LAYOUT_OPEN, OVER_CENTER},
+    /* The title menu (callback 001265a0, queue 00795e60): the hallway photograph is a 512x512 raster drawn as one six-vertex polygon over the whole 4:3 screen, its jagged
+     * mask in the yellow of the backdrop (the "Press any button" screen draws the photo with the cover layout, and so reached the edges of the wide picture; this one was
+     * cut at the 4:3 canvas and left a vertical edge in the middle of the picture, public issue 44). It hangs from the right edge, which it touches in the 4:3 screen, and
+     * the backdrop's yellow fills the rest; the logo and the menu keep their 4:3 place. */
+    {0x001265a0u, 0x001265a0u, RULE_TITLE_PHOTO, P4GL_LAYOUT_RIGHT, OVER_CENTER},
+    /* The town map (Go into town, the map of the districts; queue 00795e60, the sprite callbacks 0025ec10 / 0025ec50): the satellite photograph is a 1024x512 raster drawn over
+     * the whole target; the ring around the preview photograph and the list of districts hang from the left edge of the screen in the 4:3 game (the ring is cut by it), so centred they
+     * stood in the middle of the wide picture with the ring cut at the 4:3 canvas and the photograph beside them (public issue 44: move the map interface to the left). */
+    {0x0025ec10u, 0x0025ec10u, RULE_TOWN_MAP, P4GL_LAYOUT_LEFT, OVER_CENTER},
+    {0x0025ec50u, 0x0025ec50u, RULE_TOWN_MAP, P4GL_LAYOUT_LEFT, OVER_CENTER},
     /* The conversation window (its coloured name tab and its dark box, drawn from callback 0045e310 in two ordering-table layers around the bust): the
      * 4:3 game draws it from the left of the screen to past the right edge (x 37 to 737), under the bust's lower half. At a wider aspect the 4:3 clip cut it
      * in the middle of the picture and left the bust hanging beyond it, with nothing below its chest: BOX stretches the window's ends to the edges of the
      * screen (the right end always, the left end too when the bust stands on the left). */
-    {0x0045e310u, 0x0045e310u, RULE_ANY, P4GL_LAYOUT_BOX, OVER_CENTER},
+    /* The choice list (Go outside / Where will you go?, Yes / No: the dark panel of callback 0045e310 in the layers around the conversation window's, its bars and text from the sprite
+     * callback 0025ec10 in the same layer): in Persona 4 Golden's 16:9 picture the list hangs from the left edge (the panel runs from x 0 to 55 % of the width, the question at its
+     * right end), in the 4:3 game it starts at the screen's left edge too (x -5): at the 4:3 place it stood 12.5 % in. It ends well short of the window's right end (x 737), which is
+     * how it is told from the conversation window. */
+    {0x0045e310u, 0x0045e310u, RULE_CHOICE_PANEL, P4GL_LAYOUT_LEFT, OVER_CENTER},
+    {0x0045e310u, 0x0045e310u, RULE_BOX, P4GL_LAYOUT_BOX, OVER_CENTER},
+    /* The conversation's text and name (the glyph callback 0027b5a0 in the layer after the window's, queue 007964c0): Persona 4 Golden's window runs from 2.4 % to 97.5 % of the
+     * picture's width with its text 6 % from the left, so the text hangs from the left edge while a window is up. */
+    {0x0027b5a0u, 0x0027b5a0u, RULE_BOX_TEXT, P4GL_LAYOUT_LEFT, OVER_CENTER},
     /* The battle command interface (callbacks 0020b1a0..0020b5b0, drawn at the left edge: command wheel, its list). The TV set is
      * one frame, as in the retail frame and in Persona 4 Golden's 16:9 layout: its frame polygons, side bar and the 126-pixel static
      * tiles at its corners are as wide as Golden's frame (TV: tv_warp, corner pieces unscaled) in the middle of the picture (moved left only as far as the party portraits, queue
@@ -1968,6 +2037,11 @@ static const struct { uint32_t first, last; int kind; int layout; unsigned over;
      * every wide quad that overhangs the right edge fills the target (the Persona art, which lies inside the screen, stays centred). */
     {0x00119e10u, 0x00119e10u, RULE_OVERHANG, P4GL_LAYOUT_FILL, OVER_CENTER},
     {0x0021fea0u, 0x0021fea0u, RULE_OVERHANG, P4GL_LAYOUT_FILL, OVER_CENTER},
+    /* ...but the Persona's own silhouette (the glow of the level-up: a 512x512 raster and a solid pass over the same 512x512 box as the two halves of the Persona's art, 131 to 643) is
+     * no wedge: it is drawn where the art is (centred, clipped like it), or it was stretched to 1.33 times the Persona's width at 16:9 (public issue 44). The lettering LEVEL UP!! (rotating 256 and
+     * 128-pixel glyph tiles that run past the right edge of the 4:3 screen) is drawn unclipped, so that the line goes on into the wide picture instead of ending at the 4:3 canvas. */
+    {0x00119e10u, 0x00119e10u, RULE_LEVELUP_TEXT, P4GL_LAYOUT_OPEN, OVER_CENTER},
+    {0x0021fea0u, 0x0021fea0u, RULE_LEVELUP_TEXT, P4GL_LAYOUT_OPEN, OVER_CENTER},
     /* The Shuffle Time cut-in's diagonal bars (00212270) and the shuffle card screen's black Decline/Start band (0038cd70) are cut by the screen
      * edge in the 4:3 game: unclipped, their whole shape shows. */
     {0x00212270u, 0x00212270u, RULE_ANY, P4GL_LAYOUT_OPEN, OVER_CENTER},
@@ -1985,6 +2059,68 @@ static int bust_side(const float box[4], int right)
     sBustLeftFlip = p4pc_flip_count();
     sBustLeftSeen = (box[0] + box[2]) * 0.5f < 320.0f; /* the bust drawn last decides, in the draw order of every frame */
     return sBustLeftSeen ? P4GL_LAYOUT_LEFT : right;
+}
+
+/* Whether the draw in hand is inside the ordering-table queue (or node callback) `queue`: it is the innermost scope or one of the enclosing ones. */
+static int layout_in_queue(uint32_t queue)
+{
+    if (sLayoutKey == queue) return 1;
+    for (unsigned d = sLayoutDepth; d > 0; d--)
+        if (sLayouts[d - 1].key == queue) return 1;
+    return 0;
+}
+
+/* The town map screen is drawn in this flip: its photograph (a 1024x512 raster in queue 00794ba0, drawn before the interface of the queue 00795e60) has been seen. */
+static uint32_t sTownMapFlip;
+static int sTownMapSeen;
+
+static void town_map_note(uint32_t raster)
+{
+    extern uint32_t p4pc_flip_count(void);
+    const P4RwRaster *r = raster != 0 ? (const P4RwRaster *)P4_G2H(raster) : NULL;
+
+    if (sLayoutKey == 0x00794ba0u && r != NULL && r->width == 1024 && r->height == 512) {
+        sTownMapFlip = p4pc_flip_count();
+        sTownMapSeen = 1;
+    }
+}
+
+static int town_map_screen(void)
+{
+    extern uint32_t p4pc_flip_count(void);
+
+    return sTownMapSeen && sTownMapFlip == p4pc_flip_count();
+}
+
+/* A conversation window was drawn in this flip: the text and the name of the layer after it follow it. */
+static uint32_t sBoxFlip;
+static int sBoxSeen;
+
+static int box_screen(void)
+{
+    extern uint32_t p4pc_flip_count(void);
+
+    return sBoxSeen && sBoxFlip == p4pc_flip_count();
+}
+
+/* The choice list's panel was drawn in this flip, in the ordering-table queue sChoiceQueue: the bars and text of that queue's sprite callback follow it. */
+static uint32_t sChoiceFlip, sChoiceQueue;
+static int sChoiceSeen;
+
+static int choice_screen(uint32_t queue)
+{
+    extern uint32_t p4pc_flip_count(void);
+
+    return sChoiceSeen && sChoiceFlip == p4pc_flip_count() && sChoiceQueue == queue;
+}
+
+/* The ordering-table queue (retail layer 0x00794000..0x00796fff) the draw in hand belongs to: the innermost scope or one of the enclosing ones (0: none). */
+static uint32_t layout_parent_key(void)
+{
+    if (sLayoutKey >= 0x00794000u && sLayoutKey < 0x00797000u) return sLayoutKey;
+    for (unsigned d = sLayoutDepth; d > 0; d--)
+        if (sLayouts[d - 1].key >= 0x00794000u && sLayouts[d - 1].key < 0x00797000u) return sLayouts[d - 1].key;
+    return 0u;
 }
 
 int p4gl_layout_element(uint32_t key, int layout, int rasterWidth, int rasterHeight, const float box[4], int vertexCount)
@@ -2016,17 +2152,69 @@ int p4gl_layout_element(uint32_t key, int layout, int rasterWidth, int rasterHei
             if (width >= 400.0f || height >= 300.0f) return kElementRules[i].layout;
             break;
         case RULE_BUST:
-            if (width >= 400.0f) return bust_side(box, kElementRules[i].layout);
+            if (width >= 400.0f && !(sSceneDraw & SCENE_DRAW)) return bust_side(box, kElementRules[i].layout);
             break;
         case RULE_BUST_SPRITE:
-            if (vertexCount == 4 && rasterWidth >= 128 && rasterHeight >= 256 && width >= 200.0f && width < 400.0f && height >= 400.0f)
+            /* not in the scene queues (retail layers 0..0x49: effects behind the interface): the shops' rotating chain is a stack of 254-pixel-wide, 509-tall sprites drawn
+             * there from the same sprite callback, and each frame its pieces crossed the middle of the screen and flipped between the right and the left edge (and took
+             * the conversation window's left end with them), public issue 44 */
+            if (!(sSceneDraw & SCENE_DRAW) && vertexCount == 4 && rasterWidth >= 128 && rasterHeight >= 256 && width >= 200.0f && width < 400.0f && height >= 400.0f)
                 return bust_side(box, kElementRules[i].layout);
             break;
         case RULE_SCREEN:
             if (width >= 639.0f && box[0] <= 1.0f && box[2] >= 639.0f) return kElementRules[i].layout;
             break;
+        case RULE_TITLE_PHOTO:
+            if (vertexCount == 6 && rasterWidth == 512 && rasterHeight == 512 && width >= 600.0f && height >= 400.0f) return kElementRules[i].layout;
+            break;
+        case RULE_BOX:
+            if (box[2] >= 650.0f) {
+                extern uint32_t p4pc_flip_count(void);
+
+                sBoxSeen = 1;
+                sBoxFlip = p4pc_flip_count();
+            }
+            return kElementRules[i].layout;
+        case RULE_BOX_TEXT:
+            if (layout_parent_key() == 0x007964c0u && box[2] <= 650.0f) {
+                if (box_screen()) return kElementRules[i].layout; /* every glyph: a line is never torn between two edges */
+                if (choice_screen(sChoiceQueue)) return kElementRules[i].layout; /* the choice list's lines and its question */
+            }
+            break;
+        case RULE_CHOICE_PANEL:
+            if (vertexCount >= 10 && box[2] > 100.0f && box[2] < 650.0f && box[0] <= 40.0f) {
+                extern uint32_t p4pc_flip_count(void);
+
+                sChoiceSeen = 1;
+                sChoiceFlip = p4pc_flip_count();
+                sChoiceQueue = layout_parent_key();
+                return kElementRules[i].layout;
+            }
+            break;
+        case RULE_CHOICE_TEXT:
+            if (box[2] <= 470.0f && choice_screen(layout_parent_key())) return kElementRules[i].layout;
+            break;
+        case RULE_PROMPT:
+            if (!(sSceneDraw & SCENE_DRAW) && vertexCount == 4 && rasterWidth == 64 && rasterHeight == 64 && width < 40.0f && height < 40.0f && box[0] >= 560.0f && box[2] <= 640.0f && box_screen())
+                return kElementRules[i].layout;
+            break;
+        case RULE_TOWN_MAP:
+            if (town_map_screen() && layout_in_queue(0x00795e60u)) return kElementRules[i].layout;
+            break;
+        case RULE_PAGE_BACKDROP:
+            if (rasterWidth == 0 && width >= 630.0f && box[0] <= 1.0f && box[2] >= 635.0f) return kElementRules[i].layout;
+            break;
+        case RULE_EDGE_ART:
+            /* a sprite or its silhouette, 100..400 wide, whose right end passes the screen's (the 4:3 game cuts it there) */
+            if (width >= 100.0f && width < 400.0f && height >= 100.0f && box[0] < 600.0f && box[2] > 640.5f &&
+                (rasterWidth == 0 || (rasterWidth >= 128 && rasterHeight >= 128)))
+                return kElementRules[i].layout;
+            break;
         case RULE_OVERHANG:
-            if (width >= 500.0f && box[2] > 640.5f && box[0] > 0.0f) return kElementRules[i].layout;
+            if (width >= 500.0f && box[2] > 640.5f && box[0] > 0.0f && !(vertexCount >= 4 && height >= 500.0f)) return kElementRules[i].layout;
+            break;
+        case RULE_LEVELUP_TEXT:
+            if (rasterWidth > 0 && width <= 260.0f && height <= 260.0f && box[2] > 640.5f) return kElementRules[i].layout;
             break;
         case RULE_SIDE:
             if (width < 620.0f) return (box[0] + box[2]) * 0.5f < 320.0f ? P4GL_LAYOUT_LEFT : kElementRules[i].layout;
@@ -2090,9 +2278,11 @@ static __attribute__((noinline)) void layout_log(int layout, int clip, const P4S
     {
         extern uint32_t p4pc_flip_count(void);
         static const char *const names[] = {"CENTER", "LEFT", "RIGHT", "FILL", "ZOOM", "OPEN", "TV", "PARTY", "BOX"};
-        fprintf(stderr, "p4gl: layoutlog flip %u key %08x cmd %u%s layout %s clip %d %s bbox (%.0f,%.0f)-(%.0f,%.0f) x%d\n",
+        const P4RwRaster *bound = raster != 0 ? (const P4RwRaster *)P4_G2H(raster) : NULL;
+        fprintf(stderr, "p4gl: layoutlog flip %u key %08x cmd %u%s layout %s clip %d %s %dx%d bbox (%.0f,%.0f)-(%.0f,%.0f) x%d\n",
                 (unsigned)p4pc_flip_count(), (unsigned)sLayoutKey, sLayoutCommand, chain,
                 layout >= 0 && layout <= 8 ? names[layout] : "?", clip, raster != 0 ? "textured" : "solid",
+                bound != NULL ? (int)bound->width : 0, bound != NULL ? (int)bound->height : 0,
                 (double)x0, (double)y0, (double)x1, (double)y1, (int)count);
     }
 }
@@ -2167,7 +2357,6 @@ static __attribute__((noinline)) int layout_force(uint32_t key, int layout)
 #define PARTY_TOP 6.0f            /* where it goes: 6 units below the top of the screen (the head outline starts at 28) */
 #define PARTY_RETAIL_PITCH 85.0f
 #define PARTY_PITCH 96.5f /* Golden: 102.7; the fourth member's spin circle then still ends above the bottom of the screen (6 + 108 * 1.3 + 3 * 96.5 = 436) */
-#define PARTY_RETAIL_FIRST_CENTRE 83.5f /* y centre of the retail first member's portrait: a draw's slot is its centre's distance from it over the pitch */
 /* The party portraits' circle left edge (x of the 4:3 canvas, retail), and the gap kept between them and the frame. */
 #define TV_PORTRAIT_LEFT 497.5f
 #define TV_GAP 8.0f
@@ -2176,38 +2365,78 @@ static __attribute__((noinline)) int layout_force(uint32_t key, int layout)
 
 static float party_x(float x) { return PARTY_RIGHT + PARTY_SCALE * (x - PARTY_RETAIL_RIGHT); }
 
-/* Rush (the auto-battle: Triangle in the command menu) draws the same pieces larger: the game itself enlarges each portrait (1.256 times: the gauge piece of a member
- * is 54 x 41 canvas units in the menu and 68 x 52 in Rush, the rings 99 and 124 wide), puts the members 105 units apart instead of 85 and takes the party to the right
- * edge of the 4:3 canvas (the gauge piece's right end at x 616, the menu's at 575). PARTY maps the menu's geometry, so the enlarged one grew another 1.3 times and ran
- * off the wide picture's edge (public issue 12). A draw that reaches past PARTY_RUSH_EDGE (nothing of the menu's does: its spin circle ends at 589) is first taken
- * back to the menu's geometry, slot by slot, then laid out like it: both modes end up the same size and place. The constants are a fit to the pieces of the first
- * member (the ring pieces, the gauge, the icons) of the 4:3 frames of both, within 1.5 units. */
-#define PARTY_RUSH_EDGE 595.0f
-#define PARTY_RUSH_SCALE 1.256f
-#define PARTY_RUSH_RIGHT 633.6f   /* where the menu's x 589 (spin circle's right end) lies in the rush geometry */
-#define PARTY_RUSH_CENTRE0 67.0f  /* y centre of the first member's ring pieces in Rush ... */
+/* The party portraits are drawn by btlPortraitDraw / DrawFlash / DrawPulse (queue 002167f0), every sprite of one portrait through one sprite rectangle: the game sets the
+ * rectangle's origin (btlUiSetRect, a 136 x 136 box) and a factor (btlUiSetFactorXY) before the sprites, and btlUiDrawSpriteEntry puts a sprite at
+ *     canvas = origin + box * (1 - factor) / 2 + factor * offset,   its size taken by factor.
+ * The Command menu draws each member at a small size, in its own row: factor PARTY_MENU_FACTOR, origin (PARTY_MENU_X, PARTY_MENU_Y + 85 row); Rush (the auto-battle) at
+ * factor 1, origin (485, 105 row - 15), the members further apart (public issue 12), and the game blends the two when a member is chosen or let go (the origin and the factor
+ * move together over six frames: curve c from 0, the Rush's, to 1, the menu's), sliding the whole portrait in from the right at the start and the end of a battle (the origin
+ * moves, the factor does not). The first layout took a draw's geometry (menu or Rush) from the right end of its box, so a gauge bar that is short because the member is hurt, or a
+ * piece in a blend, was taken for the other geometry and drawn far from its portrait (the HP and SP bars of the party, the digits and the COMMAND lettering).
+ * The widescreen layout reads the origin and the factor the game itself has set (the portrait task's sprite state, the node's callback data minus 0x80c) and puts every point where the
+ * menu's geometry (c = 1: the origin of the member's row, factor PARTY_MENU_FACTOR) would have drawn it, the sliding included, by the offset of the point in its own
+ * sprite: the same place at every stage of a blend and in Rush. The constants are the game's (the floats at 0x007615a4 / 0x007615a8: the menu's origin of the first member;
+ * 0x00761308: how much smaller the factor is than 1 there), read at the first use. */
+#define PARTY_RUSH_X 485.0f
+#define PARTY_RUSH_Y0 (-15.0f)
 #define PARTY_RUSH_PITCH 105.0f
-#define PARTY_MENU_CENTRE0 82.0f  /* ... and in the menu (slot pitch PARTY_RETAIL_PITCH) */
+#define PARTY_BOX 136.0f
+static float sPartyMenuX = 457.4f, sPartyMenuY = 3.4f, sPartyMenuShrink = 0.2f;
+static int sPartyConstants;
 
-static int party_rush_slot(float y0, float y1)
+static void party_constants(void)
 {
-    const float position = ((y0 + y1) * 0.5f - PARTY_RUSH_CENTRE0) / PARTY_RUSH_PITCH + 0.5f;
+    if (sPartyConstants) return;
+    if (sPartyEntry != 0) { /* the game's own floats (guest memory is there only in a game run) */
+        sPartyConstants = 1;
+        const float x = *(const float *)P4_G2H(0x007615a4u), y = *(const float *)P4_G2H(0x007615a8u), shrink = *(const float *)P4_G2H(0x00761308u);
 
-    return position < 1.0f ? 0 : position >= 4.0f ? 3 : (int)position;
+        if (x > 300.0f && x < 600.0f && y > -50.0f && y < 100.0f && shrink > 0.05f && shrink < 0.5f) {
+            sPartyMenuX = x;
+            sPartyMenuY = y;
+            sPartyMenuShrink = shrink;
+        }
+    }
 }
 
-static float party_rush_x(float x) { return PARTY_RETAIL_RIGHT + (x - PARTY_RUSH_RIGHT) / PARTY_RUSH_SCALE; }
-
-static float party_rush_y(int slot, float y)
+/* The party member (0..3) whose sprite rectangle has this origin at this factor. */
+static int party_ui_row(const P4PartyUi *ui)
 {
-    return PARTY_MENU_CENTRE0 + PARTY_RETAIL_PITCH * (float)slot + (y - PARTY_RUSH_CENTRE0 - PARTY_RUSH_PITCH * (float)slot) / PARTY_RUSH_SCALE;
+    const float c = fminf(fmaxf((1.0f - ui->factorX) / sPartyMenuShrink, 0.0f), 1.0f);
+    int best = 0;
+    float bestDistance = 1e9f;
+
+    for (int row = 0; row < 4; row++) {
+        const float rush = PARTY_RUSH_Y0 + PARTY_RUSH_PITCH * (float)row, menu = sPartyMenuY + PARTY_RETAIL_PITCH * (float)row;
+        const float distance = fabsf(ui->originY - (rush + c * (menu - rush)));
+
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            best = row;
+        }
+    }
+    return best;
 }
 
-int p4gl_layout_party_slot(float y0, float y1)
+/* Where the party layout puts the point (x, y) of a draw of the portrait `ui` describes: out[0..1], in 0..640 x 0..448 canvas units; returns the member's row. */
+int p4gl_layout_party_point(const P4PartyUi *ui, float x, float y, float out[2])
 {
-    const float position = ((y0 + y1) * 0.5f - PARTY_RETAIL_FIRST_CENTRE) / PARTY_RETAIL_PITCH + 0.5f;
+    const float factor = ui->factorX > 0.1f ? ui->factorX : 1.0f, menuFactor = 1.0f - sPartyMenuShrink;
+    const int row = party_ui_row(ui);
+    const float half = 0.5f * PARTY_BOX * (1.0f - menuFactor), scale = menuFactor / factor;
+    const float menuY = sPartyMenuY + PARTY_RETAIL_PITCH * (float)row;
 
-    return position < 1.0f ? 0 : position >= 4.0f ? 3 : (int)position; /* (int) floors the positive values */
+    /* the portrait slides in from, and out to, the right of the screen at the start and the end of a battle and while a cut-in has the panel out of the way (Shuffle Time): the origin
+     * is then further right than the blend's (Rush's to the menu's) own origin for this factor, and the piece keeps that distance: a hidden panel stays hidden */
+    const float c = fminf(fmaxf((1.0f - factor) / sPartyMenuShrink, 0.0f), 1.0f);
+    const float slide = fmaxf(ui->originX - (PARTY_RUSH_X + c * (sPartyMenuX - PARTY_RUSH_X)), 0.0f);
+
+    /* offset of the point in its sprite, the game's formula backwards; then the menu's formula forwards */
+    x = sPartyMenuX + half + scale * (x - ui->originX - 0.5f * ui->width * (1.0f - factor)) + (slide > 2.0f ? slide : 0.0f);
+    y = menuY + half + scale * (y - ui->originY - 0.5f * ui->height * (1.0f - factor));
+    out[0] = party_x(x);
+    out[1] = p4gl_layout_party_y(row, y);
+    return row;
 }
 
 float p4gl_layout_party_y(int slot, float y)
@@ -2230,26 +2459,20 @@ static float tv_warp_x(float x) { return tv_warp(x, TV_LEFT, TV_RIGHT, TV_CORNER
 static float tv_warp_y(float y) { return tv_warp(y, TV_TOP, TV_BOTTOM, TV_CORNER, TV_GROW_TOP, TV_GROW_BOTTOM); }
 
 /* The conversation window (BOX): the part of it past BOX_RIGHT_FROM moves right by the width the wide screen has beyond the 4:3 canvas's right edge, ramping
- * in over BOX_RIGHT_FROM..BOX_RIGHT_TO, so the retail edge of the screen (x 640) lands on the edge of the wide one and the window's straight edges stay straight;
- * with a bust standing on the left, its left end (x BOX_LEFT_TO and less) moves left by the same width, ramping out at BOX_LEFT_FROM. The text, the name
- * and the button prompt are separate draws and keep their 4:3 places. */
+ * in over BOX_RIGHT_FROM..BOX_RIGHT_TO, so the retail edge of the screen (x 640) lands on the edge of the wide one and the window's straight edges stay straight; its left end
+ * (x BOX_LEFT_TO and less, the 4:3 game's x 37) moves left to stand BOX_GOLDEN_MARGIN canvas units from the screen's left edge, ramping out at BOX_LEFT_FROM: Persona 4 Golden's
+ * window runs from 2.4 % to 97.5 % of the 16:9 picture whether the bust stands on the left or the right. The text and the name are separate draws (RULE_BOX_TEXT). */
 #define BOX_RIGHT_FROM 500.0f
 #define BOX_RIGHT_TO 640.0f
 #define BOX_LEFT_FROM 140.0f
 #define BOX_LEFT_TO 40.0f
+#define PROMPT_CENTER 606.0f /* the 4:3 game draws the conversation prompt (x 592 to 620) around this canvas x */
+#define BOX_GOLDEN_MARGIN 20.0f /* Persona 4 Golden's window starts 2.4 % of the picture's width (20 canvas units at 16:9) from its left edge */
 
 static float box_ramp(float v, float from, float to)
 {
     const float t = (v - from) / (to - from);
     return t <= 0.0f ? 0.0f : t >= 1.0f ? 1.0f : t;
-}
-
-static int box_left_bust(void)
-{
-    extern uint32_t p4pc_flip_count(void);
-    const uint32_t flip = p4pc_flip_count();
-
-    return sBustLeftSeen && flip - sBustLeftFlip <= 1u;
 }
 
 static float box_x(float x)
@@ -2258,7 +2481,7 @@ static float box_x(float x)
     const float extra = ratio > 1.0f ? 320.0f * (ratio - 1.0f) : 0.0f;
 
     x += extra * box_ramp(x, BOX_RIGHT_FROM, BOX_RIGHT_TO);
-    if (box_left_bust()) x -= extra * box_ramp(x, BOX_LEFT_FROM, BOX_LEFT_TO);
+    if (extra > 0.0f) x -= (extra + (37.0f - BOX_GOLDEN_MARGIN)) * box_ramp(x, BOX_LEFT_FROM, BOX_LEFT_TO);
     return x;
 }
 
@@ -2270,6 +2493,10 @@ static void layout_transform(int layout, float ratio, float *sx, float *dx)
     *dx = 0.0f;
     if (layout == P4GL_LAYOUT_LEFT) *dx = *sx - 1.0f;
     if (layout == P4GL_LAYOUT_RIGHT || layout == P4GL_LAYOUT_PARTY) *dx = 1.0f - *sx;
+    if (layout == P4GL_LAYOUT_PROMPT && ratio > 1.0f) {
+        /* a rigid shift by what the window's right part (BOX: BOX_RIGHT_FROM..BOX_RIGHT_TO) moves at the prompt's own place: the ring stays round and lands at 93.0 % of a 16:9 picture */
+        *dx = *sx * (ratio - 1.0f) * box_ramp(PROMPT_CENTER, BOX_RIGHT_FROM, BOX_RIGHT_TO);
+    }
     if (layout == P4GL_LAYOUT_TV) {
         /* The battle TV frame is centred; it moves left (never right) as far as Persona 4 Golden moves it at 16:9 (10.5 % to 84.2 % of the
          * width), and further if the party portraits (PARTY: Golden's size, hung from the right edge) would come within TV_GAP of it. A
@@ -2361,6 +2588,7 @@ static int im2d_canvas(const P4Sky2Vertex *vertices, int32_t count, int width, i
             sy = ratio > 1.0f ? ratio : 1.0f;
             layout = P4GL_LAYOUT_FILL;
         } else if (raster != 0 && p4gl_raster_is_frame(P4_G2H(raster))) {
+            town_map_note(raster);
             layout = P4GL_LAYOUT_FILL;
         } else {
             int fullWidthSolid = 0;
@@ -2489,30 +2717,48 @@ static const P4Sky2Vertex *box_warp_vertices(const P4Sky2Vertex *vertices, int32
     return copy;
 }
 
-/* The party portraits' vertices of one draw, moved by party_x / p4gl_layout_party_y for the party slot the draw belongs to (a portrait's pieces -
- * head, gauge bars, digits, the COMMAND arc - are separate draws that each lie within one slot's band). Returns the moved copy. */
-/* Where a draw of the party panel (its bounding box: top, bottom, right) puts its point (x, y): the slot the draw belongs to and, for the rush geometry, the point in the
- * menu's geometry first (see PARTY_RUSH_EDGE). Returns whether the draw is the rush's. */
-int p4gl_layout_party_point(float top, float bottom, float right, float x, float y, float out[2])
+/* The party portraits' vertices of one draw, moved by p4gl_layout_party_point for the portrait the game is drawing (its sprite state, read from the portrait task). */
+static int party_ui_read(P4PartyUi *ui)
 {
-    const int rush = right > PARTY_RUSH_EDGE;
-    const int slot = rush ? party_rush_slot(top, bottom) : p4gl_layout_party_slot(top, bottom);
+    if (sPartyEntry < 0x00100000u + 0x80cu) return 0;
+    {
+        const uint8_t *hud = (const uint8_t *)P4_G2H(sPartyEntry - 0x80cu);
+        int32_t origin[4];
+        float factor[2];
 
-    if (rush) {
-        x = party_rush_x(x);
-        y = party_rush_y(slot, y);
+        memcpy(origin, hud + 0x04, sizeof origin);
+        memcpy(factor, hud + 0x14, sizeof factor);
+        if (!(factor[0] > 0.3f && factor[0] < 1.5f) || origin[2] < 0 || origin[2] > 400 || origin[3] < 0 || origin[3] > 400) return 0;
+        ui->originX = (float)origin[0];
+        ui->originY = (float)origin[1];
+        ui->width = (float)origin[2];
+        ui->height = (float)origin[3];
+        ui->factorX = factor[0];
     }
-    out[0] = party_x(x);
-    out[1] = p4gl_layout_party_y(slot, y);
-    return rush;
+    return 1;
 }
 
 static const P4Sky2Vertex *party_warp_vertices(const P4Sky2Vertex *vertices, int32_t count)
 {
     static P4Sky2Vertex *copy;
     static int32_t capacity;
-    float top = vertices[0].y, bottom = top, right = vertices[0].x;
+    P4PartyUi ui;
 
+    party_constants();
+    if (!party_ui_read(&ui)) { /* no portrait state to read: the menu's geometry (the draws of the 4:3 frame) */
+        ui = (P4PartyUi){sPartyMenuX, sPartyMenuY, PARTY_BOX, PARTY_BOX, 1.0f - sPartyMenuShrink};
+        {
+            float top = vertices[0].y, bottom = top;
+
+            for (int32_t i = 1; i < count; i++) {
+                if (vertices[i].y < top) top = vertices[i].y;
+                if (vertices[i].y > bottom) bottom = vertices[i].y;
+            }
+            const float position = ((top + bottom) * 0.5f - 83.5f) / PARTY_RETAIL_PITCH + 0.5f;
+
+            ui.originY += PARTY_RETAIL_PITCH * (position < 1.0f ? 0.0f : position >= 4.0f ? 3.0f : (float)(int)position);
+        }
+    }
     if (count > capacity) {
         P4Sky2Vertex *grown = (P4Sky2Vertex *)realloc(copy, (size_t)count * sizeof *copy);
 
@@ -2520,16 +2766,11 @@ static const P4Sky2Vertex *party_warp_vertices(const P4Sky2Vertex *vertices, int
         copy = grown;
         capacity = count;
     }
-    for (int32_t i = 1; i < count; i++) {
-        if (vertices[i].y < top) top = vertices[i].y;
-        if (vertices[i].y > bottom) bottom = vertices[i].y;
-        if (vertices[i].x > right) right = vertices[i].x;
-    }
     for (int32_t i = 0; i < count; i++) {
         float out[2];
 
         copy[i] = vertices[i];
-        p4gl_layout_party_point(top, bottom, right, vertices[i].x, vertices[i].y, out);
+        p4gl_layout_party_point(&ui, vertices[i].x, vertices[i].y, out);
         copy[i].x = out[0];
         copy[i].y = out[1];
     }
@@ -3081,8 +3322,10 @@ static int exact_blend_on(void)
 
 /* The exact ADD/SUB without a read of the frame buffer (0x48 / 0x42 / 0x68 / 0x62): on with the exact blend, P4PC_GS_BLEND_IM2D_ZF=0 off (A/B captures). On Android it is OFF
  * unless P4PC_GS_BLEND_IM2D_ZF=1 (the GL blend of v0.1.5.3 draws these): v0.1.6 drew a faint grid of rectangular tiles in the Persona birth background and some battle effects on
- * an Adreno 619 (public issue 38; the Adreno 650 of the S20+ draws none), and no phone GPU other than the 650 has been checked. The exactness proof assumes the GPU turns
- * the shader's output to 8 bits by rounding to nearest before the blend adds it; a phone GPU is not required to. Re-enable per GPU once proven (DIV-RENDER-ZF-ANDROID). */
+ * an Adreno 619 (public issue 38; the Adreno 650 of the S20+ draws none), and no phone GPU other than the 650 has been checked. The shader writes ADD's product a quarter step
+ * high and the SUB colour that a start-up probe (probe_zf_blend in p4gl_gl.c: the issue-38 tile case on the driver itself) found exact, or the zero-fetch path is off where none is.
+ * The SUB written a quarter step high (before the probe) was a step low on a driver whose blend floors the sum, which is the likely cause of the tiles (8 x 7 SUB 0x42 tiles). No
+ * Adreno 619 has confirmed it: re-enable per GPU once proven (DIV-RENDER-ZF-ANDROID). */
 static int im2d_exact_zf_on(void)
 {
     static int v = -1;
@@ -3539,7 +3782,7 @@ static int32_t im2d_draw(GLenum mode, const P4Sky2Vertex *vertices, int32_t numV
          * through the exact GS cells. A copy of the frame or the camera (afterimage, haze, blur) keeps the cells: it is an effect, not interface; so does a draw of the scene's own
          * ordering-table queues (sSceneDraw: glows, fog and noise strips). A movie keeps its path.
          * No effect where the target is the native grid (this branch is not taken). */
-        if (width == 640 && height == 448 && sMovieFit < 0 && !(sTargetOverrideW > 0 && sTargetOverrideH > 0) && !texture.continuous && !sSceneDraw && p4cfg_video()->hudFilter != P4CFG_HUD_PIXEL) {
+        if (width == 640 && height == 448 && sMovieFit < 0 && !(sTargetOverrideW > 0 && sTargetOverrideH > 0) && !texture.continuous && !(sSceneDraw & SCENE_DRAW) && p4cfg_video()->hudFilter != P4CFG_HUD_PIXEL) {
             smooth = 1;
             sHudSharpDraw = p4cfg_video()->hudFilter == P4CFG_HUD_SHARP;
             {
@@ -3611,9 +3854,12 @@ static int32_t im2d_draw(GLenum mode, const P4Sky2Vertex *vertices, int32_t numV
      * would be clipped. That holds only for a draw whose vertices all have alpha 0 and that writes every colour channel. Other untextured draws that
      * write Z keep the game's test: the Compendium's description page lays a translucent panel (alpha 114 of 128: below AREF 0x7f, so AFAIL FB_ONLY
      * writes its colour and no Z) over the whole page, and the text, boxes and model drawn after it must not fail the depth test against it; with the
-     * test off the panel wrote Z and hid the page. */
+     * test off the panel wrote Z and hid the page.
+     * And only in the queues of the field banner and the minimap (BANNER_DRAW): the same GS dump of the Velvet Room's fusion result shows the game's own alpha-0 quads (the
+     * rectangles that clear the destination alpha where the result's glow must not be added, TEST_1 517fb) reaching the GS with the alpha test on, so they fail it and write no Z; written
+     * as Z-only quads they hid the glow's depth-tested halo behind a rectangle at the top of the picture (public issue 47, "the top of the shine is cut"). */
     zWrite = !line && p4gl_render_state_or(P4GL_RS_ZWRITEENABLE, 1u) != 0u;
-    ateOff = !texture.textured && zWrite && p4gl_frame_mask_get() == 0u && im2d_alpha_all_zero(vertices, numVertices);
+    ateOff = !texture.textured && zWrite && (sSceneDraw & BANNER_DRAW) != 0 && p4gl_frame_mask_get() == 0u && im2d_alpha_all_zero(vertices, numVertices);
     fbOnly = ateOff ? 0 : p4gl_gs_alpha_color_fail(p4gl_sky_test_raw(), &fbFunc, &fbRef);
     p4gl_depth_apply_values(p4gl_render_state_or(P4GL_RS_ZTESTENABLE, 1u) != 0u, zWrite);
     p4gl_glDisable(GL_CULL_FACE);

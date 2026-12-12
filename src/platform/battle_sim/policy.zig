@@ -185,6 +185,7 @@ extern fn p4_game_table_extent_rows(slot: u32, stride: u32, base: *u32, rows: *u
 extern fn p4_battle_sim_update_count() u32;
 extern fn p4_battle_sim_command_ready(action: u32) void;
 extern fn p4_battle_sim_opening_active() c_int;
+extern fn p4_battle_sim_legacy_target() c_int;
 extern fn p4_battle_sim_decision_trace() ?*anyopaque;
 
 // ---- Native game functions ----
@@ -215,13 +216,17 @@ const WHEEL_PERSONA: u16 = 5;
 const WHEEL_ITEM: u16 = 6;
 const WHEEL_GUARD: u16 = 2;
 inline fn attentive(mode: u32) bool {
-    return mode == 5 or mode == 6 or mode == 7 or mode == 8 or mode == 9;
+    return mode == 5 or mode == 6 or mode == 7 or mode == 8 or mode == 9 or mode == 10;
 }
 inline fn technical(mode: u32) bool {
-    return mode == 7 or mode == 8 or mode == 9;
+    return mode == 7 or mode == 8 or mode == 9 or mode == 10;
 }
 inline fn strategic(mode: u32) bool {
-    return mode == 8 or mode == 9;
+    return mode == 8 or mode == 9 or mode == 10;
+}
+/// The observation-scored policies (9 expert, 10 veteran): public Charge tracking and the snapshot scorer.
+inline fn observed(mode: u32) bool {
+    return mode == 9 or mode == 10;
 }
 const TECHNICAL_AILMENTS: u32 = 0x1E; // Rage 0x02, Fear 0x04, Silence 0x08, Panic 0x10
 const RATINGS_MAX: u32 = 512;
@@ -254,6 +259,11 @@ const Knowledge = struct {
     charge_turn: u8,
     native_id: u16,
     valid: u8,
+    /// Veteran (10): element mask of this enemy's damaging skills seen cast, and whether its current action began charged.
+    seen_elem: u32,
+    burst_flag: u8,
+    /// Veteran (10): consecutive hits of each retail element that showed no damage; a miss is not a null, so three are needed.
+    zero_hits: [8]u8,
 };
 const Policy = struct {
     mode: u32,
@@ -284,6 +294,16 @@ const Policy = struct {
     buff_uid: [11]u32,
     buff_cast: [11]u32,
     field_count: c_uint,
+    /// Veteran (10), all from watched hits and commands: per party native id, the largest ordinary enemy hit and the last charged
+    /// hit (each scaled to an unguarded hit), whether the member guarded on its last command; per skill the largest heal seen.
+    hit_max: [11]u16,
+    burst: [11]u16,
+    guarding: [11]u8,
+    heal_learn: [1024]u16,
+    /// Veteran (10): the last damage a party member's cast of a skill did to an enemy (index skill * 11 + native id), a weakness hit counted at two thirds.
+    dmg_seen: [1024 * 11]u16,
+    /// Veteran (10): per party native id, the retail elements an enemy hit has shown WEAK on that member (the knock-down a player sees).
+    party_weak: [11]u8,
 };
 pub var policy: Policy = std.mem.zeroes(Policy);
 var expert_observation: item_bindings.struct_bsim_observation = undefined;
@@ -336,14 +356,70 @@ fn knowledge_slot(uid: u32, id: u16, create: bool) c_uint {
     k.charge_before = 0;
     k.charge_action_uid = 0;
     k.charge_turn = 0;
+    k.seen_elem = 0;
+    k.burst_flag = 0;
+    k.zero_hits = @splat(0);
     return slot;
+}
+/// The retail element (0..7) of the skill an announced hit came from, or -1 when its action is not on the board any more.
+fn element_of_hit(event: *const P4BattleHit) i32 {
+    const battle = gp(0xb3ac);
+    if (battle == 0) return -1;
+    var action = g32(battle +% 0x174);
+    var n: c_uint = 0;
+    while (action != 0 and n < 12) : ({
+        n += 1;
+        action = g32(action +% 0x450);
+    }) {
+        if (action_uid(action) != event.source.action_uid) continue;
+        return datCalcSkillElement(g2h(record_of(action)), event.skill_id);
+    }
+    return -1;
+}
+/// Veteran (10) memory, from the same public outcomes a player watches: what each heal restored, the elements of the moves enemies
+/// announced, how hard enemy hits and charged bursts landed on each member (a guarded hit counts double).
+fn vet_observe(event: *const P4BattleHit, row: u32) void {
+    const effect: c_uint = g8(row +% 0x11);
+    if (event.source.side == 0 and event.target.side == 0 and is_healing(effect)) {
+        if (event.hp_after > event.hp_before) {
+            const amount: u16 = event.hp_after - event.hp_before;
+            const index = event.skill_id & 0x3ff;
+            if (amount > policy.heal_learn[index]) policy.heal_learn[index] = amount;
+        }
+        return;
+    }
+    if (event.source.side == 0 and event.target.side == 1 and is_damage(effect) and event.source.native_id >= 1 and event.source.native_id <= 10 and
+        event.skill_id < 1024 and event.hp_before > event.hp_after and event.hp_after > 0)
+    {
+        var amount: u32 = @as(u32, event.hp_before) - event.hp_after;
+        if (event.target_flags & 4 != 0) amount = amount * 2 / 3;
+        policy.dmg_seen[@as(usize, event.skill_id) * 11 + event.source.native_id] = @intCast(@min(amount, 65535));
+        return;
+    }
+    if (event.source.side != 1 or event.target.side != 0 or event.source.present == 0 or event.target.present == 0) return;
+    if (!is_damage(effect)) return;
+    const slot = knowledge_slot(event.source.unit_uid, event.source.native_id, true);
+    const element = element_of_hit(event);
+    if (element >= 0 and element < 32) policy.knowledge[slot].seen_elem |= @as(u32, 1) << @as(u5, @intCast(element));
+    const id = event.target.native_id;
+    if (id >= 1 and id <= 10 and event.target_flags & 4 != 0 and element >= 0 and element < 8)
+        policy.party_weak[id] |= @as(u8, 1) << @as(u3, @intCast(element));
+    if (id < 1 or id > 10 or event.hp_before <= event.hp_after) return;
+    const loss: u32 = @as(u32, event.hp_before) - event.hp_after;
+    const scaled: u32 = if (policy.guarding[id] != 0) loss * 2 else loss;
+    const capped: u16 = @intCast(@min(scaled, 65535));
+    if (policy.knowledge[slot].burst_flag != 0) {
+        policy.burst[id] = capped;
+    } else if (capped > policy.hit_max[id]) {
+        policy.hit_max[id] = capped;
+    }
 }
 fn observe_hit(event: *const P4BattleHit, context: ?*anyopaque) callconv(.c) void {
     _ = context;
     // These are deliberately the only outcome fields fed into policy memory.
     // Enemy exact HP/SP, hidden stats/affinities, input and RNG stay excluded.
     if (event.skill_id >= policy.skill_rows) return;
-    if (policy.mode == 9 and event.source.present != 0 and event.target.present != 0 and event.source.side == 0 and event.target.side == 0 and
+    if (observed(policy.mode) and event.source.present != 0 and event.target.present != 0 and event.source.side == 0 and event.target.side == 0 and
         event.target.native_id >= 1 and event.target.native_id <= 10 and event.buff_changes & 0x45 != 0)
     {
         const id = event.target.native_id;
@@ -354,6 +430,7 @@ fn observe_hit(event: *const P4BattleHit, context: ?*anyopaque) callconv(.c) voi
         policy.buff_cast[id] |= event.buff_changes & 0x45;
     }
     const row: u32 = policy.skill_base +% @as(u32, event.skill_id) *% 0x28;
+    if (policy.mode == 10) vet_observe(event, row);
     if (event.source.side == 1 and event.target.side == 1) {
         if (!attentive(policy.mode) or !is_healing(g8(row +% 0x11))) return;
         var i: c_uint = 0;
@@ -396,8 +473,19 @@ fn observe_hit(event: *const P4BattleHit, context: ?*anyopaque) callconv(.c) voi
         if (event.hp_after > event.hp_before) {
             k.bad |= bit;
         } else if (event.hp_after == event.hp_before) {
-            if ((k.unchanged & bit) != 0) k.bad |= bit;
-            k.unchanged |= bit;
+            if (policy.mode == 10) {
+                // A player tells Miss from Null; this stream cannot, so only a third no-damage hit counts as a null.
+                if (element < 8) {
+                    const e: usize = @intCast(element);
+                    k.zero_hits[e] +|= 1;
+                    if (k.zero_hits[e] >= 3) k.bad |= bit;
+                }
+            } else {
+                if ((k.unchanged & bit) != 0) k.bad |= bit;
+                k.unchanged |= bit;
+            }
+        } else if (policy.mode == 10 and element < 8) {
+            k.zero_hits[@intCast(element)] = 0;
         }
         return;
     }
@@ -435,10 +523,11 @@ fn observe_charges() void {
 
 fn observe_admission(event: *const P4BattleAdmission, context: ?*anyopaque) callconv(.c) void {
     _ = context;
-    if (policy.mode == 9 and event.actor.present != 0 and event.actor.side == 1) {
+    if (observed(policy.mode) and event.actor.present != 0 and event.actor.side == 1) {
         const slot = knowledge_slot(event.actor.unit_uid, event.actor.native_id, true);
         observe_charges();
         const k = &policy.knowledge[slot];
+        k.burst_flag = @intFromBool(k.charge_action_uid == event.actor.action_uid and k.charge_current & ~k.charge_stale != 0);
         if (k.charge_action_uid == event.actor.action_uid) {
             k.charge_before = k.charge_current;
             k.charge_turn = 1;
@@ -448,6 +537,8 @@ fn observe_admission(event: *const P4BattleAdmission, context: ?*anyopaque) call
 }
 fn observe_command(event: *const P4BattleCommand, context: ?*anyopaque) callconv(.c) void {
     _ = context;
+    if (policy.mode == 10 and event.actor.present != 0 and event.actor.side == 0 and event.actor.native_id >= 1 and event.actor.native_id <= 10)
+        policy.guarding[event.actor.native_id] = @intFromBool(event.action_kind == 7);
     if (policy.pending != 0 and event.actor.action_uid == policy.actor_uid) policy.pending = 0;
 }
 
@@ -754,7 +845,8 @@ fn snapshot_choice(panel: u32, actor: u32, expert: c_int) void {
     for (&known, policy.knowledge) |*out, source| {
         out.* = .{ .unit_uid = source.unit_uid, .tried = source.tried, .weak = source.weak,
             .bad = source.bad, .vulnerable = source.vulnerable, .probed = source.probed,
-            .probed2 = source.probed2, .native_id = source.native_id, .valid = source.valid };
+            .probed2 = source.probed2, .native_id = source.native_id, .valid = source.valid,
+            .seen_elem = source.seen_elem };
     }
     if (item_bindings.bsim_observe(&expert_observation, panel, actor, policy.scratch,
         policy.skill_base, policy.skill_rows, &known, 64) == 0)
@@ -795,6 +887,26 @@ fn snapshot_choice(panel: u32, actor: u32, expert: c_int) void {
     }
     policy.durable = p4_strategy_durable(&enemies, count);
     expert_observation.focus_uid = policy.focus_uid;
+    if (expert == 2) {
+        for (0..expert_observation.unit_count) |i| {
+            const unit = &expert_observation.units[i];
+            const id = unit.native_id;
+            if (unit.side != 0 or id < 1 or id > 10) continue;
+            unit.hit_max = policy.hit_max[id];
+            unit.burst = policy.burst[id];
+            unit.guarded = policy.guarding[id];
+            var e: u5 = 0;
+            while (e < 8) : (e += 1) {
+                if (policy.party_weak[id] & (@as(u8, 1) << @as(u3, @intCast(e))) != 0) unit.aff[e] |= 0x08000000;
+            }
+        }
+        for (0..expert_observation.candidate_count) |i| {
+            const cand = &expert_observation.candidates[i];
+            if (cand.skill < 1024 and is_healing(cand.hp_effect)) cand.learned = policy.heal_learn[cand.skill];
+            if (cand.skill < 1024 and is_damage(cand.hp_effect))
+                cand.learned = policy.dmg_seen[@as(usize, cand.skill) * 11 + expert_observation.units[expert_observation.actor_index].native_id];
+        }
+    }
     for (0..expert_observation.unit_count) |i| {
         const unit = &expert_observation.units[i];
         const id = unit.native_id;
@@ -855,8 +967,8 @@ fn finish_choice(actor: u32) void {
 }
 fn choose(panel: u32, actor: u32) void {
     policy.choice = .{ .score = INT64_MIN };
-    if (policy.mode == 8 or policy.mode == 9) {
-        snapshot_choice(panel, actor, @intFromBool(policy.mode == 9));
+    if (policy.mode == 8 or policy.mode == 9 or policy.mode == 10) {
+        snapshot_choice(panel, actor, if (policy.mode == 10) 2 else @intFromBool(policy.mode == 9));
         finish_choice(actor);
         return;
     }
@@ -981,12 +1093,16 @@ fn p4_battle_policy_target(actor: u32) callconv(.c) void {
     while (i < count) : (i += 1) {
         if (g32(selection +% i * 4) != policy.choice.target) continue;
         btlFormationEntrySetSelected(@bitCast(selection), g2h(policy.choice.target));
+        // Move the cursor too (BtlTargetSelection.selected, +0x3A): the remembered key alone is honoured only when the list happens to be rebuilt
+        // afterwards, and traces showed about a third of single-target ally commands (heals, buffs) and half of the enemy-targeted ones in fights
+        // with more than one enemy landing on another unit. Entry flag 64 (scenario options.legacy_target) keeps the old behaviour byte for byte.
+        if (p4_battle_sim_legacy_target() == 0) g16Store(selection +% 0x3a, @truncate(i));
         return;
     }
     policy.@"error" = "native_policy_target_invalidated";
 }
 fn p4_battle_policy_before_update() callconv(.c) void {
-    if (policy.mode == 9) observe_charges();
+    if (observed(policy.mode)) observe_charges();
     // Native menu handlers consume policy input codes; normal packets still
     // own tutorials, Help, target confirmation, All-Out and result prompts.
     if (policy.mode != 0 and p4_battle_sim_update_count() % 24 == 0) p4pc_pad_inject(0x4000, 1);

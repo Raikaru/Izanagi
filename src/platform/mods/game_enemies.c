@@ -264,6 +264,12 @@ const P4GameEnemyView *p4_game_enemies_at(const P4GameEnemies *enemies, size_t i
 {
     return enemies && enemies->semantic_revision && index < enemies->count ? &enemies->rows[index].view : NULL;
 }
+const uint8_t *p4_game_enemies_registered_affinity(const P4GameEnemies *enemies, uint32_t id)
+{
+    for (size_t i = 0; enemies && i < enemies->count; ++i)
+        if (enemies->rows[i].view.desc.id == id) return enemies->rows[i].view.desc.affinity;
+    return NULL;
+}
 const P4GameEnemyView *p4_game_enemies_find(const P4GameEnemies *enemies, uint32_t id)
 {
     if (!enemies || !enemies->semantic_revision || id < P4_ENEMY_RETAIL_ROWS || id >= enemies->limit) return NULL;

@@ -1,4 +1,5 @@
 #include "p4pc/vu0.h"
+#include "p4pc/dt.h"
 #include "p4pc/mod_field_host.h"
 
 /* FldEvent_TriggerUpdate, SLUS-217.82 001747d0..00174a9c, plus the port's
@@ -10,7 +11,11 @@
  * camera flag 2, icon off) and its run is p4_mod_field_host_run until that
  * returns 0, so retail interactions always win and the field is held like an
  * NPC talk. With no host request the enter test returns 0 and this is the
- * retail function. */
+ * retail function.
+ *
+ * Delta time: the task runs on every update (the player's step follows the live stick), but everything else it does is the PS2's per-tick logic: the interaction
+ * cooldown, the field state (FldUnit_UpdateFieldState), the eleven trigger tests and their runs (encounters, talks, events: random draws), the mod host slot. A
+ * sub-tick update therefore only steps the player (mode 0) and keeps the CHECK icon where it is; the tick runs the rest exactly as at 30. */
 s32 FldEvent_TriggerUpdate(u8 *task)
 {
     u8 *h;
@@ -19,6 +24,12 @@ s32 FldEvent_TriggerUpdate(u8 *task)
     s32 v;
 
     h = ((SdkTask *)task)->work;
+    if (p4_dt_active && p4_dt_ticks == 0) {
+        if (((FldEventWork *)h)->mode == 0) {
+            FldEvent_StepMoveToward(task);
+        }
+        goto icon;
+    }
     MEMBER(s32, h, FldEventWork, unknown14) = 0;
     t = MEMBER(s32, h, FldEventWork, interactionCooldown);
     if (t > 0) {
@@ -72,6 +83,7 @@ s32 FldEvent_TriggerUpdate(u8 *task)
     case 2:
         break;
     }
+icon:
     if (((FldEventWork *)h)->unknown14 == 1) {
         (u8 *)mdlGetMatrix((void *)(D_007EFA00[0]));
         if (D_007EFB64[0] != 0) {

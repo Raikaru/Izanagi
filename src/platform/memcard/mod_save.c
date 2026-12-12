@@ -36,6 +36,7 @@ typedef struct Dependencies {
 typedef struct SavedBlock {
     char owner[64],key[96];
     uint32_t schema,flags;
+    int informational; /* a block of a package whose saved state is provenance only (see legacy_informational) */
     const unsigned char *data;
     size_t size;
 } SavedBlock;
@@ -262,6 +263,18 @@ static int package_provider(const P4PackageProvider *provider,Dependency *out)
     memcpy(out->id,info->id,strlen(info->id)+1);memcpy(out->version,info->version,strlen(info->version)+1);
     return 0;
 }
+/* Saves written before Lua providers could declare themselves optional carry
+ * p4pc.qol's provenance block as REQUIRED, with an exact-version package
+ * requirement. That block is only a record of which features ran (its load
+ * callback does nothing), so a missing, crash-disabled or newer p4pc.qol must
+ * not strand the save (issue #45). Those blocks and their requirements are
+ * demoted to the ordinary historical warning; the block is dropped at the next
+ * save and the package stays in the save's history. New saves never get here:
+ * the mod registers with optional=true. */
+static int legacy_informational(const char *owner,const char *key)
+{
+    return !strcmp(owner,"p4pc.qol")&&!strcmp(key,"lua.value");
+}
 static int package_matches(const Dependency *d)
 {
     for(size_t i=0;i<p4_packages_count();i++){
@@ -400,6 +413,7 @@ int p4_mod_save_read_u32(P4ModSaveReader *r,uint32_t *n){unsigned char b[4];if(!
 int p4_mod_save_read_u64(P4ModSaveReader *r,uint64_t *n){unsigned char b[8];if(!n){if(r)r->failed=1;return -1;}if(p4_mod_save_read(r,b,sizeof b))return -1;*n=get64(b);return 0;}
 static int append_saved_block(CaptureBuilder *c,const SavedBlock *block,uint32_t old_index)
 {
+    if(block->informational)return 0; /* provenance only: dropped, the historical record stays */
     if(block->flags&P4_MOD_SAVE_REQUIRED)return context_fail(&c->context,"A required loaded save provider was removed; save is refused");
     P4ModSaveRegistration temporary={0};
     temporary.provider.owner=block->owner;temporary.provider.key=block->key;temporary.provider.schema_version=block->schema;temporary.provider.flags=block->flags;temporary.provider.max_bytes=block->size;
@@ -583,9 +597,10 @@ static int parse_sidecar(P4ModSaveLoad *load,unsigned char *data,size_t size,cha
            parse_string(&reader,block->owner,sizeof block->owner,get16(h),0)||parse_string(&reader,block->key,sizeof block->key,get16(h+2),0)||length>p4_mod_save_remaining(&reader)||length>SIZE_MAX)
             return fail(error,cap,"Invalid save block identity/schema/length");
         if(i&&key_compare(load->state.blocks[i-1].owner,load->state.blocks[i-1].key,block->owner,block->key)>=0)return fail(error,cap,"Duplicate or noncanonical save block key");
+        block->informational=legacy_informational(block->owner,block->key);
         block->data=reader.data+reader.position;block->size=(size_t)length;reader.position+=block->size;load->state.block_count++;
         P4ModSaveRegistration *r=find_registration(block->owner,block->key);
-        if(!r&&(block->flags&P4_MOD_SAVE_REQUIRED)){
+        if(!r&&(block->flags&P4_MOD_SAVE_REQUIRED)&&!block->informational){
             if(!*missing){
                 const char *why=p4_package_refusal(P4_PACKAGE_MOD,block->owner);
                 if(why)snprintf(missing,sizeof missing,"Missing required save provider %s:%s; %s was refused at startup: %s",
@@ -597,7 +612,9 @@ static int parse_sidecar(P4ModSaveLoad *load,unsigned char *data,size_t size,cha
         if(r&&block->size>r->provider.max_bytes)return fail(error,cap,"Save block %s:%s exceeds provider bound",block->owner,block->key);
         if(!r){
             char message[384];
-            snprintf(message,sizeof message,"Optional extension %s:%s schema%u is unavailable. Its bytes will be preserved, not applied.",
+            if(block->informational)snprintf(message,sizeof message,"Optional extension %s:%s schema%u (a record of which features were used) is ignored: %s is not enabled at that version. The save loads without it.",
+                block->owner,block->key,block->schema,block->owner);
+            else snprintf(message,sizeof message,"Optional extension %s:%s schema%u is unavailable. Its bytes will be preserved, not applied.",
                 block->owner,block->key,block->schema);
             if(append_warning(load,message))return fail(error,cap,"Cannot retain complete optional-extension warning");
         }
@@ -608,12 +625,13 @@ static int parse_sidecar(P4ModSaveLoad *load,unsigned char *data,size_t size,cha
     for(size_t i=0;i<load->state.requirements.count;i++){
         const Dependency *d=&load->state.requirements.data[i];
         if(!d->required||package_matches(d))continue;
+        if(d->block<load->state.block_count&&load->state.blocks[d->block].informational)continue;
         const char *what=d->kind==P4_PACKAGE_ENGINE_PACK?"engine pack":"mod";
         const char *why=p4_package_refusal((P4PackageKind)d->kind,d->id);
         if(why)return fail(error,cap,"Save requires %s %s version %s; %s was refused at startup: %s",what,d->id,d->version,d->id,why);
         if(!unmet)unmet=d;
     }
-    if(unmet)return fail(error,cap,"Save requires %s %s version %s, which is not enabled at that version",
+    if(unmet)return fail(error,cap,"Save requires %s %s version %s, which is not enabled at that version. Turn it on under CONFIG > MODS and restart the game, then load again.",
                          unmet->kind==P4_PACKAGE_ENGINE_PACK?"engine pack":"mod",unmet->id,unmet->version);
     if(*missing)return fail(error,cap,"%s",missing);
     for(size_t i=0;i<load->state.history.count;i++){

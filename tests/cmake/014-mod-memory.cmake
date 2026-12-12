@@ -16,6 +16,18 @@ target_compile_definitions(heap_guest_span_test PRIVATE ${P4_PORT_DEFINES})
 target_link_libraries(heap_guest_span_test m)
 p4_ps2_exe(heap_guest_span_test)
 add_test(NAME heap_guest_span COMMAND heap_guest_span_test)
+
+# Golden's heap overflow arena: its block headers are protected from mods, its payload and free tail are the guest's.
+add_executable(heap_overflow_arena_test heap_overflow_arena_test.c
+  "${CMAKE_SOURCE_DIR}/src/platform/kernel_heap.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/ee_heap.c" ee_heap_kernel.c
+  ${P4_EE_STDIO_GUEST_SOURCES})
+target_include_directories(heap_overflow_arena_test PRIVATE "${CMAKE_SOURCE_DIR}/include")
+target_compile_definitions(heap_overflow_arena_test PRIVATE ${P4_PORT_DEFINES})
+target_link_libraries(heap_overflow_arena_test m)
+p4_ps2_exe(heap_overflow_arena_test)
+add_test(NAME heap_overflow_arena COMMAND heap_overflow_arena_test)
+set_tests_properties(heap_overflow_arena PROPERTIES TIMEOUT 30)
 set_tests_properties(mod_memory_policy heap_guest_span PROPERTIES TIMEOUT 30)
 
 add_executable(image_guest_ranges_test image_guest_ranges_test.c

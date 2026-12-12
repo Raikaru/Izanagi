@@ -242,6 +242,9 @@ static int parse_inputs(const char *text, uint32_t *mask, char *error, size_t ca
 static int gate_field(const char *name)
 {
     if (!strcmp(name, P4_MOD_SETTING_GATE_FIELD)) return 1; /* evaluated by p4_mod_setting_section_gate */
+#ifdef P4_MOD_MODE_GATE_FIELD
+    if (!strcmp(name, P4_MOD_MODE_GATE_FIELD)) return 1;
+#endif
 #ifdef P4_MOD_COMPANION_GATE_FIELD
     if (!strcmp(name, P4_MOD_COMPANION_GATE_FIELD)) return 1;
 #endif
@@ -1019,8 +1022,10 @@ int p4_game_tables_derived_compose(P4GameTableInput *const *inputs, size_t count
 {
     if (failed_provider) *failed_provider = NULL;
     if (!derived.selection_count && !derived.delta_count && !p4_game_tables_derived_layer_count()) return P4_TABLE_OK;
-    if (derived.replacement_count || derived.composed_count || derived.relocated_count || derived.deltas_applied)
+    if (derived.replacement_count || derived.composed_count || derived.relocated_count || derived.deltas_applied) {
+        fprintf(stderr, "p4pc: table-derived refused: producers already ran for this boot\n");
         return P4_TABLE_CONFLICT;
+    }
     for (size_t i = 0; i < derived.selection_count; ++i) {
         char reason[REASON_MAX];
         if (!produce(i, inputs, count, reason, sizeof reason)) continue;
@@ -1054,11 +1059,20 @@ int p4_game_tables_derived_compose(P4GameTableInput *const *inputs, size_t count
         const Replacement *replacement = derived.replacements + i;
         P4GameTableInput *input = input_of(inputs, count, replacement->input);
         const P4GameTableInputSpan *span = p4_game_table_input_span(input, replacement->span);
-        if (!span) { uncharge(party, (size_t)PARTY_ROWS * PARTY_ROW); return P4_TABLE_INVALID; }
+        if (!span) {
+            uncharge(party, (size_t)PARTY_ROWS * PARTY_ROW);
+            fprintf(stderr, "p4pc: table-derived refused: input %u has no span %u to replace\n",
+                (unsigned)replacement->input, (unsigned)replacement->span);
+            return P4_TABLE_INVALID;
+        }
         if (replacement->relocated) {
             /* The loader keeps loading the original block; the native
              * publisher moves its slot to this list instead. */
-            if (derived.relocated_count == RELOCATABLE) { uncharge(party, (size_t)PARTY_ROWS * PARTY_ROW); return P4_TABLE_INVALID; }
+            if (derived.relocated_count == RELOCATABLE) {
+                uncharge(party, (size_t)PARTY_ROWS * PARTY_ROW);
+                fprintf(stderr, "p4pc: table-derived refused: too many relocated blocks\n");
+                return P4_TABLE_INVALID;
+            }
             Relocated *entry = derived.relocated + derived.relocated_count++;
             entry->input = input;
             entry->replacement = i;
@@ -1093,8 +1107,10 @@ int p4_game_tables_derived_compose(P4GameTableInput *const *inputs, size_t count
     derived.deltas_applied = derived.delta_count != 0;
     /* Layers see every production and delta; a refused layer refuses its
      * package, and admission prepares the inputs again. */
-    if (p4_game_tables_derived_layer_count() && layers->apply(inputs, count, mark_composed, failed_provider))
+    if (p4_game_tables_derived_layer_count() && layers->apply(inputs, count, mark_composed, failed_provider)) {
+        fprintf(stderr, "p4pc: table-derived refused: a data layer was refused\n");
         return P4_TABLE_INVALID;
+    }
     for (size_t i = 0; i < derived.composed_count; ++i) {
         P4ContentDigest digest;
         p4_content_digest_begin(&digest);

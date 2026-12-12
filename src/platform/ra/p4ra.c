@@ -25,6 +25,7 @@
 #include "p4ra_gate.h"
 #include "p4ra_net.h"
 #include "p4ra_ui.h"
+#include "p4rl.h"
 
 #if defined(_WIN32)
 #include <io.h>
@@ -37,6 +38,7 @@
 int p4_ra_active;
 
 static P4RaCore *sCore;
+static int sRaOn;                 /* RetroAchievements evaluates (the client exists and the player has it on); p4_ra_active is this or Recomp Achievements running */
 static SDL_Mutex *sLock;          /* the core is single threaded: a game update, the idle pump of a stalled game and the Config's controls never overlap */
 static uint64_t sLastRunNs;       /* the last time the core ran (an update or an idle pass) */
 static int sTitleSeen;            /* the title screen's task existed at the last look (a rising edge is "the game went back to the title") */
@@ -112,8 +114,8 @@ static void classify_packages(unsigned *gameplay_mods, unsigned *gameplay_packs,
 
 static int supported_os(void)
 {
-#if defined(__ANDROID__) || (defined(__APPLE__) && defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
-    return 0;
+#if defined(__APPLE__) && defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE
+    return 0; /* no transport on iOS yet (Android has one: p4ra_net.c) */
 #else
     return 1;
 #endif
@@ -136,6 +138,12 @@ static struct {
 static void touch(void)
 {
     R.revision++;
+}
+
+/* The update loop calls p4_ra_after_update while either achievement system runs: RetroAchievements (sRaOn) or Recomp Achievements (p4rl_active). */
+static void refresh_active(void)
+{
+    p4_ra_active = sRaOn || p4rl_active();
 }
 
 static void say_player(const char *text)
@@ -260,6 +268,15 @@ static void shutdown_ra(void)
         p4ra_core_tick(sCore, 0);
     }
     p4ra_net_stop();
+    p4rl_stop();
+}
+
+static void ensure_exit_hook(void)
+{
+    if (!R.exit_hook) {
+        R.exit_hook = 1;
+        atexit(shutdown_ra);
+    }
 }
 
 /* Creates the client (once per run) and starts evaluating. Signs in with the stored token and loads the set when there is one; otherwise it waits for the Config page's sign-in. */
@@ -271,7 +288,8 @@ static int start_core(void)
     int have_token;
 
     if (sCore != NULL) {
-        p4_ra_active = 1;
+        sRaOn = 1;
+        refresh_active();
         return 0;
     }
     memset(&config, 0, sizeof config);
@@ -296,12 +314,10 @@ static int start_core(void)
         sLock = SDL_CreateMutex();
     }
     sLastRunNs = p4_os_now_ns();
-    if (!R.exit_hook) {
-        R.exit_hook = 1;
-        atexit(shutdown_ra);
-    }
+    ensure_exit_hook();
     p4pc_pad_idle_hook = p4_ra_idle_pump;
-    p4_ra_active = 1;
+    sRaOn = 1;
+    refresh_active();
     {
         char agent[200];
 
@@ -329,7 +345,8 @@ int p4ra_ctl_set_enabled(int on)
         }
     } else {
         /* off: the client stays (it may hold an unlock still being sent) but nothing evaluates, no popup shows, the update loop skips it */
-        p4_ra_active = 0;
+        sRaOn = 0;
+        refresh_active();
         p4ra_ui_release();
     }
     touch();
@@ -385,7 +402,8 @@ int p4ra_ctl_sign_in(const char *user, const char *password)
     p4ra_core_logout(sCore); /* a sign-in in flight or an earlier user goes away first */
     R.failure[0] = '\0';
     R.enabled = 1;
-    p4_ra_active = 1;
+    sRaOn = 1;
+    refresh_active();
     rc = p4ra_core_login_password(sCore, user, password, sign_in_done, NULL);
     SDL_UnlockMutex(sLock);
     touch();
@@ -429,6 +447,36 @@ const char *p4ra_ctl_saved_user(void)
     return R.user;
 }
 
+/* Recomp Achievements (p4rl.c, docs/platform/recomp_achievements.md): the same gate as RetroAchievements (a player run, plain PS2, no Hard mode, no gameplay mod or pack,
+ * not scripted), minus what only RetroAchievements needs (its sign-in and the disc, which the launcher's list does not use). It has no setting of its own: the launcher
+ * decides by starting the game with a session. A refusal is told only when a launcher is there to be refused. */
+static void start_recomp_achievements(const P4RaGateInput *run)
+{
+    P4RaGateInput gate = *run;
+    const char *reason;
+    const char *session = p4_host_getenv("RL_SESSION");
+    const char *version = p4_build_version();
+    int launcher_may_be_present = (session != NULL && session[0] != '\0');
+
+#ifdef __ANDROID__
+    launcher_may_be_present = 1; /* the launcher's session is an intent extra there, which only the library reads */
+#endif
+    gate.enabled = gate.has_user = gate.has_token = gate.has_disc = 1;
+    reason = p4ra_gate_reason(&gate);
+    if (reason != NULL && !launcher_may_be_present) {
+        return;
+    }
+    if (reason != NULL) {
+        (void)p4rl_start(reason, "izanagi", version);
+        return;
+    }
+    if (p4rl_start(NULL, "izanagi", version)) {
+        ensure_exit_hook();
+        p4pc_save_loaded_hook = p4rl_save_loaded;
+        refresh_active();
+    }
+}
+
 void p4ra_init(const char *iso_path)
 {
     P4RaGateInput gate;
@@ -464,6 +512,7 @@ void p4ra_init(const char *iso_path)
         snprintf(R.reason, sizeof R.reason, "%s", reason);
     }
     R.initialised = 1;
+    start_recomp_achievements(&gate);
     if (p4cfg_player_run()) {
         p4ra_page_register(); /* the Config page is there in every player run, so the player can see why it is off */
     }
@@ -498,17 +547,18 @@ void p4_ra_after_update(int completed)
 {
     int ticks = completed != 0 ? (int)p4_dt_ticks : 0;
 
-    if (sCore == NULL) {
-        return;
+    if (sRaOn && sCore != NULL) {
+        SDL_LockMutex(sLock);
+        sLastRunNs = p4_os_now_ns();
+        p4ra_core_tick(sCore, ticks);
+        if (ticks > 0) {
+            watch_title();
+        }
+        p4ra_ui_update(ticks);
+        SDL_UnlockMutex(sLock);
     }
-    SDL_LockMutex(sLock);
-    sLastRunNs = p4_os_now_ns();
-    p4ra_core_tick(sCore, ticks);
-    if (ticks > 0) {
-        watch_title();
-    }
-    p4ra_ui_update(ticks);
-    SDL_UnlockMutex(sLock);
+    /* The same update, the same memory view, the same cadence (P4RA_TICK_EVALUATIONS per tick): Recomp Achievements' rules (nothing without a launcher). */
+    p4rl_after_update(ticks);
 }
 
 /* While the game does not update (a stall, a pause, the app in the background where the thread still pumps events): about once a second, so the sign-in, the queued
@@ -517,7 +567,7 @@ void p4_ra_idle_pump(void)
 {
     const uint64_t now = p4_os_now_ns();
 
-    if (!p4_ra_active || sCore == NULL || now - sLastRunNs < 1000000000ull) {
+    if (!sRaOn || sCore == NULL || now - sLastRunNs < 1000000000ull) {
         return;
     }
     SDL_LockMutex(sLock);

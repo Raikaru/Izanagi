@@ -221,6 +221,13 @@ size_t p4_game_tables_affinity_retail_pending(const P4GameTables *tables);
  * column outside the given bank refuses NOT_FOUND and resolves nothing. */
 int p4_game_tables_affinity_resolve_retail(P4GameTables *tables,
     const uint8_t *enemy_bank, size_t enemy_size, const uint8_t *persona_bank, size_t persona_size);
+/* The same, for a baseline whose UNIT input holds only the disc's enemy rows while other enemies (Golden's 336..367)
+ * are declared rows of their own: an enemy row at or past the bank's end is the 32-byte affinity row extra_enemy
+ * returns for that id (NULL: not found). */
+typedef const uint8_t *(*P4EnemyAffinityRowFn)(void *context, uint32_t enemy_id);
+int p4_game_tables_affinity_resolve_retail_rows(P4GameTables *tables,
+    const uint8_t *enemy_bank, size_t enemy_size, const uint8_t *persona_bank, size_t persona_size,
+    P4EnemyAffinityRowFn extra_enemy, void *context);
 int p4_game_tables_action_element(P4GameTables *tables, const char *owner, const P4ActionElementBinding *binding);
 int p4_game_tables_affinity_alias(P4GameTables *tables, const char *owner, const P4AffinityProfileAlias *alias);
 int p4_game_tables_affinity_effect(P4GameTables *tables, const char *owner, const P4AffinityEffectBinding *effect);

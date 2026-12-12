@@ -36,10 +36,17 @@ int p4_golden_game_model_inert_motion(void *model, int animation);
 /* Stage A: 1 (and a bounded log) for any other model this module owns: the motion request does nothing / the node lookup answers "not found" instead of the
  * U08/U09 refusals. 0 for a model that is not owned (the PS2 code runs). */
 int p4_golden_game_model_motion_noop(void *model, int animation);
+/* The model sound request of the PS2 dispatch tail (mdlDispatchAnimIfPresent: base layer, not flag 0x40: mdlRequestMotionAnim on the model's motion state at +0x2D0), which the no-op above skips for
+ * a native model: for an enemy model (type 2) the PS2 animation id 4 starts its sound sequence 0 (attack) and 5 sequence 1 (magic) in the bank Golden's cue sheet fills (golden_enemy_se.h). The
+ * genus motion rows the guest reads are Golden's, which keep the PS2 ids 4 and 5. Other models: nothing. */
+void p4_golden_game_model_se_request(void *model, uint32_t layer, int animation, unsigned frame, int flags);
 int p4_golden_game_model_node_missing(void *model);
 /* Stage A: the layer clock of an in-game model (see golden_model_game.c): a motion request records the animation on the layer record, mdlAdvanceModel ticks the clock. */
 void p4_golden_game_model_layer_request(void *model, uint32_t layer, int animation, unsigned frame, int flags);
 void p4_golden_game_model_layers_tick(void *model);
+/* 1 when layer `layer` of an in-game native model counts as present for the PS2 motion code that gates on mdlLayerIsPresent (the event motion choice, the model setup idle): a native model has no
+ * PS2 animation table, so the PS2 test answered 0 and every event/NPC motion request and the default idle never reached the dispatch (the T-pose in events). Layer 0 only. */
+int p4_golden_game_layer_present(void *model, int layer);
 /* Physical clip ordinal (file order, 0 = the base clip) the in-game motion route plays for the PS2 animation index `animation` asked of `model`; -1 when there is none. */
 int p4_golden_game_motion_ordinal(const void *model, int animation);
 /* Golden mode replaces the PS2 field environment state resolver (FldEnvResolveState) with Golden's own (implemented in golden_ps2_packs.c; the hook is

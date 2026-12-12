@@ -36,6 +36,19 @@ static int test_utf(void)
     for (size_t i = 0; i < size; ++i) { packet[i] ^= (uint8_t)m; m *= 0x4115; }
     CHECK(!p4_golden_utf_open(&utf, packet, size));
     CHECK(!p4_golden_utf_str(&utf, 0, "Name", &text) && !strcmp(text, "alpha"));
+    /* A one-row table whose declared row width is short of its columns (the boss cue sheets) opens when the columns fit the row area; two rows must hold the width. */
+    {
+        static const UtfCol one[] = {{"Size", 4}, {"Id", 4}};
+        const uint64_t cells[] = {11, 22};
+        size_t one_size = utf_build(packet, one, 2, 1, NULL, cells, 0);
+        uint8_t full = packet[8 + 19];
+        CHECK(!p4_golden_utf_open(&utf, packet, one_size));
+        packet[8 + 19] = (uint8_t)(full - 3);               /* row_width short of the columns */
+        CHECK(!p4_golden_utf_open(&utf, packet, one_size) && !p4_golden_utf_u64(&utf, 0, "Id", &value) && value == 22);
+        one_size = utf_build(packet, one, 2, 2, NULL, (const uint64_t[]){11, 22, 33, 44}, 0);
+        packet[8 + 19] = (uint8_t)(full - 3);
+        CHECK(p4_golden_utf_open(&utf, packet, one_size) == -1);
+    }
     /* A size word beyond the buffer is refused. */
     be32(packet + 4, 1u << 30);
     CHECK(p4_golden_utf_open(&utf, packet, size) == -1);

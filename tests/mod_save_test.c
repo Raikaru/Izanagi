@@ -166,6 +166,37 @@ static int history_warning_cases(const char *root,const P4ModSaveImage *saved)
     p4_mod_save_load_abort(load);p4_mod_save_capture_free(capture);
     return 0;
 }
+/* Issue #45: saves written by v0.1.7 carry p4pc.qol's provenance block as a
+ * REQUIRED block with an exact-version package requirement. Without that package
+ * they must load with the historical warning, and the next save drops the block. */
+static int legacy_informational_cases(const char *root,const P4ModSaveImage *saved)
+{
+    char error[1024]={0};
+    CHECK(!p4_mods_stage(root,"p4pc.qol")&&!p4_package_registry_publish()&&p4_packages_count()==1);
+    Fixture qol={.active=7,.owner="p4pc.qol",.dependency=p4_packages_provider(0)};
+    P4ModSaveProvider p=provider(&qol);p.key="lua.value";p.validate=NULL;
+    P4ModSaveRegistration *registration=NULL;
+    CHECK(!p4_mod_save_register(&p,&registration));
+    P4ModSaveCapture *capture=NULL;
+    CHECK(!p4_mod_save_capture_image(saved,&capture,error,sizeof error)&&capture);
+    CHECK(!p4_mod_save_unregister(registration));
+    p4_package_registry_retire(); /* QoL off, crash-disabled or removed */
+    P4ModSaveLoad *load=NULL;
+    CHECK(!p4_mod_save_stage_image(saved,copy_sidecar(capture),capture->sidecar_size,&load,error,sizeof error)&&load);
+    const char *warnings=p4_mod_save_load_warning(load);
+    CHECK(warnings&&strstr(warnings,"p4pc.qol:lua.value")&&strstr(warnings,"historical use"));
+    p4_mod_save_load_commit(load);load=NULL;
+    /* The next save without the mod drops the provenance block, keeps the history. */
+    P4ModSaveCapture *again=NULL;
+    CHECK(!p4_mod_save_capture_image(saved,&again,error,sizeof error)&&again&&again->sidecar_size<capture->sidecar_size);
+    CHECK(!p4_mod_save_stage_image(saved,copy_sidecar(again),again->sidecar_size,&load,error,sizeof error)&&load);
+    warnings=p4_mod_save_load_warning(load);
+    CHECK(warnings&&strstr(warnings,"historical use")&&!strstr(warnings,"Optional extension"));
+    p4_mod_save_load_abort(load);load=NULL;
+    CHECK(!p4_mod_save_reset_session(error,sizeof error));
+    p4_mod_save_capture_free(again);p4_mod_save_capture_free(capture);
+    return 0;
+}
 /* A required block whose owner was refused at admission names that reason. */
 static int quarantine(const char *id,const char *reason,void *user){(void)id;(void)reason;(void)user;return 0;}
 static int refused_owner_cases(const char *root,const P4ModSaveImage *saved)
@@ -245,6 +276,11 @@ int main(int argc,char **argv)
         if(!strcmp(argv[2],"refused")){
             CHECK(!refused_owner_cases(argv[1],&saved));
             puts("native sidecar refused owner: synthetic fixture complete");
+            return 0;
+        }
+        if(!strcmp(argv[2],"legacy")){
+            CHECK(!legacy_informational_cases(argv[1],&saved));
+            puts("native sidecar legacy informational: synthetic fixture complete");
             return 0;
         }
         CHECK(!strcmp(argv[2],"history"));
@@ -332,7 +368,8 @@ int main(int argc,char **argv)
     CHECK(!p4_mod_save_load_warning(load));p4_mod_save_load_abort(load);load=NULL;
     p4_package_registry_retire();f.dependency=NULL;
     CHECK(p4_mod_save_stage_image(&saved,copy_sidecar(dependent),dependent->sidecar_size,&load,error,sizeof error)<0&&!load&&
-          strstr(error,"Save requires mod save.dep version 1.2.3, which is not enabled at that version"));
+          strstr(error,"Save requires mod save.dep version 1.2.3, which is not enabled at that version")&&
+          strstr(error,"CONFIG > MODS")); /* a mod outside the provenance-only list stays strict, with the way out */
     CHECK(!p4_mod_save_reset_session(error,sizeof error));
     CHECK(f.active==0&&f.new_game==1);
     /* Resetting game state cannot declassify an already witnessed native run. */

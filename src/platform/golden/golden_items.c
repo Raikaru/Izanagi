@@ -132,11 +132,19 @@ static int sale_compare(const void *left, const void *right)
     if (a->flags!=b->flags) return (a->flags>b->flags)-(a->flags<b->flags);
     return (a->id>b->id)-(a->id<b->id);
 }
-static int weapons(P4GoldenItemRead flags,P4GoldenItemRead quantity,P4GoldenItemEmit emit,void *context)
+#define ADDED_CAPACITY 512u
+static int weapons(P4GoldenItemRead flags,P4GoldenItemRead quantity,P4GoldenItemEmit emit,void *context,
+                   const P4GoldenAddedItems *added)
 {
-    SaleEntry rows[512]; unsigned count=0;
+    SaleEntry rows[512+ADDED_CAPACITY]; unsigned count=0;
     for (unsigned i=0;i<512;++i) {
         uint32_t id=(uint32_t)p4_golden_item_category_id(0,i), n=quantity(context,id);
+        if (n) rows[count++]=(SaleEntry){id,flags(context,id),n};
+    }
+    for (size_t i=0;added && i<added->count(added->context) && count<512+ADDED_CAPACITY;++i) {
+        uint32_t id=added->id(added->context,i);
+        if (added->category(added->context,id)!=0) continue;
+        uint32_t n=quantity(context,id);
         if (n) rows[count++]=(SaleEntry){id,flags(context,id),n};
     }
     if (count>1) qsort(rows,count,sizeof rows[0],sale_compare);
@@ -146,15 +154,32 @@ static int weapons(P4GoldenItemRead flags,P4GoldenItemRead quantity,P4GoldenItem
 int p4_golden_item_list(const P4GoldenItemSort *sort, int selector,
     P4GoldenItemRead flags, P4GoldenItemRead quantity, P4GoldenItemEmit emit, void *context)
 {
+    return p4_golden_item_list_added(sort,selector,flags,quantity,emit,context,NULL);
+}
+int p4_golden_item_list_added(const P4GoldenItemSort *sort, int selector,
+    P4GoldenItemRead flags, P4GoldenItemRead quantity, P4GoldenItemEmit emit, void *context,
+    const P4GoldenAddedItems *added)
+{
     if (!sort || !flags || !quantity || !emit) return -1;
+    if (added && (!added->count || !added->id || !added->category)) return -1;
     if (selector!=-1 && selector!=3) {
         int category=p4_golden_item_shop_category((uint32_t)selector);
         if (category<0) return -1;
-        if (!category) return weapons(flags,quantity,emit,context);
+        if (!category) return weapons(flags,quantity,emit,context,added);
         int count=0;
         for (unsigned i=0;i<p4_golden_item_category_count((uint32_t)category);++i) {
             uint32_t id=(uint32_t)p4_golden_item_category_id((uint32_t)category,i), n=quantity(context,id);
             if (!n) continue;
+            if (selector==4 && !count) {
+                if (emit(context,UINT32_MAX,0)) return -1;
+                ++count;
+            }
+            if (emit(context,id,n)) return -1;
+            ++count;
+        }
+        for (size_t i=0;added && i<added->count(added->context);++i) {
+            uint32_t id=added->id(added->context,i), n;
+            if (added->category(added->context,id)!=category || !(n=quantity(context,id))) continue;
             if (selector==4 && !count) {
                 if (emit(context,UINT32_MAX,0)) return -1;
                 ++count;
@@ -177,6 +202,12 @@ int p4_golden_item_list(const P4GoldenItemSort *sort, int selector,
                 uint32_t n=quantity(context,id);
                 if (n) { if (emit(context,id,n)) return -1; ++count; }
             }
+        }
+        for (size_t i=0;added && i<added->count(added->context);++i) {
+            uint32_t id=added->id(added->context,i), n;
+            if (added->category(added->context,id)<0 || flags(context,id)!=g->flags || !(n=quantity(context,id))) continue;
+            if (emit(context,id,n)) return -1;
+            ++count;
         }
     }
     return count;

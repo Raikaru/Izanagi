@@ -8,6 +8,8 @@
 	<string>Persona 4 PC</string>
 	<key>CFBundleExecutable</key>
 	<string>p4pc</string>
+	<key>CFBundleIconFile</key>
+	<string>p4pc</string>
 	<key>CFBundleIdentifier</key>
 	<string>org.p4pc.game</string>
 	<key>CFBundleInfoDictionaryVersion</key>

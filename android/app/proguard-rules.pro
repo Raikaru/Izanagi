@@ -6,4 +6,5 @@
     public boolean prepareRestart();
     public void loadPadLayout(java.lang.String);
     public void editPadLayout();
+    public static byte[] raRequest(java.lang.String, java.lang.String, java.lang.String, java.lang.String);
 }

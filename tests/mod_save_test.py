@@ -27,6 +27,11 @@ class NativeSaveCodec(unittest.TestCase):
             (other / "mod.ini").write_text(
                 "[mod]\nid=save.other\nname=Second authored save dependency\n"
                 "version=9.8.7\napi=1.1\npriority=1\norder=1\n", encoding="utf-8")
+            qol = root / "qol"
+            qol.mkdir()
+            (qol / "mod.ini").write_text(
+                "[mod]\nid=p4pc.qol\nname=Provenance-only fixture\nversion=1.0.0\napi=1.1\npriority=4\norder=0\n",
+                encoding="utf-8")
             needs = root / "needs"
             needs.mkdir()
             (needs / "mod.ini").write_text(
@@ -48,6 +53,10 @@ class NativeSaveCodec(unittest.TestCase):
                                     capture_output=True, text=True, check=False)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("native sidecar history: synthetic fixture complete", result.stdout)
+            result = subprocess.run([*DRIVER, str(root), "legacy"], env=environment,
+                                    capture_output=True, text=True, check=False)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("native sidecar legacy informational: synthetic fixture complete", result.stdout)
             result = subprocess.run([*DRIVER, str(root), "refused"], env=environment,
                                     capture_output=True, text=True, check=False)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

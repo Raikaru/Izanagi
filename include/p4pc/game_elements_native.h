@@ -18,6 +18,10 @@ typedef enum P4AffinityKind { P4_ENTITY_PERSONA = 0, P4_ENTITY_ENEMY = 1 } P4Aff
 #define P4_ELEMENT_VISIBLE 8u
 #define P4_OFFENSE_BOOST 1u
 #define P4_OFFENSE_AMP 2u
+/* An offensive-effect row's third flag: the carrier's weapon attacks of this
+ * (physical) leaf treat a target's Resist as neutral. Weakness, Null, Repel and
+ * Drain are unchanged (p4_game_affinity_ignore_resist). */
+#define P4_OFFENSE_IGNORE_RESIST 4u
 /* A resolved action's delivery (hardmode-design 8.1) rides in its element's
  * flags, so the 44-byte frame and the AI candidate guest layouts stay as they
  * are. Neither bit set: the delivery follows the element (P4_ELEMENT_PHYSICAL).
@@ -82,6 +86,18 @@ static inline int p4_game_action_frame_physical(const P4GameActionFrame *frame)
     if (flags & P4_ELEMENT_DELIVERY_MAGIC) return 0;
     return p4_game_action_element_is_physical(&frame->element);
 }
+/* The target affinity word a weapon attack of an IGNORE_RESIST carrier uses:
+ * a plain Resist (50%) reads as neutral (100%), every other word, including
+ * any Weak/Null/Repel/Drain bit, is returned unchanged. */
+static inline uint32_t p4_game_affinity_ignore_resist(uint32_t word)
+{
+    if (!(word & P4_AFF_RESIST) || (word & (P4_AFF_NULL | P4_AFF_REPEL | P4_AFF_DRAIN | P4_AFF_WEAK))) return word;
+    return (word & ~(P4_AFF_FLAGS | 0xffffu)) | 100u;
+}
+/* The target affinity word of a damage hit as the attacker's Ignore Resist sees it (offensive-effect flag 4, P4_OFFENSE_IGNORE_RESIST):
+ * for a weapon attack (a skill that reads the weapon's properties) of a physical leaf by a carrier, a plain Resist reads as neutral;
+ * anything else, including Weak, Null, Repel and Drain, is returned as it is. */
+uint32_t p4_game_elements_native_ignore_resist(void *source, uint32_t skill_id, const struct P4GameActionFrame *frame, uint32_t word);
 static inline int p4_game_action_element_is_offensive(const P4GameActionElement *element)
 {
     return element->valid && (element->flags & P4_ELEMENT_OFFENSIVE) != 0;

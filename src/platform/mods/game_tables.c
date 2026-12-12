@@ -469,23 +469,40 @@ size_t p4_game_tables_affinity_retail_pending(const P4GameTables *t)
 int p4_game_tables_affinity_resolve_retail(P4GameTables *t,
     const uint8_t *enemy_bank, size_t enemy_size, const uint8_t *persona_bank, size_t persona_size)
 {
+    return p4_game_tables_affinity_resolve_retail_rows(t, enemy_bank, enemy_size, persona_bank, persona_size, NULL, NULL);
+}
+/* The 32-byte row a pending retail affinity reads: its UNIT bank row, or an enemy past the bank's end from extra. */
+static const uint8_t *retail_row_bytes(const Affinity *a, const uint8_t *enemy_bank, size_t enemy_size,
+    const uint8_t *persona_bank, size_t persona_size, P4EnemyAffinityRowFn extra, void *context)
+{
+    const int enemy = a->row.entity_kind == P4_ENTITY_ENEMY;
+    const uint8_t *bank = enemy ? enemy_bank : persona_bank;
+    const size_t size = enemy ? enemy_size : persona_size;
+    if (bank && !(size % 32u) && a->retail_row < size / 32u) return bank + (size_t)a->retail_row * 32u;
+    return enemy && extra ? extra(context, a->retail_row) : NULL;
+}
+int p4_game_tables_affinity_resolve_retail_rows(P4GameTables *t,
+    const uint8_t *enemy_bank, size_t enemy_size, const uint8_t *persona_bank, size_t persona_size,
+    P4EnemyAffinityRowFn extra, void *context)
+{
     if (!t) return P4_TABLE_INVALID;
     if (t->frozen) return P4_TABLE_FROZEN;
     /* Validate every pending row first: a refusal resolves nothing. */
     for (size_t i = 0; i < t->affinities_count; ++i) {
         const Affinity *a = &t->affinities[i];
         if (!a->retail_pending) continue;
-        const uint8_t *bank = a->row.entity_kind == P4_ENTITY_ENEMY ? enemy_bank : persona_bank;
         const size_t size = a->row.entity_kind == P4_ENTITY_ENEMY ? enemy_size : persona_size;
+        const uint8_t *bank = a->row.entity_kind == P4_ENTITY_ENEMY ? enemy_bank : persona_bank;
         const char *kind = a->row.entity_kind == P4_ENTITY_ENEMY ? "enemy" : "persona";
-        if (!bank || size % 32u || a->retail_row >= size / 32u) {
+        const uint8_t *row_bytes = retail_row_bytes(a, enemy_bank, enemy_size, persona_bank, persona_size, extra, context);
+        if (!row_bytes) {
             fprintf(stderr, "p4pc: %s retail affinity row %u is outside the selected UNIT input (%zu rows)\n",
                 kind, (unsigned)a->retail_row, bank && !(size % 32u) ? size / 32u : (size_t)0);
             return P4_TABLE_NOT_FOUND;
         }
         const Channel *channel = channel_find(t, a->row.channel_id);
         if (!channel) return P4_TABLE_NOT_FOUND;
-        const uint8_t *entry = bank + (size_t)a->retail_row * 32u + (size_t)a->retail_element * 2u;
+        const uint8_t *entry = row_bytes + (size_t)a->retail_element * 2u;
         const uint16_t packed = (uint16_t)(entry[0] | entry[1] << 8);
         const uint32_t decoded = p4_affinity_decode(packed), flags = decoded & P4_AFF_FLAGS;
         /* No channel models a flag outside P4_AFF_FLAGS, notably retail's
@@ -503,8 +520,8 @@ int p4_game_tables_affinity_resolve_retail(P4GameTables *t,
     for (size_t i = 0; i < t->affinities_count; ++i) {
         Affinity *a = &t->affinities[i];
         if (!a->retail_pending) continue;
-        const uint8_t *bank = a->row.entity_kind == P4_ENTITY_ENEMY ? enemy_bank : persona_bank;
-        const uint8_t *entry = bank + (size_t)a->retail_row * 32u + (size_t)a->retail_element * 2u;
+        const uint8_t *entry = retail_row_bytes(a, enemy_bank, enemy_size, persona_bank, persona_size, extra, context) +
+            (size_t)a->retail_element * 2u;
         const uint32_t decoded = p4_affinity_decode((uint16_t)(entry[0] | entry[1] << 8));
         if (channel_find(t, a->row.channel_id)->desc.kind == P4_CHANNEL_KO) {
             p4_affinity_project_ko(decoded, &a->row.value, &a->row.scalar);
@@ -588,7 +605,7 @@ int p4_game_tables_offensive_effect(P4GameTables *t, const char *owner, const P4
     if (!t || !effect || !identifier(owner, OWNER_SIZE) || !strcmp(owner, "p4")) return P4_TABLE_INVALID;
     if (t->frozen) return P4_TABLE_FROZEN;
     if (effect->source_kind > P4_AFFINITY_EFFECT_EQUIPPED_ITEM ||
-        !effect->flags || (effect->flags & ~(P4_OFFENSE_BOOST | P4_OFFENSE_AMP)) ||
+        !effect->flags || (effect->flags & ~(P4_OFFENSE_BOOST | P4_OFFENSE_AMP | P4_OFFENSE_IGNORE_RESIST)) ||
         !effect->schema || !effect->revision || !key_valid(effect->key) || !owned_key(owner, effect->key))
         return P4_TABLE_INVALID;
     for (size_t i = 0; i < t->offense_count; ++i) {
@@ -678,6 +695,9 @@ int p4_game_tables_freeze(P4GameTables *t, uint32_t revision)
         const Element *element = element_find(t, t->offense[i].effect.element_id);
         if (!element) return P4_TABLE_NOT_FOUND;
         if (!(element->desc.flags & P4_ELEMENT_OFFENSIVE)) return P4_TABLE_INVALID;
+        /* Ignore-Resist is a weapon-attack effect: only a physical leaf carries it. */
+        if ((t->offense[i].effect.flags & P4_OFFENSE_IGNORE_RESIST) && !(element->desc.flags & P4_ELEMENT_PHYSICAL))
+            return P4_TABLE_INVALID;
     }
     /* A side ailment's leaf is its owner's own status leaf (affinity-bearing,
      * neither offensive nor physical); its default comes from a damage leaf. */

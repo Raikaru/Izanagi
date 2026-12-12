@@ -4,6 +4,7 @@
 #include "p4pc/battle_strategy.h"
 #include "p4pc/game_cost_stage_native.h"
 #include "p4pc/game_skills_native.h"
+#include "p4pc/game_elements_native.h"
 #include <limits.h>
 #include <stdio.h>
 #include <string.h>
@@ -20,11 +21,26 @@ extern int32_t btlTargetCheckCommandAvailability(void *action, int64_t kind);
 extern uint16_t btlSkillClassifyTargets(void *action, void *selection, uint16_t skill, uint32_t reverse);
 extern void btlEffectCollectTargetUnits(void *action, void *selection, uint32_t sides, uint32_t filters, uint32_t status);
 extern int p4_battle_sim_is_boss(void);
+extern int p4_battle_sim_first_attempt(void);
 
 extern void *datPersonaRosterSlot(int16_t slot);
 extern int32_t datPersonaGetLeadSlot(void);
 extern uint16_t datPersonaCountValidMembers(void);
 extern uint16_t *datPersonaGetSkillsByPcId(uint16_t id);
+extern int32_t datPersonaRunSkillSlot(void *persona, int32_t slot);
+extern int32_t datCalcGetElementAffinity(void *unit, int32_t element);
+extern int p4_game_elements_native_enabled(void);
+/* A party member's affinity word for retail damage leaf e (0 physical, 1 fire, 2 ice, 3 elec, 4 wind): with a table cohort installed, the
+ * engine's own effective (mod-aware) profile query, which reports an unresolved pair instead of refusing; otherwise (or then) the retail
+ * unit query. Light and Dark are never asked: a cohort may not classify them. */
+static uint32_t unit_affinity(uint32_t unit, unsigned e)
+{
+    uint32_t word = 0;
+    if (p4_game_elements_native_enabled() &&
+        p4_game_elements_native_profile_affinity(P4_G2H(unit), e, P4_CHANNEL_DAMAGE, P4_ACTION_COMPONENT_DAMAGE, &word) == 0)
+        return word;
+    return (uint32_t)datCalcGetElementAffinity(P4_G2H(unit), (int32_t)e);
+}
 static int is_damage_effect(unsigned e)
 {
     return e == 1 || e == 4 || e == 8 || e == 10 || e == 12 || e == 13 || e == 14;
@@ -88,6 +104,7 @@ int bsim_observe(struct bsim_observation *out, uint32_t panel, uint32_t actor,
     memset(out, 0, sizeof *out);
     out->actor_index = UINT16_MAX;
     out->is_boss = (uint8_t)p4_battle_sim_is_boss();
+    out->first_attempt = (uint8_t)p4_battle_sim_first_attempt();
     const uint32_t battle = P4_GPDATA(uint32_t, 0xb3ac);
     if (!battle || knowledge_count > BSIM_KNOWLEDGE_MAX) return 0;
     uint32_t actions[BSIM_UNITS_MAX];
@@ -110,6 +127,8 @@ int bsim_observe(struct bsim_observation *out, uint32_t panel, uint32_t actor,
          * native status bits do not belong in the policy snapshot. */
         v->status = P4_G32(record + 12) & (side ? 0x8001eu : UINT32_MAX);
         v->charged = side == 1 && !(v->status & 0x80000u) && (P4_G32(record + 0x14) & 0xc0000u) != 0;
+        v->down = side == 1 && (P4_G32(record + 12) & 0x100000u) != 0;
+        v->charge_kind = side == 1 ? (uint8_t)(((P4_G32(record + 0x14) & 0x40000u) ? 1u : 0u) | ((P4_G32(record + 0x14) & 0x80000u) ? 2u : 0u)) : 0;
         for (unsigned i = 0; i < 5; i++) {
             const unsigned packed = P4_G8(record + 0x1c + i / 2);
             const int nibble = (packed >> (4 * (i & 1))) & 15;
@@ -119,6 +138,7 @@ int bsim_observe(struct bsim_observation *out, uint32_t panel, uint32_t actor,
             v->hp = P4_G16(record + 8); v->sp = P4_G16(record + 10);
             v->max_hp = datCalcMaxHpById((int16_t)v->native_id);
             v->max_sp = datCalcMaxSpById((int16_t)v->native_id);
+            for (unsigned e = 0; e < 5; e++) v->aff[e] = unit_affinity(unit, e);
         } else if (side == 1) {
             for (unsigned i = 0; i < knowledge_count; i++) {
                 if (!knowledge[i].valid || knowledge[i].unit_uid != v->unit_uid || knowledge[i].native_id != v->native_id) continue;
@@ -126,6 +146,7 @@ int bsim_observe(struct bsim_observation *out, uint32_t panel, uint32_t actor,
                 v->vulnerable = knowledge[i].vulnerable;
                 v->probed = knowledge[i].probed;
                 v->probed2 = knowledge[i].probed2;
+                v->seen_elem = knowledge[i].seen_elem;
                 break;
             }
         }
@@ -172,6 +193,9 @@ int bsim_observe(struct bsim_observation *out, uint32_t panel, uint32_t actor,
             p->id = P4_G16(persona + 2);
             for (unsigned j = 0; j < 5; j++) p->stats[j] = P4_G8(persona + 28 + j);
             for (unsigned j = 0; j < 8; j++) p->skills[j] = P4_G16(persona + 12 + j * 2);
+            /* The affinity panel of the Persona menu (shdPersonaFillStatus): one word per retail element, no passives. */
+            if (p->id && p->id < 0x100)
+                for (unsigned e = 0; e < 8; e++) if (e != 5) p->aff[e] = (uint32_t)datPersonaRunSkillSlot(host, (int32_t)e);
             if ((int32_t)slot == lead || !p->id) continue;
             for (unsigned j = 0; j < 8; j++) {
                 const uint16_t skill = p->skills[j];
@@ -210,27 +234,35 @@ void bsim_trace_decision(void *stream, const struct bsim_observation *o,
         const struct bsim_unit_observation *u = &o->units[i];
         fprintf(f, "%s{\"id\":%u,\"uid\":%u,\"side\":%u,\"hp\":%u,\"max_hp\":%u,\"sp\":%u,\"max_sp\":%u,\"status\":%u,"
                    "\"charged\":%u,\"tried\":%u,\"weak\":%u,\"bad\":%u,\"expired_buffs\":%u,"
-                   "\"buffs\":[%d,%d,%d,%d,%d]}",
+                   "\"buffs\":[%d,%d,%d,%d,%d],\"down\":%u,\"seen_elem\":%u,\"hit_max\":%u,\"burst\":%u,\"charge_kind\":%u,\"aff\":[%u,%u,%u,%u,%u,%u,%u,%u]}",
                 i ? "," : "", u->native_id, u->unit_uid, u->side, u->hp, u->max_hp, u->sp, u->max_sp,
                 u->side == 0 ? u->status : u->status & 0x8001eu,
                 u->charged, u->tried, u->weak, u->bad, u->expired_buffs,
-                u->buffs[0], u->buffs[1], u->buffs[2], u->buffs[3], u->buffs[4]);
+                u->buffs[0], u->buffs[1], u->buffs[2], u->buffs[3], u->buffs[4],
+                u->down, u->seen_elem, u->hit_max, u->burst, u->charge_kind,
+                u->aff[0], u->aff[1], u->aff[2], u->aff[3], u->aff[4], u->aff[5], u->aff[6], u->aff[7]);
     }
     fputs("],\"personas\":[", f);
     for (unsigned i = 0; i < o->persona_count; i++) {
         const struct bsim_persona_observation *p = &o->personas[i];
-        fprintf(f, "%s{\"slot\":%u,\"id\":%u,\"stats\":[%u,%u,%u,%u,%u]}",
-                i ? "," : "", p->slot, p->id, p->stats[0], p->stats[1], p->stats[2], p->stats[3], p->stats[4]);
+        fprintf(f, "%s{\"slot\":%u,\"id\":%u,\"stats\":[%u,%u,%u,%u,%u],\"aff\":[%u,%u,%u,%u,%u,%u,%u,%u]}",
+                i ? "," : "", p->slot, p->id, p->stats[0], p->stats[1], p->stats[2], p->stats[3], p->stats[4],
+                p->aff[0], p->aff[1], p->aff[2], p->aff[3], p->aff[4], p->aff[5], p->aff[6], p->aff[7]);
     }
     fputs("],\"candidates\":[", f);
     for (unsigned i = 0; i < o->candidate_count; i++) {
         const struct bsim_candidate_observation *c = &o->candidates[i];
         fprintf(f, "%s{\"wheel\":%u,\"skill\":%u,\"item\":%u,\"menu_index\":%u,\"persona_slot\":%u,\"targets\":%u,"
                    "\"group\":%u,\"first_target\":%u,\"element\":%d,\"hp_effect\":%u,"
-                   "\"power\":%d,\"cost_kind\":%u,\"cost\":%u,\"buff_mask\":%u,\"held_targets\":%u}",
+                   "\"power\":%d,\"cost_kind\":%u,\"cost\":%u,\"buff_mask\":%u,\"held_targets\":%u,\"learned\":%u}",
                 i ? "," : "", c->wheel, c->skill, c->item, c->menu_index, c->persona_slot, c->targets,
                 c->group, c->first_target, c->element, c->hp_effect, c->power,
-                c->cost_kind, c->cost, c->buff_mask, c->held_targets);
+                c->cost_kind, c->cost, c->buff_mask, c->held_targets, c->learned);
     }
-    fprintf(f, "],\"selected\":{\"candidate\":%u,\"target\":%u}}\n", choice->candidate, choice->target);
+    static const char *const reasons[BSIM_REASON_COUNT] = {"none", "revive", "heal", "guard", "weakness", "debuff", "buff",
+        "priority_target", "persona_defense", "attack", "sp_restore", "cure", "explore", "technical", "all_out"};
+    fprintf(f, "],\"selected\":{\"candidate\":%u,\"target\":%u,\"score\":%lld,\"runner_up\":%lld,\"reason\":\"%s\"}}\n",
+            choice->candidate, choice->target, (long long)choice->score,
+            (long long)(choice->runner_up == INT64_MIN ? 0 : choice->runner_up),
+            choice->reason < BSIM_REASON_COUNT ? reasons[choice->reason] : "none");
 }

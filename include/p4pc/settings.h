@@ -33,6 +33,10 @@ typedef struct P4SettingsEntry {
  * thread; additions while open preserve the selected row. Callbacks own
  * persistence, live application and errors. */
 int p4_settings_register(const P4SettingsEntry *entry);
+/* The Exit game row of the Config page (desktop only): two activations in five seconds close the game like the window's close button. Call once at start-up of a player run. */
+void p4_settings_exit_row_init(void);
+/* The same without the player-run test (the unit tests register it). */
+void p4_settings_exit_row_register(void);
 void p4_settings_message(const char *message);
 /* Requests the native Config path; opening is asynchronous and respects the
  * game's menu gates. Before its menu system is ready the request is discarded. */

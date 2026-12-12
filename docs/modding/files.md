@@ -113,7 +113,8 @@ order = 0
 All six keys shown are required, each exactly once, in one `[mod]` section.
 An optional `requires` key lists comma-separated capability keys and revisions,
 for example `requires = events.battle_end@1, ui.status@1`. An omitted revision
-means `@1`. A malformed list refuses the manifest; an unavailable key or older
+means `@1`. The key may repeat (up to 16 lines, each within the 511-byte line
+limit): the lists join in order and each entry of each line is checked. A malformed list refuses the manifest; an unavailable key or older
 revision refuses the mod before its files or code are exposed. See the
 [capability reference](capabilities.md) for syntax and diagnostics. Unknown
 metadata keys are refused. API1.1 extension sections require a registered native
@@ -183,7 +184,7 @@ A boot section can follow one of the mod's own toggles: `when = <key>` in a
 `[table-source]`, `[table-derived]`, `[table-delta]`, `[resource-image]`, `[element-ui]`, `[element-header]` or
 `[element-prompt]` section makes it take part in this start only while that
 toggle's admitted value is `on`; off, the handler treats the section as absent
-(an `[element-ui]` gate covers its `[element-column]` sections). Such sections are sealed for the whole session,
+(an `[element-ui]` gate covers its `[element-column]` sections; an `[element-column]` may also carry its own `when`, and `[element-column KEY@VARIANT]` replaces `KEY`'s section while its gate holds). Such sections are sealed for the whole session,
 so `when` must name a declared `toggle` with `apply = restart`; an undeclared
 key, a choice setting, a live toggle or a repeated `when` refuses the mod at
 admission. The value comes from the same admission snapshot as
@@ -237,6 +238,26 @@ the companion is admitted; a section with it but no `companion`, a second one,
 or an undeclared key or value refuses the mod at admission. The example above
 supplies Physical Split leaf rows only while Physical Split is admitted with
 its toggle on.
+
+A boot section can also depend on the game mode (capability `manifest.mode-gate@1`):
+`mode = ps2` or `mode = golden` in a `[table-source]`, `[table-delta]`,
+`[table-derived]`, `[resource-image]` or `[element-ui]` section makes it take part
+only while the process runs in that [mode](../golden_mode/README.md#mods-in-golden-mode)
+(`[game] mode` in the settings, fixed for the run), and absent otherwise. It
+ANDs with `when` and `companion`; a repeated `mode`, or a value other than `ps2`
+or `golden`, refuses the mod at admission. This is how a package supplies rows
+that exist in only one game: Physical Split's leaf rows for the 32 enemies
+Golden adds (`data/split-golden.xml`) are a `mode = golden` section.
+
+```ini
+[table-source p4pc.physsplit:split-golden]
+when = split
+mode = golden
+file = data/split-golden.xml
+format = p4-tables-xml
+schema = 1
+revision = 1
+```
 
 ## Requirements (API 1.6)
 

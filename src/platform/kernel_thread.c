@@ -1491,6 +1491,22 @@ void p4pc_dt_wait_until(uint64_t due_ns) {
     t->dt_wait = 0;
 }
 
+/* The delta-time mode's yield: the game thread goes last in the ready queue until every thread that was READY (the resource worker that the end-of-update request poll
+ * woke, the CRI threads) has run to its next block, as in the PS2's own update, which takes a whole tick of waiting after those services. (A one-nanosecond timed wait
+ * would not do on a real clock: the game thread is ready again at once and outranks them.) */
+void p4pc_dt_yield(void) {
+    kt_thread *t;
+    int32_t prio;
+    kt_enter();
+    t = &kt_threads[kt_cur];
+    prio = t->priority;
+    t->priority = 0x7FFFFFFF;
+    t->state = KT_READY;
+    t->order = ++kt_order;
+    kt_switch_away();
+    t->priority = prio;
+}
+
 void p4pc_dt_flip(uint64_t due_ns, int tick) {
     kt_flip(due_ns, tick);
 }

@@ -251,6 +251,16 @@ static int witness(int argc,char **argv)
     run(mod,"value=table.create(33000,1)");
     CHECK(begin_save()!=0&&strstr(error,"node limit"));
     p4_lua_destroy(mod);CHECK(!p4_mod_save_reset_session(error,sizeof error));
+    /* optional=true (issue #45): the block records provenance only. With the mod gone
+     * the save loads after the historical warning instead of refusing; a required one refused above. */
+    mod=p4_lua_create(provider);CHECK(mod);
+    run(mod,"p4.save.register{schema=12,max_bytes=64,optional=true,snapshot=function() return {run=5} end,load=function(v) end}");
+    CHECK(!begin_save());finish_save();
+    p4_lua_destroy(mod);CHECK(!p4_mod_save_reset_session(error,sizeof error));
+    p4_mod_save_transport_ui(confirm,NULL);warnings=0;
+    CHECK(!stage_load()&&warnings==1);p4_mod_save_transport_load_abort();
+    p4_mod_save_transport_ui(NULL,NULL);warnings=0;
+    put_authenticated(sidecar,marker,baseline,baseline_size);
     mod=p4_lua_create(provider);CHECK(mod);
     run(mod,"value=nil; loaded=nil; loads=0; p4.save.register{schema=7,max_bytes=512,snapshot=function() return value end,load=function(v) loaded=v; loads+=1 end}");
     CHECK(!stage_load());commit_load();run(mod,"assert(loads==1 and loaded.nested[3].x==-3.5)");

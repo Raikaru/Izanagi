@@ -16,8 +16,14 @@ set(P4_RCHEEVOS_SRC
   third_party/rcheevos/src/runtime/rc_typed_value.c third_party/rcheevos/src/runtime/rc_validate.c third_party/rcheevos/src/runtime/rc_value.c
   third_party/rcheevos/src/util/md5.c third_party/rcheevos/src/util/rc_compat.c third_party/rcheevos/src/util/rc_util.c third_party/rcheevos/src/util/rc_version.c)
 set(P4_RCHEEVOS_DEFINES RC_NO_THREADS=1 RC_CLIENT_SUPPORTS_HASH=1 RC_HASH_NO_ROM=1 RC_HASH_NO_ZIP=1 RC_HASH_NO_ENCRYPTED=1)
+# Recomp Achievements (RecompLauncher's own achievement system, memory rules only; docs/platform/recomp_achievements.md): the library's core (rl_achievements.c, the launcher
+# channel and the rule evaluator) and cJSON, vendored in third_party/rl_achievements (Recomp Achievements License 1.0, free for any game; rcheevos and cJSON MIT). It runs on
+# the rcheevos runtime above; its own RetroAchievements half (rl_ra.c) is compiled in its no-op form (RL_ACH_WITH_RA is not defined): RetroAchievements is src/platform/ra/p4ra*.c.
+set(P4_RL_ACHIEVEMENTS_SRC third_party/rl_achievements/src/rl_achievements.c third_party/rl_achievements/src/rl_ra.c third_party/rl_achievements/cjson/cJSON.c)
 target_sources(p4port PRIVATE
-  src/platform/ra/p4ra.c src/platform/ra/p4ra_core.c src/platform/ra/p4ra_gate.c src/platform/ra/p4ra_net.c src/platform/ra/p4ra_page.c src/platform/ra/p4ra_ui.c
-  ${P4_RCHEEVOS_SRC})
-target_include_directories(p4port PRIVATE "${CMAKE_SOURCE_DIR}/third_party/rcheevos/include")
+  src/platform/ra/p4ra.c src/platform/ra/p4ra_core.c src/platform/ra/p4ra_gate.c src/platform/ra/p4ra_mem.c src/platform/ra/p4ra_net.c src/platform/ra/p4ra_page.c
+  src/platform/ra/p4ra_ui.c src/platform/ra/p4rl.c
+  ${P4_RCHEEVOS_SRC} ${P4_RL_ACHIEVEMENTS_SRC})
+target_include_directories(p4port PRIVATE "${CMAKE_SOURCE_DIR}/third_party/rcheevos/include" "${CMAKE_SOURCE_DIR}/third_party/rl_achievements/include"
+  "${CMAKE_SOURCE_DIR}/third_party/rl_achievements/cjson")
 target_compile_definitions(p4port PRIVATE ${P4_RCHEEVOS_DEFINES})

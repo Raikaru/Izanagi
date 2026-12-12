@@ -456,6 +456,44 @@ class MatchContractsTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             gen_port.check_vec3_out_params(self.mirror)
 
+    def test_spawn_handle_position_holds_the_three_floats_laid_over_it(self):
+        # cmmScriptSpawnHandle kept a vec3 in `s64 pos` (8 bytes): on arm64 the third float overwrote the saved frame pointer and the first fishing bite crashed.
+        repo = pathlib.Path(__file__).resolve().parents[1]
+        decomp = pathlib.Path(os.environ.get("P4PC_TEST_DECOMP", repo / "decomp"))
+        unit = "src/cmmScript.c"
+        target = self.mirror / unit
+        target.parent.mkdir(parents=True, exist_ok=True)
+        text = (decomp / unit).read_text(encoding="utf-8")
+        target.write_text(text, encoding="utf-8")
+        types = gen_port.collect_sized_types(text, {})
+        self.assertIn("CmmFishingPosition", types)
+        raw = gen_port.local_overlay_overflows(text, types)
+        self.assertTrue(raw and all(r[1] == "pos" for r in raw), "the decomp's own text is the overflow the mirror fix repairs")
+        with mock.patch.object(gen_port, "ROOT", repo):
+            fixes = [row for row in gen_port.read_mirror_fixes() if row[1] == unit and "pos" in row[2] and "originZ" in row[2] + row[3]
+                     or row[1] == unit and "posXY" in row[2]]
+        self.assertEqual(len(fixes), 2)
+        with mock.patch.object(gen_port, "read_mirror_fixes", return_value=fixes):
+            gen_port.apply_mirror_fixes(self.mirror)
+        fixed = target.read_text(encoding="utf-8")
+        self.assertIn("s64 pos[2];", fixed)
+        self.assertEqual(gen_port.local_overlay_overflows(fixed, gen_port.collect_sized_types(fixed, {})), [])
+        self.assertEqual(gen_port.check_local_overlays(self.mirror), 0)
+
+    def test_local_overlay_guard_sees_short_locals_only(self):
+        types = gen_port.collect_sized_types("typedef struct {\n    f32 value[3];\n} Vec3F;\ntypedef union {\n    Vec3F v;\n    s64 a;\n} Wide;\n", {})
+        self.assertEqual(types["Vec3F"], (12, 4))
+        self.assertEqual(types["Wide"][0], 16)
+        short = ("void f(void)\n{\n    s64 small;\n    f32 ok[3];\n    ((Vec3F *)&small)->value[2] = 1.0f;\n    ((Vec3F *)&ok)->value[2] = 1.0f;\n"
+                 "    mdlEffectSetChildPositionVec(0, (f32 *)((void*)&small));\n    mdlEffectGetPosition(0, ok);\n"
+                 "    *(f32 *)&small = 1.0f;\n    x = ((f32 *)&small)[2];\n}\n")
+        found = gen_port.local_overlay_overflows(short, types)
+        self.assertEqual(sorted((f[1], f[3]) for f in found), [("small", "Vec3F"), ("small", "f32[2]"), ("small", "mdlEffectSetChildPositionVec")])
+        (self.mirror / "src").mkdir(exist_ok=True)
+        (self.mirror / "src/short.c").write_text("typedef struct {\n    f32 value[3];\n} Vec3F;\n" + short, encoding="utf-8")
+        with self.assertRaises(SystemExit):
+            gen_port.check_local_overlays(self.mirror)
+
     def test_battle_selector_script_query_uses_one_i386_argument(self):
         repo = pathlib.Path(__file__).resolve().parents[1]
         import re

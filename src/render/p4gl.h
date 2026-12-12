@@ -113,6 +113,9 @@ void p4gl_context_present(void);
  * (including after a failed capture); readback brightness alone does not prove a file exists. */
 void p4gl_context_capture_next(const char *path);
 int p4gl_context_capture_written(void);
+/* The F12 report's picture: asks for the next presented frame as a PNG at `path` (0, or -1 when one is already waiting); the state is 0 none asked, 1 waiting, 2 written, -1 failed. */
+int p4gl_context_snapshot_request(const char *path);
+int p4gl_context_snapshot_state(void);
 
 /* Widescreen is a projection/layout choice, not a stretch of the finished frame.
  * The game keeps its 640x448 coordinate grid; frame textures retain the entire target. */
@@ -129,7 +132,7 @@ float p4gl_camera_retail_view_x(const void *camera);
 /* OPEN: centred at the 4:3 scale like CENTER but not clipped to the 4:3 canvas, for screens whose decoration and list
  * animations run past the original edges (the memory-card screen). BOX: the conversation window, centred at the 4:3 scale, its ends stretched to the edges of
  * the screen. */
-enum { P4GL_LAYOUT_CENTER, P4GL_LAYOUT_LEFT, P4GL_LAYOUT_RIGHT, P4GL_LAYOUT_FILL, P4GL_LAYOUT_ZOOM, P4GL_LAYOUT_OPEN, P4GL_LAYOUT_TV, P4GL_LAYOUT_PARTY, P4GL_LAYOUT_BOX };
+enum { P4GL_LAYOUT_CENTER, P4GL_LAYOUT_LEFT, P4GL_LAYOUT_RIGHT, P4GL_LAYOUT_FILL, P4GL_LAYOUT_ZOOM, P4GL_LAYOUT_OPEN, P4GL_LAYOUT_TV, P4GL_LAYOUT_PARTY, P4GL_LAYOUT_BOX, P4GL_LAYOUT_PROMPT };
 /* Per-element layout of one Im2D draw inside a producer that mixes full-screen effects with ordinary 4:3 interface: the
  * ordering-table callback `key` (queue or node, retail address), the scope's layout, the bound raster's size (0 when
  * untextured), the draw's bounding box (x0, y0, x1, y1 in virtual coordinates) and vertex count. Returns the layout to use. */
@@ -146,11 +149,13 @@ float p4gl_wide_patch_near_scale(int32_t field, int32_t room, int32_t numVertice
 float p4gl_wide_room_near_scale(int32_t field, int32_t room);
 /* Where the battle party portraits (P4GL_LAYOUT_PARTY) put the retail canvas y `y` of party slot `slot` (0 = the first member), in 0..448 canvas units. */
 float p4gl_layout_party_y(int slot, float y);
-/* The party slot (0..) of a portrait draw whose retail bounding box is `y0`..`y1`. */
-int p4gl_layout_party_slot(float y0, float y1);
-/* Where a draw of the party panel with the bounding box top/bottom/right puts its point (x, y) of the 640x448 canvas (out); the Rush geometry (right edge past x 595: the game
- * draws the portraits about 1.25 times larger there) is first taken back to the menu's. Returns 1 for a Rush draw. */
-int p4gl_layout_party_point(float top, float bottom, float right, float x, float y, float out[2]);
+/* The state of the party portrait being drawn (queue 002167f0), the game's own: the origin and size of its sprite rectangle and the factor it is drawn at (btlUiSetRect, btlUiSetFactorXY). */
+typedef struct P4PartyUi {
+    float originX, originY, width, height, factorX;
+} P4PartyUi;
+/* Where the party layout puts the point (x, y) of the 640x448 canvas of a draw of the portrait `ui` describes (out): the same place as the menu's geometry would have drawn it
+ * (Rush and the blends between the two included). Returns the member's row (0..3). */
+int p4gl_layout_party_point(const P4PartyUi *ui, float x, float y, float out[2]);
 /* A screen-model scope (cut-in) was drawn since the last call: returned once, then cleared. */
 int p4gl_layout_model_scope_take(void);
 void p4gl_layout_begin(uint32_t callback, unsigned command);

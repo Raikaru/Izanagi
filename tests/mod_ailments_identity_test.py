@@ -14,8 +14,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 FILES = [ROOT / "mods/p4pc.ailments/data/ailments.xml", ROOT / "mods/p4pc.ailments/data/riders.xml",
          ROOT / "mods/p4pc.ailments/data/dives.xml", ROOT / "mods/p4pc.hardmode/data/freezeshock.xml"]
-# sha256 of the sorted normalised rows (tag + sorted attributes except key) of the pre-library hard mode files
-EXPECTED = "b4419df44a7a2a567d452e265982234bab23c8f0529d8ce22b11c4ba009be9e5"
+# sha256 of the sorted normalised rows (tag + sorted attributes except key) of the pre-library hard mode files, plus the four
+# riders of the severe tier (reviewed 2026-12-10: 714 Frost Lance 15% Freeze, 715 Hailfall 10% Freeze, 718 Thunder Lance 15% Shock,
+# 719 Storm Hammer 10% Shock, data/dives.xml; the digest before them was b4419df44a7a2a567d452e265982234bab23c8f0529d8ce22b11c4ba009be9e5,
+# with the two Freeze riders only 27a0d93095e2f3bd4dd65ed97a1884d9bd4cd1c972bd3ad46640dbe5806bf3d8)
+EXPECTED = "911c3a4b5c92346f5ec0986f4d46a9d54035748cce8e425dbb16167c81ad8091"
 
 
 def rows():

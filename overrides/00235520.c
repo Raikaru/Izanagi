@@ -413,7 +413,7 @@ static s32 p4_calc_amount(u32 skillId, u8 *source, u8 *target, u16 hitCount,
             }
             break;
         default:
-            if (offensiveFlags) {
+            if (offensiveFlags & (P4_OFFENSE_BOOST | P4_OFFENSE_AMP)) {
                 elemental = 1.0f;
                 if (offensiveFlags & P4_OFFENSE_BOOST) elemental *= boostFactor;
                 if (offensiveFlags & P4_OFFENSE_AMP) elemental *= ampFactor;

@@ -30,6 +30,7 @@
 
 #include "p4gl.h"
 #include "p4gl_gl.h"
+#include "p4gl_gsblend.h"
 #include "p4gl_date_rect.h"
 #include "p4gl_profile.h"
 
@@ -92,6 +93,7 @@ static const char kIm3DVertexSource[] =
 
 #define IM3D_FS_MAIN \
     "void main() {\n" \
+    "    ivec3 q = ivec3(0);\n" \
     "    vec4 c = (vCol / vColorW) * uMatColor;\n" \
     "    if (uTextured != 0) {\n" \
     "        c *= (uBorder != 0) ? p4SampleBorder(uTex, vUv, uBorder) : texture(uTex, vUv);\n" \
@@ -103,16 +105,24 @@ static const char kIm3DVertexSource[] =
     "    }\n" \
     "    if (uFog.z != 0.0) {\n" \
     "        /* The GS fog stage as the atomic shader applies it: C = FOGCOL + ((C - FOGCOL) * F >> 8) on the 8-bit colour and fog byte. */\n" \
-    "        vec3 c8 = floor(clamp(c.rgb, 0.0, 1.0) * 255.0 + 1.0 / 512.0);\n" \
-    "        float f8 = floor(clamp(vFog / vColorW, 0.0, 1.0) * 255.0 + 0.5);\n" \
-    "        vec3 fc8 = floor(uFogColor * 255.0 + 0.5);\n" \
-    "        c.rgb = (fc8 + floor((c8 - fc8) * f8 / 256.0) + 1.0 / 128.0) / 255.0;\n" \
+    "        ivec3 c8 = ivec3(floor(clamp(c.rgb, 0.0, 1.0) * 255.0 + 1.0 / 512.0));\n" \
+    "        int f8 = int(floor(clamp(vFog / vColorW, 0.0, 1.0) * 255.0 + 0.5));\n" \
+    "        ivec3 fc8 = ivec3(floor(uFogColor * 255.0 + 0.5));\n" \
+    "        q = fc8 + (((c8 - fc8) * f8) >> 8);\n" \
+    "        c.rgb = (vec3(q) + 1.0 / 128.0) / 255.0;\n" \
     "    }\n"
 
 static const char kIm3DFragmentSource[] =
     IM3D_FS_HEAD
+    "uniform int uBlended;\n"
     "out vec4 fragColor;\n"
     IM3D_FS_MAIN
+    "    if (uBlended == 0) {\n"
+    "        /* An opaque draw is the frame buffer's colour: the 8-bit step, written a quarter step above it, which truncating and rounding conversions both turn into the step. */\n"
+    "        if (uFog.z == 0.0) q = clamp(ivec3(floor(c.rgb * 255.0 + 1.0 / 512.0)), ivec3(0), ivec3(255));\n"
+    "        fragColor = vec4((vec3(q) + 0.25) / 255.0, c.a);\n"
+    "        return;\n"
+    "    }\n"
     "#ifdef P4_ROUND_BIAS\n"
     "    c.rgb = p4GsTruncate(c.rgb);\n"
     "#endif\n"
@@ -157,14 +167,7 @@ static const char kIm3DBiasFragmentSource[] =
     IM3D_FS_HEAD
     "out vec4 fragColor;\n"
     IM3D_FS_MAIN
-    "    {\n"
-    "        vec3 cs = clamp(floor(c.rgb * 255.0 + 1.0 / 512.0), 0.0, 255.0);\n"
-    "        float w = floor(c.a * 128.0 + 0.5);\n"
-    "        if (w >= 1.0 && w <= 16.0) {\n"
-    "            cs = max(cs - 64.0 / w, 0.0);\n"
-    "        }\n"
-    "        c.rgb = cs / 255.0;\n"
-    "    }\n"
+    P4GL_PTANK_BIAS_STMT
     "    fragColor = c;\n"
     "}\n";
 
@@ -178,7 +181,7 @@ static int sFailed;
 static GLuint sProgram;
 /* The uniform locations of one of the two programs (the plain one, and the exact-blend one of the PTank draws). */
 typedef struct Im3DLocs {
-    GLint tex, textured, border, matColor, alphaFunc, alphaRef, alphaInvert, fog, fogColor, dest;
+    GLint tex, textured, border, matColor, alphaFunc, alphaRef, alphaInvert, fog, fogColor, dest, blended;
 } Im3DLocs;
 static Im3DLocs sPlainLocs;
 static Im3DLocs sExactLocs;
@@ -274,6 +277,7 @@ static void im3d_locations(GLuint program, Im3DLocs *lo)
     lo->fog = p4gl_glGetUniformLocation(program, "uFog");
     lo->fogColor = p4gl_glGetUniformLocation(program, "uFogColor");
     lo->dest = p4gl_glGetUniformLocation(program, "uDest");
+    lo->blended = p4gl_glGetUniformLocation(program, "uBlended");
 }
 
 static int ensure_ready(void)
@@ -660,14 +664,17 @@ static int draw_common(GLenum mode, const P4ClipVertex *verts, uint32_t numVerts
     if (dp->own) {
         if (dp->blend && (!exact || sExactBias)) {
             p4gl_gs_alpha_apply(dp->alpha);
+            p4gl_glUniform1i(lo->blended, 1);
         } else {
             p4gl_glDisable(GL_BLEND);
+            p4gl_glUniform1i(lo->blended, 0);
         }
         p4gl_glUniform1i(lo->alphaFunc, p4gl_gs_test_func(dp->test));
         p4gl_glUniform1f(lo->alphaRef, p4gl_gs_test_ref(dp->test));
         p4gl_depth_apply_values(dp->zTest, dp->zWrite);
     } else {
         p4gl_sky_apply_blend();
+        p4gl_glUniform1i(lo->blended, 1);
         p4gl_glUniform1i(lo->alphaFunc, p4gl_sky_alpha_func());
         p4gl_glUniform1f(lo->alphaRef, p4gl_sky_alpha_ref());
         p4gl_depth_apply();
@@ -803,10 +810,11 @@ int p4gl_im3d_draw(int32_t primType, const uint16_t *indices, int32_t numIndices
 
 /* Whether the PTank blend takes its cheap form (kIm3DBiasFragmentSource) instead of reading the destination: on an ES context that has the frame buffer fetch (a phone: the exact form costs 18 to
  * 40 percent of a rain or fog scene's frame time on an Adreno 650, the bias form 1 to 4) and whose colour output rounds to nearest, the way its blend does (not llvmpipe, which floors both and takes
- * the exact form). P4PC_PTANK_EXACT=0 forces the bias form, P4PC_PTANK_BIAS=0 the exact one. */
+ * the exact form). P4PC_PTANK_EXACT=0 forces the bias form, P4PC_PTANK_BIAS=0 the exact one. The form also has to be exact on this GPU's own blend: p4gl_gl_ptank_bias_ok is the startup
+ * probe's verdict (an Adreno 619 showed the rain's columns with the bias form on, public issue 34); a GPU that fails it takes the exact form. */
 static int bias_form_on(void)
 {
-    return !p4gl_gl_feature("P4PC_PTANK_EXACT") || (p4gl_gl_feature("P4PC_PTANK_BIAS") && p4gl_gl_blend_fetch() && p4gl_gl_round_bias());
+    return !p4gl_gl_feature("P4PC_PTANK_EXACT") || (p4gl_gl_feature("P4PC_PTANK_BIAS") && p4gl_gl_blend_fetch() && p4gl_gl_round_bias() && p4gl_gl_ptank_bias_ok());
 }
 
 /* Builds the exact-blend program (kIm3DExactFragmentSource): with the frame buffer fetch where the context has it, else the copy's. 1 when it can draw. */

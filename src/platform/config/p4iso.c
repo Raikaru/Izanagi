@@ -20,6 +20,7 @@
 #include "p4pc/hostpath.h"
 #include "p4pc/prefpath.h"
 #include "p4pc/os.h"
+#include "p4pc/save_cards.h"
 
 #define ELF_NAME "SLUS_217.82"
 
@@ -339,8 +340,27 @@ static void default_save_dir(void)
     if (slash == NULL) {
         return;
     }
-    snprintf(slash + 1, sizeof dir - (size_t)(slash + 1 - dir), "save");
-    p4_os_setenv("P4PC_SAVE_DIR", dir, 0);
+    *slash = '\0';
+    {
+        /* the card the player chose (--card, P4PC_CARD or [game] card): cards/<name> instead of save */
+        const char *card = p4_host_getenv("P4PC_CARD");
+        char root[1100], cards[1100];
+
+        if (card == NULL || card[0] == '\0') {
+            card = p4cfg_str("game.card", NULL);
+        }
+        if (card != NULL && card[0] != '\0') {
+            if (!p4cards_name_valid(card)) {
+                fprintf(stderr, "p4pc: the memory card name %s is not usable (letters, digits, spaces, _ and - up to %d); using the default card\n", card, P4CARDS_NAME_MAX);
+                card = NULL;
+            } else if (snprintf(cards, sizeof cards, "%s/cards", dir) < (int)sizeof cards) {
+                (void)p4_host_mkdir(cards);
+            }
+        }
+        if (p4cards_root(dir, card, root, sizeof root) == 0) {
+            p4_os_setenv("P4PC_SAVE_DIR", root, 0);
+        }
+    }
 }
 
 int p4iso_prepare(char *elf, size_t cap)

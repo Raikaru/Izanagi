@@ -61,6 +61,12 @@ uint32_t p4dt_parse_rate(const char *text, uint32_t fallback);
 float p4dt_clock_step(float time, float dt, float duration);
 float p4dt_phase_step(float phase, float dt, float period);
 
+/* Whether an animation layer runs on the ticks only: the animation of a PROP (a scene object or a field resource model with a hierarchy of at most P4DT_PROP_NODES nodes: a TV
+ * with its static, a sign, a lamp) is sampled at the PS2's 30 Hz, so the picture of every tick is shown unchanged until the next one; a character's (dozens of bones) is
+ * continuous. `type` is the model's class (4 scene object, 5 field resource model), `nodes` the animation hierarchy's node count. */
+#define P4DT_PROP_NODES 8
+int p4dt_layer_ticks_only(unsigned type, int nodes);
+
 /* How far into the current tick the clock is after p4dtc_begin: acc / tick, 0 <= phase < 1. */
 float p4dtc_phase(const P4DtClock *c);
 
@@ -72,6 +78,8 @@ void p4dtc_begin(P4DtClock *c, uint64_t now_units, float *dt, int32_t *ticks);
 /* The next deadline of the fixed grid (units): origin + n * period, n counted from the first call after a reset; a deadline already more
  * than three periods behind `now_units` restarts the grid at now. */
 uint64_t p4dtc_deadline(P4DtClock *c, uint64_t now_units);
+/* The same, with every 30 Hz tick boundary a deadline (a virtual clock): the deadline before a boundary that falls between two is the boundary. */
+uint64_t p4dtc_deadline_aligned(P4DtClock *c, uint64_t now_units);
 /* A schedule is a list of per-update intervals (units): "60" is the nominal period of that rate, "jitter:60:3" one with a deterministic spread.
  * p4dtc_nominal(rate, n) is the exact time of update n (units), without cumulative rounding. */
 uint64_t p4dtc_nominal(uint32_t rate, uint64_t n);
@@ -103,6 +111,8 @@ int p4dt_sub_update(void);
 void p4dt_pad_live(uint8_t *out94);
 /* Whether the task named `name` runs on a sub-tick update (the converted ones); every other task runs on ticks only. */
 int p4dt_task_runs_sub(const char *name);
+/* 1 inside a speculative step (p4dt_spec_begin .. p4dt_spec_end): the step's block is put back afterwards, so it must not start tasks or loads (a created task stays). */
+int p4dt_spec_active(void);
 /* Game ticks since the start (every update that crosses a tick, mode on or off): the timestamp of P4PC_DT_BFLOG lines. */
 uint64_t p4dt_game_ticks(void);
 /* P4PC_DT_BFLOG=1: after each update of a task, logs the BF script tasks whose program counter moved: `p4pc bf: t=<tick> <procedure> pc a->b`. The

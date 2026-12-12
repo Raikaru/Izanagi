@@ -13,6 +13,11 @@ add_executable(save_import_test save_import_test.c
   "${CMAKE_SOURCE_DIR}/third_party/miniz/miniz_tinfl.c" "${P4_OS_SRC}")
 target_link_libraries(save_import_test m)
 add_dependencies(mod_save_transport_test save_import_test)
+# Desktop memory cards: card names and folders, the listing and the export zip (include/p4pc/save_cards.h).
+add_executable(save_cards_test save_cards_test.c "${CMAKE_SOURCE_DIR}/src/platform/memcard/save_cards.c" "${CMAKE_SOURCE_DIR}/src/platform/diag/p4report.c" "${P4_OS_SRC}")
+target_link_libraries(save_cards_test m ${P4_SDL3_LIB})
+target_compile_definitions(save_cards_test PRIVATE ${P4_PORT_DEFINES})
+add_test(NAME save_cards COMMAND save_cards_test)
 add_executable(import_cbs_test import_cbs_test.c
   "${CMAKE_SOURCE_DIR}/src/platform/memcard/import_cbs.c"
   "${CMAKE_SOURCE_DIR}/third_party/miniz/miniz_tinfl.c")
@@ -31,3 +36,7 @@ set_tests_properties(save_import_load PROPERTIES SKIP_RETURN_CODE 77 LABELS "gl;
 # embedded standalone canvas; all save output belongs to the private gate.
 add_test(NAME import_settings_native COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/import_settings_native_gate.sh" $<TARGET_FILE:p4pc>)
 set_tests_properties(import_settings_native PROPERTIES SKIP_RETURN_CODE 77 LABELS "gl;scenes" TIMEOUT 600)
+
+# F12 in the running game writes the report zip with the picture (docs/platform/diagnostics.md, "F12: one-key report"); needs the private disc and ELF like the gates above.
+add_test(NAME f12_report COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/f12_report_gate.sh" $<TARGET_FILE:p4pc> ${P4_PYTHON})
+set_tests_properties(f12_report PROPERTIES SKIP_RETURN_CODE 77 LABELS "gl" TIMEOUT 600)

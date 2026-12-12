@@ -182,7 +182,84 @@ int p4ra_net_request(const char *url, const char *post_data, const char *content
     return rc;
 }
 
-#elif defined(__ANDROID__) || (defined(__APPLE__) && TARGET_OS_IPHONE)
+#elif defined(__ANDROID__)
+
+#include <jni.h>
+
+/* Android: the request goes through the app (org.p4pc.game.P4Activity.raRequest, android/.../RaHttp.java: HttpURLConnection, the system's certificate store). The game's
+ * network thread attaches to the VM through SDL_GetAndroidJNIEnv; the Java side answers with the HTTP status as four big-endian bytes followed by the body, or null. The app
+ * class is found through the activity object (a native thread's FindClass cannot see app classes). Nothing here logs a URL, a body or the user agent. */
+int p4ra_net_request(const char *url, const char *post_data, const char *content_type, const char *user_agent, char **body, size_t *length, size_t max_bytes)
+{
+    JNIEnv *env;
+    jobject activity;
+    jclass cls;
+    jmethodID method;
+    jstring jurl, jpost = NULL, jtype = NULL, jagent;
+    jbyteArray answer;
+    jsize n;
+    int rc = -1;
+
+    *body = NULL;
+    *length = 0;
+    if (strncmp(url, "https://", 8) != 0 || strchr(user_agent, '\n') != NULL || (post_data != NULL && strlen(post_data) > 60000u)) {
+        return -1;
+    }
+    env = SDL_GetAndroidJNIEnv();
+    if (env == NULL || (*env)->PushLocalFrame(env, 12) < 0) {
+        return -1;
+    }
+    activity = SDL_GetAndroidActivity();
+    cls = activity != NULL ? (*env)->GetObjectClass(env, activity) : NULL;
+    method = cls != NULL ? (*env)->GetStaticMethodID(env, cls, "raRequest", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)[B") : NULL;
+    if (method == NULL) {
+        goto done;
+    }
+    jurl = (*env)->NewStringUTF(env, url);
+    jagent = (*env)->NewStringUTF(env, user_agent);
+    if (post_data != NULL) {
+        jpost = (*env)->NewStringUTF(env, post_data);
+        jtype = (*env)->NewStringUTF(env, content_type != NULL ? content_type : "application/x-www-form-urlencoded");
+    }
+    if (jurl == NULL || jagent == NULL || (post_data != NULL && (jpost == NULL || jtype == NULL))) {
+        goto done;
+    }
+    answer = (jbyteArray)(*env)->CallStaticObjectMethod(env, cls, method, jurl, jpost, jtype, jagent);
+    if ((*env)->ExceptionCheck(env) || answer == NULL) {
+        goto done;
+    }
+    n = (*env)->GetArrayLength(env, answer);
+    if (n >= 4 && (size_t)(n - 4) <= max_bytes) {
+        jbyte head[4];
+        char *out = (char *)malloc((size_t)(n - 4) + 1u);
+
+        if (out != NULL) {
+            int status;
+
+            (*env)->GetByteArrayRegion(env, answer, 0, 4, head);
+            if (n > 4) {
+                (*env)->GetByteArrayRegion(env, answer, 4, n - 4, (jbyte *)out);
+            }
+            out[n - 4] = '\0';
+            status = ((int)(unsigned char)head[0] << 24) | ((int)(unsigned char)head[1] << 16) | ((int)(unsigned char)head[2] << 8) | (int)(unsigned char)head[3];
+            if (!(*env)->ExceptionCheck(env) && status > 0) {
+                *body = out;
+                *length = (size_t)(n - 4);
+                rc = status;
+            } else {
+                free(out);
+            }
+        }
+    }
+done:
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+    }
+    (*env)->PopLocalFrame(env, NULL);
+    return rc;
+}
+
+#elif defined(__APPLE__) && TARGET_OS_IPHONE
 
 int p4ra_net_request(const char *url, const char *post_data, const char *content_type, const char *user_agent, char **body, size_t *length, size_t max_bytes)
 {

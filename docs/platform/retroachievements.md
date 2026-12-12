@@ -82,7 +82,7 @@ The token that Sign In stores is the same private token `--ra-login` stores (`[r
 | the bundled Hard mode (`p4pc.hardmode`) is staged | it changes the game; the log and the status line say "Hard mode" |
 | any other mod or engine pack staged that is not cosmetic only ([below](#mods-and-packs)) | mods, including the bundled Challenge and Randomizer, change the game |
 | scripted input, a mod-witness run | not a person playing |
-| the platform has no transport yet (Android, iOS: see below) | |
+| the platform has no transport yet (iOS) | |
 | no disc path | the player's disc image is `P4PC_ISO` / `[game] iso` |
 | no user or token stored | not a refusal: RetroAchievements starts signed out and waits for Sign In in Config (or `--ra-login`) |
 
@@ -104,8 +104,8 @@ RA sets are conditions on the PS2's EE RAM, addressed as the PS2 does (rcheevos'
 `0x00000000..0x000FFFFF`, scratchpad `0x02000000..0x02003FFF`). The port needs **no translation table** for System RAM: the 64-bit guest block *is* that
 RAM ([port64.md](../port64.md)). Retail-addressed globals (`D_xxxxxxxx`, `iGpxxxxxxxx`, RenderWare's `ourGlobals`) are accessed as `*(T *)p4_g2h(addr)`
 in the rewritten game, game records keep their 32-bit layouts (pointers are guest `u32`), and `src/platform/state_dump.c` already dumps the same
-`0x00100000..0x02000000` range for the RAM comparisons. The read callback is a bounds check and a `memcpy` of `P4_G2H(address)`; it never writes, allocates
-or touches anything else, and exists only while RA runs.
+`0x00100000..0x02000000` range for the RAM comparisons. The read callback is a bounds check and a `memcpy` of `P4_G2H(address)` (`p4ra_mem_read`, `src/platform/ra/p4ra_mem.c`); it never writes, allocates
+or touches anything else. [Recomp Achievements](recomp_achievements.md), RecompLauncher's own achievement system, reads the same RAM through the same function.
 
 What the view does **not** represent is refused, not guessed: a read in the kernel area, the scratchpad or past the top of RAM returns 0 bytes (rcheevos then
 treats that value as invalid, so no achievement can fire from invented data), is counted in `P4RaStats.unmapped_reads` and its first 16 distinct addresses are
@@ -134,7 +134,7 @@ The set's logic is RA's data (it needs an RA account to download: `dorequest.php
 PCSX2 calls `rc_client_do_frame` once per vsync (60 a second) while the game updates every second vsync. Hit counts and "for N frames" conditions are written
 against that cadence, so the port evaluates the set **twice per PS2 tick**, after the update has finished, from `p4dt_end_update` (`src/platform/dt.c`, which `kwlnMainLoop` calls after every
 update; port code, so the decomp mirror and its contracts are untouched; `p4_dt_ticks` says whether the update crossed a tick). A sub-tick update of the 60 to 144 fps
-mode runs `rc_client_idle` instead.
+mode runs `rc_client_idle` instead. The same call (`p4_ra_after_update`) also drives Recomp Achievements' rules, with the same two evaluations per tick, when RecompLauncher started the game; `p4_ra_active` is 1 while either system runs, and RetroAchievements' own switch only governs RetroAchievements.
 
 **Reset.** When the title screen task (`titleDrawProc`) appears again, the game went back to the title, which is the closest thing the port has to the console's reset button:
 `rc_client_reset` runs, so half-done hit counts and "for N frames" conditions start again (looked at twice a second of game time; the first sighting at boot resets nothing).
@@ -186,8 +186,17 @@ When there is no connection, RA stays idle for that run; an unlock earned while 
 
 ## Android
 
-Not yet. The C code is portable, but Android has no transport (`p4ra_net.c` fails every request there, and the gate says so); the launcher needs a login dialog and
-a request bridge through `HttpURLConnection`, and the proof needs the phone. Until then the toggle does nothing on Android.
+The same C code runs on Android (arm64), with the same Config page: **Config > RETROACHIEVEMENTS** is drawn by the game's own Config, so it is navigated with the touch pad's arrows and
+buttons (or a gamepad) like the rest of Config; the user name and password are typed a character at a time the same way. There is no separate launcher dialog.
+
+- *Transport.* The request goes out through the app: the game's network thread attaches to the VM (`SDL_GetAndroidJNIEnv`) and calls `org.p4pc.game.P4Activity.raRequest` (found through the activity object, because a
+  native thread's `FindClass` cannot see app classes), which runs `RaHttp.request` (`android/app/src/main/java/org/p4pc/game/RaHttp.java`: `HttpURLConnection`, https only, the system's certificate store, no
+  redirects, ten seconds to connect and thirty to answer, the game's User-Agent). The answer is the HTTP status as four big-endian bytes followed by the body (error bodies too), or nothing. Nothing in it
+  logs a URL, a body or the agent. `INTERNET` is the one permission the app already has; RetroAchievements is the second thing that connects, only when the player turned it on.
+- *The disc.* Android hands the disc over as an open descriptor (`P4PC_ISO=fd:N`, `p4_os_fopen_rb`). rcheevos' default reader would `fopen` that text, so for an `fd:` path the core installs a reader that opens
+  it with `p4_os_fopen_rb` (the rest of rcheevos' reader is unchanged); `ra_test` proves the same hash and set come out of `fd:N`.
+- *Tests.* `tests/RaHttpTest.java` (run by `tests/android_pad_layout_test.py` with a host JDK: a local server, the POST, the User-Agent, the status and body, 404/503/302, the size and scheme refusals) and `ra_test`'s fd case.
+  The phone proof (the real transport to retroachievements.org from the S20+) is described in the entry's acceptance text.
 
 ## Privacy
 

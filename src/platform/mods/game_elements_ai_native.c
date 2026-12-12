@@ -182,11 +182,23 @@ int p4_game_elements_ai_session_end(void)
     return P4_TABLE_OK;
 }
 int p4_game_elements_ai_native_enabled(void) { return active != NULL; }
+extern uint8_t *btlFormationGetRecord(int32_t index);
+/* The encounter's own boss-pak script (entry 0 of the boss archive, the BTL_BOSS_xx procedures) is not an enemy/player AI script, so the
+ * expanded product never binds it: a boss action that queues one of its presentation sequences (btlActionRunFormationSequence, e.g.
+ * Izanami's change of form, through btlTargetCreateProcedurePacket kind 3 -> btlAICommandSpawnActionProc) names it as scriptData. That is
+ * retail's own spawn of a script the AI product has no business with: it runs natively like every other BTL_BOSS_xx procedure (the VM
+ * binds only product scripts: script_bind answers NOT_FOUND for it), not a malformed carrier. Only this exact record qualifies. */
+int p4_game_elements_ai_native_formation_script(uint32_t header)
+{
+    if (!active || !header) return 0;
+    uint8_t *record = btlFormationGetRecord(0);
+    return record && P4_H2G(record) == header;
+}
 int p4_game_elements_ai_native_script_use(uint32_t header)
 {
     if (!active) return P4_TABLE_NOT_READY;
     P4AiScriptProduct *script = script_at_header(active, header);
-    if (!script) return P4_TABLE_NOT_FOUND;
+    if (!script) return p4_game_elements_ai_native_formation_script(header) ? P4_TABLE_OK : P4_TABLE_NOT_FOUND;
     if (!script->source_used) {
         int result = active->bank.use(script->source_identity, active->bank.use_context);
         if (result) return result < 0 ? result : P4_TABLE_INVALID;

@@ -50,8 +50,9 @@ class KitBoot(unittest.TestCase):
         text += SECTION.format(id=ident, name="fans", unit=1, items="77-111,150") if section is None else section
         (folder / "mod.ini").write_text(text + extra, encoding="ascii")
 
-    def run_driver(self, enabled, unit=1, item=80):
-        run = subprocess.run([*DRIVER, "boot", str(self.packages), enabled, str(unit), str(item)], capture_output=True, text=True,
+    def run_driver(self, enabled, unit=1, item=80, probe=None):
+        run = subprocess.run([*DRIVER, "boot", str(self.packages), enabled, str(unit), str(item), *([probe] if probe else [])],
+                             capture_output=True, text=True,
                              env=self.env, timeout=300)
         self.assertEqual(run.returncode, 0, run.stderr)
         return run.stdout, run.stderr
@@ -119,6 +120,28 @@ items=217-255
         self.assertIn("publish 0", out)
         self.assertIn("kit none", out)
         self.assertIn("BC099.PAC is not on the disc", err)
+
+    def test_probe_answers_for_data_luau_before_the_kits_cook(self):
+        """p4.data.kit(key): a declaration whose inputs exist is available; a missing disc donor or an unconfigured Golden donor is not."""
+        golden = """[resource-animation kit.a:claws]
+schema=1
+revision=1
+unit=1
+host=disc:DATA/MODEL/PACK/BC001.PAC#bc001.RMD
+donor=golden:model/pack/bc008_c12.pac#bc008_c12.AMD
+donor.row=8
+donor.reference=golden:model/pack/bc001.pac#bc001.AMD
+grip=disc:DATA/MODEL/PACK/BC004.PAC#bc004.RMD
+items=217-255
+"""
+        missing = SECTION.format(id="kit.a", name="gone", unit=1, items="150").replace("BC004", "BC099")
+        self.package("kit.a", section=SECTION.format(id="kit.a", name="fans", unit=1, items="77") + golden + missing)
+        out, err = self.run_driver("kit.a", item=77, probe="kit.a:fans,kit.a:claws,kit.a:gone,kit.a:nothing")
+        self.assertIn("probe kit.a:fans 1", out)
+        self.assertIn("probe kit.a:claws 0", out)
+        self.assertIn("probe kit.a:gone 0", out)
+        self.assertIn("probe kit.a:nothing 0", out)
+        self.assertIn("kit 1 77 kit.a:fans", out)  # the cook is unchanged by having been probed
 
     def refused(self, section, *fragments):
         self.package("kit.a", section=section)

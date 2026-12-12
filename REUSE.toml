@@ -120,6 +120,18 @@ SPDX-FileCopyrightText = "2018-2026 RetroAchievements.org"
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
+path = ["third_party/rl_achievements/**", "third_party/licenses/RecompAchievements-License-1.0.txt"]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Ripalda (github.com/elripalda)"
+SPDX-License-Identifier = "LicenseRef-RecompAchievements-1.0"
+
+[[annotations]]
+path = ["third_party/rl_achievements/cjson/**", "third_party/licenses/cJSON-MIT.txt"]
+precedence = "override"
+SPDX-FileCopyrightText = "2009-2017 Dave Gamble and cJSON contributors"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
 path = "third_party/yxml/**"
 precedence = "override"
 SPDX-FileCopyrightText = "2013-2014 Yoran Heling"

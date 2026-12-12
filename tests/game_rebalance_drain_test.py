@@ -29,7 +29,7 @@ def main():
         raise SystemExit("expected table driver --amount amount driver --driver-end")
 
     source = Path(__file__).resolve().parents[1] / "mods" / "p4pc.hardmode"
-    manifest = configparser.ConfigParser(interpolation=None)
+    manifest = configparser.ConfigParser(interpolation=None, strict=False)  # hard mode repeats its requires key
     with (source / "mod.ini").open(encoding="ascii") as stream:
         manifest.read_file(stream)
     with tempfile.TemporaryDirectory(prefix="p4-rebalance-drain-") as temporary:

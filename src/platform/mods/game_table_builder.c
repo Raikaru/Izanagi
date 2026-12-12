@@ -18,6 +18,12 @@ static int known_reference(const void *context, P4TableDerivedDomain domain, uin
     }
     return 0;
 }
+/* A declared enemy's own affinity row (Golden's 336..367): its baseline where the UNIT input stops at the disc's rows. */
+static const uint8_t *declared_enemy_affinity(void *context, uint32_t enemy_id)
+{
+    const P4GameTablesDefinitionBuilder *b = context;
+    return b ? p4_game_enemies_registered_affinity(b->enemies, enemy_id) : NULL;
+}
 static int registry_use(const P4GameTables *view, uint32_t domain, const uint32_t ids[5], void *context)
 {
     const P4GameTablesDefinitionBuilder *b = context;
@@ -168,9 +174,13 @@ P4GameText *p4_game_tables_builder_text(P4GameTablesDefinitionBuilder *b, uint32
     }
     return *slot;
 }
+/* The family the last seal was working on, so a refusal names where it stopped. */
+static const char *seal_stage = "";
+const char *p4_game_tables_builder_seal_stage(void) { return seal_stage; }
 int p4_game_tables_builder_seal(P4GameTablesDefinitionBuilder *b,
     const struct P4PackageProvider **failed_provider)
 {
+    seal_stage = "start";
     if (failed_provider) *failed_provider = NULL;
     if (!writable(b)) return P4_TABLE_FROZEN;
     /* Effective actions require original skill/item definitions and the actual
@@ -182,6 +192,7 @@ int p4_game_tables_builder_seal(P4GameTablesDefinitionBuilder *b,
     if (p4_game_tables_offensive_effect_count(b->tables) &&
         (!p4_game_tables_builder_skills(b) || !p4_game_tables_builder_items(b))) return P4_TABLE_NOMEM;
     b->sealing = 1;
+    seal_stage = "inputs";
     const int prefilled = b->input_count != 0;
     for (unsigned kind = 0; kind < P4_TABLE_INPUT_COUNT; ++kind) {
         if (!(b->input_mask & (1u << kind))) continue;
@@ -197,20 +208,25 @@ int p4_game_tables_builder_seal(P4GameTablesDefinitionBuilder *b,
     }
     /* Derived producers read the selected inputs, then their rows replace the
      * originals in place before any family reads a span. */
+    seal_stage = "derived producers";
     if (p4_game_tables_derived_compose(b->inputs, b->input_count, failed_provider)) return P4_TABLE_INVALID;
+    seal_stage = "text";
     int result = b->names ? p4_game_tables_text_seal(b->names, b->registry_revision) : P4_TABLE_OK;
     if (!result && b->descriptions) result = p4_game_tables_text_seal(b->descriptions, b->registry_revision);
+    if (!result) seal_stage = "retail affinity rows";
     if (!result && p4_game_tables_affinity_retail_pending(b->tables)) {
         /* Retail-derived side rows read the actual selected UNIT banks:
          * block 1 enemy and block 2 persona affinity, 32-byte rows. */
         const P4GameTableInput *unit = p4_game_tables_builder_input(b, P4_TABLE_INPUT_UNIT);
         const P4GameTableInputSpan *enemy = p4_game_table_input_span(unit, 1);
         const P4GameTableInputSpan *persona = p4_game_table_input_span(unit, 2);
-        result = !enemy || !persona ? P4_TABLE_NOT_FOUND : p4_game_tables_affinity_resolve_retail(b->tables,
+        result = !enemy || !persona ? P4_TABLE_NOT_FOUND : p4_game_tables_affinity_resolve_retail_rows(b->tables,
             p4_game_table_input_span_bytes(enemy), p4_game_table_input_span_size(enemy),
-            p4_game_table_input_span_bytes(persona), p4_game_table_input_span_size(persona));
+            p4_game_table_input_span_bytes(persona), p4_game_table_input_span_size(persona), declared_enemy_affinity, b);
     }
+    if (!result) seal_stage = "element tables";
     if (!result) result = p4_game_tables_freeze(b->tables, b->registry_revision);
+    if (!result) seal_stage = "skills";
     if (!result && b->skills) {
         const P4GameTableInput *skill = p4_game_tables_builder_input(b, P4_TABLE_INPUT_SKILL);
         const P4GameTableInput *effect = p4_game_tables_builder_input(b, P4_TABLE_INPUT_EFFECT);
@@ -219,13 +235,16 @@ int p4_game_tables_builder_seal(P4GameTablesDefinitionBuilder *b,
             p4_game_table_input_span(skill, 0), p4_game_table_input_span(effect, 0),
             p4_game_table_input_span(msg, 1), b->tables, b->names, b->descriptions, b->registry_revision);
     }
+    if (!result) seal_stage = "item actions";
     if (!result && b->items)
         result = p4_game_tables_items_prepare_actions(b->items, b->action_prepare, b->action_context);
+    if (!result) seal_stage = "items";
     if (!result && b->items) {
         const P4GameTableInput *item = p4_game_tables_builder_input(b, P4_TABLE_INPUT_ITEM);
         result = p4_game_tables_items_seal(b->items, p4_game_table_input_bytes(item),
             p4_game_table_input_size(item), b->names, b->descriptions, b->registry_revision);
     }
+    if (!result) seal_stage = "enemies";
     if (!result && b->enemies) {
         const P4GameTableInput *unit = p4_game_tables_builder_input(b, P4_TABLE_INPUT_UNIT);
         const P4GameTableInput *model = p4_game_tables_builder_input(b, P4_TABLE_INPUT_MODEL);
@@ -235,6 +254,7 @@ int p4_game_tables_builder_seal(P4GameTablesDefinitionBuilder *b,
             p4_game_table_input_span(unit, 1), p4_game_table_input_span(model, 1),
             p4_game_table_input_span(ai, 8), p4_game_table_input_span(msg, 2), b->names, b->registry_revision);
     }
+    if (!result) seal_stage = "personas";
     if (!result && b->personas) {
         const P4GameTableInput *persona = p4_game_tables_builder_input(b, P4_TABLE_INPUT_PERSONA);
         const P4GameTableInput *model = p4_game_tables_builder_input(b, P4_TABLE_INPUT_MODEL);
@@ -245,8 +265,11 @@ int p4_game_tables_builder_seal(P4GameTablesDefinitionBuilder *b,
             p4_game_table_input_span(persona, 5), p4_game_table_input_span(msg, 3),
             p4_game_table_input_span(unit, 2), b->names, b->registry_revision);
     }
+    if (!result) seal_stage = "derived references";
     if (!result) result = p4_game_tables_derived_check_references(known_reference, b, failed_provider);
+    if (!result) seal_stage = "source ownership";
     if (!result) result = p4_game_table_sources_seal(b->sources);
+    if (!result) seal_stage = "native uses";
     if (!result && p4_game_table_native_uses_prepare(b->inputs, b->input_count, b->sources, &b->native_uses))
         result = P4_TABLE_NOT_READY;
     if (!result) b->sealed = 1;

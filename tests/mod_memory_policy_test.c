@@ -150,6 +150,17 @@ int main(void)
     p4_mod_memory_revoke(classified);
     CHECK(p4_mod_memory_check(0x00104000u, 4, 1, 1, bytes) == NULL);
     evidence = 0;
+    /* No ELF evidence and the Golden loader's switch off (PS2 mode never sets it): every retail-range write is refused (byte-identical to the old rule), the heap span included. */
+    CHECK(p4_mod_memory_check(0x00110040u, 4, 1, 0, bytes) != NULL);
+    CHECK(p4_mod_memory_check(0x00104000u, 4, 1, 0, bytes) != NULL);
+    /* The Golden loader's switch on (no ELF to read): a write inside the heap span is admitted, any other retail-range write is refused, and the heap's own metadata stays protected. */
+    p4_mod_memory_allow_heap_writes_without_image(1);   /* what the Golden loader sets */
+    CHECK(p4_mod_memory_check(0x00110040u, 4, 1, 0, bytes) == NULL);
+    CHECK(p4_mod_memory_check(0x00113001u, 4, 1, 0, bytes) != NULL);
+    CHECK(p4_mod_memory_check(0x00110fffu, 2, 1, 0, bytes) != NULL);
+    CHECK(p4_mod_memory_check(0x0011fffeu, 4, 1, 0, bytes) != NULL);
+    CHECK(p4_mod_memory_check(0x00104000u, 4, 1, 0, bytes) != NULL);
+    p4_mod_memory_allow_heap_writes_without_image(0);
     CHECK(p4_mod_memory_check(0x00110040u, 4, 1, 0, bytes) != NULL);
     CHECK(p4_mod_memory_check(0x00110040u, 4, 0, 0, NULL) == NULL);
     CHECK(p4_mod_memory_check(0x02002000u, 4, 1, 1, bytes) == NULL);

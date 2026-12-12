@@ -494,6 +494,81 @@ class MatchContractsTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             gen_port.check_local_overlays(self.mirror)
 
+    def test_all_out_matrix_local_holds_the_whole_matrix_the_callee_stores(self):
+        # btlEplApplyScaleEffect: mdlCopyIndexedMatrix stores a 0x40-byte RwMatrix through `u8 basisMatrix[0x30]`; retail keeps `modelPosition[0x10]` behind it, so the
+        # translation row was the unit position. clang laid the locals apart and the All-Out Attack's party ran in from stack garbage (public issue 51).
+        repo = pathlib.Path(__file__).resolve().parents[1]
+        decomp = pathlib.Path(os.environ.get("P4PC_TEST_DECOMP", repo / "decomp"))
+        unit = "src/Battle/btlEPL.c"
+        target = self.mirror / unit
+        target.parent.mkdir(parents=True, exist_ok=True)
+        text = (decomp / unit).read_text(encoding="utf-8")
+        target.write_text(text, encoding="utf-8")
+        raw = gen_port.local_writer_overflows(text)
+        self.assertEqual(sorted((r[2], r[4], r[5], r[6]) for r in raw),
+                         [("RwMatrixMultiply", "basisMatrix", 48, 64), ("mdlCopyIndexedMatrix", "basisMatrix", 48, 64), ("mdlEffectBuildBasisRows", "basisMatrix", 48, 64)])
+        with self.assertRaises(SystemExit):
+            gen_port.check_local_writers(self.mirror)
+        with mock.patch.object(gen_port, "ROOT", repo):
+            fixes = [row for row in gen_port.read_mirror_fixes() if row[1] == unit]
+        self.assertEqual(len(fixes), 1)
+        with mock.patch.object(gen_port, "read_mirror_fixes", return_value=fixes):
+            gen_port.apply_mirror_fixes(self.mirror)
+        fixed = target.read_text(encoding="utf-8")
+        self.assertIn("u8 basisMatrix[0x40];", fixed)
+        self.assertIn("u8 *modelPosition = basisMatrix + 0x30;", fixed)
+        self.assertEqual(gen_port.local_writer_overflows(fixed), [])
+        self.assertEqual(gen_port.check_local_writers(self.mirror), 0)
+
+    def test_astra_audit_locals_hold_what_their_callees_reach(self):
+        # Three more locals of the same class (the Astra audit after public issue 51): btlUnitReactToDeath's `result` (0x18 bytes, cleared and copied as 0x20),
+        # btlEffectScriptPickRandomHighestOpposingUnit's `candidates` (0x3C, the collector writes flags at +0x3C) and scrCommonLoadPersonaRecord's `record`
+        # (0x24, datPersonaLoadRecord stores 0x30). One mirror row each.
+        repo = pathlib.Path(__file__).resolve().parents[1]
+        decomp = pathlib.Path(os.environ.get("P4PC_TEST_DECOMP", repo / "decomp"))
+        units = {"src/Battle/btlBoss_inferred_0022b0b0.c": {"result": (24, 32)}, "src/Battle/btlEffect_inferred_001e7400.c": {"candidates": (60, 61)},
+                 "src/Kosaka/k_command_inferred_0025d150.c": {"record": (36, 48)}}
+        types = {}
+        for unit, expect in units.items():
+            target = self.mirror / unit
+            target.parent.mkdir(parents=True, exist_ok=True)
+            text = (decomp / unit).read_text(encoding="utf-8")
+            target.write_text(text, encoding="utf-8")
+            gen_port.collect_sized_types(text, types)
+            raw = gen_port.local_writer_overflows(text, types)
+            self.assertTrue(raw and {r[4]: (r[5], r[6]) for r in raw} == expect, (unit, raw))
+        with self.assertRaises(SystemExit):
+            gen_port.check_local_writers(self.mirror)
+        with mock.patch.object(gen_port, "ROOT", repo):
+            fixes = [row for row in gen_port.read_mirror_fixes() if row[1] in units and any(k in row[2] for k in ("} result;", "} candidates;", "record[18]"))]
+        self.assertEqual(len(fixes), 3)
+        with mock.patch.object(gen_port, "read_mirror_fixes", return_value=fixes):
+            gen_port.apply_mirror_fixes(self.mirror)
+        self.assertEqual(gen_port.check_local_writers(self.mirror), 0)
+
+    def test_effect_vector_overrides_index_inside_their_lanes(self):
+        # The three particle-emitter overrides stored `vec120.lane[3]` into a `f32 lane[3]` member (the 16-byte aligned tail padding): C bounds violation.
+        repo = pathlib.Path(__file__).resolve().parents[1]
+        for name in ("0048c4e0", "0048e2f0", "0048ec50"):
+            text = (repo / "overrides" / f"{name}.c").read_text(encoding="utf-8")
+            self.assertIn("f32 lane[4];", text, name)
+            self.assertNotIn("f32 lane[3];", text, name)
+            self.assertIn("sizeof(MotionScale3) == 16", text, name)
+
+    def test_local_writer_guard_sees_short_locals_only(self):
+        short = ("void f(u8 *model, RwMatrix *m)\n{\n    u8 half[0x30];\n    u8 whole[0x40];\n    f32 pair[2];\n    f32 quat[4];\n    RwV3d v;\n"
+                 "    mdlCopyIndexedMatrix(model, 0, half);\n    mdlCopyIndexedMatrix(model, 0, whole);\n"
+                 "    btlTargetBlendVectors(quat, pair, &v);\n    btlTargetBlendVectors(quat, &v, &v);\n    RtQuatTransformVectors(&v, &v, 2, quat);\n"
+                 "    RtQuatTransformVectors(&v, &v, 1, quat);\n    RwMatrixMultiply(m, half, whole);\n}\n")
+        found = gen_port.local_writer_overflows(short)
+        self.assertEqual([(f[2], f[3], f[4], f[5], f[6]) for f in found],
+                         [("mdlCopyIndexedMatrix", 2, "half", 48, 64), ("btlTargetBlendVectors", 1, "pair", 8, 12),
+                          ("RtQuatTransformVectors", 0, "v", 12, 24), ("RtQuatTransformVectors", 1, "v", 12, 24), ("RwMatrixMultiply", 1, "half", 48, 64)])
+        (self.mirror / "src").mkdir(exist_ok=True)
+        (self.mirror / "src/short.c").write_text(short, encoding="utf-8")
+        with self.assertRaises(SystemExit):
+            gen_port.check_local_writers(self.mirror)
+
     def test_battle_selector_script_query_uses_one_i386_argument(self):
         repo = pathlib.Path(__file__).resolve().parents[1]
         import re

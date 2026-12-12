@@ -1,0 +1,25 @@
+# From story0418tv: the TV hub through the TV to the first floor of Yukiko's Castle (save0418tv_to_floor1.walk's route), where the player stands still with the minimap up (60 ticks),
+# then the full floor map (START) is held for 240 ticks. The walk of tools/dt_flicker_gate.py: the minimap and the full map must not change between the frames of a tick (public issue 42).
+timeout:6000
+wait:140
+press:cross
+wait:140
+press:cross
+wait:140
+press:cross
+skipmsg
+walk:93,470,50
+push:93,580,8
+wait:20
+press:cross
+choose:1
+skipmsg
+walk:0,200,40
+press:cross
+timeout:12000
+skipfield:40:0
+skipmsg
+wait:60
+press:start
+wait:240
+log

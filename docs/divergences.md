@@ -63,9 +63,9 @@ Defaults differ between a player run and a test or harness run: gates and tests 
 **Render resolution above 640x448**
 
 - **PS2:** The GS draws a 640x448 frame.
-- **Port:** The render target can be larger (native, native:N, WxH, scale:N). A player run with no setting draws at native:3 on a computer and native:2 on a phone; test and harness runs draw at scale:1, which is what the gates measure. Guest coordinates stay 640x448; UI coverage follows GS pixel cells.
+- **Port:** The render target can be larger (native, native:N, WxH, scale:N). A player run with no setting draws at native:3 on a computer and native:2 on a phone (the first launch on a low-tier phone GPU, Adreno 620 and below or a small Mali, writes 960x672, 1.5x, into the settings file once; the Config row offers it, the player can change it, nothing changes it during play); test and harness runs draw at scale:1, which is what the gates measure. Guest coordinates stay 640x448; UI coverage follows GS pixel cells.
 - **Switch:** `video.resolution`, `P4PC_RESOLUTION`
-- **Default:** player run: native:3 (computer) / native:2 (phone); gates: scale:1
+- **Default:** player run: native:3 (computer) / native:2 (phone; 960x672 written once on a low-tier GPU's first launch); gates: scale:1
 - **Game state:** no, presentation only
 - **How it shows:** Sharper 3D and UI edges; sampler rules are kept, so textures stay as the game filters them.
 - **Status:** accepted

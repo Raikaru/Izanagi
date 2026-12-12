@@ -54,7 +54,7 @@ INI
     P4PC_MENU_SCRIPT="$script" timeout -s KILL 540 "$prog" "$P4PC_ELF" > "boot-$fullscreen.log" 2>&1
   rc=$?
   if [ "$rc" -ne 0 ]; then echo "settings_input: fullscreen=$fullscreen exit=$rc"; exit 1; fi
-  for check in window-mode cursor-visible cursor-hidden cursor-restored cursor-repeat row:Resolution scale2 scale1 row:Controls page-home page-toggle row:Page\ substrate active-page:mods active-page:mods/installation active-page:mods/details closed; do
+  for check in window-mode cursor-visible cursor-hidden cursor-restored cursor-repeat row:Resolution scale15 scale2 scale1 row:Controls page-home page-toggle row:Page\ substrate active-page:mods active-page:mods/installation active-page:mods/details closed; do
     if ! grep -Fq "native settings check $check: PASS" "boot-$fullscreen.log"; then
       echo "settings_input: missing $check witness fullscreen=$fullscreen"; exit 1
     fi

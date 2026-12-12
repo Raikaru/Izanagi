@@ -2504,6 +2504,113 @@ def check_local_overlays(mirror):
     return 0
 
 
+# A local handed (by address) to a callee that reaches more bytes than the local holds. btlEplApplyScaleEffect (00200230) gave mdlCopyIndexedMatrix a
+# `u8 basisMatrix[0x30]`: the callee stores a whole 0x40-byte RwMatrix, and retail's frame keeps `modelPosition[0x10]` directly behind it, so the matrix's
+# translation row was the position the function then gave every unit of the effect. The host lays the two locals apart: the units took stack garbage (the
+# party was missing from the All-Out Attack's run-in, public issue 51). Same class as the btlUnit* getters and cmmScriptSpawnHandle above, found by a table of
+# the callees that write (or take whole) a matrix, a quaternion or a vector: function -> {argument index: bytes reached}. The sizes are the retail accesses
+# (RwMatrix 0x40, RtQuat 0x10, RwV3d 0xC; the two-float XZ helpers are not listed because they read x and z only).
+LOCAL_WRITER_SIZES = {
+    "mdlCopyIndexedMatrix": {2: 64}, "mdlMatrixFromTable": {3: 64}, "mdlEffectBuildBasisRows": {0: 64}, "mdlApplyModelMatrix": {1: 48},
+    "mdlSetAttachedModelMatrices": {1: 64}, "mdlComputeIndexedAttachMatrix": {2: 12}, "effMiscAxisAngleMatrix": {2: 64}, "GeometryMatrixBuild": {0: 64},
+    "GeometryMatrixBuildCombined": {0: 64}, "primAxisLine3D": {0: 64}, "btlCameraBuildLookAtFrame": {0: 64, 1: 12, 2: 12, 3: 12},
+    "btlCameraLookAtQuat": {0: 16, 1: 12, 2: 12, 3: 12}, "btlTargetBlendVectors": {0: 16, 1: 12, 2: 12}, "btlUnitGetAnchorPose": {1: 12, 2: 16, 3: 12},
+    "RwMatrixRotate": {0: 64, 1: 12}, "RwMatrixScale": {0: 64, 1: 12}, "RwMatrixTranslate": {0: 64, 1: 12}, "RwMatrixMultiply": {0: 64, 1: 64, 2: 64},
+    "RtQuatConvertFromMatrix": {0: 16, 1: 64}, "RtQuatTransformVectors": {0: 12, 1: 12, 3: 16}, "func_003e4320": {0: 12, 1: 12, 2: 64},
+    "func_003dc740": {0: 16, 1: 12}, "func_003e9cb0": {1: 64}, "func_003e42a0": {0: 12, 1: 12}, "RwV3dNormalize": {0: 12, 1: 12},
+    "btlUnitCreateOverridePacket": {1: 12, 2: 16}, "mdlEffectSetChildRotations": {1: 16}, "mdlEffectSetChildPositions": {1: 16},
+    "datPersonaLoadRecord": {0: 48}, "btlTargetClearResultBuffer": {0: 32}, "btlTargetCreateDataPacket": {2: 32}, "btlEffectCollectTargetUnits": {1: 61},
+}
+# Library block operations with a literal byte count: (destination, source) argument indices that the count covers.
+LOCAL_BLOCK_OPS = {"memcpy": (0, 1), "memmove": (0, 1), "memset": (0,)}
+LOCAL_WRITER_TYPES = {"RwV3d": (12, 4), "RwV2d": (8, 4), "RtQuat": (16, 4), "RwMatrix": (64, 16), "RwRGBA": (4, 1), "RwV4d": (16, 4)}
+
+
+def local_writer_overflows(text, types=None):
+    """(line, function header, callee, argument index, local, bytes available, bytes the callee reaches) for each call that passes a local array or the
+    address of a local to a LOCAL_WRITER_SIZES argument it does not fill. `RtQuatTransformVectors` scales its vector arguments by a literal count."""
+    types = dict(LOCAL_WRITER_TYPES, **(types or {}))
+    found = []
+    for fm in re.finditer(r"(?ms)^[A-Za-z_][^\n;{}]*\)\s*\n?\{.*?^\}", text):
+        body = fm.group(0)
+        head = body.split("\n", 1)[0].strip()
+        locals_ = {}
+        for d in re.finditer(r"(?m)^[ \t]+((?:unsigned[ \t]+)?[A-Za-z_]\w*)[ \t]+(\w+)((?:\[(?:0x[0-9A-Fa-f]+|\d+)\])*)[ \t]*;", body):
+            kind, local, dims = d.groups()
+            base = _sized_type(kind, types)
+            if not base:
+                continue
+            size = base[0]
+            for n in re.findall(r"\[(0x[0-9A-Fa-f]+|\d+)\]", dims):
+                size *= int(n, 0)
+            locals_[local] = (size, bool(dims))
+        for d in re.finditer(r"(?m)^[ \t]+(struct|union)[ \t]*\{([^{}]*)\}[ \t]*(\w+)((?:\[(?:0x[0-9A-Fa-f]+|\d+)\])*)[ \t]*;", body):
+            kind, members, local, dims = d.groups()
+            anon = collect_sized_types("typedef %s {%s} P4AnonLocal;" % (kind, members), {})
+            if "P4AnonLocal" in anon:
+                size = anon["P4AnonLocal"][0]
+                for n in re.findall(r"\[(0x[0-9A-Fa-f]+|\d+)\]", dims):
+                    size *= int(n, 0)
+                locals_[local] = (size, True)
+        if not locals_:
+            continue
+        for c in re.finditer(r"\b([A-Za-z_]\w*)\(", body):
+            callee = c.group(1)
+            if callee in LOCAL_BLOCK_OPS:
+                depth, j = 1, c.end()
+                while j < len(body) and depth:
+                    depth += (body[j] == "(") - (body[j] == ")")
+                    j += 1
+                args = _split_call_args(body[c.end():j - 1])
+                if len(args) == 3 and re.fullmatch(r"0x[0-9A-Fa-f]+|\d+", args[2]):
+                    for index in LOCAL_BLOCK_OPS[callee]:
+                        m = re.fullmatch(r"(?:\([^()]*\)\s*)*\(?\s*(&\s*)?(\w+)\s*\)?", args[index])
+                        if m and m.group(2) in locals_ and (locals_[m.group(2)][1] or m.group(1)) and locals_[m.group(2)][0] < int(args[2], 0):
+                            found.append((text.count("\n", 0, fm.start() + c.start()) + 1, head, callee, index, m.group(2), locals_[m.group(2)][0], int(args[2], 0)))
+                continue
+            if callee not in LOCAL_WRITER_SIZES:
+                continue
+            depth, j = 1, c.end()
+            while j < len(body) and depth:
+                depth += (body[j] == "(") - (body[j] == ")")
+                j += 1
+            args = _split_call_args(body[c.end():j - 1])
+            for index, need in LOCAL_WRITER_SIZES[callee].items():
+                if index >= len(args):
+                    continue
+                if callee == "RtQuatTransformVectors" and index in (0, 1) and len(args) > 2 and re.fullmatch(r"\d+", args[2]):
+                    need = 12 * int(args[2])
+                m = re.fullmatch(r"(?:\([^()]*\)\s*)*\(?\s*(&\s*)?(\w+)\s*(?:\+\s*(0x[0-9A-Fa-f]+|\d+))?\s*\)?", args[index])
+                if not m or m.group(2) not in locals_:
+                    continue
+                size, is_array = locals_[m.group(2)]
+                if not is_array and not m.group(1):
+                    continue
+                have = size - (int(m.group(3), 0) if m.group(3) else 0)
+                if have < need:
+                    found.append((text.count("\n", 0, fm.start() + c.start()) + 1, head, callee, index, m.group(2), have, need))
+    return found
+
+
+def check_local_writers(mirror):
+    """Dies if a mirrored unit hands a LOCAL_WRITER_SIZES callee a local that is smaller than what the callee reaches (see the comment above)."""
+    types = {}
+    paths = sorted(Path(mirror).rglob("*.h")) + sorted(Path(mirror).rglob("*.c"))
+    texts = {}
+    for path in paths:
+        texts[path] = path.read_text(encoding="utf-8", errors="surrogateescape")
+        collect_sized_types(texts[path], types)
+    errors = []
+    for path in paths:
+        if path.suffix != ".c":
+            continue
+        for line, head, callee, index, local, have, need in local_writer_overflows(texts[path], types):
+            errors.append(f"{path.relative_to(mirror).as_posix()}:{line}: {head}: {callee} argument {index} reaches {need} bytes, `{local}` holds {have}")
+    if errors:
+        die("local too small for the callee's access (widen it in config/mirror_fixes.txt):\n  " + "\n  ".join(errors))
+    return 0
+
+
 # ---------------------------------------------------------------- soft-double helpers
 # The EE has no double hardware: the retail soft-double helpers (and the double libm cores behind them) take and return the 64-bit double BIT PATTERN
 # (MIPS passes it in a register pair; the port's natives in src/platform/ps2_fpbit.c, overrides/0044b310.c, src/platform/ps2_libc.c and the decomp's own
@@ -4155,6 +4262,7 @@ def generate_mirror(a):
     print(f"gen_port: mirror: applied {fixes} mirror fixes (config/mirror_fixes.txt)")
     check_vec3_out_params(stage)
     check_local_overlays(stage)
+    check_local_writers(stage)
     aligned_structs, aligned_files = contracts.run(align_matrix_structs, stage)
     print(f"gen_port: mirror: aligned {aligned_structs} matrix-shaped local structs to 16 bytes in {aligned_files} files")
     changed = contracts.run(apply_overrides, ROOT, stage, units)

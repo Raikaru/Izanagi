@@ -10,10 +10,10 @@ void EffMotionEmitterUpdate(u8 *arg0)
     extern f32 fGpffff807c;
     extern f32 fGpffff8080;
     EffectVuVector vec130;
-    /* LQC2 reads the complete 16-byte representation of this XYZ vector. The fourth
-     * word is tail padding, which the PC port zeroes so the VU result lane is defined. */
+    /* LQC2 reads the complete 16-byte representation of this XYZ vector (lane[3] is the fourth
+     * word, which the PC port zeroes so the VU result lane is defined). */
     typedef struct MotionScale3 {
-        f32 lane[3];
+        f32 lane[4];
     } __attribute__((aligned(16))) MotionScale3;
     typedef char MotionScale3Size[(sizeof(MotionScale3) == 16) ? 1 : -1];
     MotionScale3 vec120;

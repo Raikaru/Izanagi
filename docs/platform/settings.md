@@ -435,7 +435,8 @@ linking. Discovery is still deferred to the actual hub's `opened` callback.
 
 `settings_native` (`tests/settings_native_gate.sh`) boots the actual game and
 opens its Config task through tagged SDL touch/key events and native pad/list
-input. It checks a refused shortcut is not replayed, changes Resolution to
+input. It checks a refused shortcut is not replayed, steps Resolution from
+`scale:1` through `960x672` (the 1.5x choice, a live 960x672 target) to
 `scale:2`, checks the live 1280x896 GLES target, rebinds Cross to K, checks the
 actual keyboard-to-pad mapping, cancels a conflicting binding and closes back
 to the field. Its private INI must retain comments/unknown keys and contain the

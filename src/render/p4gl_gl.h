@@ -216,6 +216,8 @@ extern void (P4GL_APIENTRY *p4gl_glFramebufferRenderbuffer)(GLenum target, GLenu
 
 /* Which API the loaded context is: 1 for OpenGL ES (the version string starts with "OpenGL ES"), 0 for desktop OpenGL. Valid after p4gl_gl_load. */
 int p4gl_gl_is_es(void);
+/* GL_RENDERER of the loaded context ("" before the context is probed); the Vulkan runtime reports its device name. */
+const char *p4gl_gl_renderer(void);
 /* 1 when GL_CLAMP_TO_BORDER can be used: desktop OpenGL, ES 3.2, or GL_EXT_texture_border_clamp / GL_OES_texture_border_clamp. Else the
  * fragment shaders emulate the border (p4SampleBorder; p4gl_texture_border_mode in p4gl_im2d.c). P4PC_GLES_BORDER=shader forces the
  * emulation on any context, =native the hardware mode. Valid after p4gl_gl_load. */

@@ -164,7 +164,7 @@
           "d2e51a0820d50df9bd7b0fbfbaffffb2fc4cda6dafa8f5204b01c9d47956a439"
         ]
       ],
-      "input_sha256": "2675336f1e8f6dcb51a9844901d2d7ff44337a38796061ae6960c88b97cb360a"
+      "input_sha256": "ea28698e0eb10d6c85197bf41c109c7ef0bf16d84738d34a76c4eb37de76f124"
     },
     "src/Battle/btlFormation_inferred.c": {
       "hunks": [
@@ -219,7 +219,7 @@
           "5c9818a8807ecd9455861dcbc13532428c32d74ed79b7ca15c04d16ddf01f2b3"
         ]
       ],
-      "input_sha256": "6f53de44c3096953c071d4e9e9033c3c642920be996cff1688f5aba3c60e76f1"
+      "input_sha256": "cc3917d07bade9ad1b4912a4433937f211e3f3881397f1dd3e9afe83a9bec74c"
     },
     "src/Battle/btlUnit_inferred_0019c0d0.c": {
       "hunks": [
@@ -1819,15 +1819,15 @@
       "hunks": [
         [
           0,
-          4,
+          5,
           "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-          "f84f13c44e65c5bac42b66ad6a46b31a8f109452dc1414018897e95adcb02b66"
+          "b462190a630f368223cf73ba51d631fe0a4305134134182ddc3497ea8c34bbf9"
         ],
         [
           1,
-          5,
+          6,
           "5c58a62c477eecb5ff141a9f8002e5f75d2e87bf738ccf22c1b4497345a0403e",
-          "29c48af393a25fbd75bd5261cf60fb344b36825263117ede3260ce11ad89ac33"
+          "fc8e239a05beb91cf844ee1b24c2adc696a95475104dc8ec80c8b9c1426ba2b7"
         ],
         [
           1,
@@ -3251,6 +3251,17 @@
       ],
       "input_sha256": "5d407a5b8fd6c5b2bdde198d330594d4e5f43b346ba51de654f7088d9ff70fe4"
     },
+    "src/Battle/btlBoss_inferred_0022b0b0.c": {
+      "hunks": [
+        [
+          0,
+          1,
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "ad42a776e801f3c13ffedb16b959c479c1c46ed6c97388531f0adc784de698c1"
+        ]
+      ],
+      "input_sha256": "c6a371627cb6db6a9345133dedaa0f025f298549846cd232d77e84ed264fa584"
+    },
     "src/Battle/btlBoss_inferred_002305c0.c": {
       "hunks": [
         [
@@ -3419,6 +3430,52 @@
         ]
       ],
       "input_sha256": "504ef9743d2a1402be9f89476036450093753e0356070152c8efb5a36db8d57b"
+    },
+    "src/Battle/btlCutin.c": {
+      "hunks": [
+        [
+          0,
+          1,
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "8435d76a5dbde4351c17d76d4e11d322de9beaf625aa666784ed1c22115d9fb4"
+        ],
+        [
+          1,
+          1,
+          "4d4fd98fd8b88c329502f14cc835f54c506d8ee34ae726c840c246eccd1ac9f1",
+          "350f5988c4d81d20bca7d222de144daa248901bff180612588a44749432ccf89"
+        ],
+        [
+          1,
+          1,
+          "86982517924fe8d3e15667115b1f5a2018e0d55ce5a001b1e2d5e31b8b24122b",
+          "25b18358cb8c41e8f36cb1829152a76c99afc3c9e94f6cd133640668cdbfa20c"
+        ],
+        [
+          1,
+          3,
+          "dbb3696840752a809ce4153c4d9d50dffb381469871a21dbb9d7d84549381d83",
+          "c5ec925d110e8116918e4a8cf84e71f5f4e767d786f6dc7c1225bd6454d5f36e"
+        ],
+        [
+          0,
+          10,
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "3c3dd8b836f39927f78d15c306a87aa13617f175a92e44182e130e51952b91d1"
+        ]
+      ],
+      "input_sha256": "062978d11faf41372ae97ee83b11e00607d64fb1b958a9e539dbf278af074c0c"
+    },
+    "src/Battle/btlEPL.c": {
+      "hunks": [
+        [
+          2,
+          2,
+          "6784b549cb8d95b8b33bb5bde2ea14729c521a9f0726f84be67a622da0aa4854",
+          "510c72e168f1cb7f4a92352bf7c85124b84ce1991609ddc7fd5519fc03a5947c"
+        ]
+      ],
+      "input_sha256": "2675336f1e8f6dcb51a9844901d2d7ff44337a38796061ae6960c88b97cb360a"
     },
     "src/Battle/btlEffect.c": {
       "hunks": [
@@ -3619,6 +3676,12 @@
           1,
           "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
           "6ba827ccee9c011c78f90dc9d88663bff6065cdb19145f8d017aaacf377b54bb"
+        ],
+        [
+          0,
+          2,
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "f74cc63bf021b3d166b5490aa2f76543c4763c08f9402ee53c9c03223f7d06c7"
         ],
         [
           1,
@@ -3902,9 +3965,9 @@
         ],
         [
           0,
-          11,
+          12,
           "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-          "54c42ecd26f051ca05b0ecb7b86896094c3700c04a7c7fa4b4fbe955bf3b1e0f"
+          "4e0b4648120530577b38b518520ec1be9bea8c4b50885dfee2a16a84cf632457"
         ],
         [
           1,
@@ -3974,9 +4037,9 @@
         ],
         [
           2,
-          4,
+          6,
           "df2713ce8212e9f05e5deaf34c14209c2706a79ece00d58594589f1843d57bc3",
-          "0958c379bb41af50fc19ba68820ef591b116e81636a1ea0cedc3fdbd91259b8e"
+          "48387d23e9733f15faa50ad137ee26517b1094ccde1df768685edddcd7f934ad"
         ],
         [
           1,
@@ -4258,6 +4321,12 @@
           1,
           "dce9cc6785adcaa1b8c3afb5ed5a9cece30bc80e2f91c607c18c16db27ab9954",
           "f5b63bad2066ae368a6c3303133856254f4df75e9515494227a912b71df44d74"
+        ],
+        [
+          0,
+          13,
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "4d6e874225ce207481874cc5888e714e58444dbfb3eb5ae837aaa4a836f5a853"
         ],
         [
           1,
@@ -6689,6 +6758,29 @@
       ],
       "input_sha256": "11a13d4f26b25001bf702b96cbedfcc78060a7d32f5c645930bb05024796fe94"
     },
+    "src/Graphics/Effect/effCrossfade.c": {
+      "hunks": [
+        [
+          0,
+          3,
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "fe15fc0ab8d8d4bb3793dd91de3998ad79597dc96a013eda4d96f1e056fe17c6"
+        ],
+        [
+          0,
+          4,
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "43bb663c41fc492c5b472f0079d8c54c608764bdbe2199ca2c6a1f03a6db231d"
+        ],
+        [
+          0,
+          1,
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "5c711c6ef73b4a6fb10139b852b1b38af473db1ff5486ed96021b11c12c13fa8"
+        ]
+      ],
+      "input_sha256": "977c80bdc9b41ee8a5c5f42e37d0d897bb5193fe2ecc7bb607ff6c428f7d9885"
+    },
     "src/Graphics/Effect/effDistortParticle.c": {
       "hunks": [
         [
@@ -8484,6 +8576,17 @@
       ],
       "input_sha256": "7343ee96f76c128e98d79c0db080afdc6d95a65cab3dae2ec1ec0a6cd70ca2ef"
     },
+    "src/Kosaka/k_command_inferred_0025d150.c": {
+      "hunks": [
+        [
+          1,
+          1,
+          "c93bb8e0562fa11bcfbbd8038828eb556a92fd2f769ff4a3f0adea7a97561d15",
+          "9f36d4db5c0f754d89863c049cda764c6fa75165c4598b3a463d4c48fe6cd510"
+        ]
+      ],
+      "input_sha256": "669262041d3ff0914910f04f2e1c1b3d41486a6e5fc21f554d857c1610e778b2"
+    },
     "src/Kosaka/k_draw.c": {
       "hunks": [
         [
@@ -9689,9 +9792,9 @@
         ],
         [
           0,
-          8,
+          12,
           "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-          "026941e0edfe764775dc8dabadb933971b1e4a684569564b88731fbb3ac379ac"
+          "58df836534af4c8244d3e475281e229c5bd4a147101a2c39753b4981de52380f"
         ],
         [
           2,
@@ -13888,7 +13991,7 @@
           "b2588a6409b634d618f4ea707ce7431dc90625ef16f1904941a8766aa95d53cf"
         ]
       ],
-      "input_sha256": "c6a371627cb6db6a9345133dedaa0f025f298549846cd232d77e84ed264fa584"
+      "input_sha256": "02f19ba64f4bda244221ca95f04770a2aa016e3812ad73486d31a3bfc0dfeaa2"
     },
     "src/Battle/btlCamera.c": {
       "hunks": [
@@ -13996,7 +14099,7 @@
           "cd6d053b1150af0516c17b7f054d8690d5d9b34b011eb47655817df678af7248"
         ]
       ],
-      "input_sha256": "b29edab12f04d4fdfab90c7f13ce59edf2d0b9dc5477db4dc6be39d45adfbfcc"
+      "input_sha256": "f36d0186d3a583e3d64736a44702dac9d3d90d91e10144d6e2b76becfea3f0fc"
     },
     "src/Battle/btlEffect_inferred_00202c60.c": {
       "hunks": [
@@ -24525,7 +24628,13 @@
           4,
           3,
           "0992566d12cbf6d775cf10a6e7af745d6e2d6624d47c83546d379829a888381c",
-          "4f71f1eb3bd7133416410651d00bf614b18ce009aaa4cb95718edfa816965f23"
+          "ed0c9302ff5511a7a99efec0ca344c757d60100fdad27797b3e54a7d87a50096"
+        ],
+        [
+          1,
+          1,
+          "de1e887f0e4660e0e7d76ce6043f7fd2f459e86fa69691362417d2e89e76a3b6",
+          "f64e38e042a1986225709aa21bb41d0e924523d0554ebc8c6e0307db327f816b"
         ],
         [
           2,
@@ -24903,6 +25012,12 @@
           "1fab7a3d7f02ce4347df1e7c10d7e9b3ebc2b7519dae3f260e92df90cb58e960"
         ],
         [
+          1,
+          1,
+          "de1e887f0e4660e0e7d76ce6043f7fd2f459e86fa69691362417d2e89e76a3b6",
+          "f64e38e042a1986225709aa21bb41d0e924523d0554ebc8c6e0307db327f816b"
+        ],
+        [
           2,
           2,
           "f721e9e430b57f594a25dc0e5077d214135eb7991e763f9010123df35898287c",
@@ -25032,6 +25147,12 @@
           1,
           "c2b9d56fbd395f4d759e2b0b00b81a93dc696a14fe68f948188dc3f532554148",
           "1fab7a3d7f02ce4347df1e7c10d7e9b3ebc2b7519dae3f260e92df90cb58e960"
+        ],
+        [
+          1,
+          1,
+          "de1e887f0e4660e0e7d76ce6043f7fd2f459e86fa69691362417d2e89e76a3b6",
+          "f64e38e042a1986225709aa21bb41d0e924523d0554ebc8c6e0307db327f816b"
         ],
         [
           2,
@@ -76472,7 +76593,7 @@
           "450d6df697457c1e5c77bb7b7da7732c8f2abd03e2e5a4da5b16efc45dfac217"
         ]
       ],
-      "input_sha256": "062978d11faf41372ae97ee83b11e00607d64fb1b958a9e539dbf278af074c0c"
+      "input_sha256": "e6ae3d05d108472cd0868c33b9980e434f289c61694e1f7b35234c76a7d7466c"
     },
     "src/Battle/btlEffect.c": {
       "hunks": [
@@ -76646,7 +76767,7 @@
           "46592aa924059a2ec1103c5591616aff2abd1b68b26d1b6b98c06089741e88c7"
         ]
       ],
-      "input_sha256": "de8df54deb063f932cf03b5fcf363af037cd8942f692f15b772bf3bb785e9376"
+      "input_sha256": "6ffe4587a5fe9946d0bd332484d49bc7f260548b4c05bdddea19c81657db0b5f"
     },
     "src/Battle/btlEffect_inferred_001e8c60.c": {
       "hunks": [
@@ -76727,7 +76848,7 @@
           "447ed20c50c93339c032ec5cf10348c7131701cf5e026a2bec31a90c596c1453"
         ]
       ],
-      "input_sha256": "23001233ec5a3a07b24d6bf350c799d7f654770e62af02e7ff2e69135ed45b49"
+      "input_sha256": "0e5c31a14c871c2fa2c656cd4522d0d0c31c480beecb79ef37692ddb93c69a5f"
     },
     "src/Battle/btlFormation.c": {
       "hunks": [
@@ -76794,7 +76915,7 @@
           "880a3fa23672d73d91d6fb60d8fccacbb22ef7fdcd2ad6caa0204521fc4afdd5"
         ]
       ],
-      "input_sha256": "10f6a3e84af607312d2e4ff3289a066983568b9eaa1f165f46cb3709cdd74130"
+      "input_sha256": "5351fffe3cf866a6327b520f01ac26dad3eab530650e2a739e4ec30fc9ac3891"
     },
     "src/Battle/btlShuffle.c": {
       "hunks": [

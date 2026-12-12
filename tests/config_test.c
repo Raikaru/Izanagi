@@ -499,6 +499,76 @@ int main(void)
         p4_os_setenv("RECOMPLAUNCHER_DATA", "", 1);
         SDL_RemovePath(data);
     }
+    /* The GPU class of the one-time first-launch resolution (public issue 24) and its write-once rule. */
+    {
+        static const char *const low[] = {"Adreno (TM) 506", "Adreno (TM) 610", "Adreno (TM) 612", "Adreno (TM) 613", "Adreno (TM) 616", "Adreno (TM) 618", "Adreno (TM) 619",
+                                          "Adreno (TM) 619L", "Adreno (TM) 620", "Adreno (TM) 702", "Turnip Adreno (TM) 619", "adreno 619",
+                                          "ANGLE (Qualcomm, Adreno (TM) 619, OpenGL ES 3.2 V@0502.0)", "Mali-G31", "Mali-G51 MP4", "Mali-G52 MC2", "Mali-G57 MC2",
+                                          "Mali-G57 MC3", "Mali-G68 MC2", "Mali-G610 MC2", "Mali-T830"};
+        static const char *const keep[] = {"Adreno (TM) 630", "Adreno (TM) 640", "Adreno (TM) 642L", "Adreno (TM) 643", "Adreno (TM) 650", "Adreno (TM) 660",
+                                           "Adreno (TM) 710", "Adreno (TM) 730", "Adreno (TM) 740", "Turnip Adreno (TM) 650", "Adreno (TM)", "Adreno", "Mali-G57 MC4",
+                                           "Mali-G57", "Mali-G68 MC4", "Mali-G610 MC6", "Mali-G72 MP12", "Mali-G76 MC4", "Mali-G78 MP20", "Mali-G715 MC7", "Mali-",
+                                           "Mali-X", "Normalized 619", "Apple GPU", "NVIDIA GeForce RTX 4080/PCIe/SSE2", "llvmpipe (LLVM 15.0.7, 256 bits)", ""};
+        char ini[96], text[1024];
+        FILE *f;
+        size_t n, i;
+
+        for (i = 0; i < sizeof low / sizeof low[0]; i++) {
+            if (!p4cfg_low_tier_gpu(low[i])) fprintf(stderr, "not low tier: %s\n", low[i]);
+            CHECK(p4cfg_low_tier_gpu(low[i]));
+        }
+        for (i = 0; i < sizeof keep / sizeof keep[0]; i++) {
+            if (p4cfg_low_tier_gpu(keep[i])) fprintf(stderr, "low tier: %s\n", keep[i]);
+            CHECK(!p4cfg_low_tier_gpu(keep[i]));
+        }
+        CHECK(!p4cfg_low_tier_gpu(NULL));
+
+        snprintf(ini, sizeof ini, "p4cfg_first_launch_%u.ini", (unsigned)SDL_GetTicks());
+        p4_os_setenv("P4PC_CONFIG", ini, 1);
+        f = fopen(ini, "wb");
+        CHECK(f != NULL);
+        if (f != NULL) {
+            fputs("[video]\nhud_filter = sharp\n", f);
+            fclose(f);
+        }
+        p4cfg_clear();
+        CHECK(p4cfg_first_launch_resolution(0, 1, "Adreno (TM) 619") == 0);         /* not a player's run */
+        CHECK(p4cfg_first_launch_resolution(1, 0, "Adreno (TM) 619") == 0);         /* not a phone */
+        CHECK(p4cfg_first_launch_resolution(1, 1, "Adreno (TM) 650") == 0);         /* the S20+ keeps the 2x default */
+        CHECK(p4cfg_first_launch_resolution(1, 1, "") == 0 && p4cfg_get("video.resolution") == NULL);
+        p4_os_setenv("P4PC_RESOLUTION", "scale:2", 1);                              /* an entry of the environment is an entry */
+        CHECK(p4cfg_first_launch_resolution(1, 1, "Adreno (TM) 619") == 0);
+        p4_os_setenv("P4PC_RESOLUTION", "", 1);
+        p4cfg_clear();
+        CHECK(p4cfg_first_launch_resolution(1, 1, "Adreno (TM) 619") == 1);         /* the one write */
+        CHECK(strcmp(p4cfg_str("video.resolution", ""), P4CFG_LOW_TIER_RESOLUTION) == 0 && strcmp(p4cfg_str("video.hud_filter", ""), "sharp") == 0);
+        v = p4cfg_video();                                                           /* read after the write, so the first frame already uses it */
+        CHECK(v->resolution == P4CFG_RESOLUTION_EXPLICIT && v->renderWidth == 960 && v->renderHeight == 672 && v->blit);
+        f = fopen(ini, "rb");
+        n = f != NULL ? fread(text, 1, sizeof text - 1, f) : 0;
+        if (f != NULL) fclose(f);
+        text[n] = '\0';
+        CHECK(strstr(text, "resolution = 960x672") != NULL && strstr(text, "hud_filter = sharp") != NULL);
+        CHECK(p4cfg_first_launch_resolution(1, 1, "Adreno (TM) 619") == 0);         /* never again: an entry exists */
+        p4cfg_clear();
+        CHECK(p4cfg_first_launch_resolution(1, 1, "Adreno (TM) 619") == 0);         /* nor after a restart */
+        CHECK(p4cfg_set_str("video.resolution", "native:2") == 0);                  /* the player's change stays */
+        p4cfg_clear();
+        CHECK(p4cfg_first_launch_resolution(1, 1, "Adreno (TM) 619") == 0 && strcmp(p4cfg_str("video.resolution", ""), "native:2") == 0);
+        p4cfg_clear();
+        f = fopen(ini, "wb");
+        if (f != NULL) {
+            fputs("[video]\nresolution =\n", f); /* an empty entry is none */
+            fclose(f);
+        }
+        CHECK(p4cfg_first_launch_resolution(1, 1, "Mali-G52 MC2") == 1 && strcmp(p4cfg_str("video.resolution", ""), P4CFG_LOW_TIER_RESOLUTION) == 0);
+        remove(ini);
+        p4cfg_clear();
+        CHECK(p4cfg_first_launch_resolution(1, 1, "Adreno (TM) 619") == 0);         /* no settings file to write: no change, no crash */
+        p4_os_setenv("P4PC_CONFIG", "", 1);
+        p4cfg_clear();
+    }
+
     p4_os_setenv("SDL_AUDIODRIVER", "dummy", 1);
 
     if (failures == 0) {

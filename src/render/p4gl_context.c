@@ -167,7 +167,7 @@ static void resolutionFormat(char *out, size_t capacity, void *unused)
 
 static void resolutionAdjust(int direction, void *unused)
 {
-    static const char *const choices[] = {"scale:1", "scale:2", "scale:3", "scale:4",
+    static const char *const choices[] = {"scale:1", P4CFG_LOW_TIER_RESOLUTION, "scale:2", "scale:3", "scale:4",
         "scale:5", "scale:6", "scale:7", "scale:8", "native:2", "native", "1366x768",
         "1920x1080", "2560x1440", "3840x2160"};
     const int count = (int)(sizeof choices / sizeof choices[0]);
@@ -363,6 +363,7 @@ int p4gl_context_open(void)
     }
     p4pc_fpu_check("the GL driver's first calls");
     setSwapInterval();
+    p4cfg_first_launch(p4gl_gl_renderer()); /* once the renderer is known, before the video policy is read (a run in progress never changes resolution) */
     {
         const char *want = getenv("P4PC_OFFSCREEN");
         const P4CfgVideo *video = p4cfg_video();

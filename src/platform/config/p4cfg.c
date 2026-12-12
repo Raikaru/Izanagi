@@ -82,7 +82,7 @@ const char *p4cfg_template(void)
            "# delta time (the field so far) update at this rate and the rest stays at 30. Left out (the default): 60.\n"
            "# framerate = 60\n"
            "# Internal rendering resolution: native (fitted output pixels), native:N (native, at most N times the original), WxH, or scale:N (1 to 8 times the original).\n"
-           "# Left out (the default): native:3 on a computer, native:2 on a phone. Test and harness runs always draw at scale:1.\n"
+           "# Left out (the default): native:3 on a computer, native:2 on a phone (the first launch on a low-tier phone GPU writes 960x672, 1.5x, here once). Test and harness runs always draw at scale:1.\n"
            "# resolution = native:3\n"
            "# How the interface (menus, text, icons) is drawn when the picture is larger than the original 640x448: pixel (each original pixel a hard block, as a PS2 picture scaled up),\n"
            "# smooth (continuous at the output resolution: no stair-steps) or sharp (smooth with crisp texel edges). Left out (the default): sharp. No effect at the original size.\n"
@@ -598,6 +598,124 @@ const char *p4cfg_default_resolution(int player, int device)
 {
     if (!player) return NULL;
     return device ? "native:" P4CFG_PHONE_RESOLUTION_CAP_STR : "native:" P4CFG_DESKTOP_RESOLUTION_CAP_STR;
+}
+
+/* Case-insensitive search of the word `word` (lower case) in `text`; the pointer after the match, or NULL. */
+static const char *afterWord(const char *text, const char *word)
+{
+    const size_t n = strlen(word);
+    const char *start = text;
+
+    for (; *text != '\0'; text++) {
+        size_t i = 0;
+        if (text != start && isalpha((unsigned char)text[-1])) continue; /* a word, not the middle of one ("normalized") */
+        while (i < n && text[i] != '\0' && tolower((unsigned char)text[i]) == word[i]) i++;
+        if (i == n) return text + n;
+    }
+    return NULL;
+}
+
+/* The first run of digits within `reach` characters of non-digits at `s` ("(TM) " sits between Adreno and its number): the number, -1 when there is none. */
+static long numberWithin(const char *s, int reach, const char **end)
+{
+    char *stop;
+    long value;
+
+    while (reach-- > 0 && *s != '\0' && !isdigit((unsigned char)*s)) s++;
+    if (!isdigit((unsigned char)*s)) return -1;
+    value = strtol(s, &stop, 10);
+    if (end != NULL) *end = stop;
+    return value;
+}
+
+/* The unit count a Mali renderer names after its model ("Mali-G52 MC2", "Mali-G72 MP3"): 0 when it names none. */
+static long maliCores(const char *after)
+{
+    const char *p = after;
+
+    for (; *p != '\0'; p++) {
+        if ((p[0] == 'M' || p[0] == 'm') && (p[1] == 'C' || p[1] == 'c' || p[1] == 'P' || p[1] == 'p') && isdigit((unsigned char)p[2])) return strtol(p + 2, NULL, 10);
+    }
+    return 0;
+}
+
+/* 1 when GL_RENDERER (or a Vulkan device name, an ANGLE description) names a low-tier phone GPU, the class that cannot hold 30 fps at the 2x phone default in the
+ * heaviest full-screen scenes (public issue 24: the Steamy Bathhouse hall costs 7.9 ms a frame at 1280x896 on an Adreno 650; the Adreno 619 is estimated at 2 to
+ * 2.5 times that). The list, by the number the vendor's own string carries:
+ *   Adreno: every part numbered 620 or below (5xx, 610, 612, 613, 615, 616, 618, 619, 619L, 620) and the 7xx entry part 702. Adreno 630 and up (630, 640, 642L, 643,
+ *     644, 650, 660, 685, 690, 7xx above 702) keep the 2x default.
+ *   Mali: the Midgard T series, G31, G51, G52, G57 up to 3 cores, G68 up to 2 cores, G610 up to 2 cores. A G57 / G68 / G610 that names no core count, and every
+ *     other Mali (G72 and up, G76, G77, G78, G710, Immortalis), keep 2x.
+ * Not classified: desktop GPUs, software renderers, Apple, PowerVR. */
+int p4cfg_low_tier_gpu(const char *renderer)
+{
+    const char *after;
+
+    if (renderer == NULL || renderer[0] == '\0') return 0;
+    if ((after = afterWord(renderer, "adreno")) != NULL) {
+        const long model = numberWithin(after, 8, NULL);
+        return model > 0 && (model <= 620 || model == 702);
+    }
+    if ((after = afterWord(renderer, "mali")) != NULL) {
+        const char *rest;
+        long model;
+
+        while (*after == '-' || *after == ' ') after++;
+        if (*after == 'T' || *after == 't') return isdigit((unsigned char)after[1]) != 0;
+        if (*after != 'G' && *after != 'g') return 0;
+        model = numberWithin(after + 1, 0, &rest);
+        if (model == 31 || model == 51 || model == 52) return 1;
+        if (model == 57 || model == 68 || model == 610) {
+            const long cores = maliCores(rest);
+            return cores > 0 && cores <= (model == 57 ? 3 : 2);
+        }
+    }
+    return 0;
+}
+
+int p4cfg_first_launch_resolution(int player, int device, const char *renderer)
+{
+    const char *entry;
+
+    if (!player || !device || !p4cfg_low_tier_gpu(renderer)) return 0;
+    p4cfg_load();
+    entry = p4cfg_get("video.resolution"); /* the environment, then the file: any entry (a scale:1 from an older build included) is the player's */
+    if (entry != NULL && entry[0] != '\0') return 0;
+    if (p4cfg_path() == NULL || p4cfg_set_str("video.resolution", P4CFG_LOW_TIER_RESOLUTION) != 0) {
+        fprintf(stderr, "p4pc: low-tier GPU (%s): could not write video.resolution = %s to the settings file, drawing at the default\n", renderer, P4CFG_LOW_TIER_RESOLUTION);
+        return 0;
+    }
+    fprintf(stderr, "p4pc: first launch on a low-tier GPU (%s): video.resolution = %s (1.5x) written to the settings file once; change it in Config > Resolution\n", renderer,
+            P4CFG_LOW_TIER_RESOLUTION);
+    return 1;
+}
+
+/* The call of p4gl_context_open: p4cfg_first_launch_resolution for this run (a player's, on a phone) with the renderer the context reports. P4PC_FIRST_LAUNCH_GPU is the
+ * witness hook: "auto" runs the step in a harness run with the real renderer on a phone, any other value classifies that string instead (as a phone, on any host); the
+ * decision is printed. Its own function in this file: the game-side CRT guard reviews every libc call of p4gl_context.c by function. */
+int p4cfg_first_launch(const char *renderer)
+{
+    const char *hook = p4_host_getenv("P4PC_FIRST_LAUNCH_GPU");
+    int player = p4cfg_player_run(), device = 0, wrote;
+    const char *now;
+
+#if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
+    device = 1;
+#endif
+    if (hook != NULL && hook[0] != '\0') {
+        player = 1;
+        if (strcmp(hook, "auto") != 0) {
+            renderer = hook;
+            device = 1;
+        }
+    }
+    wrote = p4cfg_first_launch_resolution(player, device, renderer);
+    if (hook != NULL && hook[0] != '\0') {
+        now = p4cfg_get("video.resolution");
+        fprintf(stderr, "p4pc: first-launch resolution (witness hook): renderer '%s' low-tier %d, wrote %d, video.resolution now '%s'\n", renderer != NULL ? renderer : "",
+                p4cfg_low_tier_gpu(renderer), wrote, now != NULL ? now : "(none)");
+    }
+    return wrote;
 }
 
 /* The HUD filter of a run that names none: only a player gets the smoothed interface; a test or harness run keeps the GS-cell transport, which the gates measure. */

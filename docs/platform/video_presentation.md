@@ -125,7 +125,7 @@ Test and harness runs keep `scale:1`, the baseline the gates measure. Any entry 
 explicit `scale:1` included. The first-run INI leaves the key out (a comment names the
 default); an INI written by an earlier build still holds `resolution = scale:1`, which
 stays in force until the line is deleted. The Config **Resolution** row shows what is in
-effect and cycles `scale:1`..`scale:8`, `native:2`, `native`, then fixed sizes.
+effect and cycles `scale:1`, `960x672` (1.5x), `scale:2`..`scale:8`, `native:2`, `native`, then fixed sizes.
 
 The caps come from measurements, with the render thread on, carry pacing, and the heavy
 areas of the game (North Shopping, class 2-2, castle floor, a battle). Real time is the
@@ -186,6 +186,47 @@ reduction, not skipped checks; physical-size references compare directly.
 `tools/scale_diff.py base.png scaled.png --json` reports per-axis ratios, reduced MAD
 and physical-shift search without wrapping edges. Only its full-frame accelerator needs
 NumPy; native gates and the fog metric do not.
+
+### 1.5x and the first-launch default on low-tier phone GPUs
+
+Public issue 24 (a Snapdragon 695, Adreno 619, cannot hold 30 fps at the 2x phone default in
+the Steamy Bathhouse hall, a scene of about six full-screen steam passes and 220 blended
+quads: fill and bandwidth bound, so it scales with the pixels drawn). Galaxy S20+, GPU held
+at 305 MHz (about half its top clock), flat out, the cost of one frame in the hall:
+
+| render size | hall frame | battle frame | GPU busy at 30 fps, hall / battle |
+|---|---|---|---|
+| `scale:1` 640x448 | 3.3 ms | 3.3 ms | 15 % / 16 % |
+| `960x672` (1.5x) | 5.2 ms | 4.5 ms | 25 % / 30 % |
+| `native:2` 1280x896 (default) | 7.9 ms | 6.2 ms | 40 % / 36 % |
+
+The Adreno 619 is estimated at 2 to 2.5 times the S20+ cost (shader throughput and bandwidth;
+an estimate from a different GPU, not a measurement), which puts the hall at or above 100 %
+busy at 2x and at about 50 to 60 % at 1.5x.
+
+The Config Resolution row therefore has a fixed 1.5x choice, `960x672` (an explicit size, so
+it is the same 960x672 target at 4:3 and, anamorphic like every explicit size, at 16:9, where
+the blit stretches it over the picture; the HUD filter and the margins are those of any
+explicit size). `p4cfg_first_launch_resolution` (src/platform/config/p4cfg.c, through `p4cfg_first_launch`), called once
+when the GL context is created and before the video policy is read, writes `resolution =
+960x672` into the settings file when ALL of these hold:
+
+- the run is a player's on a phone (`p4cfg_player_run`, Android or iOS);
+- neither the settings file nor `P4PC_RESOLUTION` holds a `video.resolution` entry (an
+  empty value counts as none; an entry written by an earlier build, `scale:1` included,
+  or by the player in Config, is the player's and is never touched);
+- `GL_RENDERER` (the Vulkan runtime's device name, an ANGLE description) names a low-tier
+  GPU, `p4cfg_low_tier_gpu`: any Adreno numbered 620 or below (5xx, 610, 612, 613, 615, 616,
+  618, 619, 619L, 620) and Adreno 702; Mali T-series, G31, G51, G52, G57 with up to 3 cores,
+  G68 and G610 with up to 2 cores. Adreno 630 and up (630, 640, 642L, 643, 644, 650, 660, 685,
+  690, 7xx above 702, so the S20+'s Adreno 650) and every other renderer keep `native:2`.
+
+After the write the row shows `960x672`, the player may pick anything else, and nothing
+changes the resolution during play (there is no dynamic resolution, DIV-VIDEO-RESOLUTION).
+Once the entry exists the step never runs again, whatever the GPU. `P4PC_FIRST_LAUNCH_GPU`
+is the witness hook: `auto` runs the step in a harness run with the real renderer, any other
+value classifies that string as a phone's renderer on any host (the settings file named by
+`P4PC_CONFIG` must exist).
 
 ### HUD filter
 

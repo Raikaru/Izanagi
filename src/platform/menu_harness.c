@@ -491,12 +491,13 @@ static void settingsCheck(const char *name)
             !strcmp(p4cfg_str("video.aspect", ""), "4:3") &&
             !strcmp(p4cfg_str("input.kb.cross", ""), "K, none") &&
             !strcmp(p4cfg_str("input.kb.circle", "X"), "X");
-    } else if (!strcmp(name, "scale1") || !strcmp(name, "scale2")) {
+    } else if (!strcmp(name, "scale1") || !strcmp(name, "scale15") || !strcmp(name, "scale2")) {
         uint32_t w = 0, h = 0;
+        const int half = !strcmp(name, "scale15"); /* the Config row's fixed 1.5x choice, 960x672 */
         const unsigned scale = name[5] == '2' ? 2u : 1u;
         p4gl_readback_pixel_size(&w, &h);
-        ok = !strcmp(p4cfg_str("video.resolution", ""), scale == 2 ? "scale:2" : "scale:1") &&
-            w == 640u * scale && h == 448u * scale;
+        ok = !strcmp(p4cfg_str("video.resolution", ""), half ? P4CFG_LOW_TIER_RESOLUTION : scale == 2 ? "scale:2" : "scale:1") &&
+            (half ? w == 960u && h == 672u : w == 640u * scale && h == 448u * scale);
         fprintf(stderr, "menu harness: native resolution %s, target %ux%u\n",
             p4cfg_str("video.resolution", ""), (unsigned)w, (unsigned)h);
     } else if (!strcmp(name, "aspect169") || !strcmp(name, "aspectauto") ||

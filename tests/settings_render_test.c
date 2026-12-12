@@ -45,10 +45,10 @@ static void targetSize(uint32_t width, uint32_t height)
 static void policySizes(void)
 {
     static const char *const choices[] = {
-        "1920x1080", "2560x1440", "3840x2160", "1366x768", "scale:4", "scale:2"
+        "1920x1080", "2560x1440", "3840x2160", "1366x768", "960x672", "scale:4", "scale:2"
     };
-    static const uint32_t widths[] = {1920, 2560, 3840, 1366, 2560, 1280};
-    static const uint32_t heights[] = {1080, 1440, 2160, 768, 1792, 896};
+    static const uint32_t widths[] = {1920, 2560, 3840, 1366, 960, 2560, 1280};
+    static const uint32_t heights[] = {1080, 1440, 2160, 768, 672, 1792, 896};
     for (unsigned i = 0; i < sizeof choices / sizeof choices[0]; ++i) {
         CHECK(p4cfg_set_str("video.resolution", choices[i]) == 0);
         CHECK(p4gl_context_apply_settings() == 0);

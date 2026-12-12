@@ -215,10 +215,13 @@ const char *const p4dt_cont_names[] = {
     /* the city map (map slice): the map task draws its rows, markers, icons and panels on every update (its state machine steps on the tick), the panel tweens and the marker's and the camera path's
      * moves are speculative steps between the ticks (the marker and the path share a task name) */
     "L map", "panel pos", "symbol pos",
+    /* the screen crossfade (the afterimage of a camera cut, a captured picture faded out over some ticks): the task queues the node of its draw callback on every update, the callback
+     * draws the picture and counts its frame (a speculative callback on a sub-tick update); the capture and the release are the tick's */
+    "effect_crossfade",
     NULL,
 };
 const char *const p4dt_ok_names[] = {
-    "fontMan", "MsgAssist", "sequence observer", "fadeCalc", "effect_crossfade", "effect_epl", "fclBank", "DayMonMain",
+    "fontMan", "MsgAssist", "sequence observer", "fadeCalc", "effect_epl", "fclBank", "DayMonMain",
     "field root", "draw cylinder", "epl(kosaka)",
     /* the city map's picture loader: a state machine over the sprite files, nothing drawn */
     "read pict",

@@ -36,7 +36,7 @@ INI
 # The fresh room starts with its real Help event. A shortcut must not dismiss
 # that event, nor replay after Cross closes it.
 script='settings-open,wait60,settings-check:closed,cross,wait90,settings-check:closed,settings-block:1,settings-open,wait60,settings-check:closed,settings-block:0,wait60,settings-check:closed,settings-open,wait240,settings-check:open,settings-check:platform,shot:settings_native'
-script="$script,settings-check:save-count:1,settings-check:draw-skipped,settings-row:Resolution,up,settings-touch-row:Resolution,wait30,settings-check:scale1,settings-touch-row:Resolution,wait30,settings-check:scale2,shot:settings_resolution"
+script="$script,settings-check:save-count:1,settings-check:draw-skipped,settings-row:Resolution,up,settings-touch-row:Resolution,wait30,settings-check:scale1,settings-touch-row:Resolution,wait30,settings-check:scale15,settings-touch-row:Resolution,wait30,settings-check:scale2,shot:settings_resolution"
 script="$script,settings-row:Controls,shot:settings_pcrows,cross,wait90,settings-row:Key cross (1)"
 script="$script,cross,settings-key:K,wait30,settings-check:binding,shot:settings_controls,settings-row:Key circle (1),cross,settings-key:K,wait30,shot:settings_conflict,settings-key:Escape,settings-check:binding,settings-check:open,settings-key:Escape,wait90"
 script="$script,settings-row:Aspect ratio,right,wait20,settings-check:aspect169,shot:settings_aspect"
@@ -73,7 +73,7 @@ then
   echo "settings_native: native capture comparison failed"
   exit 1
 fi
-for check in open platform save-count:1 draw-skipped scale1 scale2 binding aspect169 aspectauto aspect43 movie-bars movie-zoom movie-stretch hud-pixel hud-smooth hud-sharp movie-persisted persisted title closed; do
+for check in open platform save-count:1 draw-skipped scale1 scale15 scale2 binding aspect169 aspectauto aspect43 movie-bars movie-zoom movie-stretch hud-pixel hud-smooth hud-sharp movie-persisted persisted title closed; do
   if ! grep -Fq "native settings check $check: PASS" boot.log; then
     echo "settings_native: missing live $check witness"
     exit 1

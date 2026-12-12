@@ -52,6 +52,18 @@ int p4cfg_player_run(void);
  * is a player's; a player gets "native:N", native up to N times the original (N differs for a computer and a phone). */
 const char *p4cfg_default_resolution(int player, int device);
 
+/* 1 when a GL_RENDERER / Vulkan device string names a low-tier phone GPU (the list is in p4cfg.c: Adreno 620 and below, 702, the small Mali parts). */
+int p4cfg_low_tier_gpu(const char *renderer);
+
+/* The one-time first-launch resolution (public issue 24): only a player's run on a phone (player and device nonzero) whose GPU p4cfg_low_tier_gpu names, and only while
+ * neither the file nor P4PC_RESOLUTION holds a video.resolution entry, writes P4CFG_LOW_TIER_RESOLUTION into the settings file. Returns 1 when it wrote. It never
+ * runs again once an entry exists, never changes the resolution of a run in progress (the cached video policy is read after it), and the player may change it in Config. */
+int p4cfg_first_launch_resolution(int player, int device, const char *renderer);
+
+/* What p4gl_context_open calls once the GL renderer is known: p4cfg_first_launch_resolution for this run (player_run, a phone build) and the witness hook
+ * P4PC_FIRST_LAUNCH_GPU (docs/platform/video_presentation.md). Returns 1 when it wrote the entry. */
+int p4cfg_first_launch(const char *renderer);
+
 /* The video.hud_filter of a run that names none (no file entry, no P4PC_HUD_FILTER): "pixel" (the GS-cell transport the gates measure) unless the run is a
  * player's; a player gets "sharp". It only acts where the HUD is drawn above the native sample grid (see P4CfgVideo.hudFilter). */
 const char *p4cfg_default_hud_filter(int player);
@@ -92,6 +104,8 @@ enum { P4CFG_RESOLUTION_SCALE = 0, P4CFG_RESOLUTION_NATIVE = 1, P4CFG_RESOLUTION
  * headroom; a phone's sustained budget is smaller, 2 is 1280x896. */
 #define P4CFG_DESKTOP_RESOLUTION_CAP_STR "3"
 #define P4CFG_PHONE_RESOLUTION_CAP_STR "2"
+/* The 1.5x choice (960x672) of the Config Resolution row, and what the first launch on a low-tier phone GPU writes (p4cfg_first_launch_resolution). */
+#define P4CFG_LOW_TIER_RESOLUTION "960x672"
 /* pixel: every GS sample fills its whole physical cell (an exact area upscale; what the gates measure). smooth: the interface is drawn continuously at the output
  * resolution with the game's own sampler (no stair-steps, no uneven 2/3 pixel blocks). sharp: smooth with sharp-bilinear sampling (texel edges stay crisp, the
  * transition is one output pixel wide). */

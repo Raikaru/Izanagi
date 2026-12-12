@@ -66,6 +66,7 @@ the retail table are the inputs, so a rerun after a fix costs seconds.
 | 13 | varargs with floats / integers in the wrong slot, or too few | `sprintf(buf, "%d")` reads whatever was on the stack; a `%f` takes eight bytes | the EE printf oracle (`tests/ee_printf_abi_oracle_test.c`) covers the formatter; a static check of call sites against their formats is not part of this set |
 | 14 | data symbols that are retail functions | a symbol list that types a code label as data makes `p->update = label;` store the guest number | `audit_datafn` |
 | 15 | statics read and never written, named by or placed at a retail word | the retail writer reaches the word under another name | `audit_statics` NEVER / ALIAS |
+| 16 | a local smaller than what a callee reaches, relying on the neighbour local retail's frame kept behind it | the host lays the frame out its own way: the callee writes past the local (`mdlCopyIndexedMatrix` stores a whole 0x40-byte `RwMatrix` through `u8 basisMatrix[0x30]`, and `modelPosition[0x10]` was read as its translation row: stack garbage, public issue 51; `cmmScriptSpawnHandle`'s `s64 pos`, public issue 50; the `btlUnit*` three-float getters) | `gen_port.py` `check_local_writers` (`LOCAL_WRITER_SIZES`), `check_local_overlays`, `check_vec3_out_params`: the mirror step dies; a mirror row widens the local |
 
 `check_abi.py` also keeps `override-shape` (a hand-written override whose float count, integer count or result differs from what the retail instructions read) and `u64-param`.
 

@@ -15,7 +15,7 @@ void EffConeAngleEmitterUpdate(u8 *arg0)
     extern f32 fGpffff8094;
     EffectVuVector vec130;
     typedef struct MotionScale3 {
-        f32 lane[3];
+        f32 lane[4];
     } __attribute__((aligned(16))) MotionScale3;
     typedef char MotionScale3Size[(sizeof(MotionScale3) == 16) ? 1 : -1];
     MotionScale3 vec120;

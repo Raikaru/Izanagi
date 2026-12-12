@@ -1054,6 +1054,17 @@ static uint32_t otNodes(void)
     return n;
 }
 
+/* P4PC_DT_NODELOG=<names>: every update of a task of those names (';' separated, exact) logs the ordering-table nodes it queued, with the tick or the sub-tick (the 30 Hz
+ * look of a draw that only the tick makes: a draw task's count is 0 on every SUB line) */
+static int nodeLogOn(void)
+{
+    static int on = -1;
+
+    if (on < 0)
+        on = getenv("P4PC_DT_NODELOG") != NULL && getenv("P4PC_DT_NODELOG")[0] != '\0';
+    return on;
+}
+
 static int probeOn(void)
 {
     if (sProbeOn < 0) {
@@ -1127,7 +1138,7 @@ void p4dt_probe_task_begin(const void *task)
     (void)task;
     if (rngTraceOn() || rngLogFile() != NULL)
         sRngBefore = rngHash();
-    if (probeOn()) {
+    if (probeOn() || nodeLogOn()) {
         sNodesBefore = otNodes();
         sRecordsBefore = recordsNow();
     }
@@ -1260,6 +1271,9 @@ void p4dt_probe_task_end(const void *task)
     }
     if (rngTraceOn() && rngHash() != sRngBefore)
         fprintf(stderr, "p4pc dtrng: flip %u phase %.2f: task \"%.24s\" (update %08x) drew a random number on a sub-tick update\n", (unsigned)p4pc_flip_count(), (double)p4_dt_phase, name, (unsigned)g32(P4_H2G(task), TASK_UPDATE_FN));
+    if (nodeLogOn() && envList("P4PC_DT_NODELOG", name))
+        fprintf(stderr, "p4pc dtnode: flip %u %s \"%.24s\" fn %08x +%d nodes\n", (unsigned)p4pc_flip_count(), p4_dt_active && p4_dt_ticks == 0 ? "SUB " : "tick", name,
+                (unsigned)g32(P4_H2G(task), TASK_UPDATE_FN), (int)(otNodes() - sNodesBefore));
     if (!probeOn())
         return;
     added = otNodes() - sNodesBefore;

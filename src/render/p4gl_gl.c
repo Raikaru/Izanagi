@@ -119,6 +119,11 @@ int p4gl_gl_is_es(void)
     return sIsEs;
 }
 
+const char *p4gl_gl_renderer(void)
+{
+    return sRenderer;
+}
+
 int p4gl_gl_border_native(void)
 {
     return sBorderNative;

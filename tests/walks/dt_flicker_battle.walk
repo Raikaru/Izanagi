@@ -1,0 +1,29 @@
+# From story0418tv: the route of save0418tv_to_castle_3f.walk into Castle 1F and Teddie's tutorial battle, where Yu first opens ANALYSIS (the wheel's top row: four Up from SKILL)
+# and then casts Zio on the Lying Hablerie. The walk of tools/dt_flicker_gate.py: the analysis model must not change between the frames of a tick (public issue 42).
+# The run ends when the player reaches the goal after the fight.
+timeout:6000
+wait:140
+press:cross
+wait:140
+press:cross
+wait:140
+press:cross
+skipmsg
+# The dungeon navigator is the NPC at (93,580), not the central Quit-exploring CHECK.
+walk:93,470,50
+push:93,580,8
+wait:20
+press:cross
+choose:1
+skipmsg
+walk:0,200,40
+press:cross
+timeout:12000
+skipfield:40:0
+skipmsg
+battle:first=up,up,up,up,cross,cross,cross;plan=down,down,down,down,cross,cross,cross;skip=0;delay=20
+battleskip:on
+plan:on
+timeout:40000
+walk:goal
+log

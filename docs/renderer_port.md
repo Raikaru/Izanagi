@@ -77,6 +77,13 @@ there is no framebuffer fetch); the disjoint noise strips and tiles that follow 
 `P4PC_HALO_FUSE=0` and `P4PC_QUAD_MERGE=0` draw them one by one), and 13.2 ms a frame: faster than the GL blend. Everything else waits in the batch only until the next draw of any other kind
 (`p4gl_im2d_flush` runs before atomic, Im3D and PTank draws, camera clears, target changes, readbacks and the present).
 
+A frame that is moved after the camera's update began is only half current until something asks for its LTM: `RwFrameTransform` sets the modelling matrix and marks the frame dirty, and the
+dirty frames are synced at the next `RwCameraBeginUpdate` or by `RwFrameGetLTM`. The retail pipeline reads an atomic's LTM through `RwFrameGetLTM`, so `p4gl_atomic_draw` does the same before it
+reads the frame (`func_003e9700`); reading the field raw drew such an atomic with the pose of the tick before. The critical hit's streaks are the case (public issue 51): the line nova
+(`effLineNova.c`) is built in camera space, each line from a point inside the picture to a point on the rim of the near plane (`x = viewWindow.x * near`, depth `near`), and its frame is set to
+the camera's pose by `RwFrameTransform` every tick from inside the update. With the stale LTM the rim sat as far behind the near plane as the camera moved along its axis in a tick (about 4 units
+in Margaret's critical-hit camera against 35 of near plane), 38 to 39 instead of 35: about half of the lines ended inside the picture, and the floor lines stopped 6 percent above the bottom edge. On the PS2 the rim is at the near plane, and the GS dump of the frame has every outer end on the border of the 640x448 picture (`z` clamped to the nearest value). The line nova reads the camera's view window inside the camera update, where the 16:9 and 21:9 widening is applied, so its rim is the wide picture's edge once the frame is current. `tools/crit_streak_gate.py` plays a forced critical hit (Heaven, Margaret's save) at 4:3, 16:9 and 21:9 and requires streak-coloured pixels in a band along each of the four borders on at least five frames of the effect.
+
 ## 10. OpenGL ES 3.0 path (one renderer source for Windows, Linux, macOS, Android and iOS)
 
 The default renderer uses the OpenGL ES 3.0 subset. Set `P4PC_GL_API=gl` to

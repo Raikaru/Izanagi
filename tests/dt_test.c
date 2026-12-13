@@ -420,6 +420,18 @@ static void test_layer_ticks_only(void)
     CHECK(p4dt_layer_ticks_only(5u, 0) == 0, "layer rule");  /* no hierarchy */
 }
 
+/* The clock a logic read sees on a tick (p4dt_layer_clock_read replays this): the adds of the ticks since the clock was set, clamped at the end time of the clip. */
+static void test_clock_replay(void)
+{
+    CHECK(p4dtc_clock_replay(0.5f, 0.25f, 0.0f, 0) == 0.5f, "no tick, no step");
+    CHECK(p4dtc_clock_replay(0.5f, 0.25f, 0.0f, 3) == 1.25f, "three steps of a quarter");
+    CHECK(p4dtc_clock_replay(0.5f, 0.25f, 1.0f, 3) == 1.0f, "the end time clamps");
+    CHECK(p4dtc_clock_replay(0.5f, 0.25f, 1.0f, 1) == 0.75f, "short of the end time");
+    CHECK(p4dtc_clock_replay(0.5f, 0.25f, 1.0f, 2) == 1.0f, "reaching the end time is the end time");
+    CHECK(p4dtc_clock_replay(0.5f, 0.25f, 1.0f, 1000) == 1.0f, "a long run stays clamped");
+    CHECK(p4dtc_clock_replay(1.0f, 0.0625f, 0.0f, 16) == 2.0f, "sixteen steps of a sixteenth");
+}
+
 int main(void)
 {
     test_look_keep();
@@ -435,6 +447,7 @@ int main(void)
     test_phase();
     test_roster_names();
     test_layer_ticks_only();
+    test_clock_replay();
     if (failures != 0) {
         fprintf(stderr, "dt_test: %d failure(s)\n", failures);
         return 1;

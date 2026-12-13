@@ -1,0 +1,29 @@
+# From story0418tv (04/18, Yukiko story, the TV hub): the route of save0418tv_to_floor1.walk into Castle 1F, then the first encounter with the floor's enemies and
+# its battle (the driver opens ANALYSIS with four Up from SKILL on the first command, Down x4 later; the tutorial fight is the same at every rate), then the walk to the
+# goal after it. The walk of tools/dt_trace_gate.py with --walk: the enemies' moves, who meets the player and when, the fight's turns and the random draws must be
+# the same lines at every rate (public issue 42: at 144 and 45 the walk met another Shadow at an earlier tick). The walker decides on the game's ticks (P4PC_WALK_GAME).
+timeout:6000
+wait:140
+press:cross
+wait:140
+press:cross
+wait:140
+press:cross
+skipmsg
+walk:93,470,50
+push:93,580,8
+wait:20
+press:cross
+choose:1
+skipmsg
+walk:0,200,40
+press:cross
+timeout:12000
+skipfield:40:0
+skipmsg
+battle:first=up,up,up,up,cross,cross,cross;plan=down,down,down,down,cross,cross,cross;skip=0;delay=20
+battleskip:on
+plan:on
+timeout:40000
+walk:goal
+log

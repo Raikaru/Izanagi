@@ -118,6 +118,14 @@ uint64_t p4dt_game_ticks(void);
 /* P4PC_DT_BFLOG=1: after each update of a task, logs the BF script tasks whose program counter moved: `p4pc bf: t=<tick> <procedure> pc a->b`. The
  * lines of two runs of one walk are identical at every rate (the event timeline is on the tick). No-op unless the variable is set. */
 void p4dt_bf_log(const void *task);
+/* The PS2's animation clock of a layer for the game logic that reads it on a tick (mdlGetLayerWeight: "the animation has reached its end frame"). The layer clock of the
+ * mode is the sum of the partial steps of every update and is not the PS2's float sum of whole ticks: at the end clamp of a clip the two sit on different sides of the
+ * end time (34.99998 against 35.00000 frames) and a swing that ends on the tick at 30 ended one tick earlier at 45 and 144 updates a second (public issue 42).
+ * p4dt_layer_clock_set records the clock a layer was set to (mdlSetLayerTime) and the tick; p4dt_layer_clock_read replays the retail adds `time = time + step` of the ticks
+ * since (the clip's end time `duration` clamps it, 0 for none) and returns that on a tick update when it agrees with the layer's own clock to a quarter step, else `real`. */
+float p4dtc_clock_replay(float t0, float step, float duration, uint64_t n); /* src/platform/dt_core.c, the arithmetic of p4dt_layer_clock_read */
+void p4dt_layer_clock_set(const void *layer, float time);
+float p4dt_layer_clock_read(const void *layer, float real, float step, float duration);
 /* P4PC_DT_PROBE: per-task bookkeeping around one task update (kwlnTaskRunUpdate); both are no-ops unless the probe is on. */
 void p4dt_probe_task_begin(const void *task);
 void p4dt_probe_task_end(const void *task);

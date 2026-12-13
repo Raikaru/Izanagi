@@ -144,6 +144,23 @@ float p4dt_clock_step(float time, float dt, float duration)
 
 /* The share of a per-tick exponential approach that one update of `dt` ticks keeps: a smoothing that multiplies its distance to the target by `keep` once per tick
  * (the look-at blend of a model's head) multiplies it by keep ^ dt per update, so that the updates of a tick make the tick's own factor. Exactly `keep` at dt = 1.0f. */
+/* The PS2's clock of a layer after `n` ticks of `step` from `t0`: the retail add of every tick, `time = time + step`, rounded to a float by the caller's FPU state (the game
+ * thread's: the EE's round toward zero), and clamped to `duration` (0: none) as the clip's end is. */
+float p4dtc_clock_replay(float t0, float step, float duration, uint64_t n)
+{
+    uint64_t k;
+    float s = t0;
+
+    for (k = 0; k < n; k++) {
+        volatile float sum = s + step;
+
+        s = sum;
+        if (duration > 0.0f && !(s < duration))
+            return duration;
+    }
+    return s;
+}
+
 float p4dt_keep_step(float keep, float dt)
 {
     if (dt == 1.0f || keep <= 0.0f)

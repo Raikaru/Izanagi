@@ -928,6 +928,59 @@ float p4dt_layer_dt(const void *layer)
     return p4_dt_ticks != 0 ? 1.0f : 0.0f;
 }
 
+/* ---- the PS2's layer clock for tick reads (include/p4pc/dt.h) ---- */
+#define CLK_MAX 128
+static struct {
+    const void *layer;
+    uint64_t tick;
+    float t0;
+} sClk[CLK_MAX];
+
+void p4dt_layer_clock_set(const void *layer, float time);
+void p4dt_layer_clock_set(const void *layer, float time)
+{
+    int i, slot = -1, oldest = 0;
+
+    for (i = 0; i < CLK_MAX; i++) {
+        if (sClk[i].layer == layer) {
+            slot = i;
+            break;
+        }
+        if (sClk[i].layer == NULL) {
+            if (slot < 0)
+                slot = i;
+        } else if (sClk[i].tick < sClk[oldest].tick) {
+            oldest = i;
+        }
+    }
+    if (slot < 0)
+        slot = oldest;
+    sClk[slot].layer = layer;
+    sClk[slot].tick = sGameTicks;
+    sClk[slot].t0 = time;
+}
+
+float p4dt_layer_clock_read(const void *layer, float real, float step, float duration);
+float p4dt_layer_clock_read(const void *layer, float real, float step, float duration)
+{
+    int i;
+    uint64_t n;
+    float s, diff;
+
+    if (!p4_dt_active || p4_dt_ticks == 0 || !(step > 0.0f))
+        return real;
+    for (i = 0; i < CLK_MAX && sClk[i].layer != layer; i++)
+        ;
+    if (i == CLK_MAX || sGameTicks < sClk[i].tick)
+        return real;
+    n = sGameTicks - sClk[i].tick; /* the clock is set by the logic of a tick update and advanced one step by every update after it, the set tick's included (the model's advance follows the logic) */
+    if (n > 4096)
+        return real;
+    s = p4dtc_clock_replay(sClk[i].t0, step, duration, n);
+    diff = s > real ? s - real : real - s;
+    return diff <= step * 0.25f ? s : real;
+}
+
 int p4dt_sub_update(void)
 {
     return p4_dt_active != 0 && p4_dt_ticks == 0;

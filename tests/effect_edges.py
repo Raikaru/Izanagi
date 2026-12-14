@@ -334,10 +334,159 @@ def dojima_edge(paths):
     return worst <= 0.02, f"black_share_of_the_lower_right_worst={worst:.4f} over {len(paths)} frames (need <=0.02; the cut road had 0.125 at 21:9)"
 
 
+def parity(wide, control, side, region, pred):
+    """Share of one 4:3-sized part of a wide capture that differs from the same flip of the 4:3 control, in the pixels `pred` selects: a piece that hangs from the screen's edge at 4:3 hangs
+    from it at every aspect, so the part of the wide picture at that edge (the 960x720 canvas, 720 rows tall) must match the 4:3 frame there. region: x0, y0, x1, y1 as fractions of the canvas.
+    Returns (differing share of the region, selected pixels of the control in it)."""
+    width, height, channels, pixels = read_png(wide)
+    cwidth, cheight, cchannels, cpixels = read_png(control)
+    canvas = height * 4 // 3
+    if cheight != height or cwidth != canvas:
+        raise SystemExit(f"effect_edges: the control {cwidth}x{cheight} is not the {canvas}x{height} canvas of the {width}x{height} capture")
+    x0 = 0 if side == "left" else width - canvas
+    fx0, fy0, fx1, fy1 = region
+    differing = selected = total = 0
+    for y in range(int(height * fy0), int(height * fy1), 2):
+        for x in range(int(canvas * fx0), int(canvas * fx1), 2):
+            p = (y * width + x0 + x) * channels
+            q = (y * cwidth + x) * cchannels
+            a, b = pred(*pixels[p:p + 3]), pred(*cpixels[q:q + 3])
+            differing += a != b
+            selected += b
+            total += 1
+    return differing / total, selected
+
+
+def dark(r, g, b):
+    return max(r, g, b) < 70
+
+
+def dim(r, g, b):
+    return max(r, g, b) < 125
+
+
+def red(r, g, b):
+    return r > 200 and g < 110 and b < 80
+
+
+def edge_parity(paths, control, rows, label):
+    """rows: (frame index, side, region, pred, limit, minimum selected pixels of the control). Every row must hold."""
+    details = []
+    ok = True
+    for index, side, region, pred, limit, minimum in rows:
+        share, selected = parity(paths[index], control[index], side, region, pred)
+        row_ok = share <= limit and selected >= minimum
+        ok = ok and row_ok
+        details.append(f"{Path(paths[index]).name.split('.')[0]} {side} {pred.__name__}: differs {share:.4f} (need <= {limit}) of {selected} control pixels (need >= {minimum})")
+    return ok, f"{label}: " + "; ".join(details)
+
+
+def portrait_distances(path):
+    """Distances, in canvas units (640 across the 4:3 part), from the picture's right edge to the first and the last dark pixel of the Result page's portrait (rows 8 % to 60 %, right 55 %)."""
+    width, height, channels, pixels = read_png(path)
+    xs = [x for y in range(int(height * .08), int(height * .6), 2) for x in range(int(width * .45), width, 2)
+          if max(pixels[(y * width + x) * channels:(y * width + x) * channels + 3]) < 70]
+    unit = height * 4 / 3 / 640
+    return ((width - min(xs)) / unit, (width - max(xs)) / unit) if xs else (0.0, 0.0)
+
+
+def battle_results(paths, control):
+    """The Shuffle Time card screen's Decline / Start band, the battle Result page and the party member's level-up page hang their pieces from the screen's edges and slide in from beyond
+    them (public issue 44: the band's button icons and the word Result were seen inside the wide picture before they had come in, the EXP / MONEY / ITEM icons were cut by the 4:3 canvas's
+    edge in the middle of the picture, the level-up's red wedge ended in a vertical line). Frames, in order: 9244 (the band coming in), 9522 (the icons coming in, the lettering still beyond the right edge), 9524 (the portrait
+    coming in), 9530 (the page at rest), 9660 (the level-up page)."""
+    rows = [
+        (0, "right", (0.55, 0.55, 1.0, 1.0), dark, 0.03, 3000),
+        (1, "left", (0.0, 0.0, 0.30, 0.60), dim, 0.02, 1500),
+        (1, "right", (0.55, 0.45, 1.0, 1.0), dark, 0.01, 0),
+        (3, "left", (0.0, 0.0, 0.55, 1.0), dark, 0.02, 6000),
+        (4, "right", (0.30, 0.0, 1.0, 0.65), red, 0.03, 6000),
+        (4, "left", (0.0, 0.0, 0.55, 0.50), dim, 0.03, 500),
+    ]
+    ok, detail = edge_parity(paths, control, rows, "battle_results")
+    left, right = portrait_distances(paths[3])
+    golden = 295.0 <= left <= 325.0
+    return ok and golden, detail + f"; portrait at rest (f_9530): its dark art starts {left:.0f} and ends {right:.0f} canvas units from the right edge (Golden's 16:9 Result page: art at 64 % to 94 % of the picture, the PS2's was flush with the edge; need the start 295 to 325 units in, at every wide aspect)"
+
+
+def persona_new(paths, control):
+    """The Shuffle Time's new-Persona page (shown with the Discard prompt when the stock is full): the black and red band with the words Persona New hangs from the top-left corner
+    of the screen (public issue 44: it ended in a vertical line at the 4:3 canvas's left edge)."""
+    rows = [(0, "left", (0.0, 0.0, 0.45, 0.40), dark, 0.03, 2500)]
+    return edge_parity(paths, control, rows, "persona_new")
+
+
+def salmon_lines(path):
+    """The columns of the part of the capture around the blush glow's quad (canvas x 200..560, y 200..360 of 960x720) that hold a thin vertical line of the glow's salmon colour: at
+    least 22 rows of it, with at most 40% of that in each of the two columns beside."""
+    width, height, channels, pixels = read_png(path)
+    left = (width - height * 4 // 3) // 2
+    x0, x1, y0, y1 = left + 200, left + 560, 200, 360
+    counts = {}
+    for x in range(x0 - 1, x1 + 1):
+        n = 0
+        for y in range(y0, y1):
+            p = (y * width + x) * channels
+            r, g, b = pixels[p:p + 3]
+            n += r > 170 and r - b > 70 and r - g > 25 and g > b
+        counts[x] = n
+    return [x - left for x in range(x0, x1) if counts[x] >= 22 and counts[x - 1] <= counts[x] * 0.4 and counts[x + 1] <= counts[x] * 0.4]
+
+
+def blush_glow(paths):
+    """Ayane's blush in the Okina mall event (07/03, event 850:6) is two Im2D draws on the same quad: a textured mask quad that writes the glow's alpha and an untextured quad that adds the
+    colour by it. At a wide aspect the colour quad was drawn a sixth of a cell to the left of the mask quad, so the one column the mask did not cover took the colour at full strength: a 1-pixel
+    salmon line left of the glow for a flip now and then (public issue 44). Consecutive flips: a line that is in one flip and in neither neighbour is that line."""
+    lines = [salmon_lines(path) for path in paths]
+    flashes = []
+    for i in range(1, len(paths) - 1):
+        for x in lines[i]:
+            if not any(abs(x - y) <= 1 for y in lines[i - 1] + lines[i + 1]):
+                flashes.append(f"{Path(paths[i]).name.split('.')[0]} x={x}")
+    return not flashes, f"blush_glow: {len(paths)} consecutive flips, vertical salmon lines that are in one flip only: {', '.join(flashes) if flashes else 'none'}"
+
+
+def tv_edge(paths):
+    """The TV world's noise and glow overlays are textured screen-wide draws: in a wide picture the first pixel column of the target was left without them, a bright column at the left edge whose
+    colour changed with the picture (public issue 44, the video of the Entrance). Mean absolute difference of the capture's first column and the fifth, over the rows: about 30 with the bare
+    column (23 at 21:9), 13 with it covered (the same difference at 4:3 or in the middle of the picture)."""
+    worst = 0.0
+    for path in paths:
+        width, height, channels, pixels = read_png(path)
+        if margin(width, height) < 40:
+            return False, f"no side margin ({margin(width, height)}px): not a widescreen capture"
+        total = count = 0
+        for y in range(0, height, 3):
+            a, b = (y * width) * channels, (y * width + 4) * channels
+            total += sum(abs(pixels[a + k] - pixels[b + k]) for k in range(3)) / 3
+            count += 1
+        worst = max(worst, total / count)
+    return worst <= 19.0, f"first_column_against_the_fifth_worst={worst:.1f} over {len(paths)} frames (need <=19; the bare column was 23 to 30)"
+
+
+def parked_walker(paths):
+    """In the Okina mall event (07/03, event 850:6) Daisuke waits left of the picture, walking in place, until he walks in: a wide event camera shows the strip at its left edge, where
+    his arm and leg moved (public issue 44: "Daisuke walking in place"). Consecutive captures a few flips apart, the strip x < 5% of the picture, y 150..500 (above the dialogue window):
+    nothing may change in it while he waits (the room is still there, the people in it are further in), where the build before drew his limbs: some hundred pixels in every pair."""
+    worst = 0
+    details = []
+    previous = None
+    for path in paths:
+        width, height, channels, pixels = read_png(path)
+        strip = [[pixels[(y * width + x) * channels:(y * width + x) * channels + 3] for x in range(0, width // 20)] for y in range(150, 500)]
+        if previous is not None:
+            changed = sum(1 for a, b in zip(previous, strip) for u, v in zip(a, b) if sum(abs(i - j) for i, j in zip(u, v)) > 40)
+            worst = max(worst, changed)
+            details.append(changed)
+        previous = strip
+    return worst <= 40, f"parked_walker: changed pixels of the left strip between {len(paths)} captures: max {worst} (need <= 40): {details}"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("surface", choices=("forecast", "card-screen", "tv-tunnel", "battle-frame", "calendar", "loading", "camp-status", "camp-slink", "title-menu", "town-map", "dojima-edge"))
-    parser.add_argument("images", nargs="+")
+    parser.add_argument("surface", choices=("forecast", "card-screen", "tv-tunnel", "battle-frame", "calendar", "loading", "camp-status", "camp-slink", "title-menu", "town-map", "dojima-edge", "battle-results", "persona-new", "blush-glow", "tv-edge", "parked-walker"))
+    parser.add_argument("images", nargs="+", help="the captures of the wide run")
+    parser.add_argument("--control", nargs="+", default=[], help="battle-results, persona-new: the same frames of the 4:3 run")
     args = parser.parse_args()
     if args.surface == "forecast":
         ok, detail = forecast(args.images[0])
@@ -359,6 +508,16 @@ def main():
         ok, detail = town_map(args.images)
     elif args.surface == "dojima-edge":
         ok, detail = dojima_edge(args.images)
+    elif args.surface == "tv-edge":
+        ok, detail = tv_edge(args.images)
+    elif args.surface == "battle-results":
+        ok, detail = battle_results(args.images, args.control)
+    elif args.surface == "persona-new":
+        ok, detail = persona_new(args.images, args.control)
+    elif args.surface == "blush-glow":
+        ok, detail = blush_glow(args.images)
+    elif args.surface == "parked-walker":
+        ok, detail = parked_walker(args.images)
     else:
         ok, detail = calendar(args.images)
     print(f"effect_edges: {args.surface}: {detail}: {'PASS' if ok else 'FAIL'}")

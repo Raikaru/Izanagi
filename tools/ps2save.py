@@ -172,36 +172,42 @@ class Card:
 
 
 
-def build_card(saves, ecc=True, clusters=8192):
+def build_card(saves, ecc=True, clusters=8192, fragment=False):
     """A formatted card image holding saves = [(folder, [(name, data)])]: the layout PCSX2 and the console write (superblock in
-    cluster 0, the indirect FAT in cluster 8, one FAT cluster in 9, data from cluster 41; used by the self test and to prepare cards)."""
+    cluster 0, the indirect FAT in cluster 8, the FAT clusters from 9 (as many as the saves need, one for a small card), data from
+    cluster 41; used by the self test and to prepare cards). `fragment` spreads every chain over every other free cluster, so no
+    file is contiguous. `ecc` appends 16 zero spare bytes to each page (the importer does not trust them, tests/save_import_fixtures.py
+    writes the other spare conventions)."""
     mod_witness.refuse_fidelity()
     for _, files in saves:
         _refuse_native_names(name for name, _ in files)
     page, ppc, csize = 512, 2, 1024
     alloc = 41
-    fat = [0x7FFFFFFF] * 256              # one FAT cluster covers 256 clusters; a test card never needs more
+    fat = [0x7FFFFFFF] * (32 * 256)       # one FAT cluster covers 256 clusters; clusters 9..40 hold up to 32 of them
     data = {}                              # allocatable cluster -> bytes
     nxt = [0]
+
+    def take():
+        """The next free allocatable cluster: in order, or (fragment) every other one after the root's cluster 0."""
+        i = nxt[0]
+        nxt[0] += 1
+        return 2 * i - 1 if fragment and i else i
 
     def store(blob):
         blob = blob or b""
         need = max(1, -(-len(blob) // csize))
-        first = nxt[0]
-        for i in range(need):
-            c = nxt[0]
-            nxt[0] += 1
+        ids = [take() for _ in range(need)]
+        for i, c in enumerate(ids):
             data[c] = blob[i * csize:(i + 1) * csize].ljust(csize, b"\0")
-            fat[c] = 0x80000000 | (c + 1 if i + 1 < need else 0x7FFFFFFF)
-        return first
+            fat[c] = 0x80000000 | (ids[i + 1] if i + 1 < need else 0x7FFFFFFF)
+        return ids[0]
 
     def entry(mode, length, cluster, name, parent=0):
         t = tod(0)
         return struct.pack("<II8sII8sI28s32s", mode, length, t, cluster, parent, t, 0, bytes(28), name.encode("latin-1")) + bytes(0x1A0)
 
     # reserve the root's cluster first (index 0), fill it last
-    root_cluster = nxt[0]
-    nxt[0] += 1
+    root_cluster = take()
     fat[0] = 0xFFFFFFFF
     root_entries = [entry(MODE_DIR, 2 + len(saves), 0, "."), entry(MODE_DIR, 0, 0, "..")]
     for folder, files in saves:
@@ -213,8 +219,7 @@ def build_card(saves, ecc=True, clusters=8192):
     if data[0] is None:                    # a root of more than two entries needs a chain
         blob = b"".join(root_entries)
         need = -(-len(blob) // csize)
-        ids = [root_cluster] + [nxt[0] + i for i in range(need - 1)]
-        nxt[0] += need - 1
+        ids = [root_cluster] + [take() for _ in range(need - 1)]
         for i, c in enumerate(ids):
             data[c] = blob[i * csize:(i + 1) * csize].ljust(csize, b"\0")
             fat[c] = 0x80000000 | (ids[i + 1] if i + 1 < need else 0x7FFFFFFF)
@@ -231,10 +236,12 @@ def build_card(saves, ecc=True, clusters=8192):
     sb[0x151] = 0x2B
     image = bytearray(clusters * csize)
     image[0:csize] = sb
+    nfat = max(1, -(-(max(data) + 1) // 256))
+    assert nfat <= 32, "the saves need more FAT clusters than the card layout has room for"
     ifc = bytearray(csize)
-    ifc[0:4] = struct.pack("<I", 9)                      # FAT cluster 0 is cluster 9
+    ifc[0:4 * nfat] = struct.pack("<%dI" % nfat, *range(9, 9 + nfat))     # FAT cluster k is cluster 9 + k
     image[8 * csize:9 * csize] = ifc
-    image[9 * csize:10 * csize] = struct.pack("<256I", *fat)
+    image[9 * csize:(9 + nfat) * csize] = struct.pack("<%dI" % (256 * nfat), *fat[:256 * nfat])
     for c, blob in data.items():
         image[(alloc + c) * csize:(alloc + c + 1) * csize] = blob
     if not ecc:

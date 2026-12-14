@@ -102,6 +102,28 @@ static void startField(void)
     if (getenv("P4PC_START_MENU_SKIP_STATE") == NULL) {
         datInitDefaultGameState();
     }
+    {
+        /* P4PC_START_EVENT=major:minor[:sub]: the game's own event sequence (10) for one event of the disc (EVENT/E<major/10*10>/E<major>_<minor>), as the
+         * debug field viewer and a community script request it; the field given by P4PC_START_MENU is only the place the sequence ends in. */
+        const char *ev = getenv("P4PC_START_EVENT");
+
+        if (ev != NULL && *ev != '\0') {
+            static int32_t *packet;
+            char *end = NULL;
+            long major = strtol(ev, &end, 0), minor = 0, sub = 0;
+
+            if (end != NULL && *end == ':') minor = strtol(end + 1, &end, 0);
+            if (end != NULL && *end == ':') sub = strtol(end + 1, NULL, 0);
+            if (packet == NULL) packet = (int32_t *)P4_G2H(p4_gport_alloc(32, 16));
+            memset(packet, 0, 32);
+            packet[3] = (int32_t)major;
+            packet[4] = (int32_t)minor;
+            packet[5] = (int32_t)sub;
+            fprintf(stderr, "p4pc: menu harness: requesting event %ld:%ld:%ld (sequence 10)\n", major, minor, sub);
+            sequenceRequest(10, P4_H2G(packet), 0x1C, 0);
+            return;
+        }
+    }
     memset(start, 0, 16);
     start[0] = (uint16_t)sField;
     start[1] = (uint16_t)sRoom;

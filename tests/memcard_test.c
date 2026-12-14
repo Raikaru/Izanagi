@@ -276,6 +276,33 @@ int main(int argc, char **argv)
         CHECK(p4_host_stat(path, &gone) != 0);
     }
 
+    /* A whole save (offset 0, 4100 bytes or more, the slot's own file) is read under the save transaction. It must read exactly the size the
+     * card reported without asking the file system for an identity (issue 53: a file with reparse attributes, such as a cloud placeholder,
+     * failed that and the game called the save corrupted), and a request longer than the file is a failed read, never a short success. */
+    {
+        static uint8_t image[5000], whole[6000];
+        static const char slot[] = "/BASLUS-21782Save4", file[] = "/BASLUS-21782Save4/BASLUS-21782Save4";
+        for (i = 0; i < (int32_t)sizeof image; i++) image[i] = (uint8_t)(i * 13 + 5);
+        CHECK(func_004326b8(sock, slot) > 0);
+        CHECK(finish(KIND_MKDIR) == 0);
+        CHECK(func_004323a8(sock, file) > 0);
+        CHECK(finish(KIND_CREATEFILE) == 0);
+        CHECK(func_00432288(sock, file, image, 0, sizeof image) > 0);
+        CHECK(finish(KIND_WRITEFILE) == (int32_t)sizeof image);
+        memset(whole, 0, sizeof whole);
+        CHECK(func_00431f28(sock, file, whole, 0, sizeof image) > 0);
+        CHECK(finish(KIND_READFILE) == (int32_t)sizeof image);
+        CHECK(memcmp(whole, image, sizeof image) == 0);
+        CHECK(func_00431f28(sock, file, whole, 0, sizeof whole) > 0);
+        CHECK(finish(KIND_READFILE) == MC_FAIL(EIO));
+        CHECK(func_00431f28(sock, file, whole, 16, 4000) > 0); /* a partial read (the summary reads of LOAD GAME) is untouched */
+        CHECK(finish(KIND_READFILE) == 4000);
+        snprintf(path, sizeof path, "%s/mc0%s", root, file);
+        removeIfPresent(path);
+        snprintf(path, sizeof path, "%s/mc0%s", root, slot);
+        removeIfPresent(path);
+    }
+
     res = func_00432ee8(NULL, NULL);
     CHECK(res == -1); /* nothing in flight */
 

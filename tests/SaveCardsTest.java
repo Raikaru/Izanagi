@@ -242,7 +242,7 @@ final class SaveCardsTest {
             final ByteArrayOutputStream bomb = new ByteArrayOutputStream();
             try (ZipOutputStream z = new ZipOutputStream(bomb)) {
                 z.putNextEntry(new ZipEntry("big.bin"));
-                for (int i = 0; i < 70; i++) z.write(chunk);
+                for (int i = 0; i < 80; i++) z.write(chunk); // must exceed SaveArchive MAX_BYTES (72 MiB)
                 z.closeEntry();
             }
             check(bomb.size() < (1 << 20) && refusal(bomb.toByteArray()).contains("MB"), "a small zip that unpacks huge is refused");

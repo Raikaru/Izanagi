@@ -113,6 +113,9 @@ void p4dt_pad_live(uint8_t *out94);
 int p4dt_task_runs_sub(const char *name);
 /* 1 inside a speculative step (p4dt_spec_begin .. p4dt_spec_end): the step's block is put back afterwards, so it must not start tasks or loads (a created task stays). */
 int p4dt_spec_active(void);
+/* A model's pose update (mdlUpdateHierarchyPose) reads and consumes the look-at controller's flags: a sub-tick update runs with the flags the tick's update saw and leaves the flags as it left them. */
+void p4dt_look_pose_begin(uint16_t *flags);
+void p4dt_look_pose_end(uint16_t *flags);
 /* Game ticks since the start (every update that crosses a tick, mode on or off): the timestamp of P4PC_DT_BFLOG lines. */
 uint64_t p4dt_game_ticks(void);
 /* P4PC_DT_BFLOG=1: after each update of a task, logs the BF script tasks whose program counter moved: `p4pc bf: t=<tick> <procedure> pc a->b`. The

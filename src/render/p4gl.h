@@ -126,13 +126,15 @@ uint32_t p4gl_aspect_native_width(void);
 void p4gl_aspect_camera_begin(void *camera);
 /* Field of view (degrees) of an event camera for the wide picture (video.cutscene_fov; src/render/p4gl_camera.c). */
 float p4gl_scene_fov(float fov);
+float p4gl_event_view_ratio(void);
 void p4gl_aspect_camera_end(void *camera);
 /* Original window for pixel-aspect layout calculations, not world projection. */
 float p4gl_camera_retail_view_x(const void *camera);
-/* OPEN: centred at the 4:3 scale like CENTER but not clipped to the 4:3 canvas, for screens whose decoration and list
+/* SLIDE: LEFT or RIGHT (p4gl_layout_slide_base) moved by a per-draw amount, unclipped, for a piece that slides in from beyond the screen's edge: its start must be past the edge of the wide picture too.
+ * OPEN: centred at the 4:3 scale like CENTER but not clipped to the 4:3 canvas, for screens whose decoration and list
  * animations run past the original edges (the memory-card screen). BOX: the conversation window, centred at the 4:3 scale, its ends stretched to the edges of
  * the screen. */
-enum { P4GL_LAYOUT_CENTER, P4GL_LAYOUT_LEFT, P4GL_LAYOUT_RIGHT, P4GL_LAYOUT_FILL, P4GL_LAYOUT_ZOOM, P4GL_LAYOUT_OPEN, P4GL_LAYOUT_TV, P4GL_LAYOUT_PARTY, P4GL_LAYOUT_BOX, P4GL_LAYOUT_PROMPT };
+enum { P4GL_LAYOUT_CENTER, P4GL_LAYOUT_LEFT, P4GL_LAYOUT_RIGHT, P4GL_LAYOUT_FILL, P4GL_LAYOUT_ZOOM, P4GL_LAYOUT_OPEN, P4GL_LAYOUT_TV, P4GL_LAYOUT_PARTY, P4GL_LAYOUT_BOX, P4GL_LAYOUT_PROMPT, P4GL_LAYOUT_SLIDE };
 /* Per-element layout of one Im2D draw inside a producer that mixes full-screen effects with ordinary 4:3 interface: the
  * ordering-table callback `key` (queue or node, retail address), the scope's layout, the bound raster's size (0 when
  * untextured), the draw's bounding box (x0, y0, x1, y1 in virtual coordinates) and vertex count. Returns the layout to use. */

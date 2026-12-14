@@ -27,9 +27,11 @@ directory-entry layout: size at `+0x10`, attribute at `+0x14`, name at `+0x1e`.
 Windows normalizes to absolute extended-length paths for reads, metadata, creation,
 formatting and real-path custody resolution. `p4_os_list_dir` uses long-path-capable CRT enumeration, not MAX_PATH-limited
 MinGW `opendir`. Classification converts UTF-8 to wide paths for `GetFileAttributesW`
-and excludes reparse points. Formatting joins children with one separator; POSIX iteration
+and excludes symlinks, junctions and mount points (a reparse point whose tag is a path alias; cloud-placeholder, compressed and deduplicated
+files carry other reparse tags and are ordinary files: a whole-save read takes its size from the open stream, not from a file identity, so
+saves a player synced or copied into the card folder never read as "corrupted"). Formatting joins children with one separator; POSIX iteration
 uses the same OS seam. A long retained artifact path must not make a real card look absent.
-Directory ownership rejects reparse points both by path and by the opened handle;
+Directory ownership rejects path-alias reparse points both by path and by the opened handle;
 Wine can expose a Unix directory link in path attributes while reporting its target
 through the directory handle. Paths whose link status the platform conceals cannot
 be identified by these Windows APIs.
@@ -216,7 +218,8 @@ Supported sources:
 
 - PS3/Apollo PS2 `.psv`, uLaunchELF/EMS `.psu`, Action Replay MAX `.max`;
 - CodeBreaker `.cbs`, SharkPort/X-Port `.sps` / `.xps`;
-- 8 MiB PCSX2 `.ps2` images, 512-byte pages with or without 16-byte ECC spare;
+- PCSX2 `.ps2` file cards of 8, 16, 32 and 64 MiB, 512-byte pages with or without the 16-byte spare area; other games' saves on
+  the card are ignored, a card full of fragmented saves reads like any other;
 - PCSX2 folder cards or individual `BASLUS-21782SaveN` folders.
 
 Unzip downloads first. Only NTSC-U Persona 4 saves are accepted, not unrelated games
@@ -224,7 +227,9 @@ or PS1 PSV. Slots are zero-based 0..15 (LOAD GAME displays 1..16). Normal import
 a free source slot, otherwise uses the first empty slot; it never overwrites.
 **`--slot N` explicitly authorizes replacement** and requires exactly one save.
 Multiple saves require enough empty slots; parsing/integrity validation finishes before
-any write. Each save is staged completely through the same native journaled
+any write. A **card** (image or folder) is the exception for damaged saves: a Persona 4 save on it that fails its checks is skipped
+and named in the answer (`skipped 1 damaged save(s), first BASLUS-21782Save2: ...`), and the good ones next to it are still
+imported; a card with no usable save is refused with the first reason. Each save is staged completely through the same native journaled
 transaction; atomicity is per save, not all16 as a batch. Replacement retains
 the previous directory until complete publication, with actual restoration or
 explicit retained recovery state on failure. Linked/non-directory slot paths
@@ -253,8 +258,15 @@ Native extension pairs are not PS2 container entries and have no silent
 strip/migration/export path. Witness inputs retain canonical non-reference
 custody, even when copied outside a witness process.
 
-Validation covers sizes, names, extents, MAX CRC32, CBS zlib Adler-32, SharkPort checksum,
-card ECC, Persona 4 summary checksum and tagged-record checksum (`0010e880`). PSV's PS3
+Validation covers sizes, names, extents, MAX CRC32, CBS zlib Adler-32, SharkPort checksum, the card's header geometry, FAT chains,
+directory entries and file sizes, the Persona 4 summary checksum and the tagged-record checksum (`0010e880`).
+**The 16 spare bytes of a card page (its ECC) are not a validity test**: cards carry them in several forms (the IOP's mcman writes
+Sony's ECC, which the first importer checked; PCSX2's own plain-image conversion writes a routine that differs from Sony's in
+bit 7 of the second byte for about half of all chunks; other tools leave them zero or erased), and the first importer refused every card
+whose bytes were not the Sony form with "Memory-card page ECC mismatch" (issue 53; the reporter's bytes are unknown). Damage is
+found by the structure and the save checksums instead, and a refusal for a card file whose pages also fail their ECC says so
+(`n page(s) of the card also fail their ECC`) so the player knows the file itself
+is probably bad. A card file that is blank/unformatted or cut short is named as such. PSV's PS3
 signature is intentionally not verified: the payload is plaintext PS2 data, and no console
 signing keys are needed or shipped.
 

@@ -113,6 +113,8 @@ extern float func_0044b868(float x); /* tanf */
 extern float func_0044b340(float x); /* atanf */
 
 static float scene_fov(float fov);
+static float sEventViewRatio;   /* the last event camera's horizontal extent against the 4:3 game's (p4gl_scene_fov) */
+static uint32_t sEventViewFlip; /* the flip it was set in */
 
 /* The event camera's field of view (degrees) for the wide picture. Event scenes were staged for a 4:3 frame: the game parks
  * characters just outside it, and a wider camera shows them walking in place. PCSX2's widescreen patch (SLUS-21782
@@ -127,7 +129,24 @@ float p4gl_scene_fov(float fov)
     const float out = scene_fov(fov);
 
     scene_fov_log(fov, out, sAspectWidth * (4.0f / 3.0f));
+    if (sAspectWidth > 1.0f && fov > 0.0f && fov < 170.0f && out > 0.0f) {
+        const float retail = func_0044b868(fov * (3.14159265358979f / 360.0f)); /* the retail tanf core, as scene_fov uses it */
+
+        if (retail > 0.0f) {
+            sEventViewRatio = sAspectWidth * func_0044b868(out * (3.14159265358979f / 360.0f)) / retail;
+            sEventViewFlip = p4pc_flip_count();
+        }
+    }
     return out;
+}
+
+/* How much wider than the 4:3 game's own view the event camera shows (1.02 to 1.05 at 16:9: the event cameras keep nearly the width of the 4:3 view and crop the height; the whole
+ * widening with video.cutscene_fov = wide), or 0 when no event camera has been set within the last few flips. A character at a clip x beyond 1 / ratio is outside the 4:3 view. */
+float p4gl_event_view_ratio(void)
+{
+    const uint32_t flip = p4pc_flip_count();
+
+    return sEventViewRatio > 1.0f && flip - sEventViewFlip <= 12u ? sEventViewRatio : 0.0f;
 }
 
 static float scene_fov(float fov)

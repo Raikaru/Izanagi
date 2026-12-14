@@ -3804,9 +3804,33 @@ static void widescreen_effects_frame(void)
             p4gl_layout_element(0x00219790u, P4GL_LAYOUT_CENTER, 256, 64, panel, 4) != P4GL_LAYOUT_LEFT)
             fail("the analysis cut-in hangs its panel from the left edge and its diamond from the right edge");
         if (p4gl_layout_element(0x00212270u, P4GL_LAYOUT_CENTER, 0, 0, bars, 4) != P4GL_LAYOUT_OPEN ||
-            p4gl_layout_element(0x0038cd70u, P4GL_LAYOUT_CENTER, 0, 0, diamond, 4) != P4GL_LAYOUT_OPEN ||
+            p4gl_layout_element(0x0038cd70u, P4GL_LAYOUT_CENTER, 0, 0, diamond, 4) != P4GL_LAYOUT_RIGHT ||
             p4gl_layout_element(0x00212270u, P4GL_LAYOUT_RIGHT, 0, 0, bars, 4) != P4GL_LAYOUT_RIGHT)
-            fail("the Shuffle Time bars are unclipped, only over the default scope");
+            fail("the Shuffle Time bars are unclipped, only over the default scope; the Decline / Start band hangs from the right edge (public issue 44)");
+    }
+    /* The pieces that slide in from beyond the screen's edges hang from them (public issue 44): the battle Result page (callback 0021fea0), the member's level-up page (00222d20) and the
+     * new-Persona page (003889b0). */
+    {
+        const float tile[4] = {673.0f, 391.0f, 893.0f, 455.0f}, icon[4] = {-41.0f, 20.0f, 13.0f, 73.0f}, portrait[4] = {608.0f, 257.0f, 863.0f, 683.0f}, shape[4] = {415.0f, 35.0f, 669.0f, 535.0f};
+        const float line[4] = {-219.0f, 0.0f, -216.0f, 448.0f}, wedge[4] = {265.0f, 0.0f, 640.0f, 281.0f}, word[4] = {72.0f, -182.0f, 253.0f, -34.0f}, stripe[4] = {-51.0f, 0.0f, -46.0f, 448.0f};
+        const float plate[4] = {-10.0f, 20.0f, 103.0f, 90.0f}, hero[4] = {300.0f, -30.0f, 607.0f, 584.0f}, band[4] = {-490.0f, -276.0f, 258.0f, 336.0f}, bar[4] = {154.0f, 43.0f, 536.0f, 51.0f};
+
+        if (p4gl_layout_element(0x0021fea0u, P4GL_LAYOUT_CENTER, 256, 128, tile, 4) != P4GL_LAYOUT_SLIDE)
+            fail("the word Result slides in from beyond the right edge: its start is moved out of the wide picture");
+        if (p4gl_layout_element(0x0021fea0u, P4GL_LAYOUT_CENTER, 256, 128, icon, 4) != P4GL_LAYOUT_LEFT ||
+            p4gl_layout_element(0x0021fea0u, P4GL_LAYOUT_CENTER, 256, 512, portrait, 4) != P4GL_LAYOUT_SLIDE ||
+            p4gl_layout_element(0x0021fea0u, P4GL_LAYOUT_CENTER, 0, 0, shape, 4) != P4GL_LAYOUT_RIGHT ||
+            p4gl_layout_element(0x0021fea0u, P4GL_LAYOUT_CENTER, 0, 0, line, 4) != P4GL_LAYOUT_SLIDE)
+            fail("the Result page: the icons hang from the left edge, the portrait (at Golden's place, 78 units off the right edge at 16:9) and the lines come in from beyond the edges, its shape hangs from the right edge");
+        if (p4gl_layout_element(0x00222d20u, P4GL_LAYOUT_CENTER, 0, 0, wedge, 3) != P4GL_LAYOUT_RIGHT ||
+            p4gl_layout_element(0x00222d20u, P4GL_LAYOUT_CENTER, 256, 256, word, 4) != P4GL_LAYOUT_RIGHT ||
+            p4gl_layout_element(0x00222d20u, P4GL_LAYOUT_CENTER, 256, 512, hero, 4) != P4GL_LAYOUT_RIGHT ||
+            p4gl_layout_element(0x00222d20u, P4GL_LAYOUT_CENTER, 0, 0, stripe, 4) != P4GL_LAYOUT_LEFT ||
+            p4gl_layout_element(0x00222d20u, P4GL_LAYOUT_CENTER, 256, 128, plate, 4) != P4GL_LAYOUT_LEFT)
+            fail("the level-up page: the wedge, the lettering and the portrait hang from the right edge, the stripes and the name plate from the left edge");
+        if (p4gl_layout_element(0x003889b0u, P4GL_LAYOUT_CENTER, 0, 0, band, 4) != P4GL_LAYOUT_LEFT ||
+            p4gl_layout_element(0x003889b0u, P4GL_LAYOUT_CENTER, 512, 256, bar, 4) != P4GL_LAYOUT_CENTER)
+            fail("the new-Persona page: the band hangs from the top-left corner, the name bar stays centred");
     }
     /* The Persona stat / level-up screen: the red wedge overhangs the right edge and fills the target; the art stays, and so does its glow silhouette: the 512x512 quad over the art's own box
      * (131 to 643), which the first version of this rule took for lettering and stretched with the wedge (public issue 44; the LEVEL UP!! lettering is the 256 and 128-pixel tiles below). */

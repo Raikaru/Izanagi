@@ -1959,7 +1959,7 @@ void p4gl_title_photo_draw(float depth, uint32_t color, uint8_t alpha, int32_t e
  * apart by their scope, so the widescreen mode looks at each draw. Every row was found with P4PC_LAYOUT_LOG on the screen
  * a player reported (docs/platform/video_presentation.md "Widescreen layouts"). A row only applies where the scope's own
  * layout is the unclipped default, never over an explicit queue/callback policy. */
-enum { RULE_ANY, RULE_NOISE_TILE, RULE_TOP_LEFT_SPRITE, RULE_BIG, RULE_BUST, RULE_SIDE, RULE_OVERHANG, RULE_TV_SET, RULE_SCREEN, RULE_BUST_SPRITE, RULE_PAGE_BACKDROP, RULE_EDGE_ART, RULE_TOWN_MAP, RULE_TITLE_PHOTO, RULE_CHOICE_PANEL, RULE_CHOICE_TEXT, RULE_BOX, RULE_BOX_TEXT, RULE_PROMPT, RULE_LEVELUP_TEXT };
+enum { RULE_ANY, RULE_NOISE_TILE, RULE_TOP_LEFT_SPRITE, RULE_BIG, RULE_BUST, RULE_SIDE, RULE_OVERHANG, RULE_TV_SET, RULE_SCREEN, RULE_BUST_SPRITE, RULE_PAGE_BACKDROP, RULE_EDGE_ART, RULE_TOWN_MAP, RULE_TITLE_PHOTO, RULE_CHOICE_PANEL, RULE_CHOICE_TEXT, RULE_BOX, RULE_BOX_TEXT, RULE_PROMPT, RULE_LEVELUP_TEXT, RULE_RESULT, RULE_HERO_LVUP, RULE_CORNER_TL };
 #define OVER_CENTER 1u
 #define OVER_LEFT 2u
 static const struct { uint32_t first, last; int kind; int layout; unsigned over; } kElementRules[] = {
@@ -2035,6 +2035,15 @@ static const struct { uint32_t first, last; int kind; int layout; unsigned over;
     /* The Persona stat / level-up screen (callbacks 00119e10, 0021fea0): its red wedge and the LEVEL UP lettering are 512-pixel quads whose
      * right edge runs just past the 4:3 screen (x 643), so they ended in a vertical line at the canvas with the backdrop colour beyond;
      * every wide quad that overhangs the right edge fills the target (the Persona art, which lies inside the screen, stays centred). */
+    /* The battle Result page and the party member's level-up page (callback 00222d20): both hang their pieces from the screen's edges in the
+     * 4:3 game and slide them in from beyond the edges (public issue 44: the EXP / MONEY / ITEM icons were cut by the 4:3 canvas's left edge in the middle of the wide picture, the word Result and
+     * the Persona's name came in from inside the picture, and the level-up's red wedge and its lettering ended in a vertical line at the canvas's right edge). The left pieces hang from the
+     * left edge, the portrait, wedge and lines from the right edge, and the lettering that crosses the screen is moved by a per-draw amount so that it starts beyond the wide edge (SLIDE). */
+    {0x0021fea0u, 0x0021fea0u, RULE_RESULT, P4GL_LAYOUT_LEFT, OVER_CENTER},
+    {0x00222d20u, 0x00222d20u, RULE_HERO_LVUP, P4GL_LAYOUT_LEFT, OVER_CENTER},
+    /* The new-Persona page of the Shuffle Time (callback 003889b0, shown with the Discard prompt when the stock is full): the black and red band with the words Persona New hangs from
+     * the top-left corner of the screen, which it passes (public issue 44: it ended in a vertical line at the 4:3 canvas's left edge). The card and its name bar stay centred. */
+    {0x003889b0u, 0x003889b0u, RULE_CORNER_TL, P4GL_LAYOUT_LEFT, OVER_CENTER},
     {0x00119e10u, 0x00119e10u, RULE_OVERHANG, P4GL_LAYOUT_FILL, OVER_CENTER},
     {0x0021fea0u, 0x0021fea0u, RULE_OVERHANG, P4GL_LAYOUT_FILL, OVER_CENTER},
     /* ...but the Persona's own silhouette (the glow of the level-up: a 512x512 raster and a solid pass over the same 512x512 box as the two halves of the Persona's art, 131 to 643) is
@@ -2042,10 +2051,11 @@ static const struct { uint32_t first, last; int kind; int layout; unsigned over;
      * 128-pixel glyph tiles that run past the right edge of the 4:3 screen) is drawn unclipped, so that the line goes on into the wide picture instead of ending at the 4:3 canvas. */
     {0x00119e10u, 0x00119e10u, RULE_LEVELUP_TEXT, P4GL_LAYOUT_OPEN, OVER_CENTER},
     {0x0021fea0u, 0x0021fea0u, RULE_LEVELUP_TEXT, P4GL_LAYOUT_OPEN, OVER_CENTER},
-    /* The Shuffle Time cut-in's diagonal bars (00212270) and the shuffle card screen's black Decline/Start band (0038cd70) are cut by the screen
-     * edge in the 4:3 game: unclipped, their whole shape shows. */
+    /* The Shuffle Time cut-in's diagonal bars (00212270) are cut by the screen edge in the 4:3 game: unclipped, their whole shape shows. The shuffle card screen's black Decline/Start band
+     * (0038cd70: the band, its button icons and its words, which slide in together from beyond the screen's right edge) hangs from the right edge as in the 4:3 game: centred and open,
+     * the icons were seen inside the wide picture before the band had reached them (public issue 44). */
     {0x00212270u, 0x00212270u, RULE_ANY, P4GL_LAYOUT_OPEN, OVER_CENTER},
-    {0x0038cd70u, 0x0038cd70u, RULE_ANY, P4GL_LAYOUT_OPEN, OVER_CENTER},
+    {0x0038cd70u, 0x0038cd70u, RULE_ANY, P4GL_LAYOUT_RIGHT, OVER_CENTER},
 };
 
 /* The bust a conversation shows hangs from the edge it is cut by; the window's left end follows a bust that stands on the left. */
@@ -2121,6 +2131,101 @@ static uint32_t layout_parent_key(void)
     for (unsigned d = sLayoutDepth; d > 0; d--)
         if (sLayouts[d - 1].key >= 0x00794000u && sLayouts[d - 1].key < 0x00797000u) return sLayouts[d - 1].key;
     return 0u;
+}
+
+/* SLIDE (p4gl_layout_element decides, im2d_canvas applies): the edge the draw hangs from and how far it is moved (canvas units, to the right when positive). */
+static int sSlideBase = P4GL_LAYOUT_LEFT;
+static float sSlideShift;
+
+static float slide_ramp(float v, float rest, float start)
+{
+    const float t = (v - rest) / (start - rest);
+    return t <= 0.0f ? 0.0f : t >= 1.0f ? 1.0f : t;
+}
+
+/* The wide picture is 640 * ratio canvas units wide at the 4:3 scale: a piece that starts at the 4:3 game's edge and slides in from beyond it starts `2 * extra + 40` units
+ * further out here, in proportion to how far from its resting place it is (a piece at rest is not moved; the shift follows the draw's own position, so a word's pieces
+ * come in one after the other). */
+static float slide_extra(void)
+{
+    const float ratio = p4gl_aspect_width();
+
+    return ratio > 1.0f ? 640.0f * (ratio - 1.0f) + 40.0f : 0.0f;
+}
+
+/* Persona 4 Golden's 16:9 Result page (measured on an owner's screenshot, positions only): the portrait's art spans 64 % to 94 % of the picture, its centre at 77 %, with the
+ * backdrop showing to its right, where the 4:3 game has it flush with the right edge (canvas 413 to 630 of 640: 98 % at the PS2's right edge). Hung from the right edge the PS2 art stood
+ * at 73 % to 99 % of a 16:9 picture: the portrait and the lines beside it move 78 canvas units left of the right edge at 16:9, in proportion to the extra width (0 at 4:3), and keep that distance
+ * from the edge at wider pictures. */
+static float result_portrait_shift(void)
+{
+    const float ratio = p4gl_aspect_width();
+    const float full = 640.0f * (4.0f / 3.0f - 1.0f); /* the extra canvas width of a 16:9 picture: 213 units */
+    const float t = ratio > 1.0f ? 640.0f * (ratio - 1.0f) / full : 0.0f;
+
+    return -78.0f * (t > 1.0f ? 1.0f : t);
+}
+
+/* The Result page (the battle's EXP / MONEY / ITEM list) shares its callback 0021fea0 with the Persona stat page. It is on screen in this flip or the one before when one of its marks was
+ * drawn: the big word Result (a 256x128 tile of the lower band, 140 or more wide: its first frames draw it before anything else of the page) or its yellow panel (0,0)-(415,448). */
+static uint32_t sResultFlip;
+static int sResultSeen;
+
+static int result_screen(void)
+{
+    extern uint32_t p4pc_flip_count(void);
+    const uint32_t flip = p4pc_flip_count();
+
+    return sResultSeen && (sResultFlip == flip || sResultFlip + 1u == flip);
+}
+
+static int result_element(int rasterWidth, int rasterHeight, const float box[4], int vertexCount)
+{
+    extern uint32_t p4pc_flip_count(void);
+    const float width = box[2] - box[0], height = box[3] - box[1];
+
+    if ((rasterWidth == 256 && rasterHeight == 128 && box[1] >= 385.0f && box[3] <= 460.0f && width >= 140.0f) ||
+        (rasterWidth == 0 && vertexCount == 4 && box[0] <= 1.0f && box[1] <= 1.0f && box[2] >= 405.0f && box[2] <= 425.0f && box[3] >= 447.0f)) {
+        sResultSeen = 1;
+        sResultFlip = p4pc_flip_count();
+    }
+    if (!result_screen()) return -1;
+    if (rasterWidth > 0 && box[1] >= 355.0f && box[3] <= 470.0f) {
+        /* the lettering (Plv, Result): in from beyond the right edge to the lower left */
+        sSlideBase = P4GL_LAYOUT_LEFT;
+        sSlideShift = slide_extra() * slide_ramp(box[0], 273.0f, 673.0f);
+        return P4GL_LAYOUT_SLIDE;
+    }
+    if (rasterWidth == 0 && width <= 10.0f && height >= 440.0f) {
+        /* the thin vertical lines that slide in from the left to rest beside the portrait: they hang from the right, starting beyond the left edge */
+        sSlideBase = P4GL_LAYOUT_RIGHT;
+        {
+            const float r = slide_ramp(box[0], 440.0f, -219.0f);
+
+            sSlideShift = -slide_extra() * r + result_portrait_shift() * (1.0f - r);
+        }
+        return P4GL_LAYOUT_SLIDE;
+    }
+    if (rasterWidth == 256 && rasterHeight == 512) { /* the portrait, where Persona 4 Golden puts it at 16:9 */
+        sSlideBase = P4GL_LAYOUT_RIGHT;
+        sSlideShift = result_portrait_shift() * (1.0f - slide_ramp(box[0], 386.0f, 608.0f)); /* in from the right edge as at 4:3, settling at Golden's place */
+        return P4GL_LAYOUT_SLIDE;
+    }
+    if (rasterWidth == 0 && box[0] >= 400.0f && box[2] > 640.5f) return P4GL_LAYOUT_RIGHT; /* the orange shape behind it, cut by the right edge */
+    if (rasterWidth == 0 && box[0] >= 620.0f) return P4GL_LAYOUT_RIGHT; /* the strip at the right edge */
+    if (box[2] <= 430.0f) return P4GL_LAYOUT_LEFT; /* the yellow panel, the icons, the lines of text */
+    return -1;
+}
+
+static int hero_levelup_element(int rasterWidth, int rasterHeight, const float box[4])
+{
+    const float width = box[2] - box[0], height = box[3] - box[1];
+
+    if (rasterWidth == 0 && box[2] >= 639.0f && width >= 200.0f) return P4GL_LAYOUT_RIGHT; /* the red wedge and the white band, cut by the right edge */
+    if (rasterWidth > 0 && (rasterWidth == 128 || rasterWidth == 256) && rasterHeight == rasterWidth && width >= 31.0f && height >= 31.0f && width < 250.0f) return P4GL_LAYOUT_RIGHT; /* LEVEL UP!! */
+    if (width >= 250.0f && height >= 500.0f) return P4GL_LAYOUT_RIGHT; /* the portrait and its silhouettes */
+    if (box[2] <= 340.0f) return P4GL_LAYOUT_LEFT; /* the stripes, the name plate, the bars, the Persona's lines */
+    return -1;
 }
 
 int p4gl_layout_element(uint32_t key, int layout, int rasterWidth, int rasterHeight, const float box[4], int vertexCount)
@@ -2216,6 +2321,21 @@ int p4gl_layout_element(uint32_t key, int layout, int rasterWidth, int rasterHei
         case RULE_LEVELUP_TEXT:
             if (rasterWidth > 0 && width <= 260.0f && height <= 260.0f && box[2] > 640.5f) return kElementRules[i].layout;
             break;
+        case RULE_RESULT: {
+            const int chosen = result_element(rasterWidth, rasterHeight, box, vertexCount);
+
+            if (chosen >= 0) return chosen;
+            break;
+        }
+        case RULE_HERO_LVUP: {
+            const int chosen = hero_levelup_element(rasterWidth, rasterHeight, box);
+
+            if (chosen >= 0) return chosen;
+            break;
+        }
+        case RULE_CORNER_TL:
+            if (box[2] <= 265.0f && box[3] <= 340.0f && box[0] < 150.0f && box[1] < 30.0f) return kElementRules[i].layout;
+            break;
         case RULE_SIDE:
             if (width < 620.0f) return (box[0] + box[2]) * 0.5f < 320.0f ? P4GL_LAYOUT_LEFT : kElementRules[i].layout;
             break;
@@ -2277,11 +2397,11 @@ static __attribute__((noinline)) void layout_log(int layout, int clip, const P4S
     }
     {
         extern uint32_t p4pc_flip_count(void);
-        static const char *const names[] = {"CENTER", "LEFT", "RIGHT", "FILL", "ZOOM", "OPEN", "TV", "PARTY", "BOX"};
+        static const char *const names[] = {"CENTER", "LEFT", "RIGHT", "FILL", "ZOOM", "OPEN", "TV", "PARTY", "BOX", "PROMPT", "SLIDE"};
         const P4RwRaster *bound = raster != 0 ? (const P4RwRaster *)P4_G2H(raster) : NULL;
         fprintf(stderr, "p4gl: layoutlog flip %u key %08x cmd %u%s layout %s clip %d %s %dx%d bbox (%.0f,%.0f)-(%.0f,%.0f) x%d\n",
                 (unsigned)p4pc_flip_count(), (unsigned)sLayoutKey, sLayoutCommand, chain,
-                layout >= 0 && layout <= 8 ? names[layout] : "?", clip, raster != 0 ? "textured" : "solid",
+                layout >= 0 && layout <= 10 ? names[layout] : "?", clip, raster != 0 ? "textured" : "solid",
                 bound != NULL ? (int)bound->width : 0, bound != NULL ? (int)bound->height : 0,
                 (double)x0, (double)y0, (double)x1, (double)y1, (int)count);
     }
@@ -2291,9 +2411,9 @@ static __attribute__((noinline)) void layout_log(int layout, int clip, const P4S
  * layout instead of the scope's, to try a layout on a screen without rebuilding. Example: 0020b3a0=FILL,00263cb0=OPEN. */
 static int layout_name(const char *text)
 {
-    static const char *const names[] = {"CENTER", "LEFT", "RIGHT", "FILL", "ZOOM", "OPEN", "TV", "PARTY", "BOX"};
+    static const char *const names[] = {"CENTER", "LEFT", "RIGHT", "FILL", "ZOOM", "OPEN", "TV", "PARTY", "BOX", "PROMPT", "SLIDE"};
 
-    for (int i = 0; i < 9; i++) {
+    for (int i = 0; i < 11; i++) {
         int n = 0;
 
         while (names[i][n] != 0 && text[n] == names[i][n]) n++;
@@ -2493,6 +2613,9 @@ static void layout_transform(int layout, float ratio, float *sx, float *dx)
     *dx = 0.0f;
     if (layout == P4GL_LAYOUT_LEFT) *dx = *sx - 1.0f;
     if (layout == P4GL_LAYOUT_RIGHT || layout == P4GL_LAYOUT_PARTY) *dx = 1.0f - *sx;
+    if (layout == P4GL_LAYOUT_SLIDE) {
+        *dx = (sSlideBase == P4GL_LAYOUT_RIGHT ? 1.0f - *sx : *sx - 1.0f) + *sx * sSlideShift / 320.0f;
+    }
     if (layout == P4GL_LAYOUT_PROMPT && ratio > 1.0f) {
         /* a rigid shift by what the window's right part (BOX: BOX_RIGHT_FROM..BOX_RIGHT_TO) moves at the prompt's own place: the ring stays round and lands at 93.0 % of a 16:9 picture */
         *dx = *sx * (ratio - 1.0f) * box_ramp(PROMPT_CENTER, BOX_RIGHT_FROM, BOX_RIGHT_TO);
@@ -2523,6 +2646,18 @@ void p4gl_layout_span(int layout, float x0, float x1, float span[2])
     if (layout == P4GL_LAYOUT_BOX) x0 = box_x(x0), x1 = box_x(x1);
     span[0] = ((x0 / 320.0f - 1.0f) * sx + dx + 1.0f) * 0.5f;
     span[1] = ((x1 / 320.0f - 1.0f) * sx + dx + 1.0f) * 0.5f;
+}
+
+/* Whether an untextured draw reaches the canvas's left or right edge (x <= 0 or x >= 640): only such a solid (a fade, a letterbox bar, a screen clear) needs the wide target's edge
+ * cell covered, and only it takes the solid offset below. A small solid inside the screen (the alpha-weighted colour quad of a glow, drawn right after the textured mask quad that
+ * wrote its destination alpha) keeps the place of its textured partner: moved a sixth of a cell to the left it covered a column the mask had not (public issue 44: a 1-pixel
+ * salmon line left of the blush glow in the Okina mall event at 16:9). */
+static int im2d_reaches_x_edge(const P4Sky2Vertex *vertices, int32_t count)
+{
+    for (int32_t i = 0; i < count; i++) {
+        if (vertices[i].x <= 0.0f || vertices[i].x >= 640.0f) return 1;
+    }
+    return 0;
 }
 
 static int im2d_canvas(const P4Sky2Vertex *vertices, int32_t count, int width, int height,
@@ -2609,11 +2744,11 @@ static int im2d_canvas(const P4Sky2Vertex *vertices, int32_t count, int width, i
             }
         }
         if (layout != P4GL_LAYOUT_FILL) {
-            clip = layout != P4GL_LAYOUT_OPEN && layout != P4GL_LAYOUT_BOX; /* OPEN keeps the 4:3 scale and centre but not its edges (BOX too: the window runs to the screen's) */
+            clip = layout != P4GL_LAYOUT_OPEN && layout != P4GL_LAYOUT_BOX && layout != P4GL_LAYOUT_SLIDE; /* OPEN keeps the 4:3 scale and centre but not its edges (BOX too: the window runs to the screen's) */
             layout_transform(layout, ratio, &sx, &dx);
             sy = ratio < 1.0f ? ratio : 1.0f;
         }
-        if (raster == 0 && layout == P4GL_LAYOUT_FILL && !clip && sTargetOverrideW == 0) {
+        if ((raster == 0 || (sSceneDraw & SCENE_DRAW)) && layout == P4GL_LAYOUT_FILL && !clip && sTargetOverrideW == 0 && im2d_reaches_x_edge(vertices, count)) {
             const uint32_t nativeWidth = p4gl_aspect_native_width();
             static uint32_t previousWidth;
             static float solidOffset;
@@ -2622,7 +2757,10 @@ static int im2d_canvas(const P4Sky2Vertex *vertices, int32_t count, int width, i
                 solidOffset = 1.0f / (float)nativeWidth - 1.0f / 640.0f;
             }
             /* Expand geometry, not the GS half-cell bias. Otherwise x=0
-             * moves past native cell zero at wider aspects. No UV changes. */
+             * moves past native cell zero at wider aspects. No UV changes.
+             * The textured screen-wide draws of the scene's own queues (SCENE_DRAW) need it as much as the solid ones: the TV world's noise and glow overlays left the first pixel
+             * column of a wide target without their darkening (a bright column at the left edge that changed with the picture, public issue 44). The textured draws of the interface
+             * (the title's cover picture) keep their place: moved by the offset they differed from the pinned frames by 0.13 % at 16:9 and 0.27 % at 21:9. */
             dx = solidOffset;
         }
     }

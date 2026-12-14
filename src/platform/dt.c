@@ -13,6 +13,7 @@
 extern const char *const p4dt_cont_names[];
 extern const char *const p4dt_ok_names[];
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -825,6 +826,186 @@ static void p4dtPlayerLog(void)
 #define TASK_WORK 0x38u
 #define EVT_NODE_TASK_UPDATE 0x002857C0u /* evtNodeTaskUpdate (FUN_002857C0): the update of the "evtEvent" task */
 
+/* ---- the look-at controller's flags across a tick's sub-tick updates (public issue 42: a classmate's head twitched above 30 fps) ----
+ * The pose update (mdlUpdateHierarchyPose) consumes the controller's flag word: the control task asks for a release or a target with a bit on the tick (mdlSetLookAtRequested,
+ * mdlSetLookAtTargetPoint) and the pose update that reads it clears the mode bits once the head is back. The sub-tick updates between two ticks run no control task, so they
+ * saw the consumed word: a head the tick released took the engaged path of the blend (the look pose's weight raised, the release weight put back to one) and the drawn pose
+ * differed from the tick's on the frames between the ticks. A sub-tick update now runs with the word the tick's first pose update of that controller saw (without the
+ * rotation-reset bit 0x200, which the first update consumes once) and leaves the word as the tick's last pose update left it. */
+#define LOOKREC 128
+static struct {
+    const uint16_t *c;
+    uint64_t tick;
+    uint16_t entry, exit;
+} sLookRec[LOOKREC];
+
+static int lookRecFind(const uint16_t *c, int create)
+{
+    int i, free = -1, oldest = 0;
+
+    for (i = 0; i < LOOKREC; i++) {
+        if (sLookRec[i].c == c)
+            return i;
+        if (sLookRec[i].c == NULL) {
+            if (free < 0)
+                free = i;
+        } else if (sLookRec[i].tick < sLookRec[oldest].tick) {
+            oldest = i;
+        }
+    }
+    if (!create)
+        return -1;
+    i = free >= 0 ? free : oldest;
+    sLookRec[i].c = c;
+    sLookRec[i].tick = ~0ull;
+    return i;
+}
+
+void p4dt_look_pose_begin(uint16_t *flags)
+{
+    int i;
+
+    if (!p4_dt_active || flags == NULL)
+        return;
+    if (p4_dt_ticks != 0) {
+        i = lookRecFind(flags, 1);
+        if (sLookRec[i].tick != sGameTicks) {
+            sLookRec[i].tick = sGameTicks;
+            sLookRec[i].entry = *flags;
+            sLookRec[i].exit = *flags;
+        }
+        return;
+    }
+    i = lookRecFind(flags, 0);
+    if (i >= 0 && sLookRec[i].tick == sGameTicks)
+        *flags = (uint16_t)(sLookRec[i].entry & ~0x200u);
+}
+
+void p4dt_look_pose_end(uint16_t *flags)
+{
+    int i;
+
+    if (!p4_dt_active || flags == NULL)
+        return;
+    i = lookRecFind(flags, 0);
+    if (i < 0 || sLookRec[i].tick != sGameTicks)
+        return;
+    if (p4_dt_ticks != 0)
+        sLookRec[i].exit = *flags;
+    else
+        *flags = sLookRec[i].exit;
+}
+
+/* P4PC_DT_LOOKLOG=<file> (diagnostic, public issue 42: the classroom): after every update of "field camera controler" the camera's near-fade latch (faded +0x298, fadeTask +0x2A8) and
+ * the chased model's colour alpha and draw flags; after every update of "npc control" the NPC's head look controller (flags, blend, rotation quaternion, target) of its model. */
+static void p4dtLookLog(const void *task)
+{
+    static int init;
+    static FILE *out;
+    const char *name = (const char *)task;
+    uint32_t guest, work;
+
+    if (!init) {
+        const char *e = p4_host_getenv("P4PC_DT_LOOKLOG");
+
+        init = 1;
+        if (e != NULL && e[0] != '\0')
+            out = p4_host_fopen(e, "w");
+    }
+    if (out == NULL)
+        return;
+    guest = P4_H2G(task);
+    work = g32(guest, 0x38u);
+    if (work < 0x100000u || work > 0x02000000u)
+        return;
+    if (strncmp(name, "field camera controler", 22) == 0) {
+        uint32_t res = g32(work, 0x288u), model = res >= 0x100000u && res < 0x02000000u ? g32(res, 0x164u) : 0;
+
+        if (model < 0x100000u || model > 0x02000000u)
+            return;
+        fprintf(out, "t=%llu %s ph=%.3f CAM faded=%u fadeTask=%08x dist=%.2f/%.2f min=%.1f modelcol=%08x flags=%08x\n", (unsigned long long)sGameTicks,
+                p4_dt_active && p4_dt_ticks == 0 ? "SUB " : "tick", (double)p4_dt_phase, (unsigned)g32(work, 0x298u), (unsigned)g32(work, 0x2A8u),
+                (double)*(const float *)P4_G2H(work + 0x294u), (double)*(const float *)P4_G2H(work + 0x28Cu), (double)*(const float *)P4_G2H(work + 0x290u),
+                (unsigned)g32(model, 0xD0u), (unsigned)g32(model, 0xD8u));
+    } else if (strncmp(name, "npc control", 11) == 0) {
+        uint32_t actor = g32(work, 0x0Cu), model = actor >= 0x100000u && actor < 0x02000000u ? g32(actor, 0x164u) : 0;
+        const float *q;
+
+        if (model < 0x100000u || model > 0x02000000u || g32(work, 0u) < 4u)
+            return;
+        q = (const float *)P4_G2H(model + 0x150u);
+        fprintf(out, "t=%llu %s ph=%.3f NPC %08x state=%u look=%04x blend=%.4f q=%.5f,%.5f,%.5f,%.5f tgt=%.1f,%.1f,%.1f modelcol=%08x pos=%.1f,%.1f,%.1f\n", (unsigned long long)sGameTicks,
+                p4_dt_active && p4_dt_ticks == 0 ? "SUB " : "tick", (double)p4_dt_phase, (unsigned)model, (unsigned)g32(work, 0u), (unsigned)(g32(model, 0x140u) & 0xFFFFu),
+                (double)*(const float *)P4_G2H(model + 0x144u), (double)q[0], (double)q[1], (double)q[2], (double)q[3], (double)*(const float *)P4_G2H(model + 0x17Cu),
+                (double)*(const float *)P4_G2H(model + 0x180u), (double)*(const float *)P4_G2H(model + 0x184u), (unsigned)g32(model, 0xD0u),
+                (double)*(const float *)P4_G2H(model + 0x30u), (double)*(const float *)P4_G2H(model + 0x34u), (double)*(const float *)P4_G2H(model + 0x38u));
+    }
+}
+
+/* The field camera between two ticks (public issue 42: "the camera can sometimes start shaking" near the classroom's walls). A sub-tick update is a speculative step of the camera
+ * task (slice 19): its wall handling (the ray from the player to the wanted position, FldFrame_RaycastField, and the sphere test) is evaluated at the camera's yaw half way between
+ * two ticks, where a corner or a frame of the wall can be in the way that neither tick sees: the camera is pulled in to the wall's distance for that one update and is back at
+ * the next tick (measured: about one sub-tick update in a hundred while the camera is turned against a wall, 50 units nearer than both ticks). The PS2 never evaluates
+ * the wall there. The camera frame's position (relative to its parent, which sits on the player) after every tick update is kept; a sub-tick update whose camera is more than
+ * a fifth nearer than the nearer of the last two ticks (and 6 units) is moved back along its own line to where the two ticks put it. P4PC_DT_CAMSMOOTH=0 turns it off. */
+static void p4dtCameraSmooth(const void *task)
+{
+    static int rule = -1;
+    static float tick[2][3];
+    static int have;
+    uint32_t cam, fr;
+    float *pos;
+    float len, l0, l1, lo, e, margin;
+
+    if (!p4_dt_active) {
+        have = 0;
+        return;
+    }
+    if (strncmp((const char *)task, "field camera controler", 22) != 0)
+        return;
+    if (rule < 0) {
+        const char *e2 = p4_host_getenv("P4PC_DT_CAMSMOOTH");
+
+        rule = e2 == NULL || atoi(e2) != 0;
+    }
+    if (!rule)
+        return;
+    cam = P4_G32(0x00764B70u);
+    if (cam < 0x100000u || cam >= 0x02000000u)
+        return;
+    fr = P4_G32(cam + 4u);
+    if (fr < 0x100000u || fr >= 0x02000000u)
+        return;
+    pos = (float *)P4_G2H(fr + 0x40u); /* the camera frame's modelling matrix (+0x10), position row (+0x30) */
+    if (p4_dt_ticks != 0) {
+        memcpy(tick[0], tick[1], sizeof tick[0]);
+        memcpy(tick[1], pos, sizeof tick[1]);
+        if (have < 2)
+            have++;
+        return;
+    }
+    if (have < 2)
+        return;
+    len = sqrtf(pos[0] * pos[0] + pos[1] * pos[1] + pos[2] * pos[2]);
+    l0 = sqrtf(tick[0][0] * tick[0][0] + tick[0][1] * tick[0][1] + tick[0][2] * tick[0][2]);
+    l1 = sqrtf(tick[1][0] * tick[1][0] + tick[1][1] * tick[1][1] + tick[1][2] * tick[1][2]);
+    lo = l0 < l1 ? l0 : l1;
+    margin = 0.2f * lo > 6.0f ? 0.2f * lo : 6.0f;
+    if (len <= 0.0f || len >= lo - margin)
+        return;
+    e = l1 + p4_dt_phase * (l1 - l0);
+    if (e < lo - margin)
+        e = lo - margin;
+    {
+        const float k = e / len;
+
+        pos[0] *= k;
+        pos[1] *= k;
+        pos[2] *= k;
+        ((uint8_t *)P4_G2H(fr))[3] |= 0x03u; /* the frame's world matrix is out of date: rwFRAMEPRIVATEHIERARCHYSYNCLTM | SYNCOBJ */
+    }
+}
+
 void p4dt_bf_log(const void *task)
 {
     static int on = -1;
@@ -838,6 +1019,8 @@ void p4dt_bf_log(const void *task)
     int32_t pc;
     int i;
 
+    p4dtLookLog(task);
+    p4dtCameraSmooth(task);
     if (on < 0)
         on = getenv("P4PC_DT_BFLOG") != NULL;
     if (!on)

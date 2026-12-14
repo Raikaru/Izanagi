@@ -43,6 +43,55 @@ def ecc(chunk):
     return bytes((cp, l0 & 127, l1))
 
 
+def ecc_pcsx2(chunk):
+    """PCSX2's CalculateECC: the same bytes, but the second one keeps its bit 7 (it is a u8 there, mymc masks it)."""
+    cp, l0, l1 = 0x77, 0x7f, 0x7f
+    for i, value in enumerate(chunk):
+        for bit, mask in enumerate((0x55, 0x33, 15, 0, 0xaa, 0xcc, 0xf0)):
+            cp ^= ((value & mask).bit_count() & 1) << bit
+        if value.bit_count() & 1:
+            l0 ^= ~i & 0xff
+            l1 ^= i
+    return bytes((cp, l0 & 0xff, l1))
+
+
+_ECC_CACHE = {}
+
+
+def spare(page, mode):
+    """The 16 spare bytes a card file can carry after a 512-byte page. Real PCSX2 file cards: the game's writes only store data, so the
+    spare bytes stay as the erase left them (FF) or are zero; ECC that was valid for another content (a card converted from a plain
+    image, then rewritten) is stale; PCSX2's own ECC routine differs from mymc's in one bit."""
+    if mode == "zero":
+        return bytes(16)
+    if mode == "ff":
+        return b"\xff" * 16
+    key = (mode, page)
+    if key not in _ECC_CACHE:
+        if mode == "valid":
+            chunks = [ecc(page[i:i + 128]) for i in range(0, 512, 128)]
+        elif mode == "pcsx2":
+            chunks = [ecc_pcsx2(page[i:i + 128]) for i in range(0, 512, 128)]
+        else:       # "stale": the ECC of the page as it was before its last rewrite
+            chunks = [ecc(bytes(b ^ 0xff for b in page[i:i + 128])) for i in range(0, 512, 128)]
+        _ECC_CACHE[key] = b"".join(chunks) + bytes(4)
+    return _ECC_CACHE[key]
+
+
+def raw_card(image, mode):
+    """A plain 512-byte-page image as a raw 528-byte-page PCSX2 card file; in the "ff" cards every page after the last one that holds data
+    is an erased one (all FF, spare included), as on a card PCSX2 created."""
+    out = bytearray()
+    last = max((off for off in range(0, len(image), 512) if any(image[off:off + 512])), default=0)
+    for off in range(0, len(image), 512):
+        page = image[off:off + 512]
+        if mode == "ff" and off > last:
+            out += b"\xff" * 528
+        else:
+            out += page + spare(page, mode)
+    return bytes(out)
+
+
 def psv(folder, files):
     data = bytearray(160 + 60 * len(files))
     data[:4] = b"\0VSP"
@@ -113,6 +162,35 @@ def generate(root, source=None, max_encoder=None):
         raw_ecc.extend(b"".join(ecc(page[i:i + 128]) for i in range(0, 512, 128)) + bytes(4))
     (root / "ecc.ps2").write_bytes(raw_ecc)
     paths.extend((root / "fixture.ps2", root / "ecc.ps2", folder.parent, folder))
+    # PCSX2 file cards, as the game and the BIOS leave them: other games' saves next to the Persona 4 one, fragmented chains, spare bytes
+    # that are zero, erased, stale or PCSX2's own ECC (the importer must not refuse a card for them), and the other card sizes PCSX2 creates.
+    others = [("BISLPM-6588%d" % n, [("BISLPM-6588%d" % n, bytes([n + 1]) * (30000 + 977 * n)), ("icon.sys", b"PS2D" + bytes(960)),
+                                       ("icon.ico", bytes([n + 9]) * 4000)]) for n in range(4)]
+    mixed = others[:2] + [(folder.name, files)] + others[2:]
+    for name, saves, mode, extra in (("zero-ecc", [(folder.name, files)], "zero", {}), ("ff-ecc", [(folder.name, files)], "ff", {}),
+                                     ("pcsx2-ecc", [(folder.name, files)], "pcsx2", {}), ("stale-ecc", [(folder.name, files)], "stale", {}),
+                                     ("mixed-fragmented", mixed, "ff", {"fragment": True}),
+                                     ("card16", mixed, "zero", {"clusters": 16384}),
+                                     ("card32", mixed, "ff", {"clusters": 32768, "fragment": True}),
+                                     ("card64", mixed, None, {"clusters": 65536})):
+        image = build_card(saves, ecc=False, **extra)
+        (root / (name + ".ps2")).write_bytes(image if mode is None else raw_card(image, mode))
+        paths.append(root / (name + ".ps2"))
+    # A PCSX2 folder card: the superblock file, other games' folders and per-folder indexes beside the Persona 4 save.
+    pcsx2 = root / "pcsx2-folder-card"
+    pcsx2.mkdir()
+    (pcsx2 / "_pcsx2_superblock").write_bytes(build_card([], ecc=False)[:8192])
+    for save_name, save_files in others[:2] + [(folder.name, files)]:
+        target = pcsx2 / save_name
+        target.mkdir()
+        entries = {"$ROOT": {"timeCreated": 1209877040, "timeModified": 1210653982}}
+        for number, (file_name, blob) in enumerate(save_files, 1):
+            (target / file_name).write_bytes(blob)
+            entries[file_name] = {"order": number, "timeCreated": 1209799956, "timeModified": 1210654197}
+        # PCSX2's own flow style: no space after the commas between the timestamps
+        (target / "_pcsx2_index").write_text("{" + ",".join("%s: {%s}" % (key, ",".join("%s: %d" % item for item in value.items()))
+                                                             for key, value in entries.items()) + "}", encoding="utf-8")
+    paths.append(pcsx2)
     indexed = root / "indexed" / folder.name
     indexed.mkdir(parents=True)
     for name, blob in files:
@@ -157,11 +235,12 @@ def exercise(driver, root, source=None, max_encoder=None):
         max_encoder = list(driver[:-1]) + [str(binary.with_name(encoder_name))]
     folder, paths = generate(root, source, max_encoder)
     original = {p.name: p.read_bytes() for p in folder.iterdir()}
-    def run(src, dest, success=True, slot=None):
+    def run(src, dest, success=True, slot=None, says=None):
         cmd = list(driver) + ["--import", str(src), str(dest)] + ([str(slot)] if slot is not None else [])
         result = subprocess.run(cmd, text=True, capture_output=True)
-        if (result.returncode == 0) != success:
-            raise AssertionError((cmd, result.returncode, result.stdout, result.stderr))
+        if (result.returncode == 0) != success or (says and says not in result.stderr):
+            raise AssertionError((cmd, result.returncode, result.stdout, result.stderr, says))
+        return result.stderr
     for index, src in enumerate(paths):
         dest = root / ("card%d" % index)
         run(src, dest)
@@ -214,8 +293,25 @@ def exercise(driver, root, source=None, max_encoder=None):
     data = bytearray(damaged.read_bytes())
     data[60] ^= 1
     damaged.write_bytes(data)
-    run(badmulti, root / "bad-multi-rejected", success=False)
-    assert not (root / "bad-multi-rejected").exists()
+    # A card holds several saves: the damaged one is skipped and named, the good one next to it still arrives.
+    run(badmulti, root / "bad-multi-card", says="skipped 1 damaged save(s), first BASLUS-21782Save1")
+    assert (root / "bad-multi-card" / "BASLUS-21782Save0" / "BASLUS-21782Save0").read_bytes() == original[folder.name]
+    assert not (root / "bad-multi-card" / "BASLUS-21782Save1").exists()
+    only_bad = root / "only-bad"
+    shutil.copytree(badmulti / "BASLUS-21782Save1", only_bad / "BASLUS-21782Save1")
+    run(only_bad, root / "only-bad-rejected", success=False, says="No usable Persona 4 save on this card")
+    assert not (root / "only-bad-rejected").exists()
+    # the same on a card image
+    pair = []
+    for slot in range(2):
+        name = "BASLUS-21782Save%d" % slot
+        blob = (badmulti / name / name).read_bytes()
+        pair.append((name, [(name, blob), ("icon.sys", b"PS2D" + bytes(960)), ("icon.ico", b"\1" * 300)]))
+    (root / "good-and-bad.ps2").write_bytes(raw_card(build_card(pair, ecc=False, fragment=True), "ff"))
+    run(root / "good-and-bad.ps2", root / "good-and-bad-card", says="skipped 1 damaged save(s)")
+    assert (root / "good-and-bad-card" / "BASLUS-21782Save0" / "BASLUS-21782Save0").read_bytes() == original[folder.name]
+    (root / "bad-only.ps2").write_bytes(raw_card(build_card(pair[1:], ecc=False), "ff"))
+    run(root / "bad-only.ps2", root / "bad-only-card", success=False, says="No usable Persona 4 save on this card")
     file_card = root / "file-slot-card"
     file_card.mkdir()
     (file_card / "BASLUS-21782Save0").write_bytes(b"not a save directory")
@@ -258,10 +354,26 @@ def exercise(driver, root, source=None, max_encoder=None):
     bad[128:160] = b"../BASLUS-21782Save0".ljust(32, b"\0")
     (root / "traversal.psv").write_bytes(bad)
     run(root / "traversal.psv", root / "rejected", success=False)
+    # Spare-byte ECC is not authoritative (PCSX2 cards leave it unwritten or stale): a flipped ECC bit alone is no reason to refuse a card ...
     bad = bytearray((root / "ecc.ps2").read_bytes())
     bad[512] ^= 1
     (root / "bad-ecc.ps2").write_bytes(bad)
-    run(root / "bad-ecc.ps2", root / "rejected", success=False)
+    run(root / "bad-ecc.ps2", root / "ecc-only-card")
+    assert (root / "ecc-only-card" / folder.name / folder.name).read_bytes() == original[folder.name]
+    # ... but damaged data is: found by the save's own checksum, and the refusal says the page ECC disagrees as well.
+    bad = bytearray((root / "ecc.ps2").read_bytes())
+    at = bad.index(original[folder.name][:64])
+    bad[at + 20] ^= 1
+    (root / "bad-data.ps2").write_bytes(bad)
+    run(root / "bad-data.ps2", root / "rejected", success=False, says="checksum mismatch (1 page(s) of the card also fail their ECC")
+    # a card file cut short, and blank / unformatted ones, are named for what they are
+    (root / "short.ps2").write_bytes((root / "ecc.ps2").read_bytes()[:-528])
+    run(root / "short.ps2", root / "rejected", success=False, says="does not match the size its header declares")
+    for fill in (b"\x00", b"\xff"):
+        (root / ("blank%d.ps2" % fill[0])).write_bytes(fill * 8650752)
+        run(root / ("blank%d.ps2" % fill[0]), root / "rejected", success=False, says="blank or unformatted")
+    (root / "garbage.ps2").write_bytes(bytes(range(256)) * (8650752 // 256))
+    run(root / "garbage.ps2", root / "rejected", success=False, says="does not start with a PS2 memory-card header")
     # P4's checksum, not the PS3 signature, rejects corrupted game payload.
     bad = bytearray((root / "fixture.psv").read_bytes())
     offset = struct.unpack_from("<I", bad, 160 + 56)[0]

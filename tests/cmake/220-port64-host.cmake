@@ -181,7 +181,7 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
     endforeach()
     # Full-screen effects that one producer draws with ordinary 4:3 interface (issue #12): statistics on the retained
     # window capture's side margins, no reference image, so any renderer may judge them (widescreen_effect_gate.sh).
-    foreach(wideEffect IN ITEMS forecast card-screen tv-tunnel battle-frame calendar loading camp-status camp-slink title-menu town-map)
+    foreach(wideEffect IN ITEMS forecast card-screen tv-tunnel battle-frame calendar loading camp-status camp-slink title-menu town-map battle-results persona-new blush-glow tv-edge parked-walker)
       string(REPLACE "-" "_" wideEffectName "${wideEffect}")
       add_test(NAME widescreen_effect_${wideEffectName}_16_9_64 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/widescreen_effect_gate.sh"
         $<TARGET_FILE:p4pc64> ${wideEffect} 16:9)
@@ -193,6 +193,15 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
       $<TARGET_FILE:p4pc64> dojima-edge 21:9)
     set_tests_properties(widescreen_effect_dojima_edge_21_9_64 PROPERTIES
       SKIP_RETURN_CODE 77 LABELS "gl;scenes64;widescreen;port64" TIMEOUT 900)
+    # The Shuffle Time prompts, the battle Result page, the member's level-up page and the new-Persona page hang their pieces from the screen's edges (public issue 44): at 21:9 too, the part of the
+    # picture at each edge must match the 4:3 frame (the gate plays the same save and walk at 4:3 as its control).
+    foreach(wideEffect IN ITEMS battle-results persona-new blush-glow tv-edge parked-walker)
+      string(REPLACE "-" "_" wideEffectName "${wideEffect}")
+      add_test(NAME widescreen_effect_${wideEffectName}_21_9_64 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/widescreen_effect_gate.sh"
+        $<TARGET_FILE:p4pc64> ${wideEffect} 21:9)
+      set_tests_properties(widescreen_effect_${wideEffectName}_21_9_64 PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "gl;scenes64;widescreen;port64" TIMEOUT 1200)
+    endforeach()
     # The event-scene camera (video.cutscene_fov): the field of view an event camera gets in the wide picture, judged from the
     # run's own log (no picture compared): PCSX2's widescreen zoom at 16:9, the same width at 21:9 and 32:9, untouched for `wide`.
     foreach(sceneFov IN ITEMS 16:9 21:9 32:9 wide)

@@ -32,7 +32,7 @@ import java.util.zip.ZipOutputStream;
 final class SaveArchive {
     /** Most files and bytes one import may unpack to (a PCSX2 8 MiB card image is one file; the importer itself refuses more than 8 MiB of save). */
     static final int MAX_FILES = 512;
-    static final long MAX_BYTES = 64L << 20;
+    static final long MAX_BYTES = 72L << 20; // a 64 MiB PCSX2 card file with its ECC bytes is 66 MiB
     private static final Pattern SLOT = Pattern.compile("BASLUS-21782Save([0-9]|1[0-5])");
 
     private SaveArchive() {}

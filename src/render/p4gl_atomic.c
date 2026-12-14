@@ -21,6 +21,7 @@
 #include "p4gl_profile.h"
 #include "p4gl_skin.h"
 #include "p4pc/gmem.h"
+#include "p4pc/platform.h"
 
 /* RwObject.type of an atomic (rpATOMIC in decomp/include/rw/sky2/rpworld.h). */
 #define P4_OBJECT_ATOMIC 1u
@@ -2920,6 +2921,121 @@ static inline __attribute__((always_inline)) const P4GeomView *wide_skirt_view(c
 
 /* Draw one RpAtomic inside a camera update (p4gl_camera_current). Returns 1 when drawn, 0
  * when skipped or failed; failures print a diagnostic. */
+/* ---- A character that waits outside the 4:3 view of an event, walking in place (public issue 44: Daisuke at the Okina mall) ----
+ * Event scenes were staged for a 4:3 frame, and the game parks a character that walks in later just outside it, playing its walking animation on the spot until the scene calls it.
+ * The event cameras of the wide picture show a few percent more at each side than the 4:3 game does (p4gl_event_view_ratio), and that strip shows the character's arm and leg moving
+ * at the edge. A character whose root is outside the 4:3 view, has not moved for a moment and whose pose moves like a walk is not drawn, until it moves (the root leaves the place it
+ * stood in), so one that walks into the picture appears as at 4:3: the same step into the 4:3 view, a few pixels sooner at the edge. A character standing still (a breathing pose) is
+ * drawn as before: only a pose that swings its limbs about is a walk. State per hierarchy, decided once per presented frame. P4PC_PARK_LOG=1 logs it, P4PC_PARK=0 turns it off. */
+#define PARK_STATES 32
+#define PARK_NODES 40
+#define PARK_MOVE 2.0f         /* world units the root may drift before the character counts as moving */
+#define PARK_STILL_NS 200000000ull
+#define PARK_SPEED 12.0f       /* units per second the nodes move against the root, the sum of the three axes' moves: a walk swings its limbs several times that, a breathing pose a fraction of it */
+
+typedef struct ParkState {
+    const void *hier;
+    uint32_t flip;
+    uint64_t ns, stillNs;
+    float ref[3];
+    float prev[PARK_NODES][3];
+    int numPrev;
+    float speed;
+    int hidden;
+} ParkState;
+
+static ParkState sPark[PARK_STATES];
+
+static int wide_parked_hidden(const void *atomic, const void *camera)
+{
+    static int on = -1, log = -1;
+    const float ratio = p4gl_event_view_ratio();
+    const uint32_t flip = p4pc_flip_count();
+    const void *hier;
+    const float *nodes;
+    ParkState *st = NULL;
+    float cur[PARK_NODES][3], clip[4][4], mvp[16];
+    int32_t numNodes, m;
+    uint64_t now;
+
+    if (on < 0) on = p4gl_gl_feature("P4PC_PARK");
+    if (log < 0) log = p4gl_gl_opt_in("P4PC_PARK_LOG");
+    if (!on || ratio == 0.0f || p4gl_camera_wide_scale(camera) <= 1.0f || (hier = hierarchy_of(atomic)) == NULL) return 0;
+    for (int i = 0; i < PARK_STATES; i++) {
+        if (sPark[i].hier == hier) {
+            st = &sPark[i];
+            break;
+        }
+    }
+    if (st == NULL) {
+        st = &sPark[0];
+        for (int i = 0; i < PARK_STATES; i++) {
+            if (sPark[i].hier == NULL) {
+                st = &sPark[i];
+                break;
+            }
+            if (flip - sPark[i].flip > flip - st->flip) st = &sPark[i];
+        }
+        memset(st, 0, sizeof *st);
+        st->hier = hier;
+    } else if (st->flip == flip) {
+        return st->hidden;
+    }
+    numNodes = i32_at(hier, P4_HANIM_NUMNODES);
+    nodes = ptr_at(hier, P4_HANIM_MATRICES);
+    if (numNodes <= 0 || nodes == NULL || !p4gl_camera_object_matrix(NULL, camera, clip, mvp)) return 0;
+    now = p4pc_dt_clock_ns();
+    {
+        const float *root = nodes + 12;
+        const float dx = root[0] - st->ref[0], dy = root[1] - st->ref[1], dz = root[2] - st->ref[2];
+        const int fresh = st->flip == 0 || flip - st->flip > 120u;
+        const double dt = fresh || now <= st->ns ? 0.0 : (double)(now - st->ns) * 1e-9;
+        float clipX, clipW, sum = 0.0f;
+        int moved, outside;
+
+        m = numNodes < PARK_NODES ? numNodes : PARK_NODES;
+        for (int i = 0; i < m; i++) {
+            for (int c = 0; c < 3; c++) cur[i][c] = nodes[16 * i + 12 + c] - root[c];
+        }
+        if (fresh) {
+            memcpy(st->ref, root, sizeof st->ref);
+            st->stillNs = now;
+            st->numPrev = 0;
+            st->speed = 0.0f;
+            st->hidden = 0;
+        }
+        moved = dx * dx + dy * dy + dz * dz > PARK_MOVE * PARK_MOVE && !fresh;
+        if (moved) {
+            memcpy(st->ref, root, sizeof st->ref);
+            st->stillNs = now;
+        }
+        if (st->numPrev == m && dt > 0.0005) {
+            for (int i = 0; i < m; i++) {
+                const float ax = cur[i][0] - st->prev[i][0], ay = cur[i][1] - st->prev[i][1], az = cur[i][2] - st->prev[i][2];
+
+                sum += (ax < 0.0f ? -ax : ax) + (ay < 0.0f ? -ay : ay) + (az < 0.0f ? -az : az); /* the sum of the axes' moves: no square root (the CRT guard) */
+            }
+            st->speed += ((float)((sum / (float)m) / dt) - st->speed) * (float)(dt / (dt + 0.15));
+        }
+        if (dt > 0.0005 || st->numPrev == 0) {
+            memcpy(st->prev, cur, sizeof cur[0] * (size_t)m);
+            st->numPrev = m;
+        }
+        clipX = mvp[0] * root[0] + mvp[4] * root[1] + mvp[8] * root[2] + mvp[12];
+        clipW = mvp[3] * root[0] + mvp[7] * root[1] + mvp[11] * root[2] + mvp[15];
+        outside = clipW > 0.0f && (clipX > clipW / ratio || clipX < -clipW / ratio);
+        if (st->hidden) st->hidden = outside && !moved;
+        else st->hidden = outside && now - st->stillNs >= PARK_STILL_NS && st->speed > PARK_SPEED;
+        if (log > 0 && flip % 6u == 0) {
+            fprintf(stderr, "PARK flip %u hier %p root (%.1f,%.1f,%.1f) ndcx %.3f lim %.3f outside %d still %.2fs speed %.1f hidden %d\n", (unsigned)flip, hier, (double)root[0], (double)root[1],
+                    (double)root[2], clipW > 0.0f ? (double)(clipX / clipW) : 9.0, (double)(1.0f / ratio), outside, (double)(now - st->stillNs) * 1e-9, (double)st->speed, st->hidden);
+        }
+    }
+    st->flip = flip;
+    st->ns = now;
+    return st->hidden;
+}
+
 int p4gl_atomic_draw(void *atomic)
 {
     P4GeomView gv;
@@ -2982,6 +3098,9 @@ int p4gl_atomic_draw(void *atomic)
     if (camera == NULL) {
         fprintf(stderr, "p4gl_atomic: atomic drawn outside a camera update\n");
         return 0;
+    }
+    if (!sector && wide_parked_hidden(atomic, camera)) {
+        return 1; /* a character parked outside the 4:3 view of an event, walking in place */
     }
     /* Skinning, cache construction and uniforms below affect only this draw, not guest state.
      * The next drawn frame rebuilds/uploads from its current geometry and bone matrices. */

@@ -24,7 +24,7 @@ Environment overrides take precedence over the INI file.
   Aspect and physical resolution are independent policies.
 - `video.cutscene_fov` / `P4PC_CUTSCENE_FOV`: default `matched`; only matters with a wide `video.aspect`. Event scenes (cutscenes,
   the cameras of `MT_Scene_UpdateCameraResource`) were staged for a 4:3 frame: the game parks characters just outside it, and a
-  wider camera shows them walking in place: a character outside the 4:3 view of an event camera that has not moved for a moment while its pose swings like a walk
+  wider camera shows them walking in place: a character (an NPC or party member model, never the scenery's animated models such as the school route's road) outside the 4:3 view of an event camera that has not moved for a moment while its pose swings like a walk
   is not drawn until it moves (`P4PC_PARK=0` draws it; `P4PC_PARK_LOG=1` logs the test; Daisuke at the Okina mall, event 850:6). `matched` frames those scenes as PCSX2's widescreen patch does (its "zoom fix"
   divides the event camera's field of view by 1.2578125 at 16:9: the sides show the 4:3 picture's width plus about 4 %, the top
   and bottom are cropped). The factor is derived from the aspect so the width shown stays that of the 16:9 patch: the vertical
@@ -40,8 +40,13 @@ Environment overrides take precedence over the INI file.
   interface is drawn above the native sample grid ([HUD filter](#hud-filter)); no effect at the original size (`native:1`, `scale:1`). The Config row **HUD filter** (player runs) cycles the three and applies at once.
 - `video.movie_fit` / `P4PC_MOVIE_FIT`: default `bars`, retaining the original movie
   picture and bars. `zoom` fills the selected aspect uniformly with centred cropping
-  (top/bottom for a wider target); `stretch` fills non-uniformly. The native Config
+  (top/bottom for a wider target); `stretch` fills non-uniformly; `fill` draws the whole
+  picture as `bars` does over a dimmed, blurred copy of itself that covers the bars, so
+  nothing is cropped (the burned-in subtitles of an undubbed movie stay whole). The native Config
   **Movie fit** row applies immediately, independently of the camera/aspect setting.
+- `video.movie_filter` / `P4PC_MOVIE_FILTER`: `pixel`, `smooth` or `cubic`. Left out, a player run uses `smooth` and a test or harness run
+  `pixel` (the gates' baseline). How a movie is drawn above the native sample grid ([Movie filter](#movie-filter)); no effect at the original size
+  (`native:1`, `scale:1`, `bars`). The Config row **Movie filter** (player runs) cycles the three and applies at once.
 - `video.fit` / `P4PC_PRESENT_FIT`: desktop default `stretch`, mobile `4:3`.
   `4:3` adds bars; `integer` fits the largest whole multiple of 640x480 with bars.
 - `video.present` / `P4PC_PRESENT`: default `auto`. `blit` renders offscreen and fits to
@@ -83,7 +88,7 @@ names the callback and the screen it was found on:
 | `0045e310` (panel ending short of x 650), `0025ec10` (its layer) | choice list (Go outside / Where will you go?, Yes / No) | the dark panel (starts at the screen's left edge, x -5, and ends at x 443..599; the conversation window ends at x 737) `LEFT`, and the bars and text of its layer's sprite callback with it: Golden's list panel runs from x 0 to 55 % of the picture (at the 4:3 place it stood 12.5 % in) |
 | `002167f0` (queue) | battle party portraits (head, gauge bars, HP/SP digits, the spinning COMMAND lettering) | `PARTY`: hung from the right edge like `RIGHT`, and every vertex is moved 1.3 times as large (Golden's art is 1.3 to 1.5 times the PS2's) and lower, so that the circle the COMMAND lettering spins on (radius 54 around the portrait, 4 canvas units from the right edge, 6 below the top) stays on the screen at every angle; the members are 96.5 canvas units apart (retail 85, Golden 102.7), each draw belonging to the slot its centre lies in, and all four members' circles end above the bottom of the screen. Rush (the auto-battle) draws the same pieces 1.25 times larger and 105 units apart, and the game blends the menu's geometry and Rush's over six frames when a member is chosen or let go, so the layout does not guess the geometry from a draw's box (a gauge bar that is short because the member is hurt, or a piece in a blend, was taken for the other geometry and drawn away from its portrait: public issue 12, Kanji's HP bar, the party's SP bars and the COMMAND lettering): it reads the portrait's sprite state the game has set (origin and factor of the sprite rectangle, the node's callback data minus 0x80c) and puts every point where the menu's geometry draws it, at every stage of the blend and while the portrait slides in; the party's rows are found from the origin |
 | `0020b1a0`..`0020b5b0` | battle command interface (scope `LEFT`) | the TV set (frame polygons and side bar, any draw 400 pixels wide or 300 high, and the 126-pixel static tiles at its corners) is one frame `TV`, as wide as Persona 4 Golden's (629 canvas units, 73.7 % of a 16:9 picture, at every aspect: the straight edges are 54 units longer than the retail frame's and its top 4 units higher, the corner pieces and the side edges' slant keep their size), centred, and at 16:9 moved left to Golden's place (10.5 % to 84.2 % of the picture, outside the party portraits; 21:9 and wider stay centred); the 3D scene shows around it. Screen-wide fills and the help bar (a 4-vertex draw as wide as the screen) `FILL`; the command wheel and its text stay `LEFT`, over the frame's lower-left corner. In the retail frame the portraits sit inside the frame. |
-| `0021a7b0`, `00219790` | enemy analysis cut-in | the panel `LEFT`, the diamond with the enemy `RIGHT` (the 4:3 game cuts the diamond at the right edge of the screen; centred it was cut in the middle of the wide picture) |
+| `0021a7b0`, `00219790` | enemy analysis cut-in | the panel (callback `00219790`, `btlPanelAnimate`: the class tab, the name, HP and SP, the affinity row, the skill grid) is one group, every draw of it `LEFT`; the diamond with the enemy (callback `0021a7b0`) `RIGHT`, its shade bar `LEFT` (the 4:3 game cuts the diamond at the right edge of the screen; centred it was cut in the middle of the wide picture). The panel was once sorted by the middle of each draw, which tore a long name in two ("Monopolizing Cupi" at the left, the "d" far to the right) and left the skill grid's right column and end caps at their 4:3 place (public issue 44); the `analysis` effect gate holds the last letter of that name at its 4:3 place. No Persona 4 Golden 16:9 capture of this screen exists yet to measure it against |
 | `001265a0` (queue `00795e60`) | title menu (Load game, New game, Config) | the hallway photograph (one six-vertex polygon of a 512 x 512 raster over the whole 4:3 screen, its jagged mask in the backdrop's yellow) `RIGHT`: it touches the right edge in the 4:3 screen, so it hangs from it and the backdrop's yellow fills the rest; the "Press any button" screen draws the photograph with the cover layout and was already wide, the menu's was cut at the 4:3 canvas and left a vertical edge in the middle of the picture (public issue 44). The logo and the menu keep their 4:3 place |
 | `0025ec10`, `0025ec50` (queue `00795e60`, in the flip of the 1024 x 512 map photograph) | town map (Go into town) | everything of the interface `LEFT`: the ring around the preview photograph is cut by the left edge of the 4:3 screen and the list of districts hangs from it, so centred they stood in the middle of the wide picture with the ring cut at the 4:3 canvas (public issue 44: the map interface on the left). The map photograph itself is a frame-sized raster and fills the target; the callbacks also draw the Velvet Room's forecast bust (see above), which the map flip test keeps apart |
 | `0034b950` (backdrop), `0012cd90` (sprites) | camp menu pages (queues `00795f80`, `00795fb0`) | the backdrop pieces (solid quads 630 pixels or more wide that start at the left edge and reach x 635, and the sheen triangle) `FILL`: the Status page's quad runs from x -4 to 636, so centred it left the margins with the field's wall colour and the weather HUD over it (public issue 44). The Social Link page's portrait (256x512 and its silhouette) and its rotating flower (512x256 and its shadow), sprites 100 to 400 pixels wide that run past x 640, `OPEN`: kept beside the list, the title and the stripes, not cut at the 4:3 canvas (the flower turned inside the cut on the detail pages too). The list, the title, the bars and the prompts stay centred |
@@ -105,6 +110,36 @@ textured bbox (-75,-119)-(215,171) x4`. A draw that is `CENTER` with `clip 1` an
 box) is the signature of an effect cut off at the 4:3 edge. Capture it at 16:9 with `P4PC_CAPTURE_WINDOW=1` and add a row.
 `tests/widescreen_effect_gate.sh` holds the screens above: it measures the side margins of the retained window capture
 (noise present, ring in the left margin, circles in the margins, no flat margin in the tunnel; `camp-status`: the Status page's margins are the page's yellow; `camp-slink`: the Social Link page's flower and portrait run past the 4:3 canvas's right edge; `title-menu`: the title menu's photograph reaches the right margin; `town-map`: the map's ring reaches the left edge).
+
+### Drawing groups
+
+A layout that is decided per piece (the raster, the bounds, the middle of a draw: `p4gl_layout_element`) cannot know that the 18 glyphs of an enemy's name, its plate and its skill grid are one panel, or
+that the 36 quads of a radial fade are one fill. A **drawing group** is the unit a layout is decided for: the pieces one producer draws for one thing on screen, which move together or not at all
+(`src/render/p4gl_layout_group.h`). A group is named at submission and carried to every draw it makes:
+
+| field | what it is |
+|---|---|
+| screen | the screen or task (`P4G_SCREEN_*`: fade, analysis, result, glow); 0 for a producer no table row names |
+| component | the named part of the screen (`P4G_COMP_*`: the analysis panel and its diamond, the fade's flat, wipe and radial forms, a glow's mask-and-colour pair) |
+| queue, callback | the retail ordering-table queue and node callback of the producer (callback 0: a draw of the queue itself) |
+| instance | the node's argument, the guest address of the work it draws for, so two instances of one callback are two groups |
+| phase | what the game's own state says about the animation, read once when the scope opens: the fade's mode, state and counter; the analysis panel's flags and frame; 0 where no reader exists yet |
+| class | the promise the row makes: `P4G_FREE` (none: the legacy per-piece rules decide), `P4G_RIGID` (every draw of the group in a flip has one transform: layout, scale, offset, clip), `P4G_MESH` (rigid, and the pieces are siblings of one fill: shared vertices land on identical target positions, and the pieces cover the pixels their union covers exactly once) |
+
+`p4gl_layout_queue_begin`, `p4gl_layout_node_begin` and `p4gl_group_begin` (a producer that names its own component) assign the group; a scope no row names inherits the group of the scope around it, so
+the text, icons, shadows, masks and clips of a named producer are its members; the deferred paths (the pending mask and the quad batches) carry it with the rest of the scope state, and two quads of
+different groups never share a batch. Nothing a draw looks like depends on the group yet: it names the draws that must look as one, and the audit holds them to it.
+
+`P4PC_LAYOUT_LOG` lines end with the group (`group fade/radial cls 2 q 00796340 cb 001221a0 inst 00bb1240 ph 03020011`), the scope's own layout and the canvas map the draw was given
+(`canvas sx sy dx`, and the clip box of a clipped draw). `P4PC_GROUP_AUDIT=1` audits each flip's draws when the flip ends (`p4g_audit`: a transform per rigid group; shared vertices and exact pixel-centre
+coverage, on a 1280x720 target, per mesh) and logs `p4gl: groupaudit flip N VIOLATION <kind> group <screen>/<component> ...`, and once per producer `OWNER unnamed q <queue> cb <callback>` for a producer
+no row names (the sweeps' list of unclassified owners; a new one blocks promotion); `=2` also logs every named group once. The tests use the same functions: `layout_group_test` builds the audit from synthetic draws (the radial fade's 36 quads at every tick, with one transform and with the per-piece offset; a
+panel split across two layouts); `render_smoke` draws what the analysis panel, the diamond, the radial fade, the scene's colour-filter grid and the glow's mask pair draw, through the scopes the
+ordering-table walker opens for them, and audits what was recorded; the `analysis` and `wipe-seam` scenes of `tests/widescreen_effect_gate.sh` run with `P4PC_GROUP_AUDIT=2` and
+`tests/group_audit_log.py` judges the wide run's log against `tests/widescreen_group_open.txt` (the groups a scene is about must have been drawn: analysis/info and analysis/diamond; fade/radial;
+unvisited is not a pass). The fixtures and entries that fail on purpose are listed (`kGroupOpen` in `tests/render_smoke.c`: the colour filter's first and last columns, a glow whose mask reaches the
+picture's edge and whose colour quad does not, the diamond with its shade; the open list: the diamond's shade) and shrink as the screen families move to the table: an entry that passes is
+reported ("take it off the list"; with `P4PC_GROUP_OPEN_STRICT=1`, which the stage that makes the fix and the nightly set, it fails), one that is not listed and fails is a regression.
 
 ## Rendering resolution
 
@@ -232,6 +267,33 @@ Once the entry exists the step never runs again, whatever the GPU. `P4PC_FIRST_L
 is the witness hook: `auto` runs the step in a harness run with the real renderer, any other
 value classifies that string as a phone's renderer on any host (the settings file named by
 `P4PC_CONFIG` must exist).
+
+### Movie filter
+
+<!-- divergence: DIV-VIDEO-MOVIE-FILTER -->
+A movie is a 640x448 (or 640x368) picture drawn by the game with a NEAREST sampler into the 640x448 canvas. Above the native sample grid the HUD's `pixel` transport made it blocks
+(each picture pixel a hard 2 or 3 pixel block at 1080p). `video.movie_filter` chooses:
+
+| value | what is drawn | look |
+|---|---|---|
+| `pixel` | the exact-cell transport: every GS sample fills its whole physical cell with the game's NEAREST sample | hard blocks, uneven at a fractional ratio. What the gates pin |
+| `smooth` (a player's default) | continuous at the output pixel, the hardware's bilinear filter | no stair-steps; soft, as any video player's upscale |
+| `cubic` | continuous, Catmull-Rom bicubic in nine bilinear taps (the outer taps carry the negative lobes) | sharper than `smooth`, no stair-steps; a hint of ringing at a hard black-on-colour edge |
+
+At the native size, and on the 4:3 picture drawn 1:1, nothing is filtered: the three are the same pixels (the picture is sampled at its own texel centres), so the setting never blurs the
+original 640x448 picture. `smooth` and `cubic` read the texture with clamped addressing, so the picture's own border texel is what lies past its edge.
+
+The movie raster's GL texture is exactly its 640x448 (or 640x368) picture, clamped to its edge, and not the GS's 1024x512 power-of-two texture with transparent padding. The game's quad runs its
+texture coordinates to (width + 1) / 1024 and (height + 1) / 512, one texel past the picture, and that texel is padding: its transparent black was blended into the last column and row
+(and, through a wrapping sampler, the first ones), a light line along the right and bottom edge of every movie (public issue 44, 16:9 1080p), and the picture was sampled 1/640 too wide. The movie draw seam (`p4gl_movie_draw`) now brings the quad's coordinates back to the picture's last texel on a copy of the vertices (the
+guest's stay as they were). `tests/render_smoke.c` (`movie_edge_frames`) draws a gradient picture through the seam at four targets (640x448, 1920x1344, 853x448, 1707x896), both aperture heights,
+every filter, with bars and with stretch, and requires the first and last column and row of the picture's rectangle to match the picture two pixels in; it pins that `pixel` keeps hard blocks
+at a step while `smooth` and `cubic` blend across it, and that `fill` (below) draws the picture exactly as `bars` and fills the bars.
+
+`video.movie_fit = fill`: the picture is drawn as in `bars`, and behind it the same quad drawn as `zoom` (covering the canvas), at 40 % brightness, blurred by 24 bilinear taps on a spiral of radius
+36 picture texels. Nothing of the picture is cropped (an undubbed movie's subtitles sit at its very top or bottom, which `zoom` cuts in half at 16:9) and the side bars are not black. At a 4:3 target there is
+no side bar and only the (cheap) foreground is drawn. The black cinematic bars the game itself draws over a letterboxed movie (the opening, 368 of the 448 rows) are the game's and stay black,
+across the whole width as in `bars`.
 
 ### HUD filter
 

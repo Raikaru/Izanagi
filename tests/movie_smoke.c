@@ -61,22 +61,12 @@ static int read_raster(P4RwRaster *r, uint8_t *out) {
     p4gl_glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     p4gl_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
     p4gl_glReadPixels(0, 0, (GLsizei)W, (GLsizei)H, GL_RGBA, GL_UNSIGNED_BYTE, out);
-    static uint8_t *full;
-    if (!full) full = malloc((size_t)1024 * 512 * 4);
-    p4gl_glReadPixels(0, 0, 1024, 512, GL_RGBA, GL_UNSIGNED_BYTE, full);
-    size_t pad = 0, bx0 = 9999, bx1 = 0, by0 = 9999, by1 = 0;
-    for (size_t y = 0; y < 512; y++)
-        for (size_t x = 0; x < 1024; x++)
-            if ((x >= W || y >= H) && *(const uint32_t *)(full + (y * 1024 + x) * 4) != 0) {
-                pad++;
-                if (x < bx0) bx0 = x;
-                if (x > bx1) bx1 = x;
-                if (y < by0) by0 = y;
-                if (y > by1) by1 = y;
-            }
-    if (pad) fprintf(stderr, "movie_smoke: padding box x %zu..%zu y %zu..%zu, texel(700,10) = %08x, texel(10,460) = %08x\n", bx0, bx1, by0, by1,
-                     *(const uint32_t *)(full + (10 * 1024 + 700) * 4), *(const uint32_t *)(full + (460 * 1024 + 10) * 4));
-    if (pad) { fprintf(stderr, "movie_smoke: %zu texels of the padding are not transparent black\n", pad); failures++; }
+    /* A movie frame raster's texture is exactly the picture (the GS's power-of-two padding is not made: it was the source of a light line along the picture's right and bottom
+     * edge, public issue 44): the whole texture reads back as the picture and the raster reports the size. */
+    {
+        int32_t tw = 0, th = 0;
+        if (!p4gl_raster_movie_size(r, &tw, &th) || tw != (int32_t)W || th != (int32_t)H) { fprintf(stderr, "movie_smoke: the raster's texture is not the picture's size\n"); failures++; }
+    }
     p4gl_glBindFramebuffer(GL_FRAMEBUFFER, p4gl_readback_framebuffer());
     return 0;
 }
@@ -161,7 +151,8 @@ static int test_main(int argc, char **argv) {
     p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT); /* Im2D tests Z, as the GS does */
     P4Sky2Vertex v[4];
     const float corners[4][2] = {{0.0f, 0.0f}, {(float)W, 0.0f}, {0.0f, (float)H}, {(float)W, (float)H}};
-    /* GS textures are power-of-two: the 640x448 image is the top-left of a 1024x512 texture, as the game's own UVs assume. */
+    /* The game's own coordinates are relative to the GS's power-of-two texture (1024x512); the quad stops at the picture's edge (the game's own run one texel past it, which
+     * the movie draw seam trims: tests/render_smoke.c movie_edge_frames), and the texture is the 640x448 picture. */
     const float uMax = 640.0f / 1024.0f, vMax = 448.0f / 512.0f;
     const float uvs[4][2] = {{0.0f, 0.0f}, {uMax, 0.0f}, {0.0f, vMax}, {uMax, vMax}};
     memset(v, 0, sizeof v);

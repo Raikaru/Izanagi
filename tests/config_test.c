@@ -5,6 +5,9 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 #include "../src/platform/config/p4cfg.h"
 #include "p4pc/os.h"
@@ -33,10 +36,69 @@ static int failures;
         }                                                                \
     } while (0)
 
+#ifdef _WIN32
+/* Another process (the real-time scanner, the indexer) holds the settings file for a moment: a save waits for it (p4cfg_set_batch retries) instead of
+ * failing, which flaked settings_render64w on the PC's GPU (a land check's first attempt, 6 of 40). */
+static DWORD WINAPI releaseLater(LPVOID handle)
+{
+    Sleep(250);
+    CloseHandle((HANDLE)handle);
+    return 0;
+}
+
+static void busySettingsFile(void)
+{
+    char ini[96], text[256];
+    FILE *f;
+    size_t n;
+    HANDLE hold, thread;
+
+    snprintf(ini, sizeof ini, "p4cfg_busy_%lu.ini", (unsigned long)GetTickCount());
+    f = fopen(ini, "wb");
+    CHECK(f != NULL);
+    if (f == NULL) return;
+    fputs("[video]\nresolution = scale:2\n", f);
+    fclose(f);
+    p4_os_setenv("P4PC_CONFIG", ini, 1);
+    p4cfg_clear();
+    p4cfg_load();                                                      /* before the lock: the load is not retried */
+    CHECK(strcmp(p4cfg_str("video.resolution", ""), "scale:2") == 0);
+
+    hold = CreateFileA(ini, GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL); /* shares nothing: reads and renames over it fail */
+    CHECK(hold != INVALID_HANDLE_VALUE);
+    thread = CreateThread(NULL, 0, releaseLater, hold, 0, NULL);
+    CHECK(thread != NULL);
+    CHECK(p4cfg_set_str("video.resolution", "scale:3") == 0);          /* waits for the 250 ms lock */
+    if (thread != NULL) {
+        WaitForSingleObject(thread, INFINITE);
+        CloseHandle(thread);
+    }
+    CHECK(strcmp(p4cfg_str("video.resolution", ""), "scale:3") == 0);
+    f = fopen(ini, "rb");
+    n = f != NULL ? fread(text, 1, sizeof text - 1, f) : 0;
+    if (f != NULL) fclose(f);
+    text[n] = '\0';
+    CHECK(strstr(text, "resolution = scale:3") != NULL);
+
+    hold = CreateFileA(ini, GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL); /* a lock that outlasts the retries is a real failure */
+    CHECK(hold != INVALID_HANDLE_VALUE);
+    CHECK(p4cfg_set_str("video.resolution", "scale:4") == -1);
+    CHECK(strcmp(p4cfg_str("video.resolution", ""), "scale:3") == 0);  /* nothing half applied */
+    if (hold != INVALID_HANDLE_VALUE) CloseHandle(hold);
+    CHECK(p4cfg_set_str("video.resolution", "scale:4") == 0);
+    CHECK(strcmp(p4cfg_str("video.resolution", ""), "scale:4") == 0);
+    snprintf(text, sizeof text, "%s.tmp", ini);
+    CHECK(GetFileAttributesA(text) == INVALID_FILE_ATTRIBUTES);        /* no temporary left behind */
+    remove(ini);
+    p4_os_setenv("P4PC_CONFIG", "", 1);
+    p4cfg_clear();
+}
+#endif
+
 static void unsetAll(void)
 {
     static const char *const names[] = {"P4PC_FULLSCREEN", "P4PC_WINDOW_W", "P4PC_WINDOW_H", "P4PC_VSYNC", "P4PC_RESOLUTION", "P4PC_PRESENT_FIT", "P4PC_PRESENT", "P4PC_VOLUME",
-                                        "P4PC_STICK_DEADZONE", "P4PC_ASPECT", "P4PC_MOVIE_FIT", "P4PC_DYNRES", "P4PC_FEEDBACK", "P4PC_HUD_FILTER"};
+                                        "P4PC_STICK_DEADZONE", "P4PC_ASPECT", "P4PC_MOVIE_FIT", "P4PC_DYNRES", "P4PC_FEEDBACK", "P4PC_HUD_FILTER", "P4PC_MOVIE_FILTER"};
     size_t i;
 
     for (i = 0; i < sizeof names / sizeof names[0]; i++) {
@@ -285,10 +347,37 @@ int main(void)
     p4_os_setenv("P4PC_MOVIE_FIT", "stretch", 1);
     p4cfg_clear();
     CHECK(p4cfg_video()->movieFit == P4CFG_MOVIE_STRETCH);
+    p4_os_setenv("P4PC_MOVIE_FIT", "fill", 1);
+    p4cfg_clear();
+    CHECK(p4cfg_video()->movieFit == P4CFG_MOVIE_FILL);
     unsetAll();
     p4cfg_clear();
     p4cfg_parse_text("[video]\nmovie_fit = invalid\n");
     CHECK(p4cfg_video()->movieFit == P4CFG_MOVIE_BARS);
+
+    /* video.movie_filter: pixel in a test/harness run (the gates' cell transport), smooth for a player; the file and P4PC_MOVIE_FILTER choose, an unknown value is pixel. */
+    CHECK(strcmp(p4cfg_default_movie_filter(0), "pixel") == 0 && strcmp(p4cfg_default_movie_filter(1), "smooth") == 0);
+    p4cfg_clear();
+    p4cfg_parse_text("");
+    CHECK(p4cfg_video()->movieFilter == P4CFG_MOVIE_FILTER_PIXEL); /* the test run: a player's default is checked below */
+    p4cfg_clear();
+    p4cfg_parse_text("[video]\nmovie_filter = smooth\n");
+    CHECK(p4cfg_video()->movieFilter == P4CFG_MOVIE_FILTER_SMOOTH);
+    p4cfg_clear();
+    p4cfg_parse_text("[video]\nmovie_filter = Cubic\n");
+    CHECK(p4cfg_video()->movieFilter == P4CFG_MOVIE_FILTER_CUBIC);
+    p4cfg_clear();
+    p4cfg_parse_text("[video]\nmovie_filter = bogus\n");
+    CHECK(p4cfg_video()->movieFilter == P4CFG_MOVIE_FILTER_PIXEL);
+    p4_os_setenv("P4PC_MOVIE_FILTER", "pixel", 1);
+    p4cfg_clear();
+    p4cfg_parse_text("[video]\nmovie_filter = cubic\n");
+    CHECK(p4cfg_video()->movieFilter == P4CFG_MOVIE_FILTER_PIXEL); /* the environment wins */
+    p4_os_setenv("P4PC_MOVIE_FILTER", "smooth", 1);
+    p4cfg_clear();
+    CHECK(p4cfg_video()->movieFilter == P4CFG_MOVIE_FILTER_SMOOTH);
+    unsetAll();
+    p4cfg_clear();
 
     /* Event-scene camera: matched (PCSX2 widescreen look) unless the file or P4PC_CUTSCENE_FOV says wide. */
     p4cfg_clear();
@@ -430,6 +519,7 @@ int main(void)
         p = p4cfg_video();
         CHECK(p->resolution == P4CFG_RESOLUTION_NATIVE && p->blit);
         CHECK(p->hudFilter == P4CFG_HUD_SHARP); /* a player's default; the template names it only in a comment */
+        CHECK(p->movieFilter == P4CFG_MOVIE_FILTER_SMOOTH); /* likewise the movie filter */
         p4cfg_clear();
         p4cfg_parse_text("[video]\nhud_filter = pixel\n");
         CHECK(p4cfg_video()->hudFilter == P4CFG_HUD_PIXEL);
@@ -569,6 +659,9 @@ int main(void)
         p4cfg_clear();
     }
 
+#ifdef _WIN32
+    busySettingsFile();
+#endif
     p4_os_setenv("SDL_AUDIODRIVER", "dummy", 1);
 
     if (failures == 0) {

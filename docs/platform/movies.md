@@ -40,8 +40,9 @@ Sofdec IPU RGB32/RAW8 layouts: 16x16 macroblocks, column-major tiles, RGB32 alph
 The upload override (`00143ba0`) de-tiles when needed and uploads alpha `0xff` to the
 non-CPU-shadow movie raster (`rwRASTERDONTALLOCATE`, `0x584`).
 
-Texture allocation follows GS power-of-two padding: a 640x448 movie uses quad UVs
-641/1024 by 449/512. Im2D vertex color is 0..255 and shaders normalize it.
+The game's quad uses UVs 641/1024 by 449/512 for a 640x448 movie (GS power-of-two padding plus one texel). The port's movie
+texture is exactly the picture, clamped to its edge (no padding), and the draw seam scales the quad's UVs back to the picture's last texel
+(`p4gl_movie_draw`, [Movie filter](video_presentation.md#movie-filter)). Im2D vertex color is 0..255 and shaders normalize it.
 `sceDmaGetChan` / `sceDmaSync` treat host-side DMA channels as idle.
 
 The game's own `movieNativeTaskUpdate` still controls skip/fade/end. Opening movie IDs
@@ -57,7 +58,12 @@ Golden's VP9 movies on Android decode on the hardware decoder and are scaled on 
 `video.movie_fit` (`P4PC_MOVIE_FIT`) defaults to `bars`, preserving the original
 4:3 picture and the shorter movie's authored letterboxing. `zoom` uniformly
 covers the selected canvas with centred cropping; `stretch` fills it
-non-uniformly. Native Config's **Movie fit** row changes this policy live.
+non-uniformly; `fill` keeps the whole picture as in `bars` and fills the bars with a dimmed,
+blurred copy of it (no crop, so burned-in subtitles stay whole). Native Config's **Movie fit** row changes this policy live.
+`video.movie_filter` (`P4PC_MOVIE_FILTER`: `pixel`, `smooth`, `cubic`) chooses how the picture is
+sampled above the native sample grid ([Movie filter](video_presentation.md#movie-filter)).
+The quad stops at the picture's last texel and the texture is exactly the picture, so the picture's
+border is its own (public issue 44).
 The actual movie draw seam applies it without modifying decoded pixels, guest
 vertices, camera framing or movie clocks. Black pixels encoded in an SFD remain
 part of its picture; the renderer does not guess a content rectangle.

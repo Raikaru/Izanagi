@@ -23,6 +23,7 @@
 #include "p4gl.h"
 #include "p4gl_gl.h"
 #include "p4gl_gsblend.h"
+#include "p4gl_layout_group.h"
 #include "p4gl_passcull.h"
 #include "p4gl_profile.h"
 #include "p4gl_readback.h"
@@ -258,6 +259,35 @@ static const char kImFragmentSource[] =
     "    if (uAlphaFunc == 7) return t != uAlphaRef;\n"
     "    return true;\n"
     "}\n"
+    "#ifndef P4_RECT_CELLS\n"
+    "/* video.movie_filter = cubic: Catmull-Rom bicubic in nine bilinear taps (the outer rows and columns by their own negative lobes, the middle pair together). p is in texels; the\n"
+    " * texture is clamped to its edge, so the taps beyond the picture read its border texel. */\n"
+    "vec4 p4CatmullRom(sampler2D tex, vec2 uv, vec2 size) {\n"
+    "    vec2 pos = uv * size;\n"
+    "    vec2 p1 = floor(pos - 0.5) + 0.5;\n"
+    "    vec2 f = pos - p1;\n"
+    "    vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));\n"
+    "    vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);\n"
+    "    vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));\n"
+    "    vec2 w3 = f * f * (-0.5 + 0.5 * f);\n"
+    "    vec2 w12 = w1 + w2;\n"
+    "    vec2 t0 = (p1 - 1.0) / size, t3 = (p1 + 2.0) / size, t12 = (p1 + w2 / w12) / size;\n"
+    "    vec4 c = texture(tex, vec2(t0.x, t0.y)) * (w0.x * w0.y) + texture(tex, vec2(t12.x, t0.y)) * (w12.x * w0.y) + texture(tex, vec2(t3.x, t0.y)) * (w3.x * w0.y)\n"
+    "           + texture(tex, vec2(t0.x, t12.y)) * (w0.x * w12.y) + texture(tex, vec2(t12.x, t12.y)) * (w12.x * w12.y) + texture(tex, vec2(t3.x, t12.y)) * (w3.x * w12.y)\n"
+    "           + texture(tex, vec2(t0.x, t3.y)) * (w0.x * w3.y) + texture(tex, vec2(t12.x, t3.y)) * (w12.x * w3.y) + texture(tex, vec2(t3.x, t3.y)) * (w3.x * w3.y);\n"
+    "    return clamp(c, 0.0, 1.0);\n"
+    "}\n"
+    "/* video.movie_fit = fill: the backdrop of the bars is a blurred copy of the picture, 24 bilinear taps on a spiral of radius 36 texels (a movie is 640 wide). */\n"
+    "vec4 p4BlurSpiral(sampler2D tex, vec2 uv, vec2 size) {\n"
+    "    vec4 sum = vec4(0.0);\n"
+    "    for (int i = 0; i < 24; i++) {\n"
+    "        float a = float(i) * 2.399963;\n"
+    "        float r = sqrt((float(i) + 0.5) / 24.0) * 36.0;\n"
+    "        sum += texture(tex, uv + vec2(cos(a), sin(a)) * r / size);\n"
+    "    }\n"
+    "    return sum * (1.0 / 24.0);\n"
+    "}\n"
+    "#endif\n"
     "out vec4 fragColor;\n"
     "void main() {\n"
     "#if defined(P4_CANVAS_CLIP) && !defined(P4_RECT_CELLS)\n"
@@ -337,7 +367,11 @@ static const char kImFragmentSource[] =
     "            tx = p4SampleBorder(uTexture, uvq.xy / uvq.z, uBorder);\n"
     "        } else {\n"
     "#ifndef P4_RECT_CELLS\n"
-    "            if (uSharp != 0) {\n"
+    "            if (uSharp == 2) {\n"
+    "                tx = p4CatmullRom(uTexture, uvq.xy / uvq.z, texels);\n"
+    "            } else if (uSharp == 3) {\n"
+    "                tx = p4BlurSpiral(uTexture, uvq.xy / uvq.z, texels);\n"
+    "            } else if (uSharp != 0) {\n"
     "                /* video.hud_filter = sharp (HUD draws above the native sample grid, linear sampler): sharp bilinear. A texel is one colour except within half an output pixel of a seam\n"
     "                 * between two texels, where the sample position runs from one texel centre to the other (the linear sampler then blends them): the blend is one output pixel wide,\n"
     "                 * however large the texels are on the screen. fwidth is the texel step per pixel; a texel smaller than a pixel (tw capped at 1) is plain bilinear.\n"
@@ -675,7 +709,10 @@ static GLint sBorderLocation;
 static GLint sSharpLocation;
 static GLint sUvClampLocation;
 static int sHudUvClamp; /* the draw in hand has its quads' texture-coordinate bounds in the unused normal words of its vertices (hud_edges_vertices) */
-static int sHudSharpDraw; /* the draw in hand is a smoothed HUD draw with video.hud_filter = sharp (im2d_draw sets it, im2d_material uploads it) */
+static int sHudSharpDraw; /* the filter of the continuous draw in hand (uSharp): 0 the sampler's own, 1 sharp bilinear (video.hud_filter = sharp), 2 Catmull-Rom (a movie with video.movie_filter = cubic), 3 blurred (the backdrop of video.movie_fit = fill); im2d_draw sets it, im2d_material uploads it */
+static int sMovieFilter;   /* P4CFG_MOVIE_FILTER_* of the movie draw in hand (p4gl_movie_draw); only read while sMovieFit >= 0 */
+static int sMovieBlur;     /* the movie draw in hand is the blurred backdrop of video.movie_fit = fill */
+static float sMovieCanvasAdj[2]; /* the half-cell terms im2d_canvas put into a zoom/stretch canvas for the exact-cell transport; the continuous path takes them out again (im2d_draw) */
 static GLint sLinePixelScaleLocation;
 static GLint sLineABELocation;
 static GLuint sDestTexture;
@@ -1453,13 +1490,22 @@ int p4gl_texture_samples_border(void)
     return sBorderAddressing;
 }
 
+static int sMovieFilterDraw; /* the movie draw in hand samples with a linear filter whatever the game's state (video.movie_filter smooth | cubic, and the backdrop of movie_fit = fill) */
+
+/* The game draws the movie with a NEAREST filter state (decomp k_fldrc_inferred_00468d10.c: RenderState 9 = 1). video.movie_filter = smooth | cubic samples the picture with the
+ * hardware's bilinear filter at the output pixel instead (cubic builds its nine taps from it); pixel keeps the game's own state. */
+static int movie_filter_linear(const P4RwRaster *raster)
+{
+    return sMovieFilterDraw && p4gl_raster_movie_size(raster, NULL, NULL);
+}
+
 /* Atomics take the sampler from RwTexture.filterAddressing, not the immediate-mode
  * render states left by a previous sprite. Both paths share the GL/border setup. */
 int p4gl_texture_bind_sampler(uint32_t rasterValue, uint32_t sampler)
 {
     uint32_t addressU = (sampler >> 8) & 15u;
     uint32_t addressV = (sampler >> 12) & 15u;
-    const uint32_t filter = sampler & 255u;
+    uint32_t filter = sampler & 255u;
     GLuint texture;
 
     texture = p4gl_raster_texture((const P4RwRaster *)P4_G2H(rasterValue));
@@ -1486,6 +1532,14 @@ int p4gl_texture_bind_sampler(uint32_t rasterValue, uint32_t sampler)
         }
     }
 
+    /* A movie frame raster is exactly its picture (p4gl_raster_movie_size): whatever the game's addressing, the picture's own edge texel is what lies beyond it (the quad's coordinates
+     * reach one texel past the picture, the filter's taps reach further), never the opposite edge or a border. */
+    if (p4gl_raster_movie_size((const P4RwRaster *)P4_G2H(rasterValue), NULL, NULL)) {
+        addressU = 3u;
+        addressV = 3u;
+    }
+
+    if (movie_filter_linear((const P4RwRaster *)P4_G2H(rasterValue))) filter = 2u;
     sBorderMode = 0;
     sBorderAddressing = addressU == 4u || addressV == 4u;
     p4gl_glBindTexture(GL_TEXTURE_2D, texture);
@@ -1552,6 +1606,19 @@ static int im2d_prepare_texture(ImTextureState *out)
         const int frame = p4gl_raster_is_frame(raster);
         const int camera = (raster->cType & 15u) == 5u;
         out->uvScaleX = out->uvScaleY = 1.0f;
+        {
+            int32_t movieW = 0, movieH = 0;
+
+            if (!frame && p4gl_raster_movie_size(raster, &movieW, &movieH)) {
+                /* the game's coordinates are in texels of the GS's power-of-two texture (1024x512 for a 640x448 picture): the GL texture is the picture itself */
+                int32_t potW = 1, potH = 1;
+
+                while (potW < movieW) potW <<= 1;
+                while (potH < movieH) potH <<= 1;
+                out->uvScaleX = (GLfloat)potW / (GLfloat)movieW;
+                out->uvScaleY = (GLfloat)potH / (GLfloat)movieH;
+            }
+        }
         if (frame) {
             /* The game sees the retail sky raster size (1024x512: p4gl_frame_rasters_open) and every read of it, a constant of the game or a quotient of the raster's
              * width, makes coordinates relative to that size; the texture is the 640x448 frame (no padding), so the shader scales them. */
@@ -1565,7 +1632,7 @@ static int im2d_prepare_texture(ImTextureState *out)
         }
         out->continuous = frame || camera;
         out->textured = frame && p4gl_sky_alpha_uses_source() ? 2 : 1;
-        out->nearest = !(frame || camera) && p4gl_render_state(P4GL_RS_TEXTUREFILTER) == 1u;
+        out->nearest = !(frame || camera) && p4gl_render_state(P4GL_RS_TEXTUREFILTER) == 1u && !movie_filter_linear(raster);
         out->border = p4gl_texture_border_mode();
     }
     return 1;
@@ -1637,11 +1704,13 @@ static int sMovieFit = -1;
 typedef struct P4LayoutScope {
     int layout, modelFit;
     uint32_t key; /* the enclosing scope's ordering-table queue / node callback, for P4PC_LAYOUT_LOG */
+    P4LayoutGroup group; /* the enclosing scope's drawing group (p4gl_layout_group.h) */
 } P4LayoutScope;
 static P4LayoutScope sLayouts[64];
 static unsigned sLayoutDepth;
 static uint32_t sLayoutKey; /* retail address of the queue or node callback of the innermost scope (0: none) */
 static unsigned sLayoutCommand;
+static P4LayoutGroup sGroup; /* the drawing group of the innermost scope: assigned at submission by queue/node begin, inherited by every nested scope */
 
 float p4gl_layout_model_scale(void)
 {
@@ -1819,6 +1888,75 @@ static void scene_pop(void)
     if (sSceneDepth < sizeof sSceneStack) sSceneDraw = sSceneStack[sSceneDepth];
 }
 
+/* ---- Drawing groups (p4gl_layout_group.h) -------------------------------------------------------------------------------------------------------------
+ * The group of a scope is assigned where the producer submits it: queue begin (the queue's own draws), node begin (a retail callback and its argument),
+ * p4gl_group_begin (a producer that names its own component). A scope no row names inherits the group of the scope around it, so the text, icons, shadows,
+ * masks and clips a named producer draws are its members. Only the widescreen path tracks groups (a 4:3 picture has one transform for everything). */
+static uint32_t layout_parent_key(void);
+
+/* The phase of a row's group, read once from the game's own state at the scope's start (0 when the row has no reader or the argument is no guest address),
+ * and the component/class the state refines (the fade's mode decides which fade it is). */
+static uint32_t group_phase_read(const P4GroupRow *row, uint32_t argument, P4LayoutGroup *group)
+{
+    if (row->phase == P4G_PH_NONE || argument < 0x00100000u || argument > 0xfffffe00u) return 0;
+    {
+        const uint8_t *work = (const uint8_t *)P4_G2H(argument);
+
+        if (row->phase == P4G_PH_FADE) {
+            int32_t fade[4]; /* CalendarFade: state, mode, duration, counter (decomp/include/calendar_fade_internal.h) */
+
+            memcpy(fade, work, sizeof fade);
+            group->component = fade[1] == 3 ? P4G_COMP_FADE_RADIAL : fade[1] == 2 ? P4G_COMP_FADE_WIPE : P4G_COMP_FADE_FLAT;
+            group->klass = fade[1] == 3 ? P4G_MESH : P4G_RIGID;
+            return ((uint32_t)(fade[1] & 0xff) << 24) | ((uint32_t)(fade[0] & 0xff) << 16) | (uint32_t)(fade[3] & 0xffff);
+        }
+        if (row->phase == P4G_PH_ANALYSIS) {
+            uint16_t panel[3]; /* BtlAnalyzePanel: flags, state, frame (decomp/src/Battle/btlPanelAnalyze.c) */
+
+            memcpy(panel, work, sizeof panel);
+            return ((uint32_t)panel[0] << 16) | panel[2];
+        }
+    }
+    return 0;
+}
+
+static void group_queue_enter(uint32_t queue)
+{
+    const P4GroupRow *row = p4g_queue_row_find(queue);
+
+    if (sGroup.screen != P4G_SCREEN_NONE) return; /* inside a named producer: the queue's draws are its members */
+    sGroup = (P4LayoutGroup){0};
+    sGroup.queue = queue;
+    if (row != NULL) {
+        sGroup.screen = row->screen;
+        sGroup.component = row->component;
+        sGroup.klass = row->klass;
+    }
+}
+
+static void group_node_enter(uint32_t callback, uint32_t argument)
+{
+    const P4GroupRow *row = p4g_row_find(callback);
+
+    if (callback == 0) return; /* a primitive node: one more draw of the group of the scope around it */
+    if (row == NULL) {
+        if (sGroup.screen != P4G_SCREEN_NONE) return; /* inherited */
+        sGroup = (P4LayoutGroup){0};
+        sGroup.queue = layout_parent_key();
+        sGroup.callback = callback;
+        sGroup.instance = argument;
+        return;
+    }
+    sGroup = (P4LayoutGroup){0};
+    sGroup.screen = row->screen;
+    sGroup.component = row->component;
+    sGroup.klass = row->klass;
+    sGroup.queue = layout_parent_key();
+    sGroup.callback = callback;
+    sGroup.instance = argument;
+    sGroup.phase = group_phase_read(row, argument, &sGroup);
+}
+
 void p4gl_layout_begin(uint32_t callback, unsigned command)
 {
     scene_push();
@@ -1830,7 +1968,7 @@ void p4gl_layout_begin(uint32_t callback, unsigned command)
         fprintf(stderr, "p4gl: widescreen draw nesting exceeds ordering-table stack\n");
         abort();
     }
-    sLayouts[sLayoutDepth++] = (P4LayoutScope){sLayout, sModelFit, sLayoutKey};
+    sLayouts[sLayoutDepth++] = (P4LayoutScope){sLayout, sModelFit, sLayoutKey, sGroup};
     if (callback != 0) {
         sLayoutKey = callback;
         sLayoutCommand = command;
@@ -1856,6 +1994,22 @@ void p4gl_layout_push(int layout)
         sLayout = layout;
         sModelFit = 0;
     }
+}
+
+/* A producer that knows its own component names it: everything drawn until the balancing p4gl_layout_end is a member of group (screen, component, instance), whose
+ * promise (P4G_RIGID, P4G_MESH or P4G_FREE) the audit holds it to. Nothing about the draws changes. */
+void p4gl_group_begin(int screen, int component, int klass, uint32_t instance, uint32_t phase)
+{
+    p4gl_layout_begin(0, 0);
+    if (p4gl_aspect_width() == 1.0f) return;
+    sGroup = (P4LayoutGroup){0};
+    sGroup.screen = (uint16_t)screen;
+    sGroup.component = (uint16_t)component;
+    sGroup.klass = (uint8_t)klass;
+    sGroup.queue = layout_parent_key();
+    sGroup.callback = 0;
+    sGroup.instance = instance;
+    sGroup.phase = phase;
 }
 
 /* Retail layers 0x4a..0x53 are the field banner and minimap. The map's
@@ -1887,6 +2041,7 @@ void p4gl_layout_queue_begin(uint32_t queue)
     if (p4gl_aspect_width() == 1.0f) return;
     sLayoutKey = queue;
     sLayoutCommand = 0;
+    group_queue_enter(queue);
     if (queue == 0x00794c30u) sCompactMap = 0;
     if (queue == 0x00794930u || queue == 0x007943c0u || queue == 0x00794960u)
         sLayout = P4GL_LAYOUT_FILL; /* all fog/noise strips and colour-filter grid cells */
@@ -1923,6 +2078,7 @@ void p4gl_layout_node_begin(const void *node)
     sHudPending = hud_active() && hud_callback_hidden(callback);
     p4gl_layout_begin(callback, command);
     if (p4gl_aspect_width() == 1.0f) return;
+    group_node_enter(callback, argument);
     if (callback == 0x002167f0u) sPartyEntry = argument;
     if (callback == 0x002add10u && argument != 0)
         sCompactMap = ((const uint8_t *)P4_G2H(argument))[0xb8] == 0;
@@ -1941,6 +2097,7 @@ void p4gl_layout_end(void)
     sLayout = scope->layout;
     sModelFit = scope->modelFit;
     sLayoutKey = scope->key;
+    sGroup = scope->group;
 }
 
 /* Every photograph/brightness pass, including the depth-10 transition copy,
@@ -2029,8 +2186,11 @@ static const struct { uint32_t first, last; int kind; int layout; unsigned over;
     {0x0020b1a0u, 0x0020b5b0u, RULE_TV_SET, P4GL_LAYOUT_TV, OVER_LEFT},
     {0x0020b1a0u, 0x0020b5b0u, RULE_NOISE_TILE, P4GL_LAYOUT_TV, OVER_LEFT},
     /* The enemy analysis cut-in (callbacks 0021a7b0, 00219790): its panel hangs from the left edge of the screen and the diamond with the
-     * enemy from the right edge, where the 4:3 game cuts them; centred they were cut in the middle of the wide picture. */
-    {0x00219790u, 0x00219790u, RULE_SIDE, P4GL_LAYOUT_RIGHT, OVER_CENTER},
+     * enemy from the right edge, where the 4:3 game cuts them; centred they were cut in the middle of the wide picture. The panel is one group: everything callback 00219790
+     * (btlPanelAnimate) draws, the tab, the name, the affinity row and the skill grid, hangs from the left edge. Sorted by the middle of each draw (RULE_SIDE) the pieces right of
+     * x 320 (the last letters of a long name such as Monopolizing Cupid, the right column of the skill grid and its borders) went to the right edge and stood apart from the rest
+     * of the panel (public issue 44, Rise's analysis at 16:9). The diamond callback keeps the split: its left-edge shade against the diamond's own polygons. */
+    {0x00219790u, 0x00219790u, RULE_ANY, P4GL_LAYOUT_LEFT, OVER_CENTER},
     {0x0021a7b0u, 0x0021a7b0u, RULE_SIDE, P4GL_LAYOUT_RIGHT, OVER_CENTER},
     /* The Persona stat / level-up screen (callbacks 00119e10, 0021fea0): its red wedge and the LEVEL UP lettering are 512-pixel quads whose
      * right edge runs just past the 4:3 screen (x 643), so they ended in a vertical line at the canvas with the backdrop colour beyond;
@@ -2349,7 +2509,7 @@ int p4gl_layout_element(uint32_t key, int layout, int rasterWidth, int rasterHei
  * screen, and where does the widescreen mode put it" without a debugger. Diagnostic only: nothing else reads it. */
 static int sLastLayout; /* the layout im2d_canvas settled on for the latest draw, element rules included */
 
-static __attribute__((noinline)) void layout_log(int layout, int clip, const P4Sky2Vertex *vertices, int32_t count, uint32_t raster)
+static __attribute__((noinline)) void layout_log(int layout, int clip, const P4Sky2Vertex *vertices, int32_t count, uint32_t raster, const float canvas[4], const float bounds[4])
 {
     static long enabled = -1;
     static uint64_t seen[1024];
@@ -2379,7 +2539,8 @@ static __attribute__((noinline)) void layout_log(int layout, int clip, const P4S
     }
     h = ((uint64_t)sLayoutKey << 24) ^ ((uint64_t)sLayoutCommand << 16) ^ ((uint64_t)layout << 8) ^ ((uint64_t)clip << 4) ^
         (raster != 0 ? 2u : 0u) ^ (x0 < 0.0f ? 1u : 0u) ^ (x1 > 640.0f ? 8u : 0u) ^ ((uint64_t)((x1 - x0) >= 639.0f) << 3) ^
-        ((uint64_t)(unsigned)((x1 - x0) * (1.0f / 64.0f)) << 40) ^ ((uint64_t)(unsigned)((y1 - y0) * (1.0f / 64.0f)) << 52); /* same producer, different size: a different line */
+        ((uint64_t)(unsigned)((x1 - x0) * (1.0f / 64.0f)) << 40) ^ ((uint64_t)(unsigned)((y1 - y0) * (1.0f / 64.0f)) << 52) ^ /* same producer, different size: a different line */
+        ((uint64_t)sGroup.screen << 58) ^ ((uint64_t)sGroup.component << 61) ^ ((uint64_t)(sGroup.callback != 0) << 33);
     h = h * 0x9E3779B97F4A7C15ull + 1u;
     slot = (unsigned)(h >> 54) & 1023u;
     if (!every) {
@@ -2399,11 +2560,17 @@ static __attribute__((noinline)) void layout_log(int layout, int clip, const P4S
         extern uint32_t p4pc_flip_count(void);
         static const char *const names[] = {"CENTER", "LEFT", "RIGHT", "FILL", "ZOOM", "OPEN", "TV", "PARTY", "BOX", "PROMPT", "SLIDE"};
         const P4RwRaster *bound = raster != 0 ? (const P4RwRaster *)P4_G2H(raster) : NULL;
-        fprintf(stderr, "p4gl: layoutlog flip %u key %08x cmd %u%s layout %s clip %d %s %dx%d bbox (%.0f,%.0f)-(%.0f,%.0f) x%d\n",
+        /* the group of the draw: screen/component (named by a table row, or none), its class, the queue and callback of the producer, the callback's argument, the phase read from the
+         * game's state, and the transform the draw was given (the canvas map; the clip box only for a clipped draw) */
+        fprintf(stderr, "p4gl: layoutlog flip %u key %08x cmd %u%s layout %s clip %d %s %dx%d bbox (%.0f,%.0f)-(%.0f,%.0f) x%d"
+                " scope %s group %s/%s cls %u q %08x cb %08x inst %08x ph %08x canvas %.5f %.5f %.5f%s",
                 (unsigned)p4pc_flip_count(), (unsigned)sLayoutKey, sLayoutCommand, chain,
                 layout >= 0 && layout <= 10 ? names[layout] : "?", clip, raster != 0 ? "textured" : "solid",
                 bound != NULL ? (int)bound->width : 0, bound != NULL ? (int)bound->height : 0,
-                (double)x0, (double)y0, (double)x1, (double)y1, (int)count);
+                (double)x0, (double)y0, (double)x1, (double)y1, (int)count, sLayout >= 0 && sLayout <= 10 ? names[sLayout] : "?",
+                p4g_screen_name(sGroup.screen), p4g_component_name(sGroup.component), (unsigned)sGroup.klass, (unsigned)sGroup.queue, (unsigned)sGroup.callback,
+                (unsigned)sGroup.instance, (unsigned)sGroup.phase, (double)canvas[0], (double)canvas[1], (double)canvas[2], clip ? "" : "\n");
+        if (clip) fprintf(stderr, " clip %.5f %.5f %.5f %.5f\n", (double)bounds[0], (double)bounds[1], (double)bounds[2], (double)bounds[3]);
     }
 }
 
@@ -2450,6 +2617,147 @@ static __attribute__((noinline)) int layout_force(uint32_t key, int layout)
     for (int i = 0; i < count; i++)
         if (rows[i].key == key) return rows[i].layout;
     return layout;
+}
+
+/* ---- The resolved-draw trace and the group audit ----------------------------------------------------------------------------------------------------------
+ * Every widescreen draw of the 640x448 canvas is recorded with its group and the transform it was given (canvas map, clip box, vertices in canvas units
+ * before any layout warp). P4PC_GROUP_AUDIT=1 audits each flip's record when the flip ends (p4g_audit: one transform per rigid group, shared edges and
+ * exact coverage per fill mesh) and logs the violations and the producers no table row names ("p4gl: groupaudit ..."); =2 also logs every group once.
+ * p4gl_group_trace_* is the same record for tests, which audit it themselves. Diagnostic only: nothing reads it back into a draw. */
+#define GROUP_TRACE_MAX 4096
+#define GROUP_AUDIT_W 1280
+#define GROUP_AUDIT_H 720
+static P4GroupDraw sTrace[GROUP_TRACE_MAX]; /* zero pages until a widescreen draw is recorded: the audit has no allocator (the CRT boundary) */
+static unsigned sTraceCount, sTraceDropped;
+static uint32_t sTraceFlip = 0xffffffffu;
+static int sTraceApi;
+static int sAuditMode = -1;
+
+static __attribute__((noinline)) int group_trace_on(void)
+{
+    if (sAuditMode < 0) {
+        const char *value = getenv("P4PC_GROUP_AUDIT");
+
+        sAuditMode = value != NULL && value[0] >= '1' && value[0] <= '9' ? value[0] - '0' : 0;
+    }
+    return sTraceApi || sAuditMode > 0;
+}
+
+void p4gl_group_trace_enable(int on)
+{
+    sTraceApi = on;
+    sTraceCount = 0;
+    sTraceDropped = 0;
+}
+
+void p4gl_group_trace_clear(void)
+{
+    sTraceCount = 0;
+    sTraceDropped = 0;
+}
+
+unsigned p4gl_group_trace_count(void) { return sTraceCount; }
+const P4GroupDraw *p4gl_group_trace_draws(void) { return sTrace; }
+unsigned p4gl_group_trace_dropped(void) { return sTraceDropped; }
+
+static __attribute__((noinline)) void group_audit_flush(void)
+{
+    static uint32_t seenQueue[256], seenCallback[256], seenGroup[64][4];
+    static unsigned seenCount, seenGroups;
+    static unsigned scratch[2 * GROUP_TRACE_MAX];
+    static uint8_t plane[2 * GROUP_AUDIT_W * GROUP_AUDIT_H];
+    P4GroupAudit audit;
+
+    if (sTraceCount == 0) return;
+    p4g_audit(sTrace, sTraceCount, GROUP_AUDIT_W, GROUP_AUDIT_H, plane, scratch, &audit);
+    for (unsigned i = 0; i < audit.violationCount && i < P4G_MAX_VIOLATIONS; i++) {
+        const P4GroupViolation *v = &audit.violations[i];
+
+        fprintf(stderr, "p4gl: groupaudit flip %u VIOLATION %s group %s/%s q %08x cb %08x inst %08x ph %08x draws %u %u count %u at (%.1f,%.1f) delta %.5f\n", (unsigned)v->flip,
+                p4g_violation_name(v->kind), p4g_screen_name(v->group.screen), p4g_component_name(v->group.component), (unsigned)v->group.queue, (unsigned)v->group.callback,
+                (unsigned)v->group.instance, (unsigned)v->group.phase, (unsigned)v->a, (unsigned)v->b, (unsigned)v->count, (double)v->x, (double)v->y, (double)v->delta);
+    }
+    for (unsigned o = 0; o < audit.ownerCount; o++) {
+        unsigned k;
+
+        for (k = 0; k < seenCount; k++)
+            if (seenQueue[k] == audit.ownerQueue[o] && seenCallback[k] == audit.ownerCallback[o]) break;
+        if (k == seenCount && seenCount < 256) {
+            seenQueue[seenCount] = audit.ownerQueue[o];
+            seenCallback[seenCount++] = audit.ownerCallback[o];
+            fprintf(stderr, "p4gl: groupaudit flip %u OWNER unnamed q %08x cb %08x\n", (unsigned)sTraceFlip, (unsigned)audit.ownerQueue[o], (unsigned)audit.ownerCallback[o]);
+        }
+    }
+    if (sAuditMode >= 2) {
+        for (unsigned i = 0; i < sTraceCount; i++) {
+            const P4LayoutGroup *g = &sTrace[i].group;
+            unsigned k;
+
+            if (g->screen == P4G_SCREEN_NONE) continue;
+            for (k = 0; k < seenGroups; k++)
+                if (seenGroup[k][0] == ((uint32_t)g->screen << 16 | g->component) && seenGroup[k][1] == g->queue && seenGroup[k][2] == g->callback && seenGroup[k][3] == g->instance) break;
+            if (k == seenGroups && seenGroups < 64) {
+                seenGroup[seenGroups][0] = (uint32_t)g->screen << 16 | g->component;
+                seenGroup[seenGroups][1] = g->queue;
+                seenGroup[seenGroups][2] = g->callback;
+                seenGroup[seenGroups++][3] = g->instance;
+                fprintf(stderr, "p4gl: groupaudit flip %u GROUP %s/%s cls %u q %08x cb %08x inst %08x ph %08x layout %d\n", (unsigned)sTraceFlip, p4g_screen_name(g->screen),
+                        p4g_component_name(g->component), (unsigned)g->klass, (unsigned)g->queue, (unsigned)g->callback, (unsigned)g->instance, (unsigned)g->phase, (int)sTrace[i].layout);
+            }
+        }
+    }
+    sTraceCount = 0;
+}
+
+static __attribute__((noinline)) void group_trace_draw(GLenum mode, const P4Sky2Vertex *vertices, int32_t numVertices, const uint16_t *indices, int32_t numIndices, int layout, int clip, const float canvas[4],
+                             const float bounds[4], uint32_t raster)
+{
+    extern uint32_t p4pc_flip_count(void);
+    const uint32_t flip = p4pc_flip_count();
+    const int32_t count = indices != NULL ? numIndices : numVertices;
+    P4GroupDraw *d;
+
+    if (!group_trace_on() || count <= 0 || vertices == NULL) return;
+    if (flip != sTraceFlip) {
+        if (sAuditMode > 0 && !sTraceApi) group_audit_flush();
+        sTraceFlip = flip;
+    }
+    if (sTraceCount >= GROUP_TRACE_MAX) {
+        sTraceDropped++;
+        return;
+    }
+    d = &sTrace[sTraceCount];
+    memset(d, 0, sizeof *d);
+    d->group = sGroup;
+    d->flip = flip;
+    d->seq = sTraceCount++;
+    d->layout = layout;
+    d->clip = clip;
+    memcpy(d->canvas, canvas, sizeof d->canvas);
+    if (clip) memcpy(d->bounds, bounds, sizeof d->bounds);
+    d->mode = mode == GL_TRIANGLES ? P4G_PRIM_LIST : mode == GL_TRIANGLE_STRIP ? P4G_PRIM_STRIP : mode == GL_TRIANGLE_FAN ? P4G_PRIM_FAN : P4G_PRIM_UNKNOWN;
+    if (raster != 0) {
+        const P4RwRaster *r = (const P4RwRaster *)P4_G2H(raster);
+
+        d->rasterW = (int32_t)r->width;
+        d->rasterH = (int32_t)r->height;
+    }
+    d->nverts = (uint32_t)count;
+    d->box[0] = d->box[1] = 1e9f;
+    d->box[2] = d->box[3] = -1e9f;
+    for (int32_t k = 0; k < count; k++) {
+        const int32_t i = indices != NULL ? (int32_t)indices[k] : k;
+
+        if (i < 0 || i >= numVertices) continue;
+        if (k < P4G_MAX_VERTS) {
+            d->vx[k] = vertices[i].x;
+            d->vy[k] = vertices[i].y;
+        }
+        if (vertices[i].x < d->box[0]) d->box[0] = vertices[i].x;
+        if (vertices[i].y < d->box[1]) d->box[1] = vertices[i].y;
+        if (vertices[i].x > d->box[2]) d->box[2] = vertices[i].x;
+        if (vertices[i].y > d->box[3]) d->box[3] = vertices[i].y;
+    }
 }
 
 /* The battle TV set, in the 4:3 canvas (the frame polygons' extremes) and as Persona 4 Golden draws it. Golden's 3840x2160 16:9 battle
@@ -2654,6 +2962,10 @@ void p4gl_layout_span(int layout, float x0, float x1, float span[2])
  * salmon line left of the blush glow in the Okina mall event at 16:9). */
 static int im2d_reaches_x_edge(const P4Sky2Vertex *vertices, int32_t count)
 {
+    /* The pieces of one fill take the offset together: the radial scene-change fade (callback 001221a0, fadeDrawMesh) is 36 abutting quads on a ring of radius 600, and the ones around
+     * the top and the bottom have all their x inside the screen (their ends lie beyond it in y), so by the vertices alone part of the ring moved a sixth of a cell and part did not: a
+     * dotted seam of the scene showed along the two rays between them in the middle of the black screen (public issue 44, v0.1.8.4). */
+    if (layout_in_queue(0x001221a0u)) return 1;
     for (int32_t i = 0; i < count; i++) {
         if (vertices[i].x <= 0.0f || vertices[i].x >= 640.0f) return 1;
     }
@@ -2697,8 +3009,10 @@ static int im2d_canvas(const P4Sky2Vertex *vertices, int32_t count, int width, i
             canvas[2] = -(left + right - 640.0f) / 640.0f * sx;
             canvas[3] = (top + bottom - 448.0f) / 448.0f * sy;
             const uint32_t nativeWidth = p4gl_aspect_native_width();
-            canvas[2] += 1.0f / (float)nativeWidth - sx / 640.0f;
-            canvas[3] += (sy - 1.0f) / 448.0f;
+            sMovieCanvasAdj[0] = 1.0f / (float)nativeWidth - sx / 640.0f;
+            sMovieCanvasAdj[1] = (sy - 1.0f) / 448.0f;
+            canvas[2] += sMovieCanvasAdj[0];
+            canvas[3] += sMovieCanvasAdj[1];
             return 0; /* Crop at the full target, not at the centred UI canvas. */
         }
     }
@@ -3184,6 +3498,7 @@ static struct {
     int valid;
     P4GlStateSnap state;
     int layout, layoutKey, layoutCmd, modelFit, movieFit, scene;
+    P4LayoutGroup group;
     P4Sky2Vertex verts[6];
     int32_t numVerts;
     GLenum mode;
@@ -3217,6 +3532,7 @@ typedef struct QuadBatch {
     int isGsBlend;
     P4GlStateSnap state;
     int layout, layoutKey, layoutCmd, modelFit, movieFit, scene;
+    P4LayoutGroup group;
     int width, height, pw, ph;
     float unionBox[4];
     P4Sky2Vertex verts[NB_MAX_QUADS * 6];
@@ -3270,12 +3586,13 @@ static void nb_flush_quad_batch(void)
 {
     P4GlStateSnap cur;
     int oL, oK, oC, oM, oMv, oS, nOpen;
+    P4LayoutGroup oG;
 
     if (sOpenCount == 0) return;
     nOpen = sOpenCount;
     sOpenCount = 0;
     p4gl_state_save(&cur);
-    oL = sLayout; oK = sLayoutKey; oC = sLayoutCommand; oM = sModelFit; oMv = sMovieFit; oS = sSceneDraw;
+    oL = sLayout; oK = sLayoutKey; oC = sLayoutCommand; oM = sModelFit; oMv = sMovieFit; oS = sSceneDraw; oG = sGroup;
     for (int b = 0; b < nOpen; b++) {
         QuadBatch *qb = &sOpenBatches[b];
         const int count = qb->count;
@@ -3284,17 +3601,18 @@ static void nb_flush_quad_batch(void)
         qb->count = 0;
         p4gl_state_restore(&qb->state);
         sLayout = qb->layout; sLayoutKey = qb->layoutKey; sLayoutCommand = qb->layoutCmd;
-        sModelFit = qb->modelFit; sMovieFit = qb->movieFit; sSceneDraw = qb->scene;
+        sModelFit = qb->modelFit; sMovieFit = qb->movieFit; sSceneDraw = qb->scene; sGroup = qb->group;
         im2d_draw(GL_TRIANGLES, qb->verts, count * 6, NULL, 0);
     }
     p4gl_state_restore(&cur);
-    sLayout = oL; sLayoutKey = oK; sLayoutCommand = oC; sModelFit = oM; sMovieFit = oMv; sSceneDraw = oS;
+    sLayout = oL; sLayoutKey = oK; sLayoutCommand = oC; sModelFit = oM; sMovieFit = oMv; sSceneDraw = oS; sGroup = oG;
 }
 
 static void nb_flush_pend_mask(void)
 {
     P4GlStateSnap cur;
     int oL, oK, oC, oM, oMv, oS;
+    P4LayoutGroup oG;
 
     if (!sPendMask.valid) return;
     sPendMask.valid = 0;
@@ -3304,13 +3622,13 @@ static void nb_flush_pend_mask(void)
         return;
     }
     p4gl_state_save(&cur);
-    oL = sLayout; oK = sLayoutKey; oC = sLayoutCommand; oM = sModelFit; oMv = sMovieFit; oS = sSceneDraw;
+    oL = sLayout; oK = sLayoutKey; oC = sLayoutCommand; oM = sModelFit; oMv = sMovieFit; oS = sSceneDraw; oG = sGroup;
     p4gl_state_restore(&sPendMask.state);
     sLayout = sPendMask.layout; sLayoutKey = sPendMask.layoutKey; sLayoutCommand = sPendMask.layoutCmd;
-    sModelFit = sPendMask.modelFit; sMovieFit = sPendMask.movieFit; sSceneDraw = sPendMask.scene;
+    sModelFit = sPendMask.modelFit; sMovieFit = sPendMask.movieFit; sSceneDraw = sPendMask.scene; sGroup = sPendMask.group;
     im2d_draw(sPendMask.mode, sPendMask.verts, sPendMask.numVerts, NULL, 0);
     p4gl_state_restore(&cur);
-    sLayout = oL; sLayoutKey = oK; sLayoutCommand = oC; sModelFit = oM; sMovieFit = oMv; sSceneDraw = oS;
+    sLayout = oL; sLayoutKey = oK; sLayoutCommand = oC; sModelFit = oM; sMovieFit = oMv; sSceneDraw = oS; sGroup = oG;
 }
 
 static void nb_flush_halo_batch(void)
@@ -3682,7 +4000,7 @@ static int im2d_material(int width, int height, int pw, int ph, int nw, int nh, 
     }
     p4gl_glUniform1i(sTexturedLocation, texture->textured);
     p4gl_glUniform1i(sBorderLocation, texture->border);
-    if (sSharpLocation >= 0) p4gl_glUniform1i(sSharpLocation, sHudSharpDraw && texture->textured && !texture->border && !texture->nearest);
+    if (sSharpLocation >= 0) p4gl_glUniform1i(sSharpLocation, texture->textured && !texture->border && !texture->nearest ? sHudSharpDraw : 0);
     if (sUvClampLocation >= 0) p4gl_glUniform1i(sUvClampLocation, sHudUvClamp && texture->textured);
     if (texture->textured) {
         p4gl_glUniform2f(sVirtualTextureSizeLocation, texture->virtualWidth, texture->virtualHeight);
@@ -3889,7 +4207,11 @@ static int32_t im2d_draw(GLenum mode, const P4Sky2Vertex *vertices, int32_t numV
     frame_uv_log(vertices, numVertices);
     uploadVertices = vertices;
     clip = im2d_canvas(vertices, numVertices, width, height, canvas, bounds);
-    if (p4gl_aspect_width() != 1.0f) layout_log(sLastLayout, clip, vertices, numVertices, p4gl_render_state(P4GL_RS_TEXTURERASTER));
+    if (p4gl_aspect_width() != 1.0f) {
+        layout_log(sLastLayout, clip, vertices, numVertices, p4gl_render_state(P4GL_RS_TEXTURERASTER), canvas, bounds);
+        if (width == 640 && height == 448 && !(sTargetOverrideW > 0 && sTargetOverrideH > 0) && sMovieFit < 0)
+            group_trace_draw(mode, vertices, numVertices, indices, numIndices, sLastLayout, clip, canvas, bounds, p4gl_render_state(P4GL_RS_TEXTURERASTER));
+    }
     if (sLastLayout == P4GL_LAYOUT_TV && width == 640 && height == 448) { /* line draws too: the frame's outline strips */
         vertices = tv_warp_vertices(vertices, numVertices);
         uploadVertices = vertices;
@@ -3910,7 +4232,8 @@ static int32_t im2d_draw(GLenum mode, const P4Sky2Vertex *vertices, int32_t numV
     if (width == 640 && height == 448 && !(sTargetOverrideW > 0 && sTargetOverrideH > 0)) {
         im2d_prewarm(pw, ph, nw, nh);
     }
-    sHudSharpDraw = 0;
+    /* a movie's cubic filter and the fill backdrop's blur are shader work on the continuous program, also where the target is the native grid (a zoomed or stretched picture, a backdrop) */
+    sHudSharpDraw = sMovieFit >= 0 && !line ? (sMovieBlur ? 3 : sMovieFilter == P4CFG_MOVIE_FILTER_CUBIC ? 2 : 0) : 0;
     sHudUvClamp = 0;
     if (!line && (pw != nw || ph != nh)) {
         int smooth = 0;
@@ -3920,9 +4243,15 @@ static int32_t im2d_draw(GLenum mode, const P4Sky2Vertex *vertices, int32_t numV
          * through the exact GS cells. A copy of the frame or the camera (afterimage, haze, blur) keeps the cells: it is an effect, not interface; so does a draw of the scene's own
          * ordering-table queues (sSceneDraw: glows, fog and noise strips). A movie keeps its path.
          * No effect where the target is the native grid (this branch is not taken). */
-        if (width == 640 && height == 448 && sMovieFit < 0 && !(sTargetOverrideW > 0 && sTargetOverrideH > 0) && !texture.continuous && !(sSceneDraw & SCENE_DRAW) && p4cfg_video()->hudFilter != P4CFG_HUD_PIXEL) {
+        if (width == 640 && height == 448 && !(sTargetOverrideW > 0 && sTargetOverrideH > 0) && !texture.continuous && !(sSceneDraw & SCENE_DRAW) &&
+            (sMovieFit < 0 ? p4cfg_video()->hudFilter != P4CFG_HUD_PIXEL : sMovieFilter != P4CFG_MOVIE_FILTER_PIXEL)) {
+            /* A movie (sMovieFit >= 0) takes this path with video.movie_filter = smooth | cubic, and the blurred backdrop of movie_fit = fill always. */
             smooth = 1;
-            sHudSharpDraw = p4cfg_video()->hudFilter == P4CFG_HUD_SHARP;
+            if (sMovieFit >= P4CFG_MOVIE_ZOOM) { /* a continuous draw puts the cells' own edges on the target's: the zoom/stretch canvas needs no half-cell terms (without it the target's last column was left uncovered) */
+                canvas[2] -= sMovieCanvasAdj[0];
+                canvas[3] -= sMovieCanvasAdj[1];
+            }
+            sHudSharpDraw = sMovieFit >= 0 ? (sMovieBlur ? 3 : sMovieFilter == P4CFG_MOVIE_FILTER_CUBIC ? 2 : 0) : p4cfg_video()->hudFilter == P4CFG_HUD_SHARP;
             {
                 int32_t shifted = 0;
                 const P4Sky2Vertex *edges = hud_edges_vertices(mode, vertices, numVertices, indices, numIndices, texture.textured != 0, &shifted);
@@ -4140,7 +4469,7 @@ static int nb_open_batch_push(const P4GlStateSnap *curSt, int isGsFetch, int all
         const int same = (qb->isGsBlend == isGsFetch) &&
                          (qb->width == width && qb->height == height && qb->pw == pw && qb->ph == ph) &&
                          (qb->layout == sLayout && qb->layoutKey == sLayoutKey && qb->layoutCmd == sLayoutCommand &&
-                          qb->modelFit == sModelFit && qb->movieFit == sMovieFit && qb->scene == sSceneDraw) &&
+                          qb->modelFit == sModelFit && qb->movieFit == sMovieFit && qb->scene == sSceneDraw && p4g_group_same(&qb->group, &sGroup)) &&
                          nb_state_same(&qb->state, curSt);
 
         if (same && qb->count < NB_MAX_QUADS) {
@@ -4184,7 +4513,7 @@ static int nb_open_batch_push(const P4GlStateSnap *curSt, int isGsFetch, int all
             nb_copy_state(&qb->state, curSt);
             qb->isGsBlend = isGsFetch;
             qb->layout = sLayout; qb->layoutKey = sLayoutKey; qb->layoutCmd = sLayoutCommand;
-            qb->modelFit = sModelFit; qb->movieFit = sMovieFit; qb->scene = sSceneDraw;
+            qb->modelFit = sModelFit; qb->movieFit = sMovieFit; qb->scene = sSceneDraw; qb->group = sGroup;
             qb->width = width; qb->height = height; qb->pw = pw; qb->ph = ph;
             nb_copy_f4(qb->unionBox, box);
         }
@@ -4287,7 +4616,7 @@ static int32_t im2d_submit(GLenum mode, const P4Sky2Vertex *vertices, int32_t nu
                         sPendMask.valid = 1;
                         p4gl_state_save(&sPendMask.state);
                         sPendMask.layout = sLayout; sPendMask.layoutKey = sLayoutKey; sPendMask.layoutCmd = sLayoutCommand;
-                        sPendMask.modelFit = sModelFit; sPendMask.movieFit = sMovieFit; sPendMask.scene = sSceneDraw;
+                        sPendMask.modelFit = sModelFit; sPendMask.movieFit = sMovieFit; sPendMask.scene = sSceneDraw; sPendMask.group = sGroup;
                         nb_quad_to_tris(mode, vertices, indices, sPendMask.verts);
                         sPendMask.numVerts = 6;
                         sPendMask.mode = GL_TRIANGLES;
@@ -4444,16 +4773,116 @@ int32_t func_0040c0f0(int32_t primType, uint8_t *vertices, int32_t numVertices)
 
 /* The Sofdec task submits through this seam, so movie policy cannot affect
  * dialogue portraits, event letterboxes or an unrelated 640-wide texture. */
+/* The game's movie quad runs its texture coordinates to (width + 1) / 1024 by (height + 1) / 512: one texel past the 640x448 (or 640x368) picture, into the GS texture's
+ * padding (decomp k_fldrc_inferred_00468d10.c: neededWidth = column + 1). Retail drew that column and row of whatever the GS memory held; here it was transparent black, which
+ * the bilinear sampler blended into the picture's right and bottom pixels (public issue 44: a light line along both edges of every movie; the left and top had it too, from
+ * the wrapped sampler). The coordinates are brought back to the picture's own edge, so the quad shows exactly texels 0..width-1 and 0..height-1. Only the copy handed to the
+ * draw changes; the guest's vertices are untouched. Returns the vertices to draw (the copy, or the original when there is nothing to trim). */
+static const uint8_t *movie_trim_uv(const uint8_t *vertices, int32_t count, P4Sky2Vertex out[8])
+{
+    const uint32_t rasterValue = p4gl_render_state(P4GL_RS_TEXTURERASTER);
+    const P4Sky2Vertex *in = (const P4Sky2Vertex *)vertices;
+    int32_t movieW = 0, movieH = 0, potW = 1, potH = 1;
+    float uMax = 0.0f, vMax = 0.0f, scaleU = 1.0f, scaleV = 1.0f;
+
+    if (rasterValue == 0 || count <= 0 || count > 8 || !p4gl_raster_movie_size((const P4RwRaster *)P4_G2H(rasterValue), &movieW, &movieH)) return vertices;
+    while (potW < movieW) potW <<= 1;
+    while (potH < movieH) potH <<= 1;
+    for (int32_t i = 0; i < count; i++) {
+        if (in[i].u > uMax) uMax = in[i].u;
+        if (in[i].v > vMax) vMax = in[i].v;
+    }
+    if ((int32_t)(uMax * (float)potW + 0.5f) == movieW + 1) scaleU = (float)movieW / (float)(movieW + 1);
+    if ((int32_t)(vMax * (float)potH + 0.5f) == movieH + 1) scaleV = (float)movieH / (float)(movieH + 1);
+    if (scaleU == 1.0f && scaleV == 1.0f) return vertices;
+    for (int32_t i = 0; i < count; i++) {
+        out[i] = in[i];
+        out[i].u *= scaleU;
+        out[i].v *= scaleV;
+    }
+    return (const uint8_t *)out;
+}
+
+/* static, not locals: a local array of a build with -ftrivial-auto-var-init is filled by a memset call, which the CRT guard does not allow in the game's own units (the movie draw runs on the game thread only) */
+static P4Sky2Vertex sMovieTrimmed[8], sMovieBackdrop[8];
+
 int32_t p4gl_movie_draw(int32_t primitive, uint8_t *vertices, int32_t count)
 {
-    const int oldMovieFit = sMovieFit, oldLayout = sLayout, oldModelFit = sModelFit;
-    sMovieFit = p4cfg_video()->movieFit;
+    const int oldMovieFit = sMovieFit, oldLayout = sLayout, oldModelFit = sModelFit, oldFilter = sMovieFilter, oldBlur = sMovieBlur;
+    const P4CfgVideo *video = p4cfg_video();
+    P4Sky2Vertex *const trimmed = sMovieTrimmed, *const backdrop = sMovieBackdrop;
+    const uint8_t *picture = movie_trim_uv(vertices, count, trimmed);
+    int pixelW = 640, pixelH = 448;
+    int32_t result;
+
+    /* The picture drawn 1:1 (bars on a target that is the native sample grid) is never filtered: its samples are the texels, and a filter there could only blur it. */
+    p4gl_target_pixel_size(&pixelW, &pixelH);
+    const int scaled = pixelW != (int)p4gl_aspect_native_width() || pixelH != 448;
+
     sLayout = P4GL_LAYOUT_CENTER;
     sModelFit = 0;
-    const int32_t result = func_0040c0f0(primitive, vertices, count);
+    sMovieBlur = 0;
+    sMovieFit = video->movieFit;
+    sMovieFilter = scaled || video->movieFit == P4CFG_MOVIE_ZOOM || video->movieFit == P4CFG_MOVIE_STRETCH ? video->movieFilter : P4CFG_MOVIE_FILTER_PIXEL;
+    sMovieFilterDraw = sMovieFilter != P4CFG_MOVIE_FILTER_PIXEL;
+    if (video->movieFit == P4CFG_MOVIE_FILL) {
+        /* The whole picture as in bars, over a backdrop: the same quad drawn first as zoom covers the canvas, blurred and dimmed, so the bars show the picture's own colours instead of
+         * black and nothing is cropped (the burned-in subtitles of an undubbed movie stay whole). Nothing is drawn behind a picture that already fills the canvas (4:3 target). */
+        float left = 0.0f, right = 0.0f, top = 0.0f, bottom = 0.0f;
+        const P4Sky2Vertex *in = (const P4Sky2Vertex *)picture;
+
+        if (count > 0 && count <= 8) {
+            left = right = in[0].x;
+            top = bottom = in[0].y;
+            for (int32_t i = 1; i < count; i++) {
+                if (in[i].x < left) left = in[i].x;
+                if (in[i].x > right) right = in[i].x;
+                if (in[i].y < top) top = in[i].y;
+                if (in[i].y > bottom) bottom = in[i].y;
+            }
+        }
+        if (count > 0 && count <= 8 && !(p4gl_aspect_width() == 1.0f && left <= 0.5f && right >= 639.5f && top <= 0.5f && bottom >= 447.5f)) {
+            for (int32_t i = 0; i < count; i++) {
+                backdrop[i] = in[i];
+                backdrop[i].r *= 0.4f;
+                backdrop[i].g *= 0.4f;
+                backdrop[i].b *= 0.4f;
+            }
+            sMovieFit = P4CFG_MOVIE_ZOOM;
+            sMovieBlur = 1;
+            sMovieFilter = P4CFG_MOVIE_FILTER_SMOOTH;
+            sMovieFilterDraw = 1;
+            (void)func_0040c0f0(primitive, (uint8_t *)backdrop, count);
+            sMovieBlur = 0;
+            sMovieFilter = scaled ? video->movieFilter : P4CFG_MOVIE_FILTER_PIXEL;
+            sMovieFilterDraw = sMovieFilter != P4CFG_MOVIE_FILTER_PIXEL;
+        }
+        sMovieFit = P4CFG_MOVIE_BARS;
+    }
+    else if (video->movieFit == P4CFG_MOVIE_BARS && p4gl_aspect_width() != 1.0f && count > 0 && count <= 8) {
+        /* bars on a wide target: the game's own bars only cover the 4:3 canvas, and outside it the target holds the game's clear colour (white behind the opening), so the margins are
+         * drawn black first: the movie quad stretched over the whole target with black vertices (the fade's alpha still applies). */
+        const P4Sky2Vertex *in = (const P4Sky2Vertex *)picture;
+
+        for (int32_t i = 0; i < count; i++) {
+            backdrop[i] = in[i];
+            backdrop[i].r = backdrop[i].g = backdrop[i].b = 0.0f;
+        }
+        sMovieFit = P4CFG_MOVIE_STRETCH;
+        sMovieFilter = P4CFG_MOVIE_FILTER_PIXEL;
+        sMovieFilterDraw = 0;
+        (void)func_0040c0f0(primitive, (uint8_t *)backdrop, count);
+        sMovieFit = P4CFG_MOVIE_BARS;
+        sMovieFilter = scaled || video->movieFit == P4CFG_MOVIE_ZOOM ? video->movieFilter : P4CFG_MOVIE_FILTER_PIXEL;
+        sMovieFilterDraw = sMovieFilter != P4CFG_MOVIE_FILTER_PIXEL;
+    }
+    result = func_0040c0f0(primitive, (uint8_t *)picture, count);
     sMovieFit = oldMovieFit;
     sLayout = oldLayout;
     sModelFit = oldModelFit;
+    sMovieFilter = oldFilter;
+    sMovieBlur = oldBlur;
+    sMovieFilterDraw = 0;
     return result;
 }
 

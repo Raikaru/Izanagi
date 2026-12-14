@@ -1,0 +1,271 @@
+/* The drawing-group audit (src/render/p4gl_layout_group.h) against synthetic draws: the promises it states, the way it can fail, and the shapes it was written
+ * for (the radial scene-change fade's 36 abutting quads, a rigid panel whose pieces were sorted by their middles). No GL, no game, no retail input. */
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "p4gl_layout_group.h"
+
+static int failures;
+
+#define CHECK(cond, what) \
+    do { \
+        if (!(cond)) { \
+            fprintf(stderr, "layout_group_test: FAIL %s (line %d)\n", what, __LINE__); \
+            failures++; \
+        } \
+    } while (0)
+
+enum { W = 1280, H = 720 };
+static uint8_t plane[2 * W * H];
+static unsigned scratch[2 * 256];
+
+/* P4GL_LAYOUT_* of the layouts this test uses (src/render/p4gl.h). */
+enum { LAYOUT_CENTER = 0, LAYOUT_LEFT = 1, LAYOUT_RIGHT = 2, LAYOUT_FILL = 3 };
+
+static void canvas_for(int layout, float ratio, float canvas[4])
+{
+    const float sx = layout != LAYOUT_FILL && ratio > 1.0f ? 1.0f / ratio : 1.0f;
+
+    canvas[0] = sx;
+    canvas[1] = 1.0f;
+    canvas[2] = layout == LAYOUT_LEFT ? sx - 1.0f : layout == LAYOUT_RIGHT ? 1.0f - sx : 0.0f;
+    canvas[3] = 0.0f;
+}
+
+static P4GroupDraw quad(const P4LayoutGroup *group, uint32_t seq, int layout, const float canvas[4], const float v[4][2])
+{
+    P4GroupDraw d;
+
+    memset(&d, 0, sizeof d);
+    d.group = *group;
+    d.seq = seq;
+    d.flip = 1;
+    d.layout = layout;
+    memcpy(d.canvas, canvas, sizeof d.canvas);
+    d.mode = P4G_PRIM_STRIP;
+    d.nverts = 4;
+    for (int i = 0; i < 4; i++) {
+        d.vx[i] = v[i][0];
+        d.vy[i] = v[i][1];
+    }
+    return d;
+}
+
+/* fadeDrawMesh (decomp/src/unplaced/unplaced_inferred_00121af0.c): 36 quads on a ring of radius 600 around (320, 224), squeezed to the 1.066 pixel aspect, from the inner
+ * radius `scale` (600 - 600 sin(pi/2 * counter / duration)) to the outer; a strip of inner0, outer0, inner1, outer1. */
+static void radial_quads(int counter, int duration, float quads[36][4][2])
+{
+    const double rad = 3.14159265358979323846 / 180.0;
+    const double scale = 600.0 - 600.0 * sin(1.57079632679489661923 * counter / duration);
+    float inner[37][2], outer[37][2];
+
+    for (int i = 0; i < 37; i++) {
+        const double a = rad * 10.0 * i, c = cos(a), s = sin(a);
+
+        inner[i][0] = (float)(scale * c * 1066.0 / 1000.0 + 320.0);
+        inner[i][1] = (float)(scale * s + 224.0);
+        outer[i][0] = (float)(c * 600.0 * 1066.0 / 1000.0 + 320.0);
+        outer[i][1] = (float)(s * 600.0 + 224.0);
+    }
+    for (int i = 0; i < 36; i++) {
+        quads[i][0][0] = inner[i][0];     quads[i][0][1] = inner[i][1];
+        quads[i][1][0] = outer[i][0];     quads[i][1][1] = outer[i][1];
+        quads[i][2][0] = inner[i + 1][0]; quads[i][2][1] = inner[i + 1][1];
+        quads[i][3][0] = outer[i + 1][0]; quads[i][3][1] = outer[i + 1][1];
+    }
+}
+
+/* The solid offset FILL draws take at a wide target (im2d_canvas): geometry expanded by a sixth of a native cell, for a draw whose own vertices reach x <= 0 or x >= 640. */
+static float solid_offset(float ratio)
+{
+    const float nativeWidth = floorf(448.0f * ratio + 0.5f);
+
+    return 1.0f / nativeWidth - 1.0f / 640.0f;
+}
+
+static void test_rows(void)
+{
+    const P4GroupRow *row = p4g_row_find(0x001221a0u);
+
+    CHECK(row != NULL && row->screen == P4G_SCREEN_FADE, "the fade callback is a named producer");
+    CHECK(p4g_row_find(0u) == NULL, "callback 0 is no producer");
+    CHECK(p4g_row_find(0x00123450u) == NULL, "an unlisted callback has no row");
+    row = p4g_queue_row_find(0x00794960u);
+    CHECK(row != NULL && row->screen == P4G_SCREEN_FILTER && row->klass == P4G_MESH && row->byQueue, "the colour filter's queue names a mesh");
+    CHECK(p4g_queue_row_find(0x00794ba0u) == NULL && p4g_row_find(0x00794960u) == NULL, "queue rows and callback rows are two namespaces");
+    row = p4g_row_find(0x00219790u);
+    CHECK(row != NULL && row->screen == P4G_SCREEN_ANALYSIS && row->component == P4G_COMP_ANALYSIS_INFO && row->klass == P4G_RIGID, "the analysis panel is a rigid component");
+}
+
+/* The pixel-centre fill rule: triangles that share an edge cover each pixel they cover between them exactly once, for any placement of the edge. */
+static void test_fill_rule(void)
+{
+    unsigned seed = 12345u;
+    P4LayoutGroup g;
+    float canvas[4];
+
+    memset(&g, 0, sizeof g);
+    g.screen = P4G_SCREEN_FADE;
+    g.component = P4G_COMP_FADE_RADIAL;
+    g.klass = P4G_MESH;
+    canvas_for(LAYOUT_FILL, 16.0f / 9.0f, canvas);
+    for (int round = 0; round < 40; round++) {
+        P4GroupDraw d[4];
+        P4GroupAudit audit;
+        float xs[3], ys[3];
+
+        for (int i = 0; i < 3; i++) {
+            seed = seed * 1664525u + 1013904223u;
+            xs[i] = (float)(seed >> 8 & 0xffff) / 65535.0f * 640.0f;
+            seed = seed * 1664525u + 1013904223u;
+            ys[i] = (float)(seed >> 8 & 0xffff) / 65535.0f * 448.0f;
+        }
+        /* a quad split along its diagonal in both ways, plus a neighbour sharing a whole side: a tiling with no gap and no overlap */
+        {
+            const float a[4][2] = {{xs[0], ys[0]}, {xs[1], ys[0]}, {xs[0], ys[1]}, {xs[1], ys[1]}};
+            const float b[4][2] = {{xs[1], ys[0]}, {xs[2], ys[0] + 1.0f}, {xs[1], ys[1]}, {xs[2], ys[1] + 1.0f}};
+
+            d[0] = quad(&g, 0, LAYOUT_FILL, canvas, a);
+            d[1] = quad(&g, 1, LAYOUT_FILL, canvas, b);
+        }
+        p4g_audit(d, 2, W, H, plane, scratch, &audit);
+        CHECK(audit.violationCount == 0, "two quads sharing a side tile without a seam or an overlap");
+    }
+}
+
+/* The ring at every tick with ONE transform for all 36 pieces (what the fill is meant to be): no violation of any kind at a 16:9 target. */
+static void test_radial_one_transform(void)
+{
+    P4LayoutGroup g;
+    float canvas[4];
+
+    memset(&g, 0, sizeof g);
+    g.screen = P4G_SCREEN_FADE;
+    g.component = P4G_COMP_FADE_RADIAL;
+    g.klass = P4G_MESH;
+    canvas_for(LAYOUT_FILL, 16.0f / 9.0f, canvas);
+    for (int counter = 1; counter <= 30; counter++) {
+        float quads[36][4][2];
+        P4GroupDraw d[36];
+        P4GroupAudit audit;
+
+        radial_quads(counter, 30, quads);
+        for (int i = 0; i < 36; i++) d[i] = quad(&g, (uint32_t)i, LAYOUT_FILL, canvas, quads[i]);
+        p4g_audit(d, 36, W, H, plane, scratch, &audit);
+        if (audit.violationCount != 0) fprintf(stderr, "  tick %d: %u violations, first kind %s\n", counter, audit.violationCount, p4g_violation_name(audit.violations[0].kind));
+        CHECK(audit.violationCount == 0, "the radial fade drawn with one transform has no seam, overlap or edge mismatch (ticks 1..30)");
+    }
+}
+
+/* The ring as the per-piece rule draws it: each quad takes the solid offset only if its own vertices reach x <= 0 or x >= 640. The audit must name it at every tick
+ * (the quads around the top and the bottom have all their x inside the screen, so part of the ring moves and part does not), as transform, edge and coverage failures. */
+static void test_radial_per_piece_offset(void)
+{
+    P4LayoutGroup g;
+    const float ratio = 16.0f / 9.0f;
+    float plain[4], shifted[4];
+    int named = 0, ticks = 0;
+
+    memset(&g, 0, sizeof g);
+    g.screen = P4G_SCREEN_FADE;
+    g.component = P4G_COMP_FADE_RADIAL;
+    g.klass = P4G_MESH;
+    canvas_for(LAYOUT_FILL, ratio, plain);
+    memcpy(shifted, plain, sizeof shifted);
+    shifted[2] = solid_offset(ratio);
+    for (int counter = 2; counter <= 29; counter++) {
+        float quads[36][4][2];
+        P4GroupDraw d[36];
+        P4GroupAudit audit;
+        int kinds = 0;
+
+        radial_quads(counter, 30, quads);
+        for (int i = 0; i < 36; i++) {
+            int reaches = 0;
+
+            for (int k = 0; k < 4; k++)
+                if (quads[i][k][0] <= 0.0f || quads[i][k][0] >= 640.0f) reaches = 1;
+            d[i] = quad(&g, (uint32_t)i, LAYOUT_FILL, reaches ? shifted : plain, quads[i]);
+        }
+        p4g_audit(d, 36, W, H, plane, scratch, &audit);
+        ticks++;
+        for (unsigned v = 0; v < audit.violationCount && v < P4G_MAX_VIOLATIONS; v++) kinds |= 1 << audit.violations[v].kind;
+        if ((kinds & (1 << P4G_V_TRANSFORM)) && (kinds & (1 << P4G_V_EDGE))) named++;
+        /* the seam is a coverage failure once it crosses the picture: from tick 12 of 30 (inner radius 247 units) on; before it, the ring's inner end lies where the seam is hidden */
+        if (counter >= 12) {
+            CHECK((kinds & (1 << P4G_V_MISSING)) || (kinds & (1 << P4G_V_DOUBLE)), "the per-piece offset's seam is a coverage failure once the ring is on screen");
+        }
+    }
+    CHECK(named == ticks, "the per-piece solid offset is caught at every tick as a transform and an edge failure");
+}
+
+/* A rigid group drawn with two layouts: the analysis panel's name split at the middle of its draws. */
+static void test_rigid_split(void)
+{
+    P4LayoutGroup g;
+    P4GroupDraw d[3];
+    P4GroupAudit audit;
+    float left[4], right[4];
+    const float glyph[4][2] = {{300, 140}, {330, 140}, {300, 160}, {330, 160}};
+
+    memset(&g, 0, sizeof g);
+    g.screen = P4G_SCREEN_ANALYSIS;
+    g.component = P4G_COMP_ANALYSIS_INFO;
+    g.klass = P4G_RIGID;
+    g.callback = 0x00219790u;
+    g.instance = 0x00400000u;
+    canvas_for(LAYOUT_LEFT, 16.0f / 9.0f, left);
+    canvas_for(LAYOUT_RIGHT, 16.0f / 9.0f, right);
+    d[0] = quad(&g, 0, LAYOUT_LEFT, left, glyph);
+    d[1] = quad(&g, 1, LAYOUT_LEFT, left, glyph);
+    d[2] = quad(&g, 2, LAYOUT_RIGHT, right, glyph);
+    p4g_audit(d, 2, 0, 0, NULL, scratch, &audit);
+    CHECK(audit.violationCount == 0, "a rigid group with one layout passes");
+    p4g_audit(d, 3, 0, 0, NULL, scratch, &audit);
+    CHECK(audit.violationCount == 1 && audit.violations[0].kind == P4G_V_TRANSFORM && audit.violations[0].b == 2, "a rigid group drawn LEFT and RIGHT is one transform violation naming the odd draw");
+    d[2].group.instance = 0x00500000u; /* a second instance of the same callback is its own group */
+    p4g_audit(d, 3, 0, 0, NULL, scratch, &audit);
+    CHECK(audit.violationCount == 0 && audit.groups == 2, "two instances of a callback are two groups");
+    d[2].group.instance = 0x00400000u;
+    d[2].group.klass = P4G_FREE;
+    d[0].group.klass = P4G_FREE;
+    d[1].group.klass = P4G_FREE;
+    p4g_audit(d, 3, 0, 0, NULL, scratch, &audit);
+    CHECK(audit.violationCount == 0, "a free group makes no promise");
+}
+
+/* A producer no row names is counted once as an owner, not asserted. */
+static void test_owners(void)
+{
+    P4LayoutGroup g;
+    P4GroupDraw d[3];
+    P4GroupAudit audit;
+    float canvas[4];
+    const float v[4][2] = {{0, 0}, {10, 0}, {0, 10}, {10, 10}};
+
+    memset(&g, 0, sizeof g);
+    g.queue = 0x00794ba0u;
+    canvas_for(LAYOUT_CENTER, 16.0f / 9.0f, canvas);
+    d[0] = quad(&g, 0, LAYOUT_CENTER, canvas, v);
+    d[1] = quad(&g, 1, LAYOUT_CENTER, canvas, v);
+    g.callback = 0x00123450u;
+    d[2] = quad(&g, 2, LAYOUT_CENTER, canvas, v);
+    p4g_audit(d, 3, 0, 0, NULL, scratch, &audit);
+    CHECK(audit.untabledDraws == 3 && audit.ownerCount == 2 && audit.violationCount == 0, "unnamed producers are counted as owners");
+}
+
+int main(void)
+{
+    test_rows();
+    test_fill_rule();
+    test_radial_one_transform();
+    test_radial_per_piece_offset();
+    test_rigid_split();
+    test_owners();
+    if (failures != 0) return 1;
+    printf("layout_group_test: ok\n");
+    return 0;
+}

@@ -2926,7 +2926,10 @@ static inline __attribute__((always_inline)) const P4GeomView *wide_skirt_view(c
  * The event cameras of the wide picture show a few percent more at each side than the 4:3 game does (p4gl_event_view_ratio), and that strip shows the character's arm and leg moving
  * at the edge. A character whose root is outside the 4:3 view, has not moved for a moment and whose pose moves like a walk is not drawn, until it moves (the root leaves the place it
  * stood in), so one that walks into the picture appears as at 4:3: the same step into the 4:3 view, a few pixels sooner at the edge. A character standing still (a breathing pose) is
- * drawn as before: only a pose that swings its limbs about is a walk. State per hierarchy, decided once per presented frame. P4PC_PARK_LOG=1 logs it, P4PC_PARK=0 turns it off. */
+ * drawn as before: only a pose that swings its limbs about is a walk. State per hierarchy, decided once per presented frame. P4PC_PARK_LOG=1 logs it, P4PC_PARK=0 turns it off.
+ * Only an actor is ever hidden: a model of the game's registry of type 5 (an event's character, an NPC) or type 1 (a party member). The scenery's animated models (the swaying bushes,
+ * fences and trees of the school route's endless road are type 4, models of the field with a root at the origin whose parts swing at 30 to 150 units per second, and are "outside" the
+ * 4:3 view all the time) are never parked: the first version hid them, and the whole road of a rainy morning's walk to school was fog (public issue 42, version 0.1.8.4). */
 #define PARK_STATES 32
 #define PARK_NODES 40
 #define PARK_MOVE 2.0f         /* world units the root may drift before the character counts as moving */
@@ -2942,9 +2945,34 @@ typedef struct ParkState {
     int numPrev;
     float speed;
     int hidden;
+    int actor; /* the model is a character: only one can be parked */
 } ParkState;
 
 static ParkState sPark[PARK_STATES];
+
+#define PARK_MODEL_REGISTRY 0x00922BE0u /* D_00922BE0: one list head per model type, Model.next at +0x308 (the loaded-model registry; type at +0xD4, id +0xD6, clump +0xDC) */
+#define PARK_MODEL_TYPES 16u
+#define PARK_TYPE_PARTY 1u /* a party member */
+#define PARK_TYPE_NPC 5u   /* an NPC, an event's character */
+
+/* The type (and id) of the registry's model whose clump the atomic is in (RpAtomic.clump at +0x3C), or -1 when no model has it. */
+static int park_model_of(const void *atomic, int *id)
+{
+    const uint32_t clump = *(const uint32_t *)((const uint8_t *)atomic + 0x3Cu);
+
+    if (clump == 0) return -1;
+    for (uint32_t type = 0; type < PARK_MODEL_TYPES; type++) {
+        uint32_t guard = 0;
+
+        for (uint32_t m = P4_G32(PARK_MODEL_REGISTRY + 4u * type); m != 0 && guard < 512u; m = P4_G32(m + 0x308u), guard++) {
+            if (P4_G32(m + 0xDCu) == clump) {
+                *id = (int)P4_G16(m + 0xD6u);
+                return (int)P4_G16(m + 0xD4u);
+            }
+        }
+    }
+    return -1;
+}
 
 static int wide_parked_hidden(const void *atomic, const void *camera)
 {
@@ -2980,6 +3008,19 @@ static int wide_parked_hidden(const void *atomic, const void *camera)
         st->hier = hier;
     } else if (st->flip == flip) {
         return st->hidden;
+    }
+    {
+        int mid = -1;
+        const int type = park_model_of(atomic, &mid);
+
+        st->actor = type == (int)PARK_TYPE_NPC || type == (int)PARK_TYPE_PARTY;
+        if (!st->actor) { /* scenery or anything else that animates: never parked */
+            st->hidden = 0;
+            st->flip = flip;
+            st->ns = p4pc_dt_clock_ns();
+            st->numPrev = 0;
+            return 0;
+        }
     }
     numNodes = i32_at(hier, P4_HANIM_NUMNODES);
     nodes = ptr_at(hier, P4_HANIM_MATRICES);

@@ -1,0 +1,8 @@
+# Known-open violations of the drawing-group audit (tests/group_audit_log.py; docs/platform/video_presentation.md "Drawing groups"): one `<screen>/<component> <kind>` per line.
+# A violation of a named group that is not listed here fails the gate; a listed one whose group was drawn without it fails too (the fix landed: delete the line). The list only shrinks.
+# The analysis cut-in's diamond callback also draws the shade that hangs from the screen's left edge: two layouts in one group until the table splits the shade out as its own component.
+analysis/diamond transform
+# The scene's colour filter (queue 0x00794960): its first and last column of cells take the solid offset on their own account, the six between do not (a live instance of the per-piece class:
+# the analysis scene draws it from flip 5389 on). One FILL transform for the grid, by the table, retires both lines.
+filter/cells transform
+filter/cells edge

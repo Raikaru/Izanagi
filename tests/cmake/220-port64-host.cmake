@@ -181,7 +181,7 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
     endforeach()
     # Full-screen effects that one producer draws with ordinary 4:3 interface (issue #12): statistics on the retained
     # window capture's side margins, no reference image, so any renderer may judge them (widescreen_effect_gate.sh).
-    foreach(wideEffect IN ITEMS forecast card-screen tv-tunnel battle-frame calendar loading camp-status camp-slink title-menu town-map battle-results persona-new blush-glow tv-edge parked-walker)
+    foreach(wideEffect IN ITEMS forecast card-screen tv-tunnel battle-frame calendar loading camp-status camp-slink title-menu town-map battle-results persona-new blush-glow tv-edge parked-walker wipe-seam analysis)
       string(REPLACE "-" "_" wideEffectName "${wideEffect}")
       add_test(NAME widescreen_effect_${wideEffectName}_16_9_64 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/widescreen_effect_gate.sh"
         $<TARGET_FILE:p4pc64> ${wideEffect} 16:9)
@@ -195,7 +195,7 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
       SKIP_RETURN_CODE 77 LABELS "gl;scenes64;widescreen;port64" TIMEOUT 900)
     # The Shuffle Time prompts, the battle Result page, the member's level-up page and the new-Persona page hang their pieces from the screen's edges (public issue 44): at 21:9 too, the part of the
     # picture at each edge must match the 4:3 frame (the gate plays the same save and walk at 4:3 as its control).
-    foreach(wideEffect IN ITEMS battle-results persona-new blush-glow tv-edge parked-walker)
+    foreach(wideEffect IN ITEMS battle-results persona-new blush-glow tv-edge parked-walker wipe-seam analysis)
       string(REPLACE "-" "_" wideEffectName "${wideEffect}")
       add_test(NAME widescreen_effect_${wideEffectName}_21_9_64 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/widescreen_effect_gate.sh"
         $<TARGET_FILE:p4pc64> ${wideEffect} 21:9)
@@ -210,6 +210,17 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
         $<TARGET_FILE:p4pc64> ${sceneFov})
       set_tests_properties(widescreen_scene_fov_${sceneFovName}_64 PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "gl;scenes64;widescreen;port64" TIMEOUT 900)
+    endforeach()
+    # The rainy morning's walk to school (public issue 42, the road's fence, bushes and trees were fog in 0.1.8.4): played with and without the parked-character hide at 30 and 60 fps, the
+    # two runs must draw the same pictures (tests/widescreen_school_route_gate.sh, tests/school_route_edges.py): no reference image, so any renderer may judge it.
+    foreach(schoolRate IN ITEMS 30 60)
+      foreach(schoolAspect IN ITEMS 16:9 21:9)
+        string(REPLACE ":" "_" schoolAspectName "${schoolAspect}")
+        add_test(NAME widescreen_school_route_${schoolRate}_${schoolAspectName}_64 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/widescreen_school_route_gate.sh"
+          $<TARGET_FILE:p4pc64> ${schoolRate} ${schoolAspect})
+        set_tests_properties(widescreen_school_route_${schoolRate}_${schoolAspectName}_64 PROPERTIES
+          SKIP_RETURN_CODE 77 LABELS "gl;scenes64;widescreen;port64" TIMEOUT 900)
+      endforeach()
     endforeach()
     # The HUD filter's sharp mode on the Velvet Room's fusion glow (public issue 38): the Apollo save's fusion walk runs with pixel and with sharp at a 1440x1080 target and the
     # glow frames must agree (tests/hud_filter_fusion_gate.sh, tests/hud_filter_glow.py): no reference image, so any renderer may judge it.

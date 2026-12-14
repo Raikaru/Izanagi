@@ -60,6 +60,7 @@ typedef struct RasterSlot {
     uint8_t mipL;       /* TEX1.L (func_003f68a0): 0..3 */
     P4ContentRaster *content;
     uint8_t content_origin;
+    uint8_t movie;    /* a movie frame raster (p4gl_raster_set_rgba / p4gl_raster_image_texture): its texture is exactly width x height, clamped (p4gl_raster_movie_size) */
     uint8_t aKnown, aLo, aHi; /* the alpha range of the uploaded pixels (p4gl_raster_alpha_range); valid only while aKnown */
 } RasterSlot;
 
@@ -117,6 +118,7 @@ static RasterSlot *slotClaim(P4RwRaster *key)
         freeSlot->content = NULL;
         freeSlot->content_origin = P4_TEXTURE_UNKNOWN;
         freeSlot->aKnown = 0;
+        freeSlot->movie = 0;
     }
     return freeSlot;
 }
@@ -406,7 +408,10 @@ static int32_t pow2Ceil(int32_t v)
 /* Creates or refreshes the GL texture of a slot from w x h RGBA8 pixels. GS textures are power-of-two
  * sized and the game's texture coordinates are relative to that size (the movie quad uses
  * 641/1024 x 449/512 for a 640x448 frame), so the GL texture is the padded size with the image in its
- * top-left corner; the padding is transparent black and is not sampled by those coordinates. */
+ * top-left corner; the padding is transparent black and is not sampled by those coordinates.
+ * A movie frame raster (s->movie) is the exception: its texture is exactly w x h and clamped to its edge, so a bilinear or wider
+ * filter at the picture's border never reads the padding (public issue 44: a light line along the right and bottom edge of every movie,
+ * the quad's 641/1024 reaches one texel past the picture). The coordinates are scaled to it at the draw (p4gl_raster_movie_size). */
 static void uploadRgba8(RasterSlot *s, int32_t w, int32_t h, const uint8_t *rgba)
 {
     if (s->texture != 0) {
@@ -417,8 +422,8 @@ static void uploadRgba8(RasterSlot *s, int32_t w, int32_t h, const uint8_t *rgba
         if (!s->texture) p4gl_glGenTextures(1, &s->texture);
         return;
     }
-    const int32_t pw = pow2Ceil(w);
-    const int32_t ph = pow2Ceil(h);
+    const int32_t pw = s->movie ? w : pow2Ceil(w);
+    const int32_t ph = s->movie ? h : pow2Ceil(h);
 
     p4gl_glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     if (s->texture == 0) {
@@ -426,8 +431,8 @@ static void uploadRgba8(RasterSlot *s, int32_t w, int32_t h, const uint8_t *rgba
         p4gl_glBindTexture(GL_TEXTURE_2D, s->texture);
         p4gl_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
         p4gl_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        p4gl_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-        p4gl_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+        p4gl_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, s->movie ? GL_CLAMP_TO_EDGE : GL_REPEAT);
+        p4gl_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, s->movie ? GL_CLAMP_TO_EDGE : GL_REPEAT);
         if (pw == w && ph == h) {
             p4gl_glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
             return;
@@ -504,6 +509,7 @@ int p4gl_raster_set_rgba(P4RwRaster *r, const uint8_t *rgba, int32_t width, int3
         return -1;
     }
     p4gl_raster_content_exclude(r,P4_TEXTURE_MOVIE);
+    if (s->texture == 0) s->movie = 1;
     uploadRgba8(s, width, height, rgba);
     return 0;
 }
@@ -632,6 +638,7 @@ uint32_t p4gl_raster_image_texture(P4RwRaster *r)
     }
     p4gl_raster_content_exclude(r,P4_TEXTURE_MOVIE);
     if (s->texture == 0) {
+        s->movie = 1;
         if (p4_battle_sim_renderless) {
             uploadRgba8(s, r->width, r->height, NULL);
             return s->texture;
@@ -1031,6 +1038,17 @@ uint32_t p4gl_raster_texture(const P4RwRaster *raster)
         frameCopy(s); /* the frame so far */
     }
     return s != NULL ? s->texture : 0;
+}
+
+/* Whether the raster is a movie frame raster, whose texture is exactly its width x height (see uploadRgba8). */
+int p4gl_raster_movie_size(const P4RwRaster *raster, int32_t *texW, int32_t *texH)
+{
+    const RasterSlot *s = raster != NULL ? slotFind(raster) : NULL;
+
+    if (s == NULL || !s->movie || s->texture == 0) return 0;
+    if (texW != NULL) *texW = raster->width;
+    if (texH != NULL) *texH = raster->height;
+    return 1;
 }
 
 int p4gl_raster_is_frame(const P4RwRaster *raster)

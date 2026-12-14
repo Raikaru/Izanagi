@@ -1149,7 +1149,7 @@
     "src/render/p4gl_im2d.c": {
       "reason": "Native vertex/index/shader assembly storage and diagnostic strings only. Layout-stack diagnostics/abort enforce a port-only scope invariant; no result returns to game state. floorf is exact finite-binary32 floor for native cell recognition (not an approximate transcendental); it writes only native CellCandidate bounds. No host allocation pointer or formatter output is written into guest vertices. Bionic checked strlen and pass_object_size formatting are the same native shader/diagnostic operations, not game formatting.",
       "calls": {
-        "__stderrp": ["cell_build", "func_0040c0f0", "func_0040d0a0", "im2d_draw", "layout_log", "link_program", "p4gl_layout_begin", "p4gl_layout_end", "p4gl_layout_push", "p4gl_layout_queue_begin", "p4gl_movie_draw", "p4gl_texture_bind_sampler", "p4gl_title_photo_draw", "im2d_prepare_texture"],
+        "__stderrp": ["cell_build", "func_0040c0f0", "func_0040d0a0", "im2d_draw", "layout_log", "link_program", "p4gl_layout_begin", "p4gl_layout_end", "p4gl_layout_push", "p4gl_layout_queue_begin", "p4gl_movie_draw", "p4gl_texture_bind_sampler", "p4gl_title_photo_draw", "im2d_prepare_texture", "group_audit_flush"],
         "__vsnprintf_chk": ["_ZL8snprintfPcU17pass_object_size1mPKcz"],
         "__acrt_iob_func": [
           "cell_build",
@@ -1165,7 +1165,8 @@
           "p4gl_movie_draw",
           "p4gl_texture_bind_sampler",
           "p4gl_title_photo_draw",
-          "im2d_prepare_texture"
+          "im2d_prepare_texture",
+          "group_audit_flush"
         ],
         "SDL_GetWindowSizeInPixels": [
           "p4gl_target_pixel_size"
@@ -1186,7 +1187,8 @@
           "layout_log",
           "p4gl_movie_draw",
           "im2d_draw",
-          "im2d_prepare_texture"
+          "im2d_prepare_texture",
+          "group_audit_flush"
         ],
         "free": [
           "build_variant_program",
@@ -1207,7 +1209,7 @@
           "p4gl_title_photo_draw",
           "im2d_prepare_texture"
         ],
-        "getenv": ["layout_force", "layout_log"],
+        "getenv": ["layout_force", "layout_log", "group_trace_on"],
         "malloc": [
           "build_variant_program",
           "compile_stage",
@@ -1215,9 +1217,11 @@
           "select_program",
           "stage_text"
         ],
-        "memcpy": ["build_variant_program", "compile_stage", "im2d_draw", "stage_text"],
+        "memcpy": ["build_variant_program", "compile_stage", "im2d_draw", "stage_text", "group_trace_draw"],
         "memset": [
-          "p4gl_im2d_context_lost"
+          "p4gl_im2d_context_lost",
+          "group_trace_draw",
+          "group_audit_flush"
         ],
         "realloc": [
           "cell_append_rect",
@@ -1240,7 +1244,8 @@
           "p4gl_movie_draw",
           "p4gl_texture_bind_sampler",
           "p4gl_title_photo_draw",
-          "im2d_prepare_texture"
+          "im2d_prepare_texture",
+          "group_audit_flush"
         ],
         "strstr": ["build_variant_program", "date_fragment_source"],
         "strlen": [

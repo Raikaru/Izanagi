@@ -16,6 +16,7 @@ Defaults differ between a player run and a test or harness run: gates and tests 
 | [DIV-VIDEO-HUD-FILTER](#div-video-hud-filter) | Smoothed interface above 640x448 | `video.hud_filter`, `P4PC_HUD_FILTER` | no | accepted |
 | [DIV-VIDEO-ASPECT](#div-video-aspect) | Widescreen camera (16:9 / auto / N:M) | `video.aspect`, `P4PC_ASPECT`, `video.cutscene_fov` ... | no | to-check |
 | [DIV-VIDEO-MOVIE-FIT](#div-video-movie-fit) | Movie picture fit | `video.movie_fit`, `P4PC_MOVIE_FIT` | no | accepted |
+| [DIV-VIDEO-MOVIE-FILTER](#div-video-movie-filter) | Smoothed movies above 640x448 | `video.movie_filter`, `P4PC_MOVIE_FILTER` | no | accepted |
 | [DIV-VIDEO-WINDOW](#div-video-window) | Window, fullscreen, picture fit and presentation path | `video.fullscreen`, `video.width`, `video.height` ... | no | accepted |
 | [DIV-VIDEO-VSYNC](#div-video-vsync) | Display vsync policy | `video.vsync`, `P4PC_VSYNC` | no | accepted |
 | [DIV-VIDEO-DELTA-TIME](#div-video-delta-time) | Delta-time update above 30 Hz (field free roam) | `video.framerate`, `P4PC_FRAMERATE`, `P4PC_DT_LOG` ... | no | to-check |
@@ -105,13 +106,27 @@ Defaults differ between a player run and a test or harness run: gates and tests 
 **Movie picture fit**
 
 - **PS2:** Movies play at their authored picture with its letterboxing.
-- **Port:** bars (default) keeps that picture; zoom fills the selected aspect uniformly with centred cropping; stretch fills non-uniformly. Decoded pixels, guest vertices and movie clocks are untouched; only the draw seam changes.
+- **Port:** bars (default) keeps that picture; zoom fills the selected aspect uniformly with centred cropping; stretch fills non-uniformly; fill draws the whole picture as bars does over a dimmed, blurred copy of the picture itself that covers the bars (nothing is cropped, so burned-in subtitles stay whole). The movie quad's texture coordinates stop at the picture's last texel (the game's run one texel into the GS texture's padding, which here was transparent black and showed as a light line along the right and bottom edge: public issue 44) and the movie texture is exactly the picture, clamped to its edge. Decoded pixels, guest vertices and movie clocks are untouched; only the draw seam changes.
 - **Switch:** `video.movie_fit`, `P4PC_MOVIE_FIT`
 - **Default:** bars (no change)
 - **Game state:** no, presentation only
-- **How it shows:** Cropped or stretched movies when not bars.
+- **How it shows:** Cropped or stretched movies when not bars; blurred picture colours beside the movie with fill; the movie's last column and row are the picture's own, not a half-blended edge.
 - **Status:** accepted
-- **Code:** [`src/render/p4gl_context.c`](../src/render/p4gl_context.c), [`src/movie/movie_upload.c`](../src/movie/movie_upload.c)
+- **Code:** [`src/render/p4gl_context.c`](../src/render/p4gl_context.c), [`src/render/p4gl_im2d.c`](../src/render/p4gl_im2d.c), [`src/render/p4gl_raster.c`](../src/render/p4gl_raster.c), [`src/movie/movie_upload.c`](../src/movie/movie_upload.c)
+- **Docs:** [`docs/platform/movies.md`](platform/movies.md), [`docs/platform/video_presentation.md`](platform/video_presentation.md)
+
+### DIV-VIDEO-MOVIE-FILTER
+
+**Smoothed movies above 640x448**
+
+- **PS2:** The movie is a 640x448 picture drawn into the 640x448 frame; a larger screen shows each of its pixels as a block (the video output's own scaling).
+- **Port:** Above the native sample grid a movie is drawn in one of three ways. pixel: every GS sample fills its whole physical cell (hard blocks, uneven 2 and 3 pixel widths at a fractional ratio); the baseline the gates measure. smooth: the picture is sampled at the output pixel with a bilinear filter. cubic: Catmull-Rom bicubic at the output pixel (sharper than smooth). Decoded pixels, the player and the movie clock are untouched; at the native size (native:1, scale:1, bars) the setting does nothing.
+- **Switch:** `video.movie_filter`, `P4PC_MOVIE_FILTER`
+- **Default:** player run: smooth; gates and test runs: pixel
+- **Game state:** no, presentation only
+- **How it shows:** A movie without stair-steps or blocks at 1080p and above; the picture is still the 640x448 original, not re-rendered.
+- **Status:** accepted
+- **Code:** [`src/platform/config/p4cfg.c`](../src/platform/config/p4cfg.c), [`src/render/p4gl_im2d.c`](../src/render/p4gl_im2d.c), [`src/render/p4gl_context.c`](../src/render/p4gl_context.c)
 - **Docs:** [`docs/platform/movies.md`](platform/movies.md), [`docs/platform/video_presentation.md`](platform/video_presentation.md)
 
 ### DIV-VIDEO-WINDOW

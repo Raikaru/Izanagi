@@ -118,6 +118,8 @@ endfunction()
 add_test(NAME event_scene_state COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/event_scene_state_test.py")
 add_test(NAME input_guard COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/input_guard_test.py")
 add_test(NAME rain_columns COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/rain_columns_test.py")
+add_test(NAME group_audit_log COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/group_audit_log_test.py")
+add_test(NAME margin_motion COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/margin_motion_test.py")
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/p4vk_pack_extract_test.py") # a private test: the public tree does not carry it
   add_test(NAME p4vk_pack_extract COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/p4vk_pack_extract_test.py")
 endif()

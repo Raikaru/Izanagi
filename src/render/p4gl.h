@@ -166,6 +166,16 @@ void p4gl_layout_push(int layout);
 void p4gl_layout_queue_begin(uint32_t queue);
 void p4gl_layout_node_begin(const void *node);
 void p4gl_layout_end(void);
+/* Drawing groups (src/render/p4gl_layout_group.h): a producer that names its own component opens a group scope, closed by the balancing p4gl_layout_end.
+ * klass is P4G_FREE, P4G_RIGID or P4G_MESH, the promise the audit holds the group to. The trace is the record of every widescreen draw of the 640x448
+ * canvas with its group and resolved transform (tests enable it, run draws, audit it with p4g_audit; P4PC_GROUP_AUDIT=1 audits each flip in a player run). */
+struct P4GroupDraw;
+void p4gl_group_begin(int screen, int component, int klass, uint32_t instance, uint32_t phase);
+void p4gl_group_trace_enable(int on);
+void p4gl_group_trace_clear(void);
+unsigned p4gl_group_trace_count(void);
+unsigned p4gl_group_trace_dropped(void);
+const struct P4GroupDraw *p4gl_group_trace_draws(void);
 /* Render-only hidden HUD scopes: ordering-table buckets (queue addresses) and
  * node callback retail-entry ranges whose draws are dropped at the flush.
  * Copied; an empty set costs one test per scope. Set by the mod services. */
@@ -231,6 +241,9 @@ uint32_t p4gl_raster_texture(const P4RwRaster *raster);
 int p4gl_raster_alpha_range(const P4RwRaster *raster, unsigned *lo, unsigned *hi);
 /* 1 for the draw and display frame rasters (their texture is a copy of the framebuffer). */
 int p4gl_raster_is_frame(const P4RwRaster *raster);
+/* A movie frame raster (made by p4gl_raster_set_rgba or p4gl_raster_image_texture): its GL texture is exactly the raster's width x height with clamped edges, not
+ * the GS's power-of-two padding. Returns 0 for any other raster (and one with no texture yet); the size is the raster's. */
+int p4gl_raster_movie_size(const P4RwRaster *raster, int32_t *texW, int32_t *texH);
 /* The frame rasters: their texture is the 640x448 frame (P4GL_FRAME_WIDTH x P4GL_FRAME_HEIGHT, no padding), their declared size (RwRaster width/height, what the
  * game reads) is the retail sky raster's 1024x512 (P4GL_FRAME_DECLARED_*), so the game's coordinates for a frame read are relative to 1024x512 as in retail; the Im2D
  * shader scales them by declared/texture size (p4gl_im2d.c, uUvScale). */

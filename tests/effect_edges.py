@@ -12,6 +12,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from png_diff import read_png
+from margin_motion import margin_motion
 
 
 def margin(width, height):
@@ -468,25 +469,83 @@ def parked_walker(paths):
     """In the Okina mall event (07/03, event 850:6) Daisuke waits left of the picture, walking in place, until he walks in: a wide event camera shows the strip at its left edge, where
     his arm and leg moved (public issue 44: "Daisuke walking in place"). Consecutive captures a few flips apart, the strip x < 5% of the picture, y 150..500 (above the dialogue window):
     nothing may change in it while he waits (the room is still there, the people in it are further in), where the build before drew his limbs: some hundred pixels in every pair."""
+    details = margin_motion([read_png(path) for path in paths], sides=("left",), fraction=0.05, rows=(150, 500))["left"]
+    worst = max(details, default=0)
+    return worst <= 40, f"parked_walker: changed pixels of the left strip between {len(paths)} captures: max {worst} (need <= 40): {details}"
+
+
+def lime(r, g, b):
+    return 100 < r < 175 and g > 215 and b < 90
+
+
+def lime_recall(wide, control, side, region):
+    """Of the lime (the analysis panel's colour) pixels of one part of the 4:3 control frame, the share that has a lime pixel within 3 pixels in the same part of the wide capture (the
+    960x720 canvas at the left or right edge; the wide render is 4/3 denser across, so the glyphs' edges move by a pixel or two). Returns (share, lime pixels of the control)."""
+    width, height, channels, pixels = read_png(wide)
+    cwidth, cheight, cchannels, cpixels = read_png(control)
+    canvas = height * 4 // 3
+    if cheight != height or cwidth != canvas:
+        raise SystemExit(f"effect_edges: the control {cwidth}x{cheight} is not the {canvas}x{height} canvas of the {width}x{height} capture")
+    x0 = 0 if side == "left" else width - canvas
+    fx0, fy0, fx1, fy1 = region
+    ya, yb, xa, xb = int(height * fy0), int(height * fy1), int(canvas * fx0), int(canvas * fx1)
+    selected = found = 0
+    for y in range(ya, yb):
+        for x in range(xa, xb):
+            q = (y * cwidth + x) * cchannels
+            if not lime(*cpixels[q:q + 3]):
+                continue
+            selected += 1
+            near = False
+            for yy in range(max(ya - 3, y - 3), min(yb + 3, y + 4)):
+                for xx in range(max(xa - 3, x - 3), min(xb + 3, x + 4)):
+                    p = (yy * width + x0 + xx) * channels
+                    if lime(*pixels[p:p + 3]):
+                        near = True
+                        break
+                if near:
+                    break
+            found += near
+    return (found / selected if selected else 0.0), selected
+
+
+def analysis(paths, control):
+    """The enemy analysis cut-in's panel (callback 00219790: the class tab, the name, the HP and SP, the affinity row, the skill grid) is one piece that hangs from the left edge of the picture; the
+    diamond with the enemy hangs from the right. Sorted by the middle of each draw the panel's pieces right of the middle of the 4:3 screen went to the right edge, so the name of a long enemy was
+    torn in two ("Monopolizing Cupi" at the left and "d" a quarter of a picture away, the skill grid's right column and its end caps at their 4:3 place, public issue 44). The last letters of the
+    name (canvas x 50 % to 53.5 %, rows 30 % to 38 %: the d of Monopolizing Cupid) must be where the 4:3 frame has them in each of the frames: at least 80 % of its lime pixels, and some of them."""
+    details = []
+    ok = True
+    for path, ctl in zip(paths, control):
+        share, selected = lime_recall(path, ctl, "left", (0.498, 0.30, 0.535, 0.38))
+        row_ok = share >= 0.8 and selected >= 40
+        ok = ok and row_ok
+        details.append(f"{Path(path).name.split('.')[0]}: {share:.2f} of {selected} lime pixels of the name's end (need >= 0.80 of >= 40)")
+    return ok, "analysis: " + "; ".join(details)
+
+
+def wipe_seam(paths):
+    """The scene-change fade's radial mesh (fade mode 3, callback 001221a0) is 36 abutting black quads; once it has closed the screen is black. At a wide aspect the quads that reach the target's
+    left or right edge were moved a sixth of a cell by the solid offset and the ones around the top and the bottom were not, so a dotted 1-pixel seam of the scene showed along the two rays
+    where they meet, in the middle of the black screen (public issue 44, v0.1.8.4): 165 stray pixels at 16:9, none with the mesh moved as one. Pixels of a captured frame brighter than 12 (of 255):
+    at most 8 per frame (a lit room, the fade not closed, has hundreds of thousands)."""
     worst = 0
     details = []
-    previous = None
     for path in paths:
         width, height, channels, pixels = read_png(path)
-        strip = [[pixels[(y * width + x) * channels:(y * width + x) * channels + 3] for x in range(0, width // 20)] for y in range(150, 500)]
-        if previous is not None:
-            changed = sum(1 for a, b in zip(previous, strip) for u, v in zip(a, b) if sum(abs(i - j) for i, j in zip(u, v)) > 40)
-            worst = max(worst, changed)
-            details.append(changed)
-        previous = strip
-    return worst <= 40, f"parked_walker: changed pixels of the left strip between {len(paths)} captures: max {worst} (need <= 40): {details}"
+        if margin(width, height) < 40:
+            return False, f"no side margin ({margin(width, height)}px): not a widescreen capture"
+        stray = sum(1 for p in range(0, width * height * channels, channels) if max(pixels[p:p + 3]) > 12)
+        worst = max(worst, stray)
+        details.append(stray)
+    return worst <= 8, f"wipe_seam: non-black pixels in the closed fade, per frame {details} (need <= 8 each; the unfixed mesh left a seam of 165 at 16:9)"
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("surface", choices=("forecast", "card-screen", "tv-tunnel", "battle-frame", "calendar", "loading", "camp-status", "camp-slink", "title-menu", "town-map", "dojima-edge", "battle-results", "persona-new", "blush-glow", "tv-edge", "parked-walker"))
+    parser.add_argument("surface", choices=("forecast", "card-screen", "tv-tunnel", "battle-frame", "calendar", "loading", "camp-status", "camp-slink", "title-menu", "town-map", "dojima-edge", "battle-results", "persona-new", "blush-glow", "tv-edge", "parked-walker", "wipe-seam", "analysis"))
     parser.add_argument("images", nargs="+", help="the captures of the wide run")
-    parser.add_argument("--control", nargs="+", default=[], help="battle-results, persona-new: the same frames of the 4:3 run")
+    parser.add_argument("--control", nargs="+", default=[], help="battle-results, persona-new, analysis: the same frames of the 4:3 run")
     args = parser.parse_args()
     if args.surface == "forecast":
         ok, detail = forecast(args.images[0])
@@ -518,6 +577,10 @@ def main():
         ok, detail = blush_glow(args.images)
     elif args.surface == "parked-walker":
         ok, detail = parked_walker(args.images)
+    elif args.surface == "wipe-seam":
+        ok, detail = wipe_seam(args.images)
+    elif args.surface == "analysis":
+        ok, detail = analysis(args.images, args.control)
     else:
         ok, detail = calendar(args.images)
     print(f"effect_edges: {args.surface}: {detail}: {'PASS' if ok else 'FAIL'}")

@@ -161,8 +161,15 @@ static uint32_t g32(uint32_t guest, uint32_t off)
  * here until the events slice: its counter is on the tick and fadeDraw (every update) reads it, so a fade no longer turns the mode off. */
 static int idleEpl(uint32_t node)
 {
+    static int busy = -1;
     uint32_t work = g32(node, 0x38);
 
+    /* The effect player is converted (docs/platform/delta_time.md, "The effect player"): it no longer turns the mode off while an effect plays. P4PC_DT_EPLBUSY=1 restores the old rule
+     * (the gate's negative control). */
+    if (busy < 0)
+        busy = getenv("P4PC_DT_EPLBUSY") != NULL && getenv("P4PC_DT_EPLBUSY")[0] == '1';
+    if (!busy)
+        return 1;
     return work == 0 || P4_G32(work) != 2;
 }
 
@@ -1004,6 +1011,25 @@ static void p4dtCameraSmooth(const void *task)
         pos[2] *= k;
         ((uint8_t *)P4_G2H(fr))[3] |= 0x03u; /* the frame's world matrix is out of date: rwFRAMEPRIVATEHIERARCHYSYNCLTM | SYNCOBJ */
     }
+}
+
+/* The field camera recovers its distance from a wall all or nothing (FldCameraTaskUpdate: the distance goes up by the player's step, at most 15, and is kept only when the 55 unit
+ * sphere is free at the new distance, else it is put back: a camera that rests against a wall tries and fails on every tick). A sub-tick update is a speculative step that tries the
+ * same whole step, with the same test, and then shows the share of it that the phase is: `position` (the camera's wanted position, which the update hands to K_ClumpLookAtBasis) is
+ * moved back along the push from `after` to `before + phase * (after - before)`. The step used to be scaled by the phase (twice: the square of it) and tested at that partial
+ * distance, where the sphere was free: the camera showed 1.7 and 6.7 units out (at 90) between two ticks that both put it against the wall (public issue 42, the classroom). */
+void p4dt_cam_shown(float *position, const float *push, float before, float after);
+void p4dt_cam_shown(float *position, const float *push, float before, float after)
+{
+    float shown, k;
+
+    if (!p4_dt_active || p4_dt_ticks != 0 || after <= 0.0f || after == before)
+        return;
+    shown = before + (after - before) * p4_dt_phase;
+    k = 1.0f - shown / after;
+    position[0] -= push[0] * k;
+    position[1] -= push[1] * k;
+    position[2] -= push[2] * k;
 }
 
 void p4dt_bf_log(const void *task)

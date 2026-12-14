@@ -200,6 +200,33 @@ class EffectEdges(unittest.TestCase):
         self.assertAlmostEqual(effect_edges.tv_warp_x(60) - effect_edges.tv_warp_x(32), 28)
         self.assertAlmostEqual(629 * 0.75 / 640, 2830 / 3840, places=3)
 
+    def test_wipe_seam_refuses_stray_pixels_in_the_closed_fade(self):
+        black, seam = (0, 0, 0), (110, 100, 100)
+
+        self.assertTrue(effect_edges.wipe_seam([self.png("a.png", lambda x, y: black)])[0])
+        # a dotted seam of the scene along a ray: 1 pixel in 3 of a diagonal of 120 rows
+        self.assertFalse(effect_edges.wipe_seam([self.png("b.png", lambda x, y: seam if x == 100 + y // 2 and y % 3 == 0 else black)])[0])
+        # the fade not closed (the room still lit)
+        self.assertFalse(effect_edges.wipe_seam([self.png("c.png", lambda x, y: (90, 80, 70))])[0])
+        self.assertFalse(effect_edges.wipe_seam([self.png("d.png", lambda x, y: black, 240, 180)])[0])  # a 4:3 capture
+
+    def test_analysis_needs_the_names_end_where_the_four_by_three_frame_has_it(self):
+        black, lime = (10, 10, 10), (137, 255, 31)
+        canvas = HEIGHT * 4 // 3       # 240
+
+        def name_end(x, y):            # the last letter: x 50 % to 53 % of the canvas, rows 30 % to 38 %
+            return canvas * 0.50 <= x < canvas * 0.53 and HEIGHT * 0.31 <= y < HEIGHT * 0.37
+
+        control = self.png("ctl.png", lambda x, y: lime if name_end(x, y) else black, canvas, HEIGHT)
+        # the wide frame: the panel at the left edge, the letter where the 4:3 frame has it (a pixel off: the render is denser)
+        kept = self.png("kept.png", lambda x, y: lime if name_end(x - 1, y) else black)
+        # the letter hung from the right edge instead: nothing of it in the left canvas
+        moved = self.png("moved.png", lambda x, y: lime if name_end(x - 80, y) else black)
+
+        self.assertTrue(effect_edges.analysis([kept], [control])[0])
+        self.assertFalse(effect_edges.analysis([moved], [control])[0])
+        self.assertFalse(effect_edges.analysis([kept], [self.png("blank.png", lambda x, y: black, canvas, HEIGHT)])[0])  # no letter in the control: nothing to judge
+
     def test_a_four_by_three_capture_is_refused(self):
         path = self.png("sq.png", lambda x, y: (1, 2, 3), width=240, height=180)
         self.assertFalse(effect_edges.forecast(path)[0])

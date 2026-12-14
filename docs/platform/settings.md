@@ -194,6 +194,18 @@ atomically renames it over `p4pc.ini`. Binding conflict resolution and reset
 write all affected keys in one transaction. Unknown sections/keys, comments
 (including inline comments), and untouched bytes are retained. Failed writes
 are not applied to any live binding.
+On Windows a save whose file is busy (reading it, creating the temporary file
+or the rename fails because the real-time scanner or the indexer has just
+opened the file we wrote) is retried for about 4 s with a growing delay; the
+retry is logged (`p4cfg: saved ... after N retries (step: reason)`) and a save
+that never gets through logs the step and SDL's reason and fails as before.
+An invalid change, a failed write, or a directory standing in for the
+temporary file fails at once. This was the flake of `settings_render64w` (a
+land check's first attempt failed 6 times in 40: `p4cfg_set_str` returned -1,
+so the Resolution row reported "could not apply or save"); the
+`4294967295x1 target` lines in its log are the test's own refused oversize
+request, not a symptom. `tests/config_test.c` holds the settings file
+open on Windows to cover both outcomes.
 `P4PC_CONFIG=none` refuses writes, and environment overrides retain their
 precedence. Automated menu tests must explicitly opt into `P4PC_SETTINGS_TEST`
 in addition to `P4PC_INPUT=script`; ordinary gates never accept menu input.
@@ -472,7 +484,7 @@ strict golden replay remains a separate, unchanged oracle. See the
 The native witness also cycles the registered Aspect ratio through 16:9, auto
 and 4:3, checks its restart marker and unchanged running target, and verifies
 the first touch selects while the second changes a value.
-The registered **Movie fit** row cycles bars, zoom and stretch without a restart
+The registered **Movie fit** row cycles bars, zoom, stretch and fill without a restart
 marker. Each phase checks the native row, formatted choice, live typed getter
 and a reload of the saved INI; closing must retain stretch. Windows and phone
 fixtures capture all three choices (`settings_movie_*` / `native_movie_*`).

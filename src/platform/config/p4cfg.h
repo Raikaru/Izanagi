@@ -67,6 +67,9 @@ int p4cfg_first_launch(const char *renderer);
 /* The video.hud_filter of a run that names none (no file entry, no P4PC_HUD_FILTER): "pixel" (the GS-cell transport the gates measure) unless the run is a
  * player's; a player gets "sharp". It only acts where the HUD is drawn above the native sample grid (see P4CfgVideo.hudFilter). */
 const char *p4cfg_default_hud_filter(int player);
+/* The video.movie_filter of a run that names none: "pixel" for a test or harness run (what the gates measure), "smooth" for a player. It only acts where the movie is drawn
+ * above the native sample grid (see P4CfgVideo.movieFilter). */
+const char *p4cfg_default_movie_filter(int player);
 
 /* native:N (cap > 0) limits the storage of the fitted drawable (*w x *h) to cap times the original, 448 high and baseWidth (640, or 853 at 16:9) wide, per axis; the
  * blit stretches it back over the fitted rectangle. cap 0 leaves it alone. */
@@ -91,6 +94,7 @@ typedef struct {
     int aspect;        /* P4CFG_ASPECT_*: projection and layout, independent of presentation fit */
     float aspectRatio; /* width / height of a P4CFG_ASPECT_FIXED aspect (any N:M, e.g. 21:9, 16:10, 32:9); 0 for the other modes */
     int movieFit;      /* P4CFG_MOVIE_*: movie-only fit, applied immediately */
+    int movieFilter;   /* video.movie_filter: P4CFG_MOVIE_FILTER_*, how a movie is drawn when the target is larger than the native sample grid; a no-op at native:1 / scale:1 */
     int cutsceneFov;   /* video.cutscene_fov: 1 matched (default), 0 wide: event cameras zoom as PCSX2's widescreen patch does (p4gl_scene_fov) */
     int blit;
     int feedbackNative; /* video.feedback: 1 (native, the default) keeps the frame-feedback copy (the afterimage) at the native sample grid at an enhanced resolution; 0 (full): the target's size */
@@ -110,7 +114,12 @@ enum { P4CFG_RESOLUTION_SCALE = 0, P4CFG_RESOLUTION_NATIVE = 1, P4CFG_RESOLUTION
  * resolution with the game's own sampler (no stair-steps, no uneven 2/3 pixel blocks). sharp: smooth with sharp-bilinear sampling (texel edges stay crisp, the
  * transition is one output pixel wide). */
 enum { P4CFG_HUD_PIXEL = 0, P4CFG_HUD_SMOOTH = 1, P4CFG_HUD_SHARP = 2 };
-enum { P4CFG_MOVIE_BARS = 0, P4CFG_MOVIE_ZOOM = 1, P4CFG_MOVIE_STRETCH = 2 };
+/* video.movie_fit. bars: the picture as authored. zoom: covers the canvas uniformly, cropping its top and bottom (or sides). stretch: fills it non-uniformly.
+ * fill: the whole picture as in bars, and the bars filled with a dimmed, blurred copy of the picture itself (nothing is cropped: burned-in subtitles stay whole). */
+enum { P4CFG_MOVIE_BARS = 0, P4CFG_MOVIE_ZOOM = 1, P4CFG_MOVIE_STRETCH = 2, P4CFG_MOVIE_FILL = 3 };
+/* video.movie_filter. pixel: every GS sample fills its whole physical cell (hard blocks; what the gates measure). smooth: the picture is sampled at the output pixel with a
+ * bilinear filter. cubic: sampled at the output pixel with a Catmull-Rom bicubic filter (sharper than smooth, no stair-steps). */
+enum { P4CFG_MOVIE_FILTER_PIXEL = 0, P4CFG_MOVIE_FILTER_SMOOTH = 1, P4CFG_MOVIE_FILTER_CUBIC = 2 };
 
 const P4CfgVideo *p4cfg_video(void);
 /* Resolves a candidate through the same video policy without changing the file,

@@ -169,6 +169,7 @@ const tests = [_]Test{
     .{ .name = "texture_key", .exe = "texture_key_test", .sources = &.{ "tests/texture_key_test.c", "src/render/p4texture_key.c", "src/platform/content_digest.c" }, .includes = &.{"include"} },
     .{ .name = "content_source", .exe = "content_source_test", .sources = &.{ "tests/content_source_test.c", "src/platform/p4content_source.c", "src/platform/content_digest.c", "src/platform/ee_bytes.c" }, .includes = &.{ "include", "src/render" } },
     .{ .name = "alpha_pass_cull", .exe = "alpha_pass_cull_test", .sources = &.{"tests/alpha_pass_cull_test.c"}, .includes = &.{"src/render"}, .math = true },
+    .{ .name = "layout_group", .exe = "layout_group_test", .sources = &.{"tests/layout_group_test.c"}, .includes = &.{"src/render"}, .math = true },
     .{ .name = "date_rect", .exe = "date_rect_test", .sources = &.{"tests/date_rect_test.c"}, .includes = &.{"src/render"}, .math = true },
     .{ .name = "skin_simd", .exe = "skin_simd_test", .sources = &.{"tests/skin_simd_test.c"}, .includes = &.{ "include", "src/render" }, .math = true },
     .{ .name = "cell_index", .exe = "cell_index_test", .sources = &.{"tests/cell_index_test.c"}, .includes = &.{"src/render"}, .math = true },

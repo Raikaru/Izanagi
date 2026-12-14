@@ -38,7 +38,7 @@ static const struct {
     {"video.cutscene_fov", "P4PC_CUTSCENE_FOV"},
     {"input.deadzone", "P4PC_STICK_DEADZONE"}, {"input.axis_scale", "P4PC_AXIS_SCALE"},
     {"video.aspect", "P4PC_ASPECT"},
-    {"video.movie_fit", "P4PC_MOVIE_FIT"}, {"video.feedback", "P4PC_FEEDBACK"}, {"video.hud_filter", "P4PC_HUD_FILTER"}, {"video.framerate", "P4PC_FRAMERATE"},
+    {"video.movie_fit", "P4PC_MOVIE_FIT"}, {"video.feedback", "P4PC_FEEDBACK"}, {"video.hud_filter", "P4PC_HUD_FILTER"}, {"video.movie_filter", "P4PC_MOVIE_FILTER"}, {"video.framerate", "P4PC_FRAMERATE"},
     {"lockstep.directory", "P4PC_LOCKSTEP_DIR"}, {"lockstep.hotkey", "P4PC_LOCKSTEP_HOTKEY"}, {"lockstep.interval", "P4PC_LOCKSTEP_INTERVAL"},
     {"game.mode", "P4PC_MODE"},
     {"movie.hwdecode", "P4PC_MOVIE_HWDECODE"}, {"movie.hwverify", "P4PC_MOVIE_HWVERIFY"}, {"movie.gpuscale", "P4PC_MOVIE_GPUSCALE"},
@@ -89,8 +89,10 @@ const char *p4cfg_template(void)
            "# hud_filter = sharp\n"
            "# 4:3: original picture; 16:9: wider horizontal view; auto: match the window without stretching the interface.\n"
            "aspect = 4:3\n"
-           "# Movies only: bars keeps the original picture; zoom fills uniformly and crops centrally; stretch fills non-uniformly.\n"
+           "# Movies only: bars keeps the original picture; zoom fills uniformly and crops centrally; stretch fills non-uniformly; fill keeps the whole picture and fills the bars with a blurred copy of it (subtitles stay whole).\n"
            "movie_fit = bars\n"
+           "# Movies only, when the picture is larger than the original 640x448: pixel (hard blocks, as a PS2 picture scaled up), smooth (bilinear, the default) or cubic (bicubic, sharper). No effect at the original size.\n"
+           "# movie_filter = smooth\n"
            "# Enhanced resolutions only: native keeps the previous-frame copy that the afterimage and haze effects blend in at the original 640x448 sample grid (as the PS2 drew it, and cheaper); full copies it at the render resolution.\n"
            "feedback = native\n"
            "# How the picture fills the window: 4:3 (bars), integer (4:3 at a whole multiple of 640x480 that fits, bars), stretch (the whole window).\n"
@@ -724,6 +726,12 @@ const char *p4cfg_default_hud_filter(int player)
     return player ? "sharp" : "pixel";
 }
 
+/* The movie filter of a run that names none: a player gets the smoothed picture; a test or harness run keeps the GS cells, which the gates measure. */
+const char *p4cfg_default_movie_filter(int player)
+{
+    return player ? "smooth" : "pixel";
+}
+
 void p4cfg_cap_native(int cap, unsigned baseWidth, unsigned *w, unsigned *h)
 {
     if (cap <= 0) return;
@@ -846,7 +854,20 @@ static void readVideo(P4CfgVideo *video, const char *resolution)
     videoAspect(video, v);
     v = p4cfg_get("video.movie_fit");
     video->movieFit = v != NULL && strcmp(v, "zoom") == 0 ? P4CFG_MOVIE_ZOOM :
-                      v != NULL && strcmp(v, "stretch") == 0 ? P4CFG_MOVIE_STRETCH : P4CFG_MOVIE_BARS;
+                      v != NULL && strcmp(v, "stretch") == 0 ? P4CFG_MOVIE_STRETCH :
+                      v != NULL && strcmp(v, "fill") == 0 ? P4CFG_MOVIE_FILL : P4CFG_MOVIE_BARS;
+    v = p4cfg_get("video.movie_filter");
+    if (v == NULL || v[0] == '\0') v = p4cfg_default_movie_filter(p4cfg_player_run());
+    video->movieFilter = P4CFG_MOVIE_FILTER_PIXEL;
+    if (SDL_strcasecmp(v, "smooth") == 0) video->movieFilter = P4CFG_MOVIE_FILTER_SMOOTH;
+    else if (SDL_strcasecmp(v, "cubic") == 0) video->movieFilter = P4CFG_MOVIE_FILTER_CUBIC;
+    else if (SDL_strcasecmp(v, "pixel") != 0) {
+        static char warnedMovie[32];
+        if (strncmp(warnedMovie, v, sizeof warnedMovie) != 0) {
+            snprintf(warnedMovie, sizeof warnedMovie, "%s", v);
+            fprintf(stderr, "p4pc: invalid video.movie_filter '%s': expected pixel, smooth or cubic; using pixel\n", v);
+        }
+    }
     v = p4cfg_get("video.cutscene_fov");
     video->cutsceneFov = v == NULL || strcmp(v, "wide") != 0;
     v = p4cfg_get("video.vsync");
@@ -930,7 +951,18 @@ static int writeKey(SDL_IOStream *out, const char *name, const char *value)
            writeBytes(out, "\n", 1);
 }
 
-int p4cfg_set_batch(const P4CfgChange *changes, size_t count)
+/* A save that could not touch the file (read, open the temporary, rename it over the file) fails with SETBATCH_BUSY and `why` names the step and
+ * SDL's reason; the caller retries it. A file that Windows lets go of a moment later (the real-time scanner or indexer that opened the file we
+ * just wrote, a sharing violation) is not a refusal, an invalid change or a failed write is (-1: never retried). */
+#define SETBATCH_BUSY (-2)
+
+static int setBatchBusy(char *why, size_t capacity, const char *step)
+{
+    snprintf(why, capacity, "%s: %s", step, SDL_GetError());
+    return SETBATCH_BUSY;
+}
+
+static int setBatchOnce(const P4CfgChange *changes, size_t count, char *why, size_t whyCapacity)
 {
     char sections[MAX_ENTRIES][KEY_LEN], current[KEY_LEN] = "", tmp[1100];
     const char *names[MAX_ENTRIES];
@@ -959,7 +991,7 @@ int p4cfg_set_batch(const P4CfgChange *changes, size_t count)
     if (!text) {
         SDL_PathInfo info;
         if (SDL_GetPathInfo(sPath, &info))
-            return -1;
+            return setBatchBusy(why, whyCapacity, "read the file");
         text = SDL_strdup("");
     }
     if (!text)
@@ -967,8 +999,12 @@ int p4cfg_set_batch(const P4CfgChange *changes, size_t count)
     snprintf(tmp, sizeof tmp, "%s.tmp", sPath);
     out = SDL_IOFromFile(tmp, "wb");
     if (!out) {
+        SDL_PathInfo info;
+        const int blocked = SDL_GetPathInfo(tmp, &info) && info.type == SDL_PATHTYPE_DIRECTORY; /* a directory in the way does not go away by waiting */
+        if (!blocked)
+            setBatchBusy(why, whyCapacity, "create the temporary file");
         SDL_free(text);
-        return -1;
+        return blocked ? -1 : SETBATCH_BUSY;
     }
     for (const char *p = text; *p && !failed;) {
         size_t n = strcspn(p, "\n"), bytes = n + (p[n] == '\n');
@@ -1030,14 +1066,46 @@ int p4cfg_set_batch(const P4CfgChange *changes, size_t count)
     failed |= !SDL_FlushIO(out);
     failed |= !SDL_CloseIO(out);
     SDL_free(text);
-    if (failed || !SDL_RenamePath(tmp, sPath)) {
+    if (failed) {
         SDL_RemovePath(tmp);
         return -1;
+    }
+    if (!SDL_RenamePath(tmp, sPath)) {
+        setBatchBusy(why, whyCapacity, "replace the file");
+        SDL_RemovePath(tmp);
+        return SETBATCH_BUSY;
     }
     for (size_t i = 0; i < count; i++)
         put(changes[i].key, changes[i].value);
     sVideoDone = 0;
     return 0;
+}
+
+int p4cfg_set_batch(const P4CfgChange *changes, size_t count)
+{
+#ifdef _WIN32
+    enum { RETRIES = 24 }; /* 10, 20, 40, 80, 160, then 200 ms apart: about 4 s at most before the save is reported as failed */
+#else
+    enum { RETRIES = 0 };
+#endif
+    char why[512] = "";
+    unsigned delay = 10;
+    int result;
+
+    for (int attempt = 0;; attempt++) {
+        result = setBatchOnce(changes, count, why, sizeof why);
+        if (result != SETBATCH_BUSY) {
+            if (result == 0 && attempt > 0)
+                fprintf(stderr, "p4cfg: saved %s after %d retries (%s)\n", sPath, attempt, why);
+            return result;
+        }
+        if (attempt >= RETRIES) {
+            fprintf(stderr, "p4cfg: could not save %s after %d retries (%s)\n", sPath, attempt, why);
+            return -1;
+        }
+        SDL_Delay(delay);
+        delay = delay < 160 ? delay * 2 : 200;
+    }
 }
 
 int p4cfg_set_str(const char *key, const char *value)

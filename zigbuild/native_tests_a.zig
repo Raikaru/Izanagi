@@ -42,6 +42,8 @@ const tests = [_]Test{
     .{ .name = "event_scene_state", .script = "tests/event_scene_state_test.py" },
     .{ .name = "input_guard", .script = "tests/input_guard_test.py" },
     .{ .name = "rain_columns", .script = "tests/rain_columns_test.py" },
+    .{ .name = "group_audit_log", .script = "tests/group_audit_log_test.py" },
+    .{ .name = "margin_motion", .script = "tests/margin_motion_test.py" },
     .{ .name = "ra_tools", .script = "tests/ra_tools_test.py" },
     .{ .name = "recomp_achievements_vendor", .script = "tests/recomp_achievements_vendor_test.py" },
     .{ .name = "gen_port_contracts", .script = "tests/gen_port_test.py", .needs_decomp = true },

@@ -20,6 +20,7 @@
 
 #include "p4gl.h"
 #include "p4gl_gl.h"
+#include "p4gl_layout_group.h"
 #include "p4gl_readback.h"
 #include "../src/platform/config/p4cfg.h"
 #include "p4pc/gmem.h"
@@ -3641,6 +3642,24 @@ static void widescreen_effects_frame(void)
                 fail("the Velvet Room forecast bust hangs from its screen edge, the room's gears and frame stay centred");
         }
     }
+    /* Public issue 44: the enemy analysis cut-in. The panel (callback 00219790, btlPanelAnimate) is one group hung from the left edge: the name's last letters ("Cupi" and "d" of
+     * Monopolizing Cupid stood a letter apart), the skill grid's right column and its borders (x 408 and on) lie right of the middle of the 4:3 screen and went to the right edge by their
+     * own middle. The diamond (callback 0021a7b0) keeps its polygons on the right edge and its shade bar on the left. */
+    {
+        const float tab[4] = {-10.0f, 103.0f, 122.0f, 163.0f}, nameTail[4] = {318.0f, 136.0f, 346.0f, 168.0f}, gridRight[4] = {408.0f, 284.0f, 600.0f, 309.0f};
+        const float gridBar[4] = {406.0f, 284.0f, 412.0f, 309.0f}, gridLeft[4] = {18.0f, 284.0f, 210.0f, 309.0f};
+        const float diamond[4] = {253.0f, -33.0f, 750.0f, 463.0f}, shade[4] = {-10.0f, 95.0f, 339.0f, 276.0f};
+
+        if (p4gl_layout_element(0x00219790u, P4GL_LAYOUT_CENTER, 128, 64, tab, 4) != P4GL_LAYOUT_LEFT ||
+            p4gl_layout_element(0x00219790u, P4GL_LAYOUT_CENTER, 64, 64, nameTail, 4) != P4GL_LAYOUT_LEFT ||
+            p4gl_layout_element(0x00219790u, P4GL_LAYOUT_CENTER, 128, 64, gridRight, 4) != P4GL_LAYOUT_LEFT ||
+            p4gl_layout_element(0x00219790u, P4GL_LAYOUT_CENTER, 0, 0, gridBar, 4) != P4GL_LAYOUT_LEFT ||
+            p4gl_layout_element(0x00219790u, P4GL_LAYOUT_CENTER, 128, 64, gridLeft, 4) != P4GL_LAYOUT_LEFT)
+            fail("every piece of the analysis panel hangs from the left edge, whichever side of the middle of the 4:3 screen it is on");
+        if (p4gl_layout_element(0x0021a7b0u, P4GL_LAYOUT_CENTER, 0, 0, diamond, 4) != P4GL_LAYOUT_RIGHT ||
+            p4gl_layout_element(0x0021a7b0u, P4GL_LAYOUT_CENTER, 0, 0, shade, 6) != P4GL_LAYOUT_LEFT)
+            fail("the analysis diamond hangs from the right edge, its shade bar from the left");
+    }
     /* Public issue 44. The shops' rotating chain is a stack of tall sprites (254 wide, 509 tall, rotated) drawn from the same sprite callback in the scene queues (retail layers
      * 0..0x49, behind the interface): each frame their boxes crossed the middle of the screen and flipped between the right and the left edge, taking the conversation window's
      * left end with them. A scene queue's sprite stays centred; the same sprite in an interface queue is still a bust. */
@@ -4175,6 +4194,236 @@ static void movie_fit_frames(void)
     p4cfg_parse_text("");
     p4gl_aspect_set(1.0f);
     free(rgba);
+}
+
+/* Public issue 44 (SkatNOne, v0.1.8.4): every movie had a light line along its right and bottom edge. The game's movie quad runs its texture coordinates to (640 + 1) / 1024 by
+ * (448 + 1) / 512, one texel past the picture, and the GS texture's padding there was transparent black that the bilinear sampler blended into the last column and row (the first
+ * ones too, through the wrapping sampler). The movie raster's texture is now exactly the picture, clamped to its edge, and the quad stops at the picture. The gate draws a
+ * gradient picture (no dark or light colour of its own) through the movie draw seam at four targets and every filter and fit, and requires the first and last column and row
+ * of the picture's rectangle to match their neighbours: a blend with the padding is a jump of 40 levels and more. Also pinned: video.movie_filter (pixel keeps hard cell
+ * blocks, smooth and cubic ramp a step over the texel) and video.movie_fit = fill (the picture as in bars, the bars filled with the picture's own colours, nothing cropped). */
+static P4RwRaster *movie_fixture_raster(unsigned step, int32_t height)
+{
+    P4RwRaster *r = p4t_galloc(sizeof *r, 16);
+    uint8_t *rgba = malloc((size_t)640 * (size_t)height * 4);
+
+    if (r == NULL || rgba == NULL) { free(rgba); fail("movie fixture allocation"); return NULL; }
+    r->width = 640;
+    r->height = height;
+    r->depth = 32;
+    r->cFlags = 0x80; /* rwRASTERDONTALLOCATE, as movieNativeTaskUpdate makes it */
+    if (func_003f98a0(NULL, r, 0x584) != 1) { free(rgba); fail("movie fixture RASTERCREATE 0x584"); return NULL; }
+    for (unsigned y = 0; y < (unsigned)height; y++)
+        for (unsigned x = 0; x < 640; x++) {
+            uint8_t *p = rgba + ((size_t)y * 640 + x) * 4;
+            if (step) { /* a vertical step at the middle: two flat colours */
+                p[0] = x < 320 ? 60 : 220; p[1] = 120; p[2] = x < 320 ? 220 : 60;
+            } else { /* a gradient whose colours stay between 60 and 220 in every channel */
+                p[0] = (uint8_t)(60 + x * 160 / 639); p[1] = (uint8_t)(60 + y * 160 / (unsigned)(height - 1)); p[2] = 200;
+            }
+            p[3] = 255;
+        }
+    if (p4gl_raster_set_rgba(r, rgba, 640, height) != 0) { free(rgba); fail("movie fixture upload"); return NULL; }
+    free(rgba);
+    {
+        int32_t w = 0, h = 0;
+        if (!p4gl_raster_movie_size(r, &w, &h) || w != 640 || h != height) fail("a movie raster's texture is exactly the picture");
+    }
+    return r;
+}
+
+static void movie_fixture_quad(P4Sky2Vertex v[4], int letterbox)
+{
+    memset(v, 0, 4 * sizeof *v);
+    for (unsigned i = 0; i < 4; i++) {
+        v[i].x = (i & 2) ? 640.0f : 0.0f;
+        v[i].y = (i & 1) ? (letterbox ? 408.0f : 448.0f) : (letterbox ? 40.0f : 0.0f);
+        v[i].u = (i & 2) ? 641.0f / 1024.0f : 0.0f; /* the game's own (width + 1) / 1024 and (height + 1) / 512 */
+        v[i].v = (i & 1) ? (letterbox ? 369.0f : 449.0f) / 512.0f : 0.0f;
+        v[i].r = v[i].g = v[i].b = v[i].a = 255.0f;
+        v[i].recipZ = 1.0f;
+    }
+}
+
+static void movie_mode(const char *fit, const char *filter)
+{
+    char ini[96];
+
+    snprintf(ini, sizeof ini, "[video]\nmovie_fit = %s\nmovie_filter = %s\n", fit, filter);
+    p4cfg_clear();
+    p4cfg_parse_text(ini);
+}
+
+/* The rectangle of pixels the picture's colours cover (blue above 40: the gradient's blue is 200 or 60..220, the backdrop and the clear colour are darker) */
+static int movie_lit_rect(const uint8_t *rgba, unsigned w, unsigned h, unsigned rect[4])
+{
+    unsigned x0 = w, x1 = 0, y0 = h, y1 = 0;
+
+    for (unsigned y = 0; y < h; y++)
+        for (unsigned x = 0; x < w; x++) {
+            const uint8_t *p = rgba + ((size_t)y * w + x) * 4;
+            if (p[0] + p[1] + p[2] > 150) {
+                if (x < x0) x0 = x;
+                if (x > x1) x1 = x;
+                if (y < y0) y0 = y;
+                if (y > y1) y1 = y;
+            }
+        }
+    if (x1 < x0 || y1 < y0) return 0;
+    rect[0] = x0; rect[1] = y0; rect[2] = x1; rect[3] = y1;
+    return 1;
+}
+
+static unsigned movie_diff(const uint8_t *a, const uint8_t *b)
+{
+    unsigned worst = 0;
+
+    for (int k = 0; k < 3; k++) {
+        const unsigned d = a[k] > b[k] ? a[k] - b[k] : b[k] - a[k];
+        if (d > worst) worst = d;
+    }
+    return worst;
+}
+
+static void movie_edge_frames(void)
+{
+    static const struct { float ratio; unsigned w, h; const char *name; } targets[] = {
+        {1.0f, 640, 448, "4:3 native"}, {1.0f, 1920, 1344, "4:3 x3"}, {4.0f / 3.0f, 853, 448, "16:9 native"}, {4.0f / 3.0f, 1707, 896, "16:9 x2"}
+    };
+    static const char *const filters[] = {"pixel", "smooth", "cubic"};
+    P4RwRaster *gradient = movie_fixture_raster(0, 448), *letter = movie_fixture_raster(0, 368), *step = movie_fixture_raster(1, 448);
+    uint8_t *rgba = malloc((size_t)1920 * 1344 * 4), *bars = malloc((size_t)1920 * 1344 * 4);
+    P4Sky2Vertex vertices[4];
+
+    if (gradient == NULL || letter == NULL || step == NULL || rgba == NULL || bars == NULL) { free(rgba); free(bars); return; }
+    func_003f5070(P4GL_RS_ZTESTENABLE, 0);
+    func_003f5070(P4GL_RS_ZWRITEENABLE, 0);
+    func_003f5070(P4GL_RS_VERTEXALPHAENABLE, 0);
+    func_003f5070(20, 1); /* rwCULLNONE */
+    RpSkyRenderStateSet(2, 0x44);
+    RpSkyRenderStateSet(3, 0);
+    p4gl_frame_mask_set(0);
+    p4gl_glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    p4gl_glClearColor(0, 0, 0, 1);
+    for (unsigned t = 0; t < 4; t++) {
+        const unsigned w = targets[t].w, h = targets[t].h;
+
+        p4gl_aspect_set(targets[t].ratio);
+        if (p4gl_readback_configure(1, w, h) != 0) { fail("movie edge target"); continue; }
+        for (unsigned letterbox = 0; letterbox < 2; letterbox++) {
+            movie_fixture_quad(vertices, (int)letterbox);
+            for (unsigned f = 0; f < 3; f++) {
+                static const char *const fits[] = {"bars", "stretch"};
+                for (unsigned fit = 0; fit < 2; fit++) {
+                    unsigned rect[4];
+
+                    movie_mode(fits[fit], filters[f]);
+                    func_003f5070(P4GL_RS_TEXTURERASTER, P4_H2G(letterbox ? letter : gradient));
+                    func_003f5070(P4GL_RS_TEXTUREFILTER, SMOKE_FILTER_NEAREST); /* the movie task's own state: NEAREST, clamped */
+                    func_003f5070(P4GL_RS_TEXTUREADDRESS, 3);
+                    p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+                    if (p4gl_movie_draw(SMOKE_PRIM_TRISTRIP, (uint8_t *)vertices, 4) != 1 || p4gl_readback_rgba(w, h, rgba) != 0) { fail("movie edge draw/readback"); continue; }
+                    func_003f5070(P4GL_RS_TEXTURERASTER, 0);
+                    /* the picture drawn 1:1 (bars on the native grid) is the same pixels in every filter: the setting must not blur the original picture */
+                    if (fit == 0 && t == 0) {
+                        if (f == 0) memcpy(bars, rgba, (size_t)w * h * 4);
+                        else if (memcmp(bars, rgba, (size_t)w * h * 4) != 0) fail("movie_filter smooth and cubic leave the 1:1 4:3 picture unchanged");
+                    }
+                    if (!movie_lit_rect(rgba, w, h, rect)) { fail("movie edge: the picture is drawn"); continue; }
+                    if (fit == 1 && (rect[0] != 0 || rect[2] != w - 1 || rect[1] != 0 || rect[3] != h - 1)) { fail("movie stretch covers the whole target"); continue; }
+                    /* the first and last column and row against the next one in (rows and columns well inside the picture, away from a letterbox's own bars) */
+                    {
+                        const unsigned yMid = (rect[1] + rect[3]) / 2, xMid = (rect[0] + rect[2]) / 2;
+                        const uint8_t *row = rgba + (size_t)yMid * w * 4, *col = rgba + (size_t)xMid * 4;
+                        const unsigned jump[4] = {
+                            movie_diff(row + (size_t)rect[0] * 4, row + (size_t)(rect[0] + 2) * 4), movie_diff(row + (size_t)rect[2] * 4, row + (size_t)(rect[2] - 2) * 4),
+                            movie_diff(col + (size_t)rect[1] * w * 4, col + (size_t)(rect[1] + 2) * w * 4), movie_diff(col + (size_t)rect[3] * w * 4, col + (size_t)(rect[3] - 2) * w * 4)
+                        };
+                        const uint8_t *edgePixel[4] = {row + (size_t)rect[0] * 4, row + (size_t)rect[2] * 4, col + (size_t)rect[1] * w * 4, col + (size_t)rect[3] * w * 4};
+                        for (unsigned k = 0; k < 4; k++)
+                            if (edgePixel[k][3] != 255) { /* the old edge blended transparent padding in: the output pixel was not opaque, and the presented window showed it light */
+                                fprintf(stderr, "movie edge: %s %s fit %s filter %s edge %u has alpha %u\n", targets[t].name, letterbox ? "368-high" : "448-high", fits[fit], filters[f], k, (unsigned)edgePixel[k][3]);
+                                fail("the first and last column and row of a movie are opaque");
+                                break;
+                            }
+                        for (unsigned k = 0; k < 4; k++)
+                            if (jump[k] > 12) {
+                                fprintf(stderr, "movie edge: %s %s fit %s filter %s edge %u jumps by %u levels from the picture next to it (rect %u,%u-%u,%u)\n", targets[t].name,
+                                        letterbox ? "368-high" : "448-high", fits[fit], filters[f], k, jump[k], rect[0], rect[1], rect[2], rect[3]);
+                                fail("the first and last column and row of a movie match the picture beside them (no light or dark line at its edge)");
+                                break;
+                            }
+                    }
+                }
+            }
+        }
+    }
+    /* the filters: a vertical step between two flat colours at a 3x target. Pixel keeps the hard cell edge; smooth and cubic put intermediate colours in the step. */
+    {
+        const unsigned w = 1920, h = 1344;
+        unsigned between[3] = {0, 0, 0};
+
+        p4gl_aspect_set(1.0f);
+        if (p4gl_readback_configure(1, w, h) != 0) fail("movie filter target");
+        else {
+            movie_fixture_quad(vertices, 0);
+            for (unsigned f = 0; f < 3; f++) {
+                const uint8_t *row = rgba + (size_t)(h / 2) * w * 4;
+
+                movie_mode("bars", filters[f]);
+                func_003f5070(P4GL_RS_TEXTURERASTER, P4_H2G(step));
+                func_003f5070(P4GL_RS_TEXTUREFILTER, SMOKE_FILTER_NEAREST); /* the movie task's own state: NEAREST, clamped */
+                    func_003f5070(P4GL_RS_TEXTUREADDRESS, 3);
+                p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+                if (p4gl_movie_draw(SMOKE_PRIM_TRISTRIP, (uint8_t *)vertices, 4) != 1 || p4gl_readback_rgba(w, h, rgba) != 0) { fail("movie filter draw/readback"); continue; }
+                func_003f5070(P4GL_RS_TEXTURERASTER, 0);
+                for (unsigned x = w / 2 - 12; x < w / 2 + 12; x++)
+                    between[f] += row[(size_t)x * 4] > 70 && row[(size_t)x * 4] < 210;
+            }
+            if (between[0] != 0) { fprintf(stderr, "movie filter pixel: %u blended pixels at the step\n", between[0]); fail("movie_filter pixel keeps hard cell edges"); }
+            if (between[1] < 1) fail("movie_filter smooth blends across the step");
+            if (between[2] < 1) fail("movie_filter cubic blends across the step");
+        }
+    }
+    /* video.movie_fit = fill at 16:9: the picture is bars' picture exactly, and the bars hold the picture's own (dimmed, blurred) colours instead of black */
+    {
+        const unsigned w = 853, h = 448;
+
+        p4gl_aspect_set(4.0f / 3.0f);
+        if (p4gl_readback_configure(1, w, h) != 0) fail("movie fill target");
+        else {
+            movie_fixture_quad(vertices, 0);
+            p4gl_glClearColor(1, 1, 1, 1); /* what the target holds outside the 4:3 canvas behind the opening: the margins of bars must still come out black */
+            for (unsigned fill = 0; fill < 2; fill++) {
+                uint8_t *dst = fill ? rgba : bars;
+
+                movie_mode(fill ? "fill" : "bars", "smooth");
+                func_003f5070(P4GL_RS_TEXTURERASTER, P4_H2G(gradient));
+                func_003f5070(P4GL_RS_TEXTUREFILTER, SMOKE_FILTER_NEAREST); /* the movie task's own state: NEAREST, clamped */
+                    func_003f5070(P4GL_RS_TEXTUREADDRESS, 3);
+                p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+                if (p4gl_movie_draw(SMOKE_PRIM_TRISTRIP, (uint8_t *)vertices, 4) != 1 || p4gl_readback_rgba(w, h, dst) != 0) { fail("movie fill draw/readback"); break; }
+                func_003f5070(P4GL_RS_TEXTURERASTER, 0);
+            }
+            {
+                unsigned worst = 0;
+                for (unsigned y = 0; y < h; y++)
+                    for (unsigned x = 107; x < 746; x++) { /* inside the 640-wide picture centred in 853 */
+                        const unsigned d = movie_diff(rgba + ((size_t)y * w + x) * 4, bars + ((size_t)y * w + x) * 4);
+                        if (d > worst) worst = d;
+                    }
+                if (worst > 2) { fprintf(stderr, "movie fill: the picture differs from bars by up to %u levels\n", worst); fail("movie_fit fill draws the whole picture as bars does"); }
+                if (bars[((size_t)224 * w + 20) * 4] > 8 || bars[((size_t)224 * w + 20) * 4 + 2] > 8 || bars[((size_t)224 * w + 833) * 4 + 1] > 8) fail("movie bars draw both side bars black, whatever the target held (white clear)");
+                if (rgba[((size_t)224 * w + 20) * 4 + 2] < 30 || rgba[((size_t)224 * w + 20) * 4 + 2] > 200) fail("movie_fit fill fills the side bars with the picture's colours");
+            }
+        }
+    }
+    p4gl_glClearColor(0, 0, 0, 1);
+    p4cfg_clear();
+    p4cfg_parse_text("");
+    p4gl_aspect_set(1.0f);
+    free(rgba);
+    free(bars);
 }
 
 static void cell_quad(P4Sky2Vertex out[4], float l, float t, float r, float b,
@@ -5187,6 +5436,311 @@ static void context_state_frame(void)
     }
 }
 
+/* Widescreen drawing groups (src/render/p4gl_layout_group.h, docs/platform/video_presentation.md "Drawing groups").
+ *
+ * Each fixture draws what a producer draws, through the scopes the ordering-table walker opens for it (queue, node callback and argument, the game's own phase word),
+ * records every resolved draw (p4gl_group_trace_*) and holds the groups to the promises of their table rows (p4g_audit): one transform per rigid group, shared
+ * edges and exact coverage per fill mesh. The geometry is the decomp's: fadeDrawMesh's ring, btlPanelAnimate's rows at rest, the glow's mask and colour quad.
+ *
+ * The fixtures were written before the fixes (the widescreen-forever plan, stage 1): the ones in kGroupOpen fail on purpose today. A fixture off the list that
+ * fails is a regression. One on the list that passes means a fix landed: it is reported ("now passes: take it off kGroupOpen"), and with P4PC_GROUP_OPEN_STRICT=1 (the stage
+ * that makes the fix, the nightly) it fails the test, so the list only shrinks; by default it does not, so a fix that lands in another entry cannot break this one. */
+enum { GROUP_AUDIT_W = 1280, GROUP_AUDIT_H = 720 };
+static uint8_t sGroupPlane[2 * GROUP_AUDIT_W * GROUP_AUDIT_H];
+static unsigned sGroupScratch[2 * 4096];
+
+static const char *const kGroupOpen[] = {
+    "analysis diamond and its shade",
+    "glow pair, mask past the edge",
+    "colour-filter cells, 8 x 7",
+};
+
+static void group_expect(const char *name, unsigned violations)
+{
+    static char text[160];
+    int open = 0;
+
+    for (size_t i = 0; i < sizeof kGroupOpen / sizeof kGroupOpen[0]; i++)
+        if (strcmp(kGroupOpen[i], name) == 0) open = 1;
+    if (open && violations == 0) {
+        snprintf(text, sizeof text, "group fixture '%s' now passes: take it off kGroupOpen", name);
+        if (getenv("P4PC_GROUP_OPEN_STRICT") != NULL && getenv("P4PC_GROUP_OPEN_STRICT")[0] == '1') fail(text);
+        else fprintf(stderr, "render_smoke: NOTE %s\n", text);
+    } else if (!open && violations != 0) {
+        snprintf(text, sizeof text, "group fixture '%s': %u violations", name, violations);
+        fail(text);
+    } else if (open) {
+        fprintf(stderr, "render_smoke: group fixture '%s' is open (%u violations, as listed)\n", name, violations);
+    }
+}
+
+/* One flip's trace audited: the violations printed, their count returned. */
+static unsigned group_audit_now(const char *label)
+{
+    P4GroupAudit audit;
+
+    p4g_audit(p4gl_group_trace_draws(), p4gl_group_trace_count(), GROUP_AUDIT_W, GROUP_AUDIT_H, sGroupPlane, sGroupScratch, &audit);
+    if (p4gl_group_trace_dropped() != 0) fail("group trace overflow");
+    for (unsigned i = 0; i < audit.violationCount && i < 3; i++) {
+        const P4GroupViolation *v = &audit.violations[i];
+
+        fprintf(stderr, "render_smoke: %s: %s violation in %s/%s (draws %u and %u, %u px, delta %.4f)\n", label, p4g_violation_name(v->kind), p4g_screen_name(v->group.screen),
+                p4g_component_name(v->group.component), (unsigned)v->a, (unsigned)v->b, (unsigned)v->count, (double)v->delta);
+    }
+    return audit.violationCount;
+}
+
+static void im2d_strip4(const float q[4][2], float r, float g, float b)
+{
+    P4Sky2Vertex v[4];
+
+    memset(v, 0, sizeof v);
+    for (int i = 0; i < 4; i++) {
+        v[i].x = q[i][0];
+        v[i].y = q[i][1];
+        v[i].camZ = 1.0f;
+        v[i].recipZ = 1.0f;
+        v[i].r = r * 255.0f;
+        v[i].g = g * 255.0f;
+        v[i].b = b * 255.0f;
+        v[i].a = 255.0f;
+    }
+    if (func_0040c0f0(SMOKE_PRIM_TRISTRIP, (uint8_t *)v, 4) != 1) fail("Im2D strip");
+}
+
+static void im2d_box(float x0, float y0, float x1, float y1, float r, float g, float b)
+{
+    const float q[4][2] = {{x0, y0}, {x1, y0}, {x0, y1}, {x1, y1}};
+
+    im2d_strip4(q, r, g, b);
+}
+
+/* What the ordering-table walker does for a node: the packet's callback (+8), argument (+16) and command (+24). */
+static void group_node(uint32_t callback, uint32_t argument, unsigned command)
+{
+    uint8_t packet[0x30];
+    const uint16_t cmd = (uint16_t)command;
+
+    memset(packet, 0, sizeof packet);
+    memcpy(packet + 8, &callback, sizeof callback);
+    memcpy(packet + 16, &argument, sizeof argument);
+    memcpy(packet + 24, &cmd, sizeof cmd);
+    p4gl_layout_node_begin(packet);
+}
+
+static int group_fixture_begin(float ratio, unsigned width)
+{
+    p4gl_aspect_set(ratio);
+    if (p4gl_readback_configure(1, width, 448) != 0) {
+        fail("group fixture target");
+        return 0;
+    }
+    func_003f5070(P4GL_RS_TEXTURERASTER, 0);
+    func_003f5070(P4GL_RS_ZTESTENABLE, 0);
+    func_003f5070(P4GL_RS_ZWRITEENABLE, 0);
+    RpSkyRenderStateSet(3, 0);
+    RpSkyRenderStateSet(2, 0x44);
+    p4gl_glClearColor(1, 1, 1, 1);
+    p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    p4gl_group_trace_enable(1);
+    return 1;
+}
+
+static void group_fixture_end(void)
+{
+    p4gl_group_trace_enable(0);
+    p4gl_aspect_set(1.0f);
+}
+
+/* The radial scene-change fade (fadeDrawMesh: mode 3 of the shared fade callback 001221a0, queue 0x00796340): 36 abutting quads on a ring of radius 600 whose inner
+ * radius closes in with the counter. Every tick of a 30-tick fade at 16:9 and 21:9: one transform, shared vertices on shared target positions, no seam, no overlap. */
+static unsigned group_radial_ticks(float ratio, unsigned width)
+{
+    const double rad = 3.14159265358979323846 / 180.0;
+    uint8_t *fade = p4t_galloc(32, 16);
+    unsigned bad = 0;
+
+    if (fade == NULL || !group_fixture_begin(ratio, width)) return 1;
+    for (int counter = 1; counter <= 30; counter++) {
+        const double scale = 600.0 - 600.0 * sin(1.57079632679489661923 * counter / 30.0);
+        const int32_t state[8] = {2, 3, 30, counter, 1, 0, 0, 0}; /* CalendarFade: state, mode (3: the radial mesh), duration, counter, drawEnabled */
+        float inner[37][2], outer[37][2];
+
+        memcpy(fade, state, sizeof state);
+        for (int i = 0; i < 37; i++) {
+            const double a = rad * 10.0 * i, c = cos(a), s = sin(a);
+
+            inner[i][0] = (float)(scale * c * 1066.0 / 1000.0 + 320.0);
+            inner[i][1] = (float)(scale * s + 224.0);
+            outer[i][0] = (float)(c * 600.0 * 1066.0 / 1000.0 + 320.0);
+            outer[i][1] = (float)(s * 600.0 + 224.0);
+        }
+        p4gl_group_trace_clear();
+        p4gl_layout_queue_begin(0x00796340u);
+        group_node(0x001221a0u, P4_H2G(fade), 0);
+        for (int i = 0; i < 36; i++) {
+            const float q[4][2] = {{inner[i][0], inner[i][1]}, {outer[i][0], outer[i][1]}, {inner[i + 1][0], inner[i + 1][1]}, {outer[i + 1][0], outer[i + 1][1]}};
+
+            im2d_strip4(q, 0, 0, 0);
+        }
+        p4gl_layout_end();
+        p4gl_layout_end();
+        if (p4gl_group_trace_count() != 36) fail("the radial fade records its 36 quads");
+        if (p4gl_group_trace_count() > 0) {
+            const P4GroupDraw *first = &p4gl_group_trace_draws()[0];
+
+            if (first->group.screen != P4G_SCREEN_FADE || first->group.component != P4G_COMP_FADE_RADIAL || first->group.klass != P4G_MESH ||
+                first->group.callback != 0x001221a0u || first->group.queue != 0x00796340u || first->group.instance != P4_H2G(fade) ||
+                (first->group.phase & 0xffffu) != (uint32_t)counter)
+                fail("the radial fade's draws carry its group: screen, component, class, queue, callback, instance and the counter as phase");
+        }
+        if (group_audit_now("radial fade") != 0) bad++;
+    }
+    group_fixture_end();
+    return bad;
+}
+
+/* The enemy analysis cut-in: the panel (btlPanelAnimate, callback 00219790 of queue 0x00795020, argument the BtlAnalyzePanel) at rest with Monopolizing Cupid's
+ * 18-letter name, the HP/SP rows, the affinity row and a full skill grid of eight (two columns: bodies at x 18 and 216, caps at 210 and 408, the names at 114 and 312);
+ * and the diamond (callback 0021a7b0 of queue 00794ff0) with the enemy, its polygons and the shade at the screen's left edge. */
+static unsigned group_analysis_panel(float ratio, unsigned width)
+{
+    uint8_t *panel = p4t_galloc(0x90, 16);
+    unsigned bad;
+
+    if (panel == NULL || !group_fixture_begin(ratio, width)) return 1;
+    {
+        const uint16_t head[3] = {4, 0, 20}; /* BtlAnalyzePanel: flags (the skills shown), state, frame (the fades are done at 10) */
+
+        memcpy(panel, head, sizeof head);
+    }
+    p4gl_layout_queue_begin(0x00795020u);
+    group_node(0x00219790u, P4_H2G(panel), 0);
+    im2d_box(103, 103, 240, 135, 0.5f, 1, 0.1f);            /* the name's plate */
+    im2d_box(30, 147, 90, 170, 0.1f, 0.3f, 0);               /* LV */
+    for (int i = 0; i < 18; i++) im2d_box(112.0f + 20.0f * (float)i, 136, 112.0f + 20.0f * (float)i + 18.0f, 158, 0.5f, 1, 0.1f); /* the 18 glyphs of the name: the last seven are right of x 320 */
+    im2d_box(82, 167, 182, 183, 0, 0.3f, 0);                 /* MAX HP */
+    im2d_box(82, 187, 182, 203, 0, 0.3f, 0);                 /* MAX SP */
+    for (int i = 0; i < 7; i++) im2d_box(19.0f + 37.0f * (float)i + (i ? 14.0f : 0.0f), 217, 19.0f + 37.0f * (float)i + (i ? 14.0f : 0.0f) + 32.0f, 249, 0.2f, 0.6f, 0); /* the affinity icons */
+    for (int k = 0; k < 8; k++) {
+        const float x = 18.0f + 198.0f * (float)(k >> 2), y = 284.0f + 25.0f * (float)(k & 3);
+
+        im2d_box(x, y, x + 192.0f, y + 24.0f, 0.5f, 1, 0.1f);          /* the slot's body */
+        im2d_box(x + 192.0f, y, x + 198.0f, y + 24.0f, 0.5f, 1, 0.1f); /* its cap */
+        im2d_box(x + 96.0f, y - 2.0f, x + 180.0f, y + 20.0f, 0.1f, 0.3f, 0); /* the skill's name */
+    }
+    p4gl_layout_end();
+    p4gl_layout_end();
+    bad = group_audit_now("analysis panel");
+    group_expect("analysis panel, long name and full grid", bad);
+    group_fixture_end();
+    return bad;
+}
+
+static unsigned group_analysis_diamond(float ratio, unsigned width)
+{
+    uint8_t *diamond = p4t_galloc(0x40, 16);
+    unsigned bad;
+
+    if (diamond == NULL || !group_fixture_begin(ratio, width)) return 1;
+    p4gl_layout_queue_begin(0x00794ff0u);
+    group_node(0x0021a7b0u, P4_H2G(diamond), 0);
+    {
+        const float outerDiamond[4][2] = {{283, 224}, {500, -3}, {500, 433}, {720, 224}}, innerDiamond[4][2] = {{350, 214}, {500, 63}, {500, 366}, {653, 214}};
+
+        im2d_strip4(outerDiamond, 0, 0, 0);
+        im2d_strip4(innerDiamond, 0.5f, 1, 0.1f);
+    }
+    im2d_box(-10, 95, 339, 276, 0, 0, 0); /* the shade at the screen's left edge: drawn by the diamond's callback, hung from the left in the 4:3 game */
+    p4gl_layout_end();
+    p4gl_layout_end();
+    bad = group_audit_now("analysis diamond");
+    group_expect("analysis diamond and its shade", bad);
+    group_fixture_end();
+    return bad;
+}
+
+/* The blush glow of event 850:6 (queue 00794ba0 of the scene): an alpha mask quad and the colour quad the destination alpha test lets through. When the glow reaches
+ * the picture's edge, the mask reaches x <= 0 and the colour quad (a few units inside it) does not: each takes the solid offset on its own account, a sixth of a cell
+ * apart, and the colour quad's first column ends beside a mask that was never there (public issue 44: the thin salmon line). One producer, one place, one transform. */
+static unsigned group_glow_pair(float ratio, unsigned width)
+{
+    unsigned bad;
+
+    if (!group_fixture_begin(ratio, width)) return 1;
+    p4gl_layout_queue_begin(0x00794ba0u);
+    p4gl_layout_begin(0, 21); /* the scene's own FILL scope: a screen-wide effect */
+    p4gl_group_begin(P4G_SCREEN_GLOW, P4G_COMP_GLOW_PAIR, P4G_RIGID, 0x00300000u, 0);
+    im2d_box(-4, 144, 68, 211, 1, 1, 1);  /* the mask: reaches the edge */
+    im2d_box(3, 144, 68, 211, 1, 0.5f, 0.5f); /* the colour quad: inside it */
+    p4gl_layout_end();
+    p4gl_layout_end();
+    p4gl_layout_end();
+    bad = group_audit_now("glow pair");
+    group_expect("glow pair, mask past the edge", bad);
+    group_fixture_end();
+    return bad;
+}
+
+/* The scene's colour filter (queue 0x00794960): 8 columns by 7 rows of 80 x 64 cells that abut over the whole picture, the first drawn from callback 00160680, the others
+ * straight from the queue. The cells of the first and the last column reach x <= 0 or x >= 640 and take the solid offset; the six columns between do not: a sixth of a native
+ * cell between the neighbours at x = 80 and x = 560, along every row of the grid (a live instance of the class: P4PC_GROUP_AUDIT=2 on the blush event logs it). */
+static unsigned group_filter_cells(float ratio, unsigned width)
+{
+    unsigned bad;
+
+    if (!group_fixture_begin(ratio, width)) return 1;
+    p4gl_layout_queue_begin(0x00794960u);
+    for (int row = 0; row < 7; row++) {
+        for (int col = 0; col < 8; col++) {
+            const float x = 80.0f * (float)col, y = 64.0f * (float)row, shade = 0.25f + 0.05f * (float)((row + col) & 3);
+
+            if (row == 0 && col == 0) group_node(0x00160680u, 0, 11);
+            im2d_box(x, y, x + 80.0f, y + 64.0f, shade, shade, shade);
+            if (row == 0 && col == 0) p4gl_layout_end();
+        }
+    }
+    p4gl_layout_end();
+    if (p4gl_group_trace_count() != 56) fail("the colour filter records its 56 cells");
+    if (p4gl_group_trace_count() > 0) {
+        const P4GroupDraw *first = &p4gl_group_trace_draws()[0], *last = &p4gl_group_trace_draws()[p4gl_group_trace_count() - 1];
+
+        if (first->group.screen != P4G_SCREEN_FILTER || first->group.component != P4G_COMP_FILTER_CELLS || first->group.klass != P4G_MESH || first->group.queue != 0x00794960u ||
+            !p4g_group_same(&first->group, &last->group))
+            fail("the colour filter's cells are one group, the cell drawn from callback 00160680 included (an unnamed node inherits the named group)");
+    }
+    bad = group_audit_now("colour-filter cells");
+    {   /* what the transform mismatch does to pixels: opaque black cells over white leave no white pixel inside the grid when the cells abut; reported, not judged (the audit is the verdict) */
+        uint8_t *rgba = malloc((size_t)width * 448 * 4);
+
+        if (rgba != NULL && p4gl_readback_rgba(width, 448, rgba) == 0) {
+            unsigned white = 0;
+
+            for (unsigned y = 0; y < 448; y++)
+                for (unsigned x = 0; x < width; x++)
+                    if (rgba[((size_t)y * width + x) * 4u] > 127) white++;
+            fprintf(stderr, "render_smoke: colour-filter cells at %ux448: %u uncovered pixels inside the grid\n", width, white);
+        }
+        free(rgba);
+    }
+    group_expect("colour-filter cells, 8 x 7", bad);
+    group_fixture_end();
+    return bad;
+}
+
+static void widescreen_group_fixtures(void)
+{
+    static const struct { float ratio; unsigned width; } aspects[] = {{16.0f / 9.0f, 853}, {21.0f / 9.0f, 1045}};
+
+    for (size_t i = 0; i < sizeof aspects / sizeof aspects[0]; i++) {
+        group_expect("radial fade, ticks 1..30", group_radial_ticks(aspects[i].ratio, aspects[i].width));
+        (void)group_analysis_panel(aspects[i].ratio, aspects[i].width);
+        (void)group_analysis_diamond(aspects[i].ratio, aspects[i].width);
+        (void)group_glow_pair(aspects[i].ratio, aspects[i].width);
+        (void)group_filter_cells(aspects[i].ratio, aspects[i].width);
+    }
+}
+
 static int test_main(int argc, char **argv)
 {
     const char *iso = getenv("P4PC_ISO");
@@ -5248,6 +5802,7 @@ static int test_main(int argc, char **argv)
             draw_frame(tex, &img, png);
             widescreen_frame();
             widescreen_effects_frame();
+            widescreen_group_fixtures();
             void_fill_frame();
             logical_cell_frame();
             untextured_texcoord_frame();
@@ -5256,6 +5811,7 @@ static int test_main(int argc, char **argv)
             hud_filter_overshoot();
             resolution_frame(png);
             movie_fit_frames();
+            movie_edge_frames();
             func_003fb830(NULL, tex, 0);
         }
     }

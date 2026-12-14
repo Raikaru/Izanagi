@@ -235,11 +235,14 @@ const char *const p4dt_cont_names[] = {
     /* the screen crossfade (the afterimage of a camera cut, a captured picture faded out over some ticks): the task queues the node of its draw callback on every update, the callback
      * draws the picture and counts its frame (a speculative callback on a sub-tick update); the capture and the release are the tick's */
     "effect_crossfade",
+    /* the effect player (FldRc_FileLoadStep: the field effects, the scene icons, the transitions): each update commits (a sub-tick update shows the last tick: the step returns early) and draws
+     * its effects, the age of an effect and its end are the tick's */
+    "epl(kosaka)",
     NULL,
 };
 const char *const p4dt_ok_names[] = {
     "fontMan", "MsgAssist", "sequence observer", "fadeCalc", "effect_epl", "fclBank", "DayMonMain",
-    "field root", "draw cylinder", "epl(kosaka)",
+    "field root", "draw cylinder",
     /* the city map's picture loader: a state machine over the sprite files, nothing drawn */
     "read pict",
     /* the dungeon floor's loader: a state machine (file copies, the field root), no drawing, no clock */

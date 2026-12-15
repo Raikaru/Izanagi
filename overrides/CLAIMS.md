@@ -1778,7 +1778,10 @@ Some source files are shared by multiple overrides:
 00313a80  port  Golden recipe result ownership (override)
 00313ae0  port  Golden recipe result slot (override)
 002b32d0  port  fclExpandNameTags (Fusion Forecast <P1> <P2> <R1> <R2> text tags): the four replacement strings live in one array, because retail indexes four separate locals as one (`first + tag * 0x80`) and a host compiler lays them out as it likes, which blanked the arcana name; same expansion otherwise; Golden mode keeps its bounded expansion (p4_golden_expand_name_tags), repeated in this override because the override replaces the definition that the GoldenNames mirror_fixes row edits (that row is superseded; keep the two in step)
-0026c310  port  MT_Scene_UpdateCameraResource: the event camera FOV goes through p4gl_scene_fov (PCSX2 widescreen "zoom fix" look, video.cutscene_fov)
+0026c310  port  MT_Scene_UpdateCameraResource: the event camera FOV goes through p4gl_scene_camera (port: the camera-track checksum and the shot's matted or wide policy; wide path p4gl_scene_fov (PCSX2 widescreen "zoom fix" look, video.cutscene_fov)
+00288af0  port  evtNodeCameraMove (event camera track): unchanged body plus a report of the event's clock (id and frame) for the wide picture's event-shot ids (p4gl_event_clock)
+0026db60  port  MT_SceneManager_TaskUpdate: unchanged loops plus p4gl_scene_camera_tick at the start of the update (a scene camera not reached this update is no event camera)
+00146e60  port  MT_Scene_SetResPlacement: unchanged body plus a report that a camera resource is placed (p4gl_camera_placed): a placement is a cut for the wide picture's event shots
 0029ad40  port  scrOpCallCommand (script command call): retail path for every PS2-table command; Golden mode only consults the Golden-only command table (golden_bf_field.c) for ids the PS2 table lacks
 00182bc0  port  FldRainUpdate: the rain columns cover the wide view (extra columns on both sides sized from p4gl_camera_wide_scale, drawn from their own drop pool with a private generator; the retail columns keep their retail random draws, so the game random stream equals the 4:3 run and nothing changes at the retail aspect)
 00451430  port  kwlnTaskRunUpdate: delta-time mode (include/p4pc/dt.h): a sub-tick update runs only the converted tasks, with the live pad; the task age counts ticks; retail when the mode is off

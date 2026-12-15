@@ -1,0 +1,9 @@
+# Event shots certified for the wide picture (docs/platform/video_presentation.md, "Event shots").
+#
+# One id per line: <major>:<minor>@<F>. A shot is a run of the event's enabled camera between two cuts (a change of the camera resource, of its command parameters, or a placement);
+# F is the event's own frame counter when the shot began (`P4PC_EVENT_SHOT_LOG=1` prints every shot a run plays; the sweep lists them per event). <major>:<minor> alone certifies every
+# shot of that event (only for an event whose whole camera was reviewed). Lines starting with # are comments.
+# Everything NOT listed here is drawn as the original 4:3 projection with opaque black side mattes (video.event_shots = safe, the default).
+#
+# A shot is added only from the sweep's "proposed certified" list (tools/widescreen_event_sweep.py) after Main has looked at its margin filmstrips (16:9 and 21:9).
+# After editing run: python tools/gen_event_certified.py   (it rewrites src/render/p4gl_event_certified.inc; tests/event_certified_test.py fails while they differ)

@@ -125,6 +125,32 @@ static void initialiseCoreEntries(void)
 static void touchScrollFormat(char *value, size_t capacity, void *unused);
 static void touchScrollAdjust(int direction, void *unused);
 #if defined(SDL_PLATFORM_ANDROID)
+/* Touch controls (input.touch_pad): auto shows the on-screen pad unless a real game controller is in use, on always shows it, off hides it. The pad's own
+ * code (PadPolicy.java) reads the same words from p4pc.ini at start; this row changes it while the game runs. */
+static const char *const touchPadModes[] = {"auto", "on", "off"};
+static int touchPadIndex(void)
+{
+    const char *v = p4cfg_str("input.touch_pad", "auto");
+    if (!SDL_strcasecmp(v, "on") || !SDL_strcmp(v, "1") || !SDL_strcasecmp(v, "always")) return 1;
+    if (!SDL_strcasecmp(v, "off") || !SDL_strcmp(v, "0") || !SDL_strcasecmp(v, "never")) return 2;
+    return 0;
+}
+static void touchPadFormat(char *value, size_t capacity, void *unused)
+{
+    static const char *const shown[] = {"Auto", "Always show", "Hidden"};
+    (void)unused;
+    snprintf(value, capacity, "%s", shown[touchPadIndex()]);
+}
+static void touchPadAdjust(int direction, void *unused)
+{
+    extern void p4_android_set_touch_pad(const char *mode);
+    const int next = (touchPadIndex() + (direction < 0 ? 2 : 1)) % 3;
+    (void)unused;
+    if (save("input.touch_pad", touchPadModes[next])) {
+        p4_android_set_touch_pad(touchPadModes[next]);
+        p4_settings_native_value_changed(actionIndex);
+    }
+}
 static void editPadLayout(int direction, void *unused)
 {
     (void)direction;
@@ -152,6 +178,12 @@ static void initialiseMobileEntry(void)
             .description = "Move and resize the on-screen controls."
         };
         extensions[extensionCount++] = padLayout;
+        static const P4SettingsEntry touchPad = {
+            .label = "Touch controls", .format = touchPadFormat, .adjust = touchPadAdjust, .key = "input.touch_pad",
+            .flags = P4_SETTINGS_MOBILE | P4_SETTINGS_TOUCH,
+            .description = "On-screen pad: Auto (hidden only while a game controller is in use), Always show, Hidden."
+        };
+        extensions[extensionCount++] = touchPad;
 #endif
     }
 }

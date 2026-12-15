@@ -115,10 +115,15 @@ endfunction()
 # On Windows the test exes run from this directory, so the DLLs (SDL3, FFmpeg) sit beside them
 # (p4_dlls, root CMakeLists.txt). Under Wine, ctest finds them the same way.
 
+add_test(NAME event_certified COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/event_certified_test.py")
 add_test(NAME event_scene_state COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/event_scene_state_test.py")
 add_test(NAME input_guard COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/input_guard_test.py")
 add_test(NAME rain_columns COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/rain_columns_test.py")
 add_test(NAME group_audit_log COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/group_audit_log_test.py")
+# No new bounds-based anchor decisions in src/render/p4gl_im2d.c: the lint against its baseline, and the lint's own test (docs/platform/video_presentation.md "Drawing groups").
+add_test(NAME layout_heuristics_lint COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/layout_heuristics_lint.py"
+         --source "${CMAKE_SOURCE_DIR}/src/render/p4gl_im2d.c" --baseline "${CMAKE_CURRENT_SOURCE_DIR}/layout_heuristics_baseline.txt")
+add_test(NAME layout_heuristics_lint_test COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/layout_heuristics_lint_test.py")
 add_test(NAME margin_motion COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/margin_motion_test.py")
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/p4vk_pack_extract_test.py") # a private test: the public tree does not carry it
   add_test(NAME p4vk_pack_extract COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/p4vk_pack_extract_test.py")

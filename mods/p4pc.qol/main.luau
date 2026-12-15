@@ -2866,6 +2866,7 @@ local function battle_and_party_features()
     local PREVIEW_LEVEL, ADD_EXP, CAN_LEVEL, APPLY_LEVEL = 0x0010BE60, 0x0010C980, 0x0010C6F0, 0x0010C5A0
     local EQUIPPED, ITEM_VALUE = 0x00106CD0, 0x001069D0
     local GROWTH_ITEM = 0x86 -- the equipment value btlXpPrepareAwards gives +50% EXP for
+    local SUMMARY_START = 0x00224040 -- btlResultSummaryStart(task): the end of the party level-up windows (see reserveSummary)
     local reserve = {on = false, reward = 0}
     local reserveScratch = p4.mem.alloc(0x100)
     -- The level-up delta datPersonaPreviewLevelUp writes (DatPersonaGrowthDelta, 0x88 bytes): added skills u16[32]
@@ -2937,7 +2938,7 @@ local function battle_and_party_features()
     local reservePrepare = p4.hook(PREPARE_AWARDS, "vpp", "before", function(c: P4HookContext)
         reserve.reward = c.args[2] :: number
     end)
-    local reserveApply = p4.hook(ADD_PARTY_EXP, "vi", "after", function(_c: P4HookContext)
+    local function reserve_award()
         local reward = reserve.reward
         reserve.reward = 0
         if reward == 0 then return end
@@ -2994,16 +2995,28 @@ local function battle_and_party_features()
         end
         if anyHeld and #rows < 4 then table.insert(rows, "HELD SKILLS: MODS > QOL > RELEARN SKILLS") end
         show_notice(rows)
-    end)
+    end
+    -- The game's result task (btlShuffleUpdateTask, 0021d4a0) gives the party its EXP by one of two routes, and the first
+    -- version of this feature hooked only one. With nobody in the battle's party levelling up, it calls btlXpAddPartyExp.
+    -- When a party member does level up (btlXpPrepareAwards sets awards flag 0x10), it does not: the summary task
+    -- (btlResultFriendPsUpdate, 002239a0) adds each member's EXP itself and plays the level-up windows, and the result task
+    -- ends it with btlResultSummaryStart. Both routes run reserve_award, the first to arrive (reserve.reward is taken
+    -- once), so every battle that pays EXP pays the reserve, including the ones where someone levelled up (issue 55: a
+    -- reserve that "doesn't trigger every battle" missed exactly those).
+    local reserveApply = p4.hook(ADD_PARTY_EXP, "vi", "after", function(_c: P4HookContext) reserve_award() end)
+    local reserveSummary = p4.hook(SUMMARY_START, "vp", "after", function(_c: P4HookContext) reserve_award() end)
     reservePrepare:disable()
     reserveApply:disable()
+    reserveSummary:disable()
     function apply_reserve(on: boolean)
         if on == reserve.on then return end
         reserve.on, reserve.reward = on, 0
         if on then
             reservePrepare:enable()
             reserveApply:enable()
+            reserveSummary:enable()
         else
+            reserveSummary:disable()
             reserveApply:disable()
             reservePrepare:disable()
         end

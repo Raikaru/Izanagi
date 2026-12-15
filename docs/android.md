@@ -34,6 +34,11 @@ settings are kept in app storage, not in the APK. Back up your saves before
 uninstalling. Use the on-screen controls or a supported controller; display,
 audio and input options are available from the game's Config screen.
 
+**On-screen controls.** The touch pad is shown whenever no real game controller is in use. With a Bluetooth or USB controller connected it hides after your first button
+press and comes back at the next touch of the screen. To choose yourself, tap **Touch controls** in the launcher or open Config (the **CONFIG** pill on the pad, or hold two fingers on
+the screen for a second) and change **Touch controls**: *Auto*, *Always show* or *Hidden* (`touch_pad` under `[input]` in `p4pc.ini`, [settings](platform/settings.md)). **Edit touch layout** in
+Config moves, resizes and hides individual controls. If the pad is missing, export the logs from the launcher: the boot log's `p4pc touchpad:` lines list the phone's input devices.
+
 ## Memory cards, importing and exporting saves
 
 The launcher's **Memory cards: choose, import, export** screen is where saves are managed; nothing there needs a storage permission, because the system's own file picker does

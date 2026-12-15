@@ -328,8 +328,8 @@
       "area": "input",
       "title": "Touch controls on phones",
       "ps2": "No touch input.",
-      "port": "Android draws an on-screen touch pad (a stick as a second source for the left stick, buttons, and a CONFIG pill) and, on mobile, swipes scroll the native menus (input.touch_scroll).",
-      "switches": ["input.touch_scroll", "input.touch_layout"],
+      "port": "Android draws an on-screen touch pad (a stick as a second source for the left stick, buttons, and a CONFIG pill; shown unless a real game controller is in use, input.touch_pad) and, on mobile, swipes scroll the native menus (input.touch_scroll).",
+      "switches": ["input.touch_scroll", "input.touch_layout", "input.touch_pad"],
       "default": "touch scroll on",
       "game_state": false,
       "shows": "On-screen controls and menu swiping on a phone.",
@@ -654,6 +654,20 @@
       "code": ["src/render/p4gl_atomic.c"],
       "docs": ["docs/platform/video_presentation.md"],
       "status": "accepted"
+    },
+    {
+      "id": "DIV-RENDER-EVENT-SHOT-MATTE",
+      "area": "video",
+      "title": "Widescreen event shots: an unchecked shot is the 4:3 picture with black side mattes",
+      "ps2": "An event (cutscene) is staged for the 4:3 frame: the game parks characters and props just outside it, and nothing beside the picture was ever built or animated to be seen.",
+      "port": "At a wider aspect, every shot of an event's camera (a run of the enabled scene camera between two cuts, named event major:minor@F with F the event's frame when it began; a cut is a change of the camera resource, of its command parameters or a placement) that is not in config/widescreen_event_certified.txt (or P4PC_EVENT_CERTIFIED) is drawn with the original field of view, its 3D draws scissored to the centred 4:3 rectangle and the two side margins opaque black. The 2D layers keep their wide layout. The picture changes on the frame of the cut, with no blend. A shot the sweep has certified is drawn wide (video.cutscene_fov decides matched or wide, and the parked-character hide stays for it). Field, battle and menu cameras are never matted.",
+      "switches": ["video.event_shots", "P4PC_EVENT_SHOTS", "P4PC_EVENT_CERTIFIED", "P4PC_EVENT_SHOT_LOG"],
+      "default": "safe (matted until certified) at a wider aspect than 4:3; no effect at 4:3; `wide` draws every shot wide",
+      "game_state": false,
+      "shows": "A cutscene of a 16:9 or wider picture never shows what lies beside the 4:3 staging (characters walking in place at the edge, set ends); certified shots fill the whole picture.",
+      "code": ["src/render/p4gl_camera.c", "src/render/p4gl_gl.c", "overrides/00288af0.c", "overrides/00146e60.c", "overrides/0026db60.c", "overrides/0026c310.c"],
+      "docs": ["docs/platform/video_presentation.md"],
+      "status": "accepted"
     }
   ],
   "settings": {
@@ -668,6 +682,7 @@
     "video.resolution": {"divergence": "DIV-VIDEO-RESOLUTION"},
     "video.aspect": {"divergence": "DIV-VIDEO-ASPECT"},
     "video.cutscene_fov": {"divergence": "DIV-VIDEO-ASPECT"},
+    "video.event_shots": {"divergence": "DIV-RENDER-EVENT-SHOT-MATTE"},
     "video.movie_fit": {"divergence": "DIV-VIDEO-MOVIE-FIT"},
     "video.movie_filter": {"divergence": "DIV-VIDEO-MOVIE-FILTER"},
     "video.feedback": {"divergence": "DIV-VIDEO-RESOLUTION"},

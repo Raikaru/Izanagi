@@ -142,11 +142,264 @@ float p4gl_scene_fov(float fov)
 
 /* How much wider than the 4:3 game's own view the event camera shows (1.02 to 1.05 at 16:9: the event cameras keep nearly the width of the 4:3 view and crop the height; the whole
  * widening with video.cutscene_fov = wide), or 0 when no event camera has been set within the last few flips. A character at a clip x beyond 1 / ratio is outside the 4:3 view. */
+static const void *sMatteCamera; /* the scene camera of this scene-manager update when its shot is drawn matted (p4gl_scene_camera), else NULL */
+
 float p4gl_event_view_ratio(void)
 {
     const uint32_t flip = p4pc_flip_count();
 
+    if (sMatteCamera != NULL) return 0.0f; /* a matted shot shows nothing outside the 4:3 picture: there is no strip to park anybody in */
     return sEventViewRatio > 1.0f && flip - sEventViewFlip <= 12u ? sEventViewRatio : 0.0f;
+}
+
+/* ---- Staged event shots (docs/platform/video_presentation.md, "Event shots") ----
+ * An event's camera is a track of commands (PM2 camera node, kind 0x21; overrides/00288af0.c evtNodeCameraMove). A shot is one command's run: major:minor@N, N = 0 for the camera
+ * the event places at its first frame, 1 + the command's index in the track otherwise. The staging of a shot was made for the 4:3 frame, so what a wide camera shows beside it is
+ * unreviewed (characters waiting at the edge, set ends, nothing behind a prop). A shot the sweep has not certified (config/widescreen_event_certified.txt, P4PC_EVENT_CERTIFIED) is drawn
+ * with the ORIGINAL 4:3 projection and field of view in the middle of the wide target, the two side margins opaque black (the 3D draws of the shot are scissored to the 4:3 rectangle:
+ * p4gl_matte_begin; the 2D layers are not). The decision is made where the scene manager updates the enabled scene camera, once per game tick (p4gl_scene_camera), so the picture changes on
+ * exactly the frame a cut starts, with no blend. video.event_shots = wide draws every shot wide. Field, battle and menu cameras never come through here. */
+typedef struct P4EventShot {
+    int valid;
+    uint32_t major, minor, sub, camera;
+    int32_t frame; /* the event's frame when the shot began */
+} P4EventShot;
+
+static P4EventShot sShotCurrent;
+static struct { int valid; uint32_t major, minor, sub; int32_t frame; uint64_t tick; } sClock; /* the event's clock, as the track node last reported it */
+static uint32_t sPlaced; /* camera placements so far */
+static struct { int valid, updated; uint32_t camera, signature, placed; } sTrack; /* the camera track state at the last scene-camera update */
+static unsigned sMatteDepth; /* nested draws inside a scissored one (a draw that draws) */
+static uint32_t sMatteFlip = 0xFFFFFFFFu; /* the flip the margins were last painted in */
+#define P4_CERT_EXTRA 64
+static const int32_t kCertified[][3] = {
+#include "p4gl_event_certified.inc"
+};
+static int32_t sCertExtra[P4_CERT_EXTRA][3];
+static unsigned sCertExtraCount;
+static int sCertEnvRead;
+
+static int cert_number(const char **at, int32_t *out)
+{
+    int32_t n = 0;
+    int digits = 0;
+
+    while (**at >= '0' && **at <= '9') {
+        n = n * 10 + (**at - '0');
+        if (n > 99999) return 0;
+        digits++;
+        (*at)++;
+    }
+    *out = n;
+    return digits != 0;
+}
+
+/* "850:6" or "850:6@3", separated by commas, semicolons or blanks. Malformed entries are skipped. */
+void p4gl_event_shot_certify_list(const char *list)
+{
+    sCertExtraCount = 0;
+    sCertEnvRead = 1;
+    while (list != NULL && *list != '\0') {
+        int32_t major = 0, minor = 0, shot = -1;
+        int ok;
+
+        while (*list == ',' || *list == ';' || *list == ' ') list++;
+        if (*list == '\0') break;
+        ok = cert_number(&list, &major) && *list == ':';
+        if (ok) {
+            list++;
+            ok = cert_number(&list, &minor);
+        }
+        if (ok && *list == '@') {
+            list++;
+            ok = cert_number(&list, &shot);
+        }
+        ok = ok && (*list == '\0' || *list == ',' || *list == ';' || *list == ' ');
+        if (ok && sCertExtraCount < P4_CERT_EXTRA) {
+            sCertExtra[sCertExtraCount][0] = major;
+            sCertExtra[sCertExtraCount][1] = minor;
+            sCertExtra[sCertExtraCount][2] = shot;
+            sCertExtraCount++;
+        }
+        while (*list != '\0' && *list != ',' && *list != ';' && *list != ' ') list++;
+    }
+}
+
+static __attribute__((noinline)) void certify_env(void)
+{
+    const char *value = getenv("P4PC_EVENT_CERTIFIED");
+
+    p4gl_event_shot_certify_list(value);
+}
+
+int p4gl_event_shot_certified(uint32_t major, uint32_t minor, int32_t shot)
+{
+    if (!sCertEnvRead) certify_env();
+    for (unsigned i = 0; i < sizeof kCertified / sizeof kCertified[0]; i++) {
+        if (kCertified[i][0] == (int32_t)major && kCertified[i][1] == (int32_t)minor && (kCertified[i][2] < 0 || kCertified[i][2] == shot)) return 1;
+    }
+    for (unsigned i = 0; i < sCertExtraCount; i++) {
+        if (sCertExtra[i][0] == (int32_t)major && sCertExtra[i][1] == (int32_t)minor && (sCertExtra[i][2] < 0 || sCertExtra[i][2] == shot)) return 1;
+    }
+    return 0;
+}
+
+/* P4PC_EVENT_SHOT_LOG=1: one stderr line per shot the scene camera starts (the gates and the sweep read them). */
+static __attribute__((noinline)) void event_shot_log(const P4EventShot *shot, int matted, float fov, float out, int newShot)
+{
+    static int enabled = -1;
+
+    if (enabled < 0) {
+        const char *value = getenv("P4PC_EVENT_SHOT_LOG");
+
+        enabled = value != NULL && *value != '\0' && *value != '0';
+    }
+    if (!enabled) return;
+    if (!newShot) { /* a heartbeat every 30 flips while the scene camera is updated: the sweep tells an event that ended from one that is still playing */
+        static uint32_t lastBeat = 0xFFFFFFFFu;
+        const uint32_t flip = p4pc_flip_count();
+
+        if (flip % 30u == 0 && flip != lastBeat) {
+            lastBeat = flip;
+            fprintf(stderr, "p4gl: event camera flip %u event %u:%u frame %d\n", (unsigned)flip, shot != NULL ? (unsigned)shot->major : 0u, shot != NULL ? (unsigned)shot->minor : 0u,
+                    sClock.valid ? (int)sClock.frame : -1);
+        }
+        return;
+    }
+    if (shot != NULL) {
+        fprintf(stderr, "p4gl: event shot %u:%u@%d sub %u camera %04x tick %llu flip %u -> %s fov %.4f -> %.4f (aspect %.4f)\n", (unsigned)shot->major, (unsigned)shot->minor, (int)shot->frame, (unsigned)shot->sub,
+                (unsigned)shot->camera, (unsigned long long)p4dt_game_ticks(), (unsigned)p4pc_flip_count(), matted ? "matte" : "wide", fov, out, sAspectWidth * (4.0f / 3.0f));
+    } else {
+        fprintf(stderr, "p4gl: event shot unknown camera tick %llu flip %u -> %s fov %.4f -> %.4f (aspect %.4f)\n", (unsigned long long)p4dt_game_ticks(), (unsigned)p4pc_flip_count(),
+                matted ? "matte" : "wide", fov, out, sAspectWidth * (4.0f / 3.0f));
+    }
+}
+
+/* The event's camera track node runs (every game tick while the event has its camera node): the event's own clock, which names a shot when one starts. */
+void p4gl_event_clock(uint32_t major, uint32_t minor, uint32_t sub, int32_t frame)
+{
+    sClock.valid = 1;
+    sClock.major = major;
+    sClock.minor = minor;
+    sClock.sub = sub;
+    sClock.frame = frame;
+    sClock.tick = p4dt_game_ticks();
+}
+
+/* A scene resource is placed: a camera's placement is an instant cut (no motion parameter changes with it). */
+void p4gl_camera_placed(uint32_t resourceId)
+{
+    (void)resourceId;
+    sPlaced++;
+}
+
+/* The scene manager's update begins: no scene camera is updated yet in this tick. When the previous update reached none, the camera track starts over. */
+void p4gl_scene_camera_tick(void)
+{
+    if (!sTrack.updated) sTrack.valid = 0;
+    sTrack.updated = 0;
+    sMatteCamera = NULL;
+}
+
+/* A checksum of the parameters of the commands a scene camera resource was given: the targets and durations of its motion, rotation, orbit and field-of-view changes, the look-at mode bit and the anchor.
+ * What changes when the event's track gives the camera a new command, and nothing while a command runs (the positions and elapsed counters are left out). Offsets of the guest's ResrcHeader (decomp
+ * include/resrc_manager_internal.h) and ResrcRecord's camera tail (0x144 anchor distance, 0x14c anchor resource id). */
+static uint32_t camera_signature(const void *resource)
+{
+    static const struct { uint16_t offset, words; } kParams[] = {
+        {0x30, 3}, {0x3C, 3}, {0x64, 1},  /* timed move: start, end, duration */
+        {0x68, 3}, {0x74, 3}, {0x84, 1},  /* rotation */
+        {0x90, 3}, {0x9C, 3}, {0xA8, 6}, {0xC0, 1}, /* orbit: centres, yaw / pitch / distance, duration */
+        {0x104, 3},                       /* field of view: start, end, duration */
+        {0x144, 1}, {0x14C, 1},           /* anchor distance, anchor resource */
+    };
+    uint32_t hash = 2166136261u, word;
+
+    for (unsigned i = 0; i < sizeof kParams / sizeof kParams[0]; i++) {
+        for (unsigned n = 0; n < kParams[i].words; n++) {
+            memcpy(&word, (const uint8_t *)resource + kParams[i].offset + 4u * n, sizeof word);
+            hash = (hash ^ word) * 16777619u;
+        }
+    }
+    memcpy(&word, (const uint8_t *)resource + 0x28, sizeof word);
+    return (hash ^ (word & 0x08000000u)) * 16777619u; /* flags: the look-at mode */
+}
+
+/* The scene manager updates the enabled scene camera (`resource`, MT_Scene_UpdateCameraResource, once per game tick): the field of view to set, and the decision whether this shot is matted until the next
+ * update. A change of the camera, its command parameters or a placement is a cut and starts a shot. */
+float p4gl_scene_camera(const void *camera, const void *resource, float fov)
+{
+    const P4EventShot *shot = NULL;
+    const uint32_t signature = camera_signature(resource);
+    uint32_t resourceId = 0;
+    int matted, newShot;
+    float out;
+
+    {
+        uint16_t id;
+
+        memcpy(&id, resource, sizeof id);
+        resourceId = id;
+    }
+
+    newShot = !sTrack.valid || sTrack.camera != resourceId || sTrack.signature != signature || sTrack.placed != sPlaced ||
+              (sClock.valid && (sClock.major != sShotCurrent.major || sClock.minor != sShotCurrent.minor));
+    sTrack.valid = 1;
+    sTrack.updated = 1;
+    sTrack.camera = resourceId;
+    sTrack.signature = signature;
+    sTrack.placed = sPlaced;
+    if (newShot) {
+        const uint64_t ticks = p4dt_game_ticks();
+
+        sShotCurrent.valid = sClock.valid && ticks - sClock.tick <= 2u; /* the event's clock must be live: a camera that no event track drives has no known shot */
+        if (sShotCurrent.valid) {
+            sShotCurrent.major = sClock.major;
+            sShotCurrent.minor = sClock.minor;
+            sShotCurrent.sub = sClock.sub;
+            sShotCurrent.frame = sClock.frame;
+        }
+        sShotCurrent.camera = resourceId;
+    }
+    if (sShotCurrent.valid) shot = &sShotCurrent;
+    matted = sAspectWidth > 1.0f && fov > 0.0f && !p4cfg_video()->eventShots &&
+             (shot == NULL || !p4gl_event_shot_certified(shot->major, shot->minor, shot->frame));
+    sMatteCamera = matted ? camera : NULL;
+    out = matted ? fov : p4gl_scene_fov(fov);
+    if (sAspectWidth > 1.0f) event_shot_log(shot, matted, fov, out, newShot);
+    return out;
+}
+
+int p4gl_matte_active(void)
+{
+    return sMatteCamera != NULL && sCurrentCamera == sMatteCamera && sTextureTarget == NULL && sAspectWidth > 1.0f;
+}
+
+/* Before a 3D draw of the current camera: in a matted shot, paints the margins black (once a frame) and limits the draw to the centred 4:3 rectangle. */
+int p4gl_matte_begin(void)
+{
+    uint32_t w, h;
+    unsigned fb;
+    int margin;
+
+    if (!p4gl_matte_active() || p4gl_layout_model_scale() != 1.0f) return 0; /* a screen model (a cut-in) is interface: placed by its layout scope, never scissored */
+    fb = p4gl_readback_framebuffer();
+    p4gl_readback_pixel_size(&w, &h);
+    if (fb == 0 || w == 0 || h == 0) return 0;
+    margin = (int)(((float)w - (float)w / sAspectWidth) * 0.5f + 0.5f);
+    if (margin <= 0 || (int)w - 2 * margin <= 0) return 0;
+    if (sMatteDepth == 0) p4gl_im2d_flush(); /* what is queued is drawn without the box */
+    if (sMatteFlip != p4pc_flip_count()) {
+        sMatteFlip = p4pc_flip_count();
+        p4gl_gl_matte(fb, (int)w, (int)h, margin, margin);
+    }
+    if (sMatteDepth++ == 0) p4gl_gl_scissor(1, margin, 0, (int)w - 2 * margin, (int)h);
+    return 1;
+}
+
+void p4gl_matte_end(void)
+{
+    if (sMatteDepth > 0 && --sMatteDepth == 0) p4gl_gl_scissor(0, 0, 0, 0, 0);
 }
 
 static float scene_fov(float fov)
@@ -234,6 +487,7 @@ static void camera_void_fill(uint32_t worldDraws)
 
     if (enabled < 0) enabled = p4gl_gl_feature("P4PC_VOID_FILL");
     if (worldDraws == 0) return;
+    if (sMatteCamera != NULL) return; /* a matted shot has no void to fill: its margins are black */
     if (p4gl_layout_model_scope_take() || !enabled || !sClearValid || sAspectWidth <= 1.0f) return;
     fb = p4gl_readback_framebuffer();
     p4gl_readback_pixel_size(&w, &h);
@@ -482,6 +736,14 @@ int p4gl_camera_object_matrix(const void *ltm, const void *camera, float m[4][4]
         }
     }
     {
+        /* a 3D piece of a drawing group that hangs from a screen edge with its 2D pieces (the Analysis enemy beside its diamond: p4gl_layout_model_shift_begin) moves sideways by the group's shift */
+        const float shift = p4gl_layout_model_shift();
+
+        if (shift != 0.0f) {
+            for (c = 0; c < 4; c++) mvp[0][c] += shift * mvp[3][c];
+        }
+    }
+    {
         int width = 0;
         int height = 0;
 
@@ -553,6 +815,7 @@ int p4gl_camera_projection(const void *camera, float out[8])
             out[4] = 1.0f / (float)width;
             out[5] = -1.0f / (float)height;
         }
+        out[4] += p4gl_layout_model_shift(); /* clip.x gains shift * w = shift * z: the same sideways move as the matrix above */
     }
     if (camera_projection(camera) != P4_PROJECTION_PARALLEL && (offset[0] != 0.0f || offset[1] != 0.0f)) {
         const float fit = p4gl_layout_model_scale();
@@ -671,6 +934,7 @@ int32_t func_003f7490(void *pOut, void *pInOut, int32_t nI)
         p4gl_glClearColor(rgba[0], rgba[1], rgba[2], rgba[3]);
         memcpy(sClearRgba, rgba, sizeof sClearRgba);
         sClearValid = 1;
+        sMatteFlip = 0xFFFFFFFFu; /* a matted shot paints its margins again before its next 3D draw */
     }
     p4gl_glClear(bits);
     return 1;

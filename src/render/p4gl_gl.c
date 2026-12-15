@@ -32,6 +32,7 @@ void (P4GL_APIENTRY *p4gl_glClearColor)(GLfloat r, GLfloat g, GLfloat b, GLfloat
 void (P4GL_APIENTRY *p4gl_glClear)(GLbitfield mask);
 void (P4GL_APIENTRY *p4gl_glFlush)(void);
 void (P4GL_APIENTRY *p4gl_glViewport)(GLint x, GLint y, GLsizei width, GLsizei height);
+void (P4GL_APIENTRY *p4gl_glScissor)(GLint x, GLint y, GLsizei width, GLsizei height);
 GLenum (P4GL_APIENTRY *p4gl_glGetError)(void);
 
 void (P4GL_APIENTRY *p4gl_glEnable)(GLenum cap);
@@ -2638,6 +2639,71 @@ int p4gl_gl_void_fill(unsigned framebuffer, int w, int h, const float clear[4], 
     return 1;
 }
 
+/* Event-shot matte (docs/platform/video_presentation.md "Event shots"): a shot that is not certified wide is the original 4:3 picture in the middle of the wide target,
+ * and the two side margins are opaque black. p4gl_gl_matte paints the margins; p4gl_gl_scissor limits the 3D draws of the shot to the 4:3 rectangle (2D layers never take it). */
+static const char kMatteFragment[] =
+    "out vec4 o;\n"
+    "void main() {\n"
+    "    o = vec4(0.0, 0.0, 0.0, 1.0);\n"
+    "}\n";
+
+static GLuint sMatteProgram, sMatteVao;
+
+int p4gl_gl_matte(unsigned framebuffer, int w, int h, int leftMargin, int rightMargin)
+{
+    if (framebuffer == 0 || w <= 0 || h <= 0 || (leftMargin <= 0 && rightMargin <= 0)) {
+        return 0;
+    }
+    if (!p4gl_gl_pass_begin()) { /* no program cache (P4PC_GLCACHE=0): clear the margins */
+        p4gl_glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+        p4gl_glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+        if (leftMargin > 0) {
+            p4gl_gl_scissor(1, 0, 0, leftMargin, h);
+            p4gl_glClear(GL_COLOR_BUFFER_BIT);
+        }
+        if (rightMargin > 0) {
+            p4gl_gl_scissor(1, w - rightMargin, 0, rightMargin, h);
+            p4gl_glClear(GL_COLOR_BUFFER_BIT);
+        }
+        p4gl_gl_scissor(0, 0, 0, 0, 0);
+        return 1;
+    }
+    if (sMatteProgram == 0) {
+        const GLuint program = p4gl_gl_build_program(kPresentVertex, kMatteFragment, "event matte");
+
+        if (program == 0) {
+            p4gl_gl_pass_end();
+            return 0;
+        }
+        sMatteProgram = program;
+        p4gl_glGenVertexArrays(1, &sMatteVao);
+    }
+    p4gl_glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+    p4gl_glDepthMask(0); /* colour only: the pass restores the game's depth mask */
+    p4gl_glUseProgram(sMatteProgram);
+    p4gl_glBindVertexArray(sMatteVao);
+    if (leftMargin > 0) {
+        p4gl_glViewport(0, 0, leftMargin, h);
+        p4gl_glDrawArrays(GL_TRIANGLES, 0, 6);
+    }
+    if (rightMargin > 0) {
+        p4gl_glViewport(w - rightMargin, 0, rightMargin, h);
+        p4gl_glDrawArrays(GL_TRIANGLES, 0, 6);
+    }
+    p4gl_gl_pass_end();
+    return 1;
+}
+
+void p4gl_gl_scissor(int on, int x, int y, int w, int h)
+{
+    if (on) {
+        p4gl_glScissor(x, y, w, h);
+        p4gl_glEnable(0x0C11u /* GL_SCISSOR_TEST */);
+    } else {
+        p4gl_glDisable(0x0C11u);
+    }
+}
+
 int p4gl_gl_load(void)
 {
     int missing = 0;
@@ -2658,6 +2724,7 @@ int p4gl_gl_load(void)
     missing |= p4gl_resolve((void **)&p4gl_glClear, "glClear");
     missing |= p4gl_resolve((void **)&p4gl_glFlush, "glFlush");
     missing |= p4gl_resolve((void **)&p4gl_glViewport, "glViewport");
+    missing |= p4gl_resolve((void **)&p4gl_glScissor, "glScissor");
     missing |= p4gl_resolve((void **)&p4gl_glGetError, "glGetError");
     missing |= p4gl_resolve((void **)&p4gl_glEnable, "glEnable");
     missing |= p4gl_resolve((void **)&p4gl_glDisable, "glDisable");

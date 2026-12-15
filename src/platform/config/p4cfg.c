@@ -35,7 +35,7 @@ static const struct {
     {"video.renderer", "P4PC_GFX"}, {"video.fullscreen", "P4PC_FULLSCREEN"}, {"video.width", "P4PC_WINDOW_W"}, {"video.height", "P4PC_WINDOW_H"}, {"video.vsync", "P4PC_VSYNC"},
     {"video.resolution", "P4PC_RESOLUTION"}, {"video.fit", "P4PC_PRESENT_FIT"}, {"video.present", "P4PC_PRESENT"}, {"audio.volume", "P4PC_VOLUME"},
     {"audio.latency", "P4PC_AUDIO_LATENCY"},
-    {"video.cutscene_fov", "P4PC_CUTSCENE_FOV"},
+    {"video.cutscene_fov", "P4PC_CUTSCENE_FOV"}, {"video.event_shots", "P4PC_EVENT_SHOTS"},
     {"input.deadzone", "P4PC_STICK_DEADZONE"}, {"input.axis_scale", "P4PC_AXIS_SCALE"},
     {"video.aspect", "P4PC_ASPECT"},
     {"video.movie_fit", "P4PC_MOVIE_FIT"}, {"video.feedback", "P4PC_FEEDBACK"}, {"video.hud_filter", "P4PC_HUD_FILTER"}, {"video.movie_filter", "P4PC_MOVIE_FILTER"}, {"video.framerate", "P4PC_FRAMERATE"},
@@ -89,6 +89,8 @@ const char *p4cfg_template(void)
            "# hud_filter = sharp\n"
            "# 4:3: original picture; 16:9: wider horizontal view; auto: match the window without stretching the interface.\n"
            "aspect = 4:3\n"
+           "# Wide aspects only: an event (cutscene) shot is staged for a 4:3 frame. safe (the default): a shot not yet checked for the wide picture is drawn as the original 4:3 picture with black bars at its sides, and goes wide once it is checked; wide: every event shot is drawn wide.\n"
+           "# event_shots = safe\n"
            "# Movies only: bars keeps the original picture; zoom fills uniformly and crops centrally; stretch fills non-uniformly; fill keeps the whole picture and fills the bars with a blurred copy of it (subtitles stay whole).\n"
            "movie_fit = bars\n"
            "# Movies only, when the picture is larger than the original 640x448: pixel (hard blocks, as a PS2 picture scaled up), smooth (bilinear, the default) or cubic (bicubic, sharper). No effect at the original size.\n"
@@ -870,6 +872,8 @@ static void readVideo(P4CfgVideo *video, const char *resolution)
     }
     v = p4cfg_get("video.cutscene_fov");
     video->cutsceneFov = v == NULL || strcmp(v, "wide") != 0;
+    v = p4cfg_get("video.event_shots");
+    video->eventShots = v != NULL && SDL_strcasecmp(v, "wide") == 0;
     v = p4cfg_get("video.vsync");
     video->vsync = v == NULL || SDL_strcasecmp(v, "auto") == 0 ? 2 : boolValue(v, 2);
     v = p4cfg_get("video.hud_filter");

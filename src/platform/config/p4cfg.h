@@ -96,6 +96,7 @@ typedef struct {
     int movieFit;      /* P4CFG_MOVIE_*: movie-only fit, applied immediately */
     int movieFilter;   /* video.movie_filter: P4CFG_MOVIE_FILTER_*, how a movie is drawn when the target is larger than the native sample grid; a no-op at native:1 / scale:1 */
     int cutsceneFov;   /* video.cutscene_fov: 1 matched (default), 0 wide: event cameras zoom as PCSX2's widescreen patch does (p4gl_scene_fov) */
+    int eventShots;    /* video.event_shots: 0 safe (default): an event shot the sweep has not certified wide is the original 4:3 picture with black side mattes; 1 wide: every event shot is drawn wide (p4gl_scene_camera) */
     int blit;
     int feedbackNative; /* video.feedback: 1 (native, the default) keeps the frame-feedback copy (the afterimage) at the native sample grid at an enhanced resolution; 0 (full): the target's size */
     int hudFilter;     /* video.hud_filter: P4CFG_HUD_*, how the 640x448 interface is drawn when the target is larger than the native sample grid; a no-op at native:1 / scale:1 */

@@ -20,10 +20,14 @@ class PadLayoutTest(unittest.TestCase):
                             str(root / "android/app/src/main/java/org/p4pc/game/LegacyPadLayout.java"),
                             str(root / "android/app/src/main/java/org/p4pc/game/PadMigration.java"),
                             str(root / "tests/PadLayoutTest.java"),
-                            str(root / "tests/PadMigrationTest.java")], check=True)
+                            str(root / "android/app/src/main/java/org/p4pc/game/PadPolicy.java"),
+                            str(root / "tests/PadMigrationTest.java"),
+                            str(root / "tests/PadPolicyTest.java")], check=True)
             subprocess.run([java, "-cp", directory, "org.p4pc.game.PadLayoutTest"], check=True)
             # a layout saved by 0.1.4 (version 1) is carried over to this geometry; a damaged or unknown one keeps what is valid and says so
             subprocess.run([java, "-cp", directory, "org.p4pc.game.PadMigrationTest"], check=True)
+            # issue 56: the pad is shown unless a real controller is in use; the touch_pad setting (auto, on, off) in p4pc.ini
+            subprocess.run([java, "-cp", directory, "org.p4pc.game.PadPolicyTest"], check=True)
 
     def test_saved_layout_is_in_place_before_the_first_draw(self):
         """The player's saved layout is read from p4pc.ini and given to the pad when it is made, before it is attached (the game thread
@@ -40,6 +44,39 @@ class PadLayoutTest(unittest.TestCase):
         ctor = overlay[overlay.index("PadOverlay(Context c, String saved)"):overlay.index("static boolean hasGamepad")]
         self.assertIn("adopt(saved)", ctor)
         self.assertIn("PadCustomization.load(value)", overlay)
+
+    def test_touch_pad_is_shown_unless_a_real_controller_is_in_use(self):
+        """Issue 56: a phone that lists a non-virtual input device claiming "gamepad" (Xiaomi/HyperOS) must still get the touch pad. The pad's visibility has
+        one owner (updatePadVisibility), which asks PadPolicy; a listed device alone never hides it; a touch brings it back; the setting has an in-game row
+        and a launcher button; two fingers open the settings while the pad is hidden."""
+        root = Path(__file__).resolve().parent.parent
+        game = root / "android/app/src/main/java/org/p4pc/game"
+        activity = (game / "P4Activity.java").read_text(encoding="utf-8")
+        self.assertEqual(activity.count("pad.setVisibility("), 1, "one place decides")
+        decide = activity[activity.index("private void updatePadVisibility"):]
+        self.assertIn("PadPolicy.visible(padMode, controllerInUse)", decide)
+        self.assertIn("pad.isEditing()", decide)
+        resume = activity[activity.index("protected void onResume"):activity.index("public boolean prepareRestart")]
+        self.assertNotIn("hasGamepad() ? View.GONE", resume, "the old rule: any listed gamepad hides the pad")
+        self.assertIn("controllerInUse = true", activity)
+        self.assertIn("SOURCE_TOUCHSCREEN", activity, "a touch brings the pad back")
+        self.assertIn("nativeLog(", activity, "the input devices and the decisions are in boot.log")
+        overlay = (game / "PadOverlay.java").read_text(encoding="utf-8")
+        watch = overlay[overlay.index("void watchTouches"):overlay.index("public boolean onTouchEvent")]
+        self.assertNotIn("getVisibility() != View.VISIBLE", watch, "the settings chord must work with the pad hidden")
+        self.assertIn("PadPolicy.isController(", overlay)
+        launcher = (game / "P4Launcher.java").read_text(encoding="utf-8")
+        self.assertIn("PadPolicy.withMode(", launcher)
+        self.assertIn("Touch controls:", launcher)
+        settings = (root / "src/platform/config/p4settings.c").read_text(encoding="utf-8")
+        self.assertIn('.label = "Touch controls"', settings)
+        self.assertIn('"input.touch_pad"', settings)
+        native = (root / "src/platform/android/android_main.c").read_text(encoding="utf-8")
+        self.assertIn("Java_org_p4pc_game_P4Activity_nativeLog", native)
+        self.assertIn('"setTouchPad"', native)
+        self.assertIn("setTouchPad", (root / "android/app/proguard-rules.pro").read_text(encoding="utf-8"))
+        for stub in ("src/platform/android/phone_main.c", "tests/android_phone_stubs.c"):
+            self.assertIn("p4_android_set_touch_pad", (root / stub).read_text(encoding="utf-8"))
 
     def test_old_layouts_are_migrated_by_the_pad_and_the_player_is_told(self):
         """Every way a layout string reaches the pad (the activity's early read, the game thread's later one) goes through adopt(), which migrates a

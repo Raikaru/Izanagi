@@ -60,17 +60,29 @@ enum {
     P4G_COMP_ANALYSIS_INFO,   /* the panel: tab, name, level, HP/SP, affinity row, skill grid (btlPanelAnimate) */
     P4G_COMP_ANALYSIS_DIAMOND, /* the diamond with the enemy and its left-edge shade (the cut-in callback) */
     P4G_COMP_GLOW_PAIR,        /* the mask quad that writes the destination alpha and the colour quad the alpha test lets through: one place, one transform */
-    P4G_COMP_FILTER_CELLS      /* the colour filter's 80 x 64 cells (queue 0x00794960): 8 columns by 7 rows that abut */
+    P4G_COMP_FILTER_CELLS,     /* the colour filter's 80 x 64 cells (queue 0x00794960): 8 columns by 7 rows that abut */
+    P4G_COMP_ANALYSIS_SHADE    /* the dark bar behind the panel that hangs from the screen's left edge (drawn by the diamond's callback, named by the producer's own scope) */
 };
 
 /* How a row's phase is read from the game's own state (src/render/p4gl_im2d.c group_read). */
 enum { P4G_PH_NONE = 0, P4G_PH_FADE, P4G_PH_ANALYSIS };
+
+/* What the layout table (p4gl_layout_table.h) decided for a group, resolved once when its scope opens and carried with the group (a deferred draw resolves with the
+ * group's transform, not with whatever scope is open when it is flushed). valid 0: no row names the group and the legacy per-piece rules decide. */
+typedef struct P4GroupXform {
+    uint8_t valid;
+    uint8_t anchor; /* P4G_ANCHOR_* */
+    uint8_t clip;   /* 1: clipped to the 4:3 canvas, 0: unclipped */
+    uint8_t extend; /* P4G_EDGE_*: the outer boundaries of a fill that are carried to the target's edge, once for the whole group */
+    float extLo, extHi; /* how far (in the target's -1..1 width) the left and the right boundary are carried past the canvas map's edge: resolved from extend and the aspect */
+} P4GroupXform;
 
 typedef struct P4LayoutGroup {
     uint16_t screen, component;
     uint8_t klass; /* the promise the table makes for the group (P4G_*) */
     uint8_t pad[3];
     uint32_t queue, callback, instance, phase;
+    P4GroupXform xf;
 } P4LayoutGroup;
 
 typedef struct P4GroupRow {
@@ -439,9 +451,9 @@ static inline const char *p4g_screen_name(int screen)
 
 static inline const char *p4g_component_name(int component)
 {
-    static const char *const names[] = {"-", "flat", "wipe", "radial", "info", "diamond", "pair", "cells"};
+    static const char *const names[] = {"-", "flat", "wipe", "radial", "info", "diamond", "pair", "cells", "shade"};
 
-    return component >= 0 && component <= P4G_COMP_FILTER_CELLS ? names[component] : "?";
+    return component >= 0 && component <= P4G_COMP_ANALYSIS_SHADE ? names[component] : "?";
 }
 
 #endif

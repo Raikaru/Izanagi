@@ -134,6 +134,8 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
       # window runs to the edges of the screen under the bust (issue #12). -gb: the window starts 2.4 % from the left edge with its text 6 % in and its button prompt ring sits at 93 % of the width, as Persona 4 Golden's do (issue #44).
       set_property(TEST widescreen_dialogue_16_9_nvidia64 APPEND PROPERTY ENVIRONMENT
         "P4PC_EVENT_REF=port-wide-dialogue-16-9-${nvidiaFrame}-pt-sf-ft-bu-fv-em-bx-gb")
+      # the pinned witness is a wide event shot (a certified one): the default draws an unchecked shot as the 4:3 picture with mattes
+      set_property(TEST widescreen_dialogue_16_9_nvidia64 APPEND PROPERTY ENVIRONMENT "P4PC_EVENT_SHOTS=wide")
     endif()
     foreach(wideRatio IN ITEMS 16-9 21-9)
       string(REPLACE "-" "_" wideName "${wideRatio}")
@@ -210,6 +212,17 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
         $<TARGET_FILE:p4pc64> ${sceneFov})
       set_tests_properties(widescreen_scene_fov_${sceneFovName}_64 PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "gl;scenes64;widescreen;port64" TIMEOUT 900)
+    endforeach()
+    # An event shot that no sweep has certified is the original 4:3 picture with black side mattes, a certified one is wide, and the picture changes on the flip of a cut: the Okina mall
+    # event (850:6) at 16:9 and 21:9 (tests/widescreen_event_shot_gate.sh, tests/event_shot_margins.py): no reference image, so any renderer may judge it.
+    foreach(shotAspect IN ITEMS 16:9 21:9)
+      string(REPLACE ":" "_" shotAspectName "${shotAspect}")
+      foreach(shotMode IN ITEMS matte wide cut)
+        add_test(NAME widescreen_event_shot_${shotMode}_${shotAspectName}_64 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/widescreen_event_shot_gate.sh"
+          $<TARGET_FILE:p4pc64> ${shotMode} ${shotAspect})
+        set_tests_properties(widescreen_event_shot_${shotMode}_${shotAspectName}_64 PROPERTIES
+          SKIP_RETURN_CODE 77 LABELS "gl;scenes64;widescreen;port64" TIMEOUT 900)
+      endforeach()
     endforeach()
     # The rainy morning's walk to school (public issue 42, the road's fence, bushes and trees were fog in 0.1.8.4): played with and without the parked-character hide at 30 and 60 fps, the
     # two runs must draw the same pictures (tests/widescreen_school_route_gate.sh, tests/school_route_edges.py): no reference image, so any renderer may judge it.

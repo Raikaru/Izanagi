@@ -34,6 +34,7 @@ public class P4Launcher extends Activity {
     private SharedPreferences prefs;
     private TextView status;
     private Button start;
+    private Button touchPad;
     private LinearLayout crashBanner;
     private TextView reportInfo;
     private Button openDownloads;
@@ -71,6 +72,14 @@ public class P4Launcher extends Activity {
         start.setText("Start");
         start.setOnClickListener(v -> launch(prefs.getString("iso", null), prefs.getString("elf", null), getIntent()));
         col.addView(start);
+        touchPad = new Button(this);
+        touchPad.setOnClickListener(v -> cycleTouchPad());
+        col.addView(touchPad);
+        final TextView touchPadHelp = new TextView(this);
+        touchPadHelp.setText("Auto shows the on-screen pad and hides it only while a game controller is in use. In the game, the same setting is in Config, "
+                + "and two fingers held on the screen for a second open Config even when the pad is hidden.");
+        touchPadHelp.setTextSize(12);
+        col.addView(touchPadHelp);
         final Button cardsButton = new Button(this);
         cardsButton.setText("Memory cards: choose, import, export");
         cardsButton.setOnClickListener(v -> startActivity(new Intent(this, P4CardsActivity.class)));
@@ -102,6 +111,7 @@ public class P4Launcher extends Activity {
         scroll.addView(col);
         setContentView(scroll);
         refresh();
+        refreshTouchPad();
         refreshCrashBanner();
         startUpdateCheck();
     }
@@ -109,7 +119,7 @@ public class P4Launcher extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (status != null) refresh(); // the memory card may have been changed on the Memory cards screen
+        if (status != null) { refresh(); refreshTouchPad(); } // the memory card may have been changed on the Memory cards screen
     }
 
     @Override
@@ -328,6 +338,47 @@ public class P4Launcher extends Activity {
         status.setText("Disc image: " + (iso ? "ready" : "not chosen") + "\nExecutable: " + (elf ? "ready" : "from the disc image")
                 + "\nMemory card: " + card.name + " (" + (saves == 0 ? "no saves" : saves == 1 ? "1 save" : saves + " saves") + ")");
         start.setEnabled(iso);
+    }
+
+    // ---- the touch pad setting: [input] touch_pad in the game's own settings file, the same line the in-game Config row writes ----
+
+    private File settingsFile() {
+        return LogExport.findSettings(getFilesDir(), 0);
+    }
+
+    private String settingsText(File ini) {
+        return ini == null ? "" : ModArchive.readText(ini);
+    }
+
+    private void refreshTouchPad() {
+        final File ini = settingsFile();
+        if (ini == null) {
+            touchPad.setText("Touch controls: Auto (start the game once to change it)");
+            return;
+        }
+        touchPad.setText("Touch controls: " + PadPolicy.label(PadPolicy.modeFromIni(settingsText(ini))) + " (tap to change)");
+    }
+
+    private void cycleTouchPad() {
+        final File ini = settingsFile();
+        if (ini == null) {
+            Toast.makeText(this, "Start the game once first: the setting is kept in the game's settings file.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        try {
+            final String before = settingsText(ini);
+            if (before.isEmpty() && ini.length() > 0) throw new java.io.IOException("the settings file could not be read");
+            final String after = PadPolicy.withMode(before, PadPolicy.next(PadPolicy.modeFromIni(before)));
+            final File tmp = new File(ini.getParentFile(), "p4pc.ini.tmp");
+            ModArchive.writeText(tmp, after);
+            if (!tmp.renameTo(ini)) {
+                tmp.delete();
+                throw new java.io.IOException("the settings file could not be replaced");
+            }
+        } catch (java.io.IOException e) {
+            Toast.makeText(this, "Could not save the setting: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+        refreshTouchPad();
     }
 
     private void launch(String iso, String elf, Intent from) {

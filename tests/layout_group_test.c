@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "p4gl_layout_group.h"
+#include "p4gl_layout_table.h"
 
 static int failures;
 
@@ -257,9 +258,46 @@ static void test_owners(void)
     CHECK(audit.untabledDraws == 3 && audit.ownerCount == 2 && audit.violationCount == 0, "unnamed producers are counted as owners");
 }
 
+/* The table resolves a group's transform once, from numbers: the same row gives every draw of a group one anchor, and a group no row names keeps the legacy rules. */
+static void test_table(void)
+{
+    P4LayoutGroup g;
+
+    memset(&g, 0, sizeof g);
+    g.screen = P4G_SCREEN_ANALYSIS;
+    g.component = P4G_COMP_ANALYSIS_INFO;
+    p4g_layout_resolve(&g, 0.0004f);
+    CHECK(g.xf.valid && g.xf.anchor == P4G_ANCHOR_LEFT && g.xf.clip == 1 && g.xf.extLo == 0.0f && g.xf.extHi == 0.0f, "the analysis panel hangs from the left edge, clipped to the 4:3 canvas");
+    g.component = P4G_COMP_ANALYSIS_SHADE;
+    p4g_layout_resolve(&g, 0.0004f);
+    CHECK(g.xf.valid && g.xf.anchor == P4G_ANCHOR_LEFT, "the analysis shade hangs from the left edge");
+    g.component = P4G_COMP_ANALYSIS_DIAMOND;
+    p4g_layout_resolve(&g, 0.0004f);
+    CHECK(g.xf.valid && g.xf.anchor == P4G_ANCHOR_RIGHT, "the analysis diamond hangs from the right edge");
+    CHECK(p4g_layout_anchor_ndc_shift(P4G_SCREEN_ANALYSIS, P4G_COMP_ANALYSIS_DIAMOND, 1.0f) == 0.0f, "no shift at 4:3");
+    CHECK(fabsf(p4g_layout_anchor_ndc_shift(P4G_SCREEN_ANALYSIS, P4G_COMP_ANALYSIS_DIAMOND, 16.0f / 9.0f / (4.0f / 3.0f)) - 0.25f) < 1e-5f, "the diamond's model moves right by a quarter of the 16:9 target's width");
+    CHECK(fabsf(p4g_layout_anchor_ndc_shift(P4G_SCREEN_ANALYSIS, P4G_COMP_ANALYSIS_DIAMOND, 1.75f) - (1.0f - 1.0f / 1.75f)) < 1e-5f, "and by 1 - 1/ratio at 21:9");
+    CHECK(p4g_layout_anchor_ndc_shift(P4G_SCREEN_ANALYSIS, P4G_COMP_ANALYSIS_INFO, 1.3333f) < 0.0f && p4g_layout_anchor_ndc_shift(P4G_SCREEN_FADE, P4G_COMP_FADE_FLAT, 1.3333f) == 0.0f &&
+          p4g_layout_anchor_ndc_shift(P4G_SCREEN_RESULT, P4G_COMP_NONE, 1.3333f) == 0.0f, "a LEFT group's 3D piece moves left, a fill's and an unnamed screen's stay");
+    g.screen = P4G_SCREEN_FILTER;
+    g.component = P4G_COMP_FILTER_CELLS;
+    p4g_layout_resolve(&g, 0.0004f);
+    CHECK(g.xf.valid && g.xf.anchor == P4G_ANCHOR_FILL && g.xf.clip == 0 && g.xf.extLo == 0.0004f && g.xf.extHi == 0.0004f, "the colour filter's grid is a fill that both of its outer boundaries carry to the target's edge");
+    g.screen = P4G_SCREEN_NONE;
+    g.component = P4G_COMP_NONE;
+    p4g_layout_resolve(&g, 0.0004f);
+    CHECK(!g.xf.valid, "a group no row names keeps the legacy rules (and a resolve clears a stale transform)");
+    for (size_t i = 0; i < sizeof kP4LayoutRows / sizeof kP4LayoutRows[0]; i++) {
+        CHECK(kP4LayoutRows[i].source != NULL && kP4LayoutRows[i].source[0] != '\0', "every row says where its numbers came from");
+        for (size_t j = i + 1; j < sizeof kP4LayoutRows / sizeof kP4LayoutRows[0]; j++)
+            CHECK(kP4LayoutRows[i].screen != kP4LayoutRows[j].screen || kP4LayoutRows[i].component != kP4LayoutRows[j].component, "one row per (screen, component)");
+    }
+}
+
 int main(void)
 {
     test_rows();
+    test_table();
     test_fill_rule();
     test_radial_one_transform();
     test_radial_per_piece_offset();

@@ -310,6 +310,21 @@ function(p4_luau_profile suffix)
       WINEDEBUG=-all "WINEPREFIX=${CMAKE_BINARY_DIR}/tests/wine64prefix")
     p4_wine_scale_timeouts(mod_qol_budget${suffix})
   endif()
+  # RESERVE EXP pays after every won battle, on both routes of the game's result task (public issue 55: a battle in which a party
+  # member levelled up paid nothing); the real p4pc.qol main.luau against the synthetic p4 of mod_qol_budget_setup.luau.
+  add_test(NAME mod_qol_reserve${suffix} COMMAND "${Python3_EXECUTABLE}"
+    "${P4_LUAU_ROOT}/tests/mod_qol_reserve_test.py" -- ${emulator} "$<TARGET_FILE:luau_script_runner${suffix}>")
+  set_tests_properties(mod_qol_reserve${suffix} PROPERTIES LABELS "host" TIMEOUT 300
+    ENVIRONMENT "P4PC_INPUT=script;P4PC_MODS=0;P4PC_PACKS=0")
+  if(suffix STREQUAL "64")
+    set_property(TEST mod_qol_reserve${suffix} APPEND PROPERTY LABELS port64)
+  elseif(suffix STREQUAL "64w")
+    set_tests_properties(mod_qol_reserve${suffix} PROPERTIES LABELS "host;port64win"
+      FIXTURES_REQUIRED wine64_ready)
+    set_property(TEST mod_qol_reserve${suffix} APPEND PROPERTY ENVIRONMENT
+      WINEDEBUG=-all "WINEPREFIX=${CMAKE_BINARY_DIR}/tests/wine64prefix")
+    p4_wine_scale_timeouts(mod_qol_reserve${suffix})
+  endif()
   # Hard mode's run lifecycle (save block reset/load, Camp badge), its
   # window-boss weakness rule and its one-way step-down and in-place boss retry
   # (the p4.battle.defeat handler) in the real VM over a synthetic p4 provider;

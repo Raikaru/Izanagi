@@ -39,6 +39,7 @@ const Test = struct {
 };
 
 const tests = [_]Test{
+    .{ .name = "event_certified", .script = "tests/event_certified_test.py" },
     .{ .name = "event_scene_state", .script = "tests/event_scene_state_test.py" },
     .{ .name = "input_guard", .script = "tests/input_guard_test.py" },
     .{ .name = "rain_columns", .script = "tests/rain_columns_test.py" },

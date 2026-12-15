@@ -121,12 +121,29 @@ int p4gl_context_snapshot_state(void);
  * The game keeps its 640x448 coordinate grid; frame textures retain the entire target. */
 void p4gl_aspect_set(float relativeWidth);
 float p4gl_aspect_width(void);
+/* A 3D piece of a drawing group (src/render/p4gl_layout_table.h) that the game places in the retail 4:3 frame and draws between two callbacks (the enemy model of the Analysis cut-in, beside its
+ * diamond): between the balanced begin and end, every 3D projection is moved sideways by what the group's table row moves the group's 2D pieces by (p4gl_layout_model_shift: 0 outside). */
+void p4gl_layout_model_shift_begin(int screen, int component);
+void p4gl_layout_model_shift_end(void);
+float p4gl_layout_model_shift(void);
 /* Nominal 1x storage/sample grid; the game's coordinate width stays 640. */
 uint32_t p4gl_aspect_native_width(void);
 void p4gl_aspect_camera_begin(void *camera);
 /* Field of view (degrees) of an event camera for the wide picture (video.cutscene_fov; src/render/p4gl_camera.c). */
 float p4gl_scene_fov(float fov);
 float p4gl_event_view_ratio(void);
+/* Staged event shots (docs/platform/video_presentation.md "Event shots"). A shot is a run of the event's camera between two cuts: it starts when the enabled scene camera changes (another camera
+ * resource, new command parameters, or a placement) and is named major:minor@F, F = the event's own frame at that moment. A shot that the sweep has not certified (config/widescreen_event_certified.txt) is
+ * drawn with the original 4:3 projection in the middle of the wide target and opaque black side margins (video.event_shots = safe, the default; wide: every shot as before). */
+void p4gl_event_clock(uint32_t major, uint32_t minor, uint32_t sub, int32_t frame); /* the event's track node runs at event frame `frame` (overrides/00288af0.c) */
+void p4gl_camera_placed(uint32_t resourceId);                                       /* a scene resource is placed (overrides/00146e60.c): a camera's placement is a cut */
+void p4gl_scene_camera_tick(void);                                                   /* the scene manager's update begins (overrides/0026db60.c) */
+float p4gl_scene_camera(const void *camera, const void *resource, float fov); /* an enabled scene camera is updated (overrides/0026c310.c): the FOV to set */
+int p4gl_matte_begin(void);  /* before a 3D draw: limits it to the 4:3 rectangle when the shot is matted (paints the margins once per frame); 1: call p4gl_matte_end after */
+void p4gl_matte_end(void);
+int p4gl_matte_active(void); /* the current scene camera is a matted shot */
+int p4gl_event_shot_certified(uint32_t major, uint32_t minor, int32_t shot);
+void p4gl_event_shot_certify_list(const char *list); /* P4PC_EVENT_CERTIFIED syntax (comma separated major:minor[@N]), added to the built-in list; NULL clears the additions */
 void p4gl_aspect_camera_end(void *camera);
 /* Original window for pixel-aspect layout calculations, not world projection. */
 float p4gl_camera_retail_view_x(const void *camera);

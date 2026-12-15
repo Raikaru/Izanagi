@@ -25,6 +25,8 @@ trap 'rm -f "$log"' EXIT
 export P4PC_CONFIG=none P4PC_ASPECT="$amode" P4PC_WINDOW_W="$width" P4PC_WINDOW_H=720 P4PC_PRESENT=blit P4PC_RESOLUTION=scale:1
 export P4PC_SCENE_FOV_LOG=1 P4PC_GATE_BOOT_LOG="$log"
 export P4PC_CUTSCENE_FOV=$mode
+# the event camera is judged as a wide shot (a certified one): the default draws an unchecked shot as the 4:3 picture with mattes (docs/platform/video_presentation.md "Event shots", tests/widescreen_event_shot_gate.sh)
+export P4PC_EVENT_SHOTS=wide
 unset P4PC_CAPTURE_STATE P4PC_CAPTURE_REF P4PC_CAPTURE_REF_MAX P4PC_REF_RGB P4PC_REF_MAX P4PC_CAPTURE_FRAMES
 sh "$here/save_play_gate.sh" "$prog" "${P4PC_SCENE_FOV_GATE_FLIP:-3700}" -1:-1 story0415 save0415_to_river_scene.walk || exit "$?"
 case "$(uname -s)" in

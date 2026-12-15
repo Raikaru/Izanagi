@@ -776,7 +776,19 @@ static __attribute__((noinline)) int draw_cut_common(GLenum mode, const P4ClipVe
     return draw_common(mode, verts, numVerts, uploaded, indices, indexType, indexSize, count, dp);
 }
 
+static int im3d_draw_body(int32_t primType, const uint16_t *indices, int32_t numIndices);
+
+/* A matted event shot (p4gl_matte_begin) limits the draw to the 4:3 rectangle. */
 int p4gl_im3d_draw(int32_t primType, const uint16_t *indices, int32_t numIndices)
+{
+    const int matte = p4gl_matte_begin();
+    const int drawn = im3d_draw_body(primType, indices, numIndices);
+
+    if (matte) p4gl_matte_end();
+    return drawn;
+}
+
+static int im3d_draw_body(int32_t primType, const uint16_t *indices, int32_t numIndices)
 {
     const GLenum mode = prim_mode(primType);
     P4ClipDrawParams dp;

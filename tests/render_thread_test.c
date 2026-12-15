@@ -197,7 +197,7 @@ static void install_fakes(void)
     NOP(DepthFunc); NOP(DepthMask); NOP(CullFace); NOP(BlitFramebuffer); NOP(FrontFace); NOP(ColorMask); NOP(BlendEquation); NOP(BlendFuncSeparate);
     NOP(BlendColor); NOP(Uniform3f); NOP(Uniform3fv); NOP(UniformMatrix3fv); NOP(FramebufferTexture2D);
     NOP(CheckFramebufferStatus); NOP(DeleteRenderbuffers); NOP(BindRenderbuffer); NOP(RenderbufferStorage);
-    NOP(FramebufferRenderbuffer);
+    NOP(FramebufferRenderbuffer); NOP(Scissor);
 #undef NOP
 }
 

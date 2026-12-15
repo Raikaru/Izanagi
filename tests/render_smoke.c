@@ -65,6 +65,7 @@ int32_t func_0040afb0(uint8_t *vertices, int32_t numVertices, int32_t vert1, int
 int32_t func_0040d0a0(int32_t primType, uint8_t *vertices, int32_t numVertices, uint16_t *indices, int32_t numIndices);
 int32_t func_003f6a10(void *pOut, void *pInOut, int32_t nI);
 int32_t func_003f73d0(void *pOut, void *pInOut, int32_t nI);
+int32_t func_003f7490(void *pOut, void *pInOut, int32_t nI);
 int32_t RpSkyRenderStateSet(int32_t state, uint32_t value);
 int32_t RpSkyRenderStateGet(int32_t state, void *out);
 int p4gl_atomic_draw(void *atomic);
@@ -3341,6 +3342,192 @@ static void ptank_exact_blend_frame(void)
  * the TV-entry tunnel fills the wide target, the memory-card screen's decoration runs past the 4:3 edges unclipped, an
  * unrelated producer stays clipped to the 4:3 canvas, and the forecast window's noise grid / corner ring are told apart
  * from its cards by their raster and size. */
+/* A scene camera resource as the scene manager updates it: a ResrcHeader-sized record (id at 0, the first move parameter at 0x30 stands for "the parameters of its commands") and its camera tail. */
+static float event_camera(const void *camera, uint32_t id, uint32_t parameter, float fov)
+{
+    static uint8_t resource[0x150];
+    const uint16_t id16 = (uint16_t)id;
+
+    memcpy(resource, &id16, sizeof id16);
+    memcpy(resource + 0x30, &parameter, sizeof parameter);
+    return p4gl_scene_camera(camera, resource, fov);
+}
+
+/* Event shots (src/render/p4gl_camera.c p4gl_scene_camera / p4gl_matte_begin): a shot the sweep has not certified is the original 4:3 picture in the middle of the wide target with opaque black
+ * margins (its 3D draws are scissored to the 4:3 rectangle, the 2D layers drawn outside are not); a certified shot, and video.event_shots = wide, are drawn wide as before. */
+static void event_shot_frame(void)
+{
+    enum { W = 854, H = 448, MARGIN = 107 };
+    uint8_t *camera = p4t_galloc(0x190, 16);
+    uint8_t *rgba = malloc((size_t)W * H * 4);
+    const float fov = 40.0f;
+    const uint32_t savedRaster = p4gl_render_state_or(P4GL_RS_TEXTURERASTER, 0), savedZTest = p4gl_render_state_or(P4GL_RS_ZTESTENABLE, 0),
+                   savedZWrite = p4gl_render_state_or(P4GL_RS_ZWRITEENABLE, 0), savedAlpha = p4gl_render_state_or(P4GL_RS_VERTEXALPHAENABLE, 0);
+
+    if (rgba == NULL) {
+        fail("event shot allocation");
+        return;
+    }
+    memset(camera, 0, 0x190);
+    put_u32(camera, 16, 0x00400590u);
+    put_u32(camera, 20, 1);
+    put_f32(camera, 104, 1.0f);
+    put_f32(camera, 108, 0.75f);
+    put_f32(camera, 112, 1.0f);
+    put_f32(camera, 128, 1.0f);
+    put_f32(camera, 132, 1000.0f);
+    p4gl_aspect_set(4.0f / 3.0f);
+    p4cfg_clear();
+    p4cfg_parse_text("");
+    p4gl_event_shot_certify_list(NULL);
+    if (p4gl_event_shot_certified(850, 6, 3)) fail("event shot: nothing is certified by default");
+    p4gl_event_shot_certify_list("850:6@3, 12:7");
+    if (!p4gl_event_shot_certified(850, 6, 3) || p4gl_event_shot_certified(850, 6, 4) || p4gl_event_shot_certified(850, 5, 3) || !p4gl_event_shot_certified(12, 7, 0) ||
+        !p4gl_event_shot_certified(12, 7, 99))
+        fail("event shot: the list certifies a shot, or every shot of an event named without @");
+    p4gl_event_shot_certify_list(NULL);
+    if (p4gl_readback_configure(1, W, H) != 0) {
+        fail("event shot target");
+        free(rgba);
+        return;
+    }
+    /* a scene camera that no event track drives (the event's clock was never reported): no known shot, matted */
+    p4gl_scene_camera_tick();
+    if (event_camera(camera, 0x1e59u, 5u, fov) != fov) fail("event shot: a camera with no known shot keeps the scene's own field of view");
+    func_003f6a10(NULL, camera, 0);
+    if (!p4gl_matte_active()) fail("event shot: a scene camera with no known shot is matted");
+    func_003f73d0(NULL, camera, 0);
+    /* an uncertified shot: the original field of view, matted */
+    p4gl_event_clock(850, 6, 0, 100);
+    p4gl_scene_camera_tick();
+    if (event_camera(camera, 0x1e58u, 111u, fov) != fov) fail("event shot: an uncertified shot keeps the scene's own field of view");
+    if (p4gl_event_view_ratio() != 0.0f) fail("event shot: a matted shot has no parked strip");
+    if (p4gl_matte_active()) fail("event shot: the matte applies to the draws of the scene camera's update only");
+    func_003f6a10(NULL, camera, 0);
+    if (!p4gl_matte_active()) fail("event shot: an uncertified shot is matted");
+    p4gl_glClearColor(0.2f, 0.4f, 0.6f, 1.0f);
+    p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    func_003f5070(P4GL_RS_TEXTURERASTER, 0);
+    func_003f5070(P4GL_RS_ZTESTENABLE, 0);
+    func_003f5070(P4GL_RS_ZWRITEENABLE, 0);
+    func_003f5070(P4GL_RS_VERTEXALPHAENABLE, 1);
+    RpSkyRenderStateSet(2, 0x44);
+    RpSkyRenderStateSet(3, 0);
+    {
+        const int matte = p4gl_matte_begin();
+
+        if (!matte) fail("event shot: the 3D draw is limited to the 4:3 rectangle");
+        p4gl_layout_begin(0, 21); /* FILL: the whole target, standing in for a 3D draw that covers it */
+        im2d_quad_za(0.0f, 0.0f, 640.0f, 448.0f, 65535.0f, 255.0f, 0.0f, 0.0f, 255.0f);
+        p4gl_layout_end();
+        p4gl_im2d_flush();
+        if (matte) p4gl_matte_end();
+    }
+    p4gl_layout_begin(0, 21); /* a 2D layer drawn after the 3D: never scissored, over the margins too */
+    im2d_quad_za(0.0f, 300.0f, 640.0f, 340.0f, 65535.0f, 0.0f, 255.0f, 0.0f, 255.0f);
+    p4gl_layout_end();
+    p4gl_im2d_flush();
+    if (p4gl_readback_rgba(W, H, rgba) != 0) {
+        fail("event shot: readback");
+    } else {
+        const uint8_t *left = rgba + ((size_t)100 * W + 20) * 4u, *right = rgba + ((size_t)100 * W + W - 20) * 4u, *edge = rgba + ((size_t)100 * W + MARGIN) * 4u,
+                      *last = rgba + ((size_t)100 * W + W - MARGIN - 1) * 4u, *before = rgba + ((size_t)100 * W + MARGIN - 1) * 4u, *after = rgba + ((size_t)100 * W + W - MARGIN) * 4u,
+                      *mid = rgba + ((size_t)100 * W + 400) * 4u, *ui = rgba + ((size_t)320 * W + 20) * 4u, *uiRight = rgba + ((size_t)320 * W + W - 20) * 4u;
+
+        if (left[0] || left[1] || left[2] || right[0] || right[1] || right[2] || before[0] || before[1] || before[2] || after[0] || after[1] || after[2])
+            fail("event shot: the margins of a matted shot are opaque black");
+        if (edge[0] < 250 || edge[1] > 5 || last[0] < 250 || last[1] > 5 || mid[0] < 250 || mid[1] > 5)
+            fail("event shot: the 4:3 rectangle shows the 3D draw, edge to edge");
+        if (ui[1] < 250 || ui[0] > 5 || uiRight[1] < 250 || uiRight[0] > 5)
+            fail("event shot: a 2D layer is not scissored (it keeps its wide layout over the margins)");
+        if (p4gl_readback_rgba(W, H, rgba) != 0 || rgba[((size_t)100 * W + 20) * 4u] != 0) fail("event shot: readback again");
+    }
+    /* the matte is painted once a frame and after every clear: a later clear of the target is repainted by the next 3D draw */
+    p4gl_glClearColor(0.2f, 0.4f, 0.6f, 1.0f);
+    {
+        const uint8_t clearColour[4] = {51, 102, 153, 255};
+
+        func_003f7490(camera, (void *)clearColour, 1); /* RwCameraClear: the colour of the main target */
+    }
+    if (p4gl_matte_begin()) p4gl_matte_end();
+    if (p4gl_readback_rgba(W, H, rgba) != 0 || rgba[((size_t)100 * W + 20) * 4u + 2] != 0 || rgba[((size_t)100 * W + 400) * 4u + 2] < 140)
+        fail("event shot: the margins are painted black again after a clear of the target");
+    p4gl_matte_end(); /* an unmatched end never leaves the scissor on */
+    func_003f73d0(NULL, camera, 0);
+    /* a certified shot (850:6@100: the shot that began at event frame 100) is drawn wide: the matched field of view, no matte */
+    p4gl_event_shot_certify_list("850:6@100");
+    p4gl_scene_camera_tick();
+    if (fabsf(event_camera(camera, 0x1e58u, 111u, fov) - fov / 1.2578125f) > 1.0e-4f) fail("event shot: a certified shot gets the wide picture's field of view");
+    func_003f6a10(NULL, camera, 0);
+    if (p4gl_matte_active() || p4gl_matte_begin()) fail("event shot: a certified shot is not matted");
+    func_003f73d0(NULL, camera, 0);
+    /* the camera's command changes (a cut at event frame 140): a new shot that is not certified, matted from its first update */
+    p4gl_event_clock(850, 6, 0, 140);
+    p4gl_scene_camera_tick();
+    event_camera(camera, 0x1e58u, 222u, fov);
+    func_003f6a10(NULL, camera, 0);
+    if (!p4gl_matte_active()) fail("event shot: the cut to an uncertified shot switches on its first update");
+    func_003f73d0(NULL, camera, 0);
+    p4gl_event_clock(850, 6, 0, 141); /* the same command a tick later is the same shot (the clock moves on): it was named 850:6@140 */
+    p4gl_event_shot_certify_list("850:6@141");
+    p4gl_scene_camera_tick();
+    event_camera(camera, 0x1e58u, 222u, fov);
+    func_003f6a10(NULL, camera, 0);
+    if (!p4gl_matte_active()) fail("event shot: a shot keeps the name of the frame it began at");
+    func_003f73d0(NULL, camera, 0);
+    p4gl_camera_placed(0x1e58u); /* a placement is a cut though no parameter changed */
+    p4gl_event_clock(850, 6, 0, 150);
+    p4gl_event_shot_certify_list("850:6@150");
+    p4gl_scene_camera_tick();
+    if (event_camera(camera, 0x1e58u, 222u, fov) == fov) fail("event shot: a placement starts a new shot (certified here: wide)");
+    func_003f6a10(NULL, camera, 0);
+    if (p4gl_matte_active()) fail("event shot: the shot a placement began is certified by its frame");
+    func_003f73d0(NULL, camera, 0);
+    p4gl_event_shot_certify_list("850:6"); /* the whole event */
+    p4gl_event_clock(850, 6, 0, 160);
+    p4gl_scene_camera_tick();
+    event_camera(camera, 0x1e58u, 333u, fov);
+    func_003f6a10(NULL, camera, 0);
+    if (p4gl_matte_active()) fail("event shot: an event certified as a whole is wide in every shot");
+    func_003f73d0(NULL, camera, 0);
+    p4gl_event_clock(851, 1, 0, 0); /* another event, same camera: its first update is a shot of its own, not certified */
+    p4gl_scene_camera_tick();
+    event_camera(camera, 0x1e58u, 333u, fov);
+    func_003f6a10(NULL, camera, 0);
+    if (!p4gl_matte_active()) fail("event shot: another event's camera is not certified by 850:6");
+    func_003f73d0(NULL, camera, 0);
+    p4gl_scene_camera_tick(); /* an update that reaches no scene camera: the field camera is wide again */
+    func_003f6a10(NULL, camera, 0);
+    if (p4gl_matte_active()) fail("event shot: no scene camera, no matte");
+    func_003f73d0(NULL, camera, 0);
+    /* video.event_shots = wide draws every shot wide; 4:3 never mattes */
+    p4gl_event_shot_certify_list(NULL);
+    p4cfg_clear(); /* parse_text replaces entries, not the cached typed video policy */
+    p4cfg_parse_text("[video]\nevent_shots = wide\n");
+    p4gl_scene_camera_tick();
+    p4gl_event_clock(850, 6, 0, 170);
+    event_camera(camera, 0x1e58u, 444u, fov);
+    func_003f6a10(NULL, camera, 0);
+    if (p4gl_matte_active()) fail("event shot: video.event_shots = wide draws every shot wide");
+    func_003f73d0(NULL, camera, 0);
+    p4cfg_clear();
+    p4cfg_parse_text("");
+    p4gl_aspect_set(1.0f);
+    p4gl_scene_camera_tick();
+    p4gl_event_clock(850, 6, 0, 180);
+    if (event_camera(camera, 0x1e58u, 555u, fov) != fov) fail("event shot: 4:3 is untouched");
+    func_003f6a10(NULL, camera, 0);
+    if (p4gl_matte_active()) fail("event shot: a 4:3 picture has nothing to matte");
+    func_003f73d0(NULL, camera, 0);
+    p4gl_scene_camera_tick();
+    p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    func_003f5070(P4GL_RS_TEXTURERASTER, savedRaster);
+    func_003f5070(P4GL_RS_ZTESTENABLE, savedZTest);
+    func_003f5070(P4GL_RS_ZWRITEENABLE, savedZWrite);
+    func_003f5070(P4GL_RS_VERTEXALPHAENABLE, savedAlpha);
+    free(rgba);
+}
+
 /* Widescreen void fill (p4gl_gl_void_fill): in the margins outside the 4:3 picture the pixels no draw wrote (depth cleared, colour still the clear colour) take the colour of the
  * nearest written pixel towards the middle of the row when it lies inside the margin; every other pixel, the 4:3 picture's own area and a call with no margin stay as they are. */
 static void void_fill_frame(void)
@@ -3642,24 +3829,7 @@ static void widescreen_effects_frame(void)
                 fail("the Velvet Room forecast bust hangs from its screen edge, the room's gears and frame stay centred");
         }
     }
-    /* Public issue 44: the enemy analysis cut-in. The panel (callback 00219790, btlPanelAnimate) is one group hung from the left edge: the name's last letters ("Cupi" and "d" of
-     * Monopolizing Cupid stood a letter apart), the skill grid's right column and its borders (x 408 and on) lie right of the middle of the 4:3 screen and went to the right edge by their
-     * own middle. The diamond (callback 0021a7b0) keeps its polygons on the right edge and its shade bar on the left. */
-    {
-        const float tab[4] = {-10.0f, 103.0f, 122.0f, 163.0f}, nameTail[4] = {318.0f, 136.0f, 346.0f, 168.0f}, gridRight[4] = {408.0f, 284.0f, 600.0f, 309.0f};
-        const float gridBar[4] = {406.0f, 284.0f, 412.0f, 309.0f}, gridLeft[4] = {18.0f, 284.0f, 210.0f, 309.0f};
-        const float diamond[4] = {253.0f, -33.0f, 750.0f, 463.0f}, shade[4] = {-10.0f, 95.0f, 339.0f, 276.0f};
-
-        if (p4gl_layout_element(0x00219790u, P4GL_LAYOUT_CENTER, 128, 64, tab, 4) != P4GL_LAYOUT_LEFT ||
-            p4gl_layout_element(0x00219790u, P4GL_LAYOUT_CENTER, 64, 64, nameTail, 4) != P4GL_LAYOUT_LEFT ||
-            p4gl_layout_element(0x00219790u, P4GL_LAYOUT_CENTER, 128, 64, gridRight, 4) != P4GL_LAYOUT_LEFT ||
-            p4gl_layout_element(0x00219790u, P4GL_LAYOUT_CENTER, 0, 0, gridBar, 4) != P4GL_LAYOUT_LEFT ||
-            p4gl_layout_element(0x00219790u, P4GL_LAYOUT_CENTER, 128, 64, gridLeft, 4) != P4GL_LAYOUT_LEFT)
-            fail("every piece of the analysis panel hangs from the left edge, whichever side of the middle of the 4:3 screen it is on");
-        if (p4gl_layout_element(0x0021a7b0u, P4GL_LAYOUT_CENTER, 0, 0, diamond, 4) != P4GL_LAYOUT_RIGHT ||
-            p4gl_layout_element(0x0021a7b0u, P4GL_LAYOUT_CENTER, 0, 0, shade, 6) != P4GL_LAYOUT_LEFT)
-            fail("the analysis diamond hangs from the right edge, its shade bar from the left");
-    }
+    /* Public issue 44: the enemy analysis cut-in is a group of the layout table, not a per-draw rule: group_analysis_panel and group_analysis_diamond (below) hold its pieces to it. */
     /* Public issue 44. The shops' rotating chain is a stack of tall sprites (254 wide, 509 tall, rotated) drawn from the same sprite callback in the scene queues (retail layers
      * 0..0x49, behind the interface): each frame their boxes crossed the middle of the screen and flipped between the right and the left edge, taking the conversation window's
      * left end with them. A scene queue's sprite stays centred; the same sprite in an interface queue is still a bust. */
@@ -3815,13 +3985,9 @@ static void widescreen_effects_frame(void)
     }
     /* Cut-ins and stat screens whose shapes the 4:3 game cuts at the screen edge. */
     {
-        const float panel[4] = {-10.0f, 95.0f, 339.0f, 276.0f}, diamond[4] = {219.0f, -67.0f, 784.0f, 497.0f};
+        const float diamond[4] = {219.0f, -67.0f, 784.0f, 497.0f};
         const float bars[4] = {-152.0f, -3.0f, 182.0f, 381.0f};
 
-        if (p4gl_layout_element(0x0021a7b0u, P4GL_LAYOUT_CENTER, 0, 0, panel, 6) != P4GL_LAYOUT_LEFT ||
-            p4gl_layout_element(0x0021a7b0u, P4GL_LAYOUT_CENTER, 0, 0, diamond, 4) != P4GL_LAYOUT_RIGHT ||
-            p4gl_layout_element(0x00219790u, P4GL_LAYOUT_CENTER, 256, 64, panel, 4) != P4GL_LAYOUT_LEFT)
-            fail("the analysis cut-in hangs its panel from the left edge and its diamond from the right edge");
         if (p4gl_layout_element(0x00212270u, P4GL_LAYOUT_CENTER, 0, 0, bars, 4) != P4GL_LAYOUT_OPEN ||
             p4gl_layout_element(0x0038cd70u, P4GL_LAYOUT_CENTER, 0, 0, diamond, 4) != P4GL_LAYOUT_RIGHT ||
             p4gl_layout_element(0x00212270u, P4GL_LAYOUT_RIGHT, 0, 0, bars, 4) != P4GL_LAYOUT_RIGHT)
@@ -5443,16 +5609,14 @@ static void context_state_frame(void)
  * edges and exact coverage per fill mesh. The geometry is the decomp's: fadeDrawMesh's ring, btlPanelAnimate's rows at rest, the glow's mask and colour quad.
  *
  * The fixtures were written before the fixes (the widescreen-forever plan, stage 1): the ones in kGroupOpen fail on purpose today. A fixture off the list that
- * fails is a regression. One on the list that passes means a fix landed: it is reported ("now passes: take it off kGroupOpen"), and with P4PC_GROUP_OPEN_STRICT=1 (the stage
- * that makes the fix, the nightly) it fails the test, so the list only shrinks; by default it does not, so a fix that lands in another entry cannot break this one. */
+ * fails is a regression. One on the list that passes means a fix landed: the test fails ("now passes: take it off kGroupOpen"), so the list only shrinks and a fix cannot land with its
+ * fixture still open (strict is the default since the pilots: P4PC_GROUP_OPEN_STRICT=0 only reports it, for a stack whose entries land in another order). */
 enum { GROUP_AUDIT_W = 1280, GROUP_AUDIT_H = 720 };
 static uint8_t sGroupPlane[2 * GROUP_AUDIT_W * GROUP_AUDIT_H];
 static unsigned sGroupScratch[2 * 4096];
 
 static const char *const kGroupOpen[] = {
-    "analysis diamond and its shade",
     "glow pair, mask past the edge",
-    "colour-filter cells, 8 x 7",
 };
 
 static void group_expect(const char *name, unsigned violations)
@@ -5464,7 +5628,7 @@ static void group_expect(const char *name, unsigned violations)
         if (strcmp(kGroupOpen[i], name) == 0) open = 1;
     if (open && violations == 0) {
         snprintf(text, sizeof text, "group fixture '%s' now passes: take it off kGroupOpen", name);
-        if (getenv("P4PC_GROUP_OPEN_STRICT") != NULL && getenv("P4PC_GROUP_OPEN_STRICT")[0] == '1') fail(text);
+        if (getenv("P4PC_GROUP_OPEN_STRICT") == NULL || getenv("P4PC_GROUP_OPEN_STRICT")[0] != '0') fail(text);
         else fprintf(stderr, "render_smoke: NOTE %s\n", text);
     } else if (!open && violations != 0) {
         snprintf(text, sizeof text, "group fixture '%s': %u violations", name, violations);
@@ -5528,10 +5692,10 @@ static void group_node(uint32_t callback, uint32_t argument, unsigned command)
     p4gl_layout_node_begin(packet);
 }
 
-static int group_fixture_begin(float ratio, unsigned width)
+static int group_fixture_begin_size(float ratio, unsigned width, unsigned height)
 {
     p4gl_aspect_set(ratio);
-    if (p4gl_readback_configure(1, width, 448) != 0) {
+    if (p4gl_readback_configure(1, width, height) != 0) {
         fail("group fixture target");
         return 0;
     }
@@ -5544,6 +5708,52 @@ static int group_fixture_begin(float ratio, unsigned width)
     p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     p4gl_group_trace_enable(1);
     return 1;
+}
+
+static int group_fixture_begin(float ratio, unsigned width)
+{
+    return group_fixture_begin_size(ratio, width, 448);
+}
+
+/* White pixels of the w x h target (the fixtures clear it white and draw opaque black fills: a white pixel is one the fill left uncovered). */
+static unsigned group_white_pixels(unsigned w, unsigned h)
+{
+    uint8_t *rgba = malloc((size_t)w * h * 4);
+    unsigned white = 0;
+
+    if (rgba == NULL || p4gl_readback_rgba(w, h, rgba) != 0) {
+        fail("group fixture readback");
+        free(rgba);
+        return 1;
+    }
+    for (unsigned y = 0; y < h; y++)
+        for (unsigned x = 0; x < w; x++)
+            if (rgba[((size_t)y * w + x) * 4u] > 127) white++;
+    free(rgba);
+    return white;
+}
+
+/* The same flip at the native size, 1.5x and 3x (the fixed resolutions the matrix runs): `draw` is called on each target, then the target must hold no white pixel. */
+static void group_covers_all(const char *what, float ratio, unsigned width, void (*draw)(void))
+{
+    static const float scales[] = {1.0f, 1.5f, 3.0f};
+
+    for (size_t k = 0; k < sizeof scales / sizeof scales[0]; k++) {
+        const unsigned w = (unsigned)((float)width * scales[k] + 0.5f), h = (unsigned)(448.0f * scales[k] + 0.5f);
+        unsigned white;
+
+        if (!group_fixture_begin_size(ratio, w, h)) return;
+        draw();
+        white = group_white_pixels(w, h);
+        if (white != 0) {
+            static char text[200];
+
+            snprintf(text, sizeof text, "%s at %ux%u: %u pixels left uncovered", what, w, h, white);
+            fail(text);
+        }
+        p4gl_group_trace_enable(0);
+    }
+    p4gl_aspect_set(1.0f);
 }
 
 static void group_fixture_end(void)
@@ -5600,6 +5810,26 @@ static unsigned group_radial_ticks(float ratio, unsigned width)
     return bad;
 }
 
+/* Every recorded draw of the named component was given `layout` (the group's one layout, whatever the draw's own bounds); returns the number of draws of the component. */
+static unsigned group_layouts_are(int screen, int component, int layout, const char *what)
+{
+    unsigned n = 0;
+
+    for (unsigned i = 0; i < p4gl_group_trace_count(); i++) {
+        const P4GroupDraw *d = &p4gl_group_trace_draws()[i];
+
+        if (d->group.screen != screen || d->group.component != component) continue;
+        n++;
+        if (d->layout != layout) {
+            static char text[200];
+
+            snprintf(text, sizeof text, "%s: draw %u has layout %d, the group's is %d", what, i, d->layout, layout);
+            fail(text);
+        }
+    }
+    return n;
+}
+
 /* The enemy analysis cut-in: the panel (btlPanelAnimate, callback 00219790 of queue 0x00795020, argument the BtlAnalyzePanel) at rest with Monopolizing Cupid's
  * 18-letter name, the HP/SP rows, the affinity row and a full skill grid of eight (two columns: bodies at x 18 and 216, caps at 210 and 408, the names at 114 and 312);
  * and the diamond (callback 0021a7b0 of queue 00794ff0) with the enemy, its polygons and the shade at the screen's left edge. */
@@ -5631,12 +5861,18 @@ static unsigned group_analysis_panel(float ratio, unsigned width)
     }
     p4gl_layout_end();
     p4gl_layout_end();
+    /* one group, one layout: the name's last letters (x > 320), the grid's right column and its caps hang from the left edge with the rest of the panel (public issue 44) */
+    if (group_layouts_are(P4G_SCREEN_ANALYSIS, P4G_COMP_ANALYSIS_INFO, P4GL_LAYOUT_LEFT, "analysis panel") != p4gl_group_trace_count())
+        fail("every draw of the analysis panel is in the analysis/info group");
     bad = group_audit_now("analysis panel");
     group_expect("analysis panel, long name and full grid", bad);
     group_fixture_end();
     return bad;
 }
 
+/* The diamond callback (0021a7b0, btlPanelDrawFlourish) draws two components: the dark bar at the screen's left edge, then the diamond's rotating quad and outline. The callback's own row
+ * names the diamond; the producer names the bar (a mirror row of config/mirror_fixes.txt opens p4gl_group_begin around it): the bar hangs from the left edge, the diamond from the
+ * right edge, in one flip. */
 static unsigned group_analysis_diamond(float ratio, unsigned width)
 {
     uint8_t *diamond = p4t_galloc(0x40, 16);
@@ -5645,15 +5881,34 @@ static unsigned group_analysis_diamond(float ratio, unsigned width)
     if (diamond == NULL || !group_fixture_begin(ratio, width)) return 1;
     p4gl_layout_queue_begin(0x00794ff0u);
     group_node(0x0021a7b0u, P4_H2G(diamond), 0);
+    p4gl_group_begin(P4G_SCREEN_ANALYSIS, P4G_COMP_ANALYSIS_SHADE, P4G_RIGID, P4_H2G(diamond), 0);
+    im2d_box(-10, 95, 339, 276, 0, 0, 0); /* the shade at the screen's left edge, hung from the left in the 4:3 game */
+    p4gl_layout_end();
     {
         const float outerDiamond[4][2] = {{283, 224}, {500, -3}, {500, 433}, {720, 224}}, innerDiamond[4][2] = {{350, 214}, {500, 63}, {500, 366}, {653, 214}};
 
         im2d_strip4(outerDiamond, 0, 0, 0);
         im2d_strip4(innerDiamond, 0.5f, 1, 0.1f);
     }
-    im2d_box(-10, 95, 339, 276, 0, 0, 0); /* the shade at the screen's left edge: drawn by the diamond's callback, hung from the left in the 4:3 game */
     p4gl_layout_end();
     p4gl_layout_end();
+    if (group_layouts_are(P4G_SCREEN_ANALYSIS, P4G_COMP_ANALYSIS_SHADE, P4GL_LAYOUT_LEFT, "analysis shade") != 1 ||
+        group_layouts_are(P4G_SCREEN_ANALYSIS, P4G_COMP_ANALYSIS_DIAMOND, P4GL_LAYOUT_RIGHT, "analysis diamond") != 2)
+        fail("the analysis cut-in's shade (one draw) and diamond (two) are two components of one screen: the shade hangs from the left edge, the diamond from the right edge");
+    /* the enemy model beside the diamond is placed in the retail frame and projected through the widened camera: between the callbacks that bracket its draw the table moves its projection
+     * with the diamond (right by 1 - 1/ratio of the target's half width), and only there */
+    {
+        const float edge = 1.0f - 1.0f / ratio;
+
+        if (p4gl_layout_model_shift() != 0.0f) fail("no model shift outside the analysis model's draw");
+        p4gl_layout_model_shift_begin(P4G_SCREEN_ANALYSIS, P4G_COMP_ANALYSIS_DIAMOND);
+        if (fabsf(p4gl_layout_model_shift() - edge) > 1e-5f) fail("the analysis model moves right with its diamond by 1 - 1/ratio");
+        p4gl_layout_model_shift_end();
+        p4gl_layout_model_shift_begin(P4G_SCREEN_FADE, P4G_COMP_FADE_FLAT);
+        if (p4gl_layout_model_shift() != 0.0f) fail("a group that hangs from neither edge does not move its 3D pieces");
+        p4gl_layout_model_shift_end();
+        if (p4gl_layout_model_shift() != 0.0f) fail("the model shift ends with its scope");
+    }
     bad = group_audit_now("analysis diamond");
     group_expect("analysis diamond and its shade", bad);
     group_fixture_end();
@@ -5683,49 +5938,120 @@ static unsigned group_glow_pair(float ratio, unsigned width)
 }
 
 /* The scene's colour filter (queue 0x00794960): 8 columns by 7 rows of 80 x 64 cells that abut over the whole picture, the first drawn from callback 00160680, the others
- * straight from the queue. The cells of the first and the last column reach x <= 0 or x >= 640 and take the solid offset; the six columns between do not: a sixth of a native
- * cell between the neighbours at x = 80 and x = 560, along every row of the grid (a live instance of the class: P4PC_GROUP_AUDIT=2 on the blush event logs it). */
+ * straight from the queue. It is one fill: one transform for the 56 cells (the table's FILL row, both outer boundaries carried to the target's edge). The cells used to take the solid
+ * offset on their own account (the first and the last column did, the six between did not: a sixth of a native cell between the neighbours at x = 80 and x = 560, along every row
+ * of the grid, a live instance of the class that P4PC_GROUP_AUDIT=2 on the blush event logged), and the right boundary was pulled in by it: opaque black cells over a white target
+ * must leave no white pixel at the native size, at 1.5x and at 3x, where a pulled-in edge loses a whole column. */
 static unsigned group_filter_cells(float ratio, unsigned width)
 {
-    unsigned bad;
+    static const float scales[] = {1.0f, 1.5f, 3.0f};
+    unsigned bad = 0;
 
-    if (!group_fixture_begin(ratio, width)) return 1;
-    p4gl_layout_queue_begin(0x00794960u);
-    for (int row = 0; row < 7; row++) {
-        for (int col = 0; col < 8; col++) {
-            const float x = 80.0f * (float)col, y = 64.0f * (float)row, shade = 0.25f + 0.05f * (float)((row + col) & 3);
+    for (size_t k = 0; k < sizeof scales / sizeof scales[0]; k++) {
+        const unsigned w = (unsigned)((float)width * scales[k] + 0.5f), h = (unsigned)(448.0f * scales[k] + 0.5f);
+        unsigned white;
 
-            if (row == 0 && col == 0) group_node(0x00160680u, 0, 11);
-            im2d_box(x, y, x + 80.0f, y + 64.0f, shade, shade, shade);
-            if (row == 0 && col == 0) p4gl_layout_end();
+        if (!group_fixture_begin_size(ratio, w, h)) return 1;
+        p4gl_layout_queue_begin(0x00794960u);
+        for (int row = 0; row < 7; row++) {
+            for (int col = 0; col < 8; col++) {
+                const float x = 80.0f * (float)col, y = 64.0f * (float)row;
+
+                if (row == 0 && col == 0) group_node(0x00160680u, 0, 11);
+                im2d_box(x, y, x + 80.0f, y + 64.0f, 0, 0, 0);
+                if (row == 0 && col == 0) p4gl_layout_end();
+            }
         }
-    }
-    p4gl_layout_end();
-    if (p4gl_group_trace_count() != 56) fail("the colour filter records its 56 cells");
-    if (p4gl_group_trace_count() > 0) {
-        const P4GroupDraw *first = &p4gl_group_trace_draws()[0], *last = &p4gl_group_trace_draws()[p4gl_group_trace_count() - 1];
+        p4gl_layout_end();
+        if (p4gl_group_trace_count() != 56) fail("the colour filter records its 56 cells");
+        if (p4gl_group_trace_count() > 0) {
+            const P4GroupDraw *first = &p4gl_group_trace_draws()[0], *last = &p4gl_group_trace_draws()[p4gl_group_trace_count() - 1];
 
-        if (first->group.screen != P4G_SCREEN_FILTER || first->group.component != P4G_COMP_FILTER_CELLS || first->group.klass != P4G_MESH || first->group.queue != 0x00794960u ||
-            !p4g_group_same(&first->group, &last->group))
-            fail("the colour filter's cells are one group, the cell drawn from callback 00160680 included (an unnamed node inherits the named group)");
-    }
-    bad = group_audit_now("colour-filter cells");
-    {   /* what the transform mismatch does to pixels: opaque black cells over white leave no white pixel inside the grid when the cells abut; reported, not judged (the audit is the verdict) */
-        uint8_t *rgba = malloc((size_t)width * 448 * 4);
-
-        if (rgba != NULL && p4gl_readback_rgba(width, 448, rgba) == 0) {
-            unsigned white = 0;
-
-            for (unsigned y = 0; y < 448; y++)
-                for (unsigned x = 0; x < width; x++)
-                    if (rgba[((size_t)y * width + x) * 4u] > 127) white++;
-            fprintf(stderr, "render_smoke: colour-filter cells at %ux448: %u uncovered pixels inside the grid\n", width, white);
+            if (first->group.screen != P4G_SCREEN_FILTER || first->group.component != P4G_COMP_FILTER_CELLS || first->group.klass != P4G_MESH || first->group.queue != 0x00794960u ||
+                !p4g_group_same(&first->group, &last->group))
+                fail("the colour filter's cells are one group, the cell drawn from callback 00160680 included (an unnamed node inherits the named group)");
         }
-        free(rgba);
+        if (k == 0) bad = group_audit_now("colour-filter cells");
+        white = group_white_pixels(w, h);
+        if (white != 0) {
+            static char text[160];
+
+            snprintf(text, sizeof text, "colour-filter cells at %ux%u: %u pixels the grid leaves uncovered", w, h, white);
+            fail(text);
+        }
+        p4gl_group_trace_enable(0);
     }
     group_expect("colour-filter cells, 8 x 7", bad);
-    group_fixture_end();
+    p4gl_aspect_set(1.0f);
     return bad;
+}
+
+/* The flat fade (modes 1 and 4: one alpha rectangle over 640 x 480) and the wipe (mode 2: one rectangle whose edge moves, from the left edge in the first half of the duration and to the
+ * right edge in the second) are groups of the table too, and a closed one covers the target whole at every size: a piece does not take the offset by whether its own vertices reach an
+ * edge, the group does. The radial mesh closed (the last tick) is the third. */
+static uint8_t *sFadeWork;
+static int sFadeMode, sFadeState, sFadeCounter;
+
+static void group_fade_draw(void)
+{
+    const int32_t state[8] = {sFadeState, sFadeMode, 30, sFadeCounter, 1, 0, 0, 0}; /* CalendarFade: state, mode, duration, counter, drawEnabled */
+
+    memcpy(sFadeWork, state, sizeof state);
+    p4gl_layout_queue_begin(0x00796340u);
+    group_node(0x001221a0u, P4_H2G(sFadeWork), 0);
+    if (sFadeMode == 3) {
+        const double rad = 3.14159265358979323846 / 180.0;
+        const double scale = 600.0 - 600.0 * sin(1.57079632679489661923 * sFadeCounter / 30.0);
+        float inner[37][2], outer[37][2];
+
+        for (int i = 0; i < 37; i++) {
+            const double a = rad * 10.0 * i, c = cos(a), sn = sin(a);
+
+            inner[i][0] = (float)(scale * c * 1066.0 / 1000.0 + 320.0);
+            inner[i][1] = (float)(scale * sn + 224.0);
+            outer[i][0] = (float)(c * 600.0 * 1066.0 / 1000.0 + 320.0);
+            outer[i][1] = (float)(sn * 600.0 + 224.0);
+        }
+        for (int i = 0; i < 36; i++) {
+            const float q[4][2] = {{inner[i][0], inner[i][1]}, {outer[i][0], outer[i][1]}, {inner[i + 1][0], inner[i + 1][1]}, {outer[i + 1][0], outer[i + 1][1]}};
+
+            im2d_strip4(q, 0, 0, 0);
+        }
+    } else if (sFadeMode == 2) {
+        /* fadeDrawWipe at the end of the duration: from 0 to 640 (state < 4), or from 640 - 640 sin(pi/2) = 0 to 640 (state >= 4) */
+        im2d_box(0, 0, 640, 480, 0, 0, 0);
+    } else {
+        im2d_box(0, 0, 640, 480, 0, 0, 0);
+    }
+    p4gl_layout_end();
+    p4gl_layout_end();
+}
+
+static void group_fades_closed(float ratio, unsigned width)
+{
+    static const struct { int mode, state; const char *name; } fades[] = {
+        {1, 2, "flat fade (mode 1)"}, {4, 2, "flat fade (mode 4)"}, {2, 2, "wipe, first half (mode 2)"}, {2, 4, "wipe, second half (mode 2)"}, {3, 2, "radial fade, closed (mode 3)"},
+    };
+
+    sFadeWork = p4t_galloc(32, 16);
+    if (sFadeWork == NULL) return;
+    for (size_t i = 0; i < sizeof fades / sizeof fades[0]; i++) {
+        sFadeMode = fades[i].mode;
+        sFadeState = fades[i].state;
+        sFadeCounter = 30;
+        group_covers_all(fades[i].name, ratio, width, group_fade_draw);
+        /* what the draw carried: the fade group of the mode, a fill whose layout is the table's */
+        if (group_fixture_begin(ratio, width)) {
+            const int component = fades[i].mode == 3 ? P4G_COMP_FADE_RADIAL : fades[i].mode == 2 ? P4G_COMP_FADE_WIPE : P4G_COMP_FADE_FLAT;
+
+            p4gl_group_trace_clear();
+            group_fade_draw();
+            if (p4gl_group_trace_count() == 0 || group_layouts_are(P4G_SCREEN_FADE, component, P4GL_LAYOUT_FILL, fades[i].name) != p4gl_group_trace_count())
+                fail("a fade's draws are all of its component, FILL");
+            group_expect("fades", group_audit_now(fades[i].name));
+            group_fixture_end();
+        }
+    }
 }
 
 static void widescreen_group_fixtures(void)
@@ -5738,6 +6064,7 @@ static void widescreen_group_fixtures(void)
         (void)group_analysis_diamond(aspects[i].ratio, aspects[i].width);
         (void)group_glow_pair(aspects[i].ratio, aspects[i].width);
         (void)group_filter_cells(aspects[i].ratio, aspects[i].width);
+        group_fades_closed(aspects[i].ratio, aspects[i].width);
     }
 }
 
@@ -5804,6 +6131,7 @@ static int test_main(int argc, char **argv)
             widescreen_effects_frame();
             widescreen_group_fixtures();
             void_fill_frame();
+            event_shot_frame();
             logical_cell_frame();
             untextured_texcoord_frame();
             hud_filter_frame();

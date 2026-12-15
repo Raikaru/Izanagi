@@ -11,8 +11,8 @@
 # analysis starts the battle harness against encounter 101 (three Monopolizing Cupids), lets the driver choose Analysis for the hero (up, up, up, Cross) and takes three frames of the analysis
 # cut-in at 4:3 and at the wide aspect: the panel hangs from the left edge as one piece, so the last letter of the long name stands where it does at 4:3 (tests/effect_edges.py).
 # analysis and wipe-seam also run with P4PC_GROUP_AUDIT=2 (docs/platform/video_presentation.md "Drawing groups") and tests/group_audit_log.py judges the wide run's log: the groups the scene is
-# about must have been drawn (analysis/info and analysis/diamond; fade/radial), and the audit's violations must be on tests/widescreen_group_open.txt (P4PC_GROUP_OPEN_STRICT=1: and nothing on
-# it that the run no longer shows).
+# about must have been drawn (analysis/info, analysis/shade, analysis/diamond and the colour filter's filter/cells; fade/radial), and the audit's violations must be on tests/widescreen_group_open.txt (and nothing on
+# it that the run no longer shows: strict by default, P4PC_GROUP_OPEN_STRICT=0 only reports it).
 # Usage: widescreen_effect_gate.sh <p4pc> forecast|card-screen|tv-tunnel|battle-frame|calendar|loading|camp-status|camp-slink|title-menu|town-map|dojima-edge|battle-results|persona-new|blush-glow|tv-edge|parked-walker|wipe-seam|analysis 16:9|21:9
 . "$(dirname "$0")/input_guard.sh"
 prog=$1 scene=$2 aspect=$3
@@ -41,7 +41,7 @@ case "$scene" in
     tv-edge) frames=2700; seed=story0421tv; walk=widescreen_tv_entrance.walk ;;
     dojima-edge) frames=949; room=7:1 ;; # a room at its start camera (the menu harness, like fields_gate.sh), no save
     blush-glow) frames=$(seq -s, 1998 2010); room=7:3; event=850:6:0 ;; # the flips of the glow's fade-in, at 30 fps
-    parked-walker) frames=$(seq -s, 2056 8 2144); room=7:3; event=850:6:0 ;; # Daisuke waits at the left edge until about flip 2150
+    parked-walker) frames=$(seq -s, 2056 8 2144); room=7:3; event=850:6:0; export P4PC_EVENT_SHOTS=wide ;; # Daisuke waits at the left edge until about flip 2150
     analysis) frames=5394,5398,5402; battle=101; control=1 ;; # the first analysis of the fight starts at flip 5382 of the driven battle; the panel is complete from flip 5394
     wipe-seam) frames=640,650,660,680; room=7:1
         export P4PC_POKE='*0x007642BC+4=3@600,*0x007642BC+8=20@600,*0x007642BC+12=0@600,*0x007642BC+0=1@600' ;; # the fade closes in about 20 flips from flip 600
@@ -119,13 +119,13 @@ edges=$?
 audit=0
 case "$scene" in
     analysis|wipe-seam)
-        case "$scene" in analysis) need="--require analysis/info --require analysis/diamond" ;; *) need="--require fade/radial" ;; esac
+        case "$scene" in analysis) need="--require analysis/info --require analysis/shade --require analysis/diamond --require filter/cells" ;; *) need="--require fade/radial" ;; esac
         case "$(uname -s)" in
             MINGW*|MSYS*|CYGWIN*) pyaudit="py -3"; log=$(cygpath -w "$wideLog"); script=$(cygpath -w "$here/group_audit_log.py"); open=$(cygpath -w "$here/widescreen_group_open.txt") ;;
             *) pyaudit=python3; log="$wideLog"; script="$here/group_audit_log.py"; open="$here/widescreen_group_open.txt" ;;
         esac
         # shellcheck disable=SC2086
-        $pyaudit "$script" "$log" --open "$open" ${P4PC_GROUP_OPEN_STRICT:+--ratchet} $need || audit=$? ;;
+        $pyaudit "$script" "$log" --open "$open" $([ "${P4PC_GROUP_OPEN_STRICT:-1}" != 0 ] && echo --ratchet) $need || audit=$? ;;
 esac
 [ "$edges" -eq 0 ] && [ "$audit" -eq 0 ]
 exit "$?"

@@ -564,37 +564,37 @@
     "src/render/p4gl_atomic.c": {
       "reason": "Native mesh/index/range/scratch arrays and ignored GL diagnostics. Guest lights/textures are read by address; host allocations populate native mesh caches and never guest allocation slots. Bionic strlen/snprintf-family helpers operate on the same valid native shader/cache names and native diagnostic buffers; no result enters guest fields.",
       "calls": {
-        "__stderrp": ["p4gl_atomic_draw"],
+        "__stderrp": ["p4gl_atomic_draw", "atomic_draw_body"],
         "__vsnprintf_chk": ["_ZL8snprintfPcU17pass_object_size1mPKcz"],
         "__acrt_iob_func": [
-          "p4gl_atomic_draw"
+          "p4gl_atomic_draw", "atomic_draw_body"
         ],
         "calloc": [
-          "p4gl_atomic_draw",
+          "p4gl_atomic_draw", "atomic_draw_body",
           "skin_gpu_prepare"
         ],
         "fprintf": [
-          "p4gl_atomic_draw"
+          "p4gl_atomic_draw", "atomic_draw_body"
         ],
         "free": [
           "p4gl_atomic_context_lost",
-          "p4gl_atomic_draw",
+          "p4gl_atomic_draw", "atomic_draw_body",
           "skin_upload",
           "skin_gpu_prepare",
           "skin_bounds_diag"
         ],
         "fwrite": [
-          "p4gl_atomic_draw"
+          "p4gl_atomic_draw", "atomic_draw_body"
         ],
         "malloc": [
-          "p4gl_atomic_draw",
+          "p4gl_atomic_draw", "atomic_draw_body",
           "skin_upload",
           "skin_gpu_prepare",
           "skin_bounds_diag",
           "skin_palette_bind"
         ],
         "memcpy": [
-          "p4gl_atomic_draw",
+          "p4gl_atomic_draw", "atomic_draw_body",
           "skin_upload",
           "d_flush",
           "skin_gpu_prepare",
@@ -604,36 +604,37 @@
         "memset": [
           "bind_material",
           "p4gl_atomic_context_lost",
-          "p4gl_atomic_draw",
+          "p4gl_atomic_draw", "atomic_draw_body",
           "skin_gpu_prepare",
           "p4gl_skin_bind_boxes"
         ],
         "realloc": [
-          "p4gl_atomic_draw"
+          "p4gl_atomic_draw", "atomic_draw_body"
         ],
         "snprintf": [
           "bind_material",
-          "p4gl_atomic_draw"
+          "p4gl_atomic_draw", "atomic_draw_body"
         ],
         "stderr": [
-          "p4gl_atomic_draw"
+          "p4gl_atomic_draw", "atomic_draw_body"
         ],
         "strlen": [
           "bind_material",
-          "p4gl_atomic_draw"
+          "p4gl_atomic_draw", "atomic_draw_body"
         ]
       }
     },
     "src/render/p4gl_camera.c": {
       "reason": "Ignored native renderer diagnostics and fatal unsupported-camera handling only; no formatted bytes/counts become guest camera values.",
       "calls": {
-        "__stderrp": ["p4gl_aspect_camera_begin", "p4gl_aspect_camera_end", "p4gl_camera_object_matrix", "p4gl_camera_projection", "scene_fov_log"],
+        "__stderrp": ["p4gl_aspect_camera_begin", "p4gl_aspect_camera_end", "p4gl_camera_object_matrix", "p4gl_camera_projection", "scene_fov_log", "event_shot_log"],
         "__acrt_iob_func": [
           "p4gl_aspect_camera_begin",
           "p4gl_aspect_camera_end",
           "p4gl_camera_object_matrix",
           "p4gl_camera_projection",
-          "scene_fov_log"
+          "scene_fov_log",
+          "event_shot_log"
         ],
         "abort": [
           "p4gl_aspect_camera_begin",
@@ -642,19 +643,21 @@
         "fprintf": [
           "p4gl_camera_object_matrix",
           "p4gl_camera_projection",
-          "scene_fov_log"
+          "scene_fov_log",
+          "event_shot_log"
         ],
         "fwrite": [
           "p4gl_aspect_camera_begin",
           "p4gl_aspect_camera_end"
         ],
-        "getenv": ["scene_fov_log"],
+        "getenv": ["scene_fov_log", "event_shot_log", "certify_env"],
         "stderr": [
           "p4gl_aspect_camera_begin",
           "p4gl_aspect_camera_end",
           "p4gl_camera_object_matrix",
           "p4gl_camera_projection",
-          "scene_fov_log"
+          "scene_fov_log",
+          "event_shot_log"
         ]
       }
     },
@@ -1260,16 +1263,16 @@
     "src/render/p4gl_im3d.c": {
       "reason": "Native clip/line/index arrays and ignored renderer diagnostics; their addresses remain native caches.",
       "calls": {
-        "__stderrp": ["draw_common", "p4gl_clip_draw_triangles", "p4gl_im3d_draw", "p4gl_im3d_transform"],
+        "__stderrp": ["draw_common", "p4gl_clip_draw_triangles", "p4gl_im3d_draw", "im3d_draw_body", "p4gl_im3d_transform"],
         "__acrt_iob_func": [
           "draw_common",
           "p4gl_clip_draw_triangles",
-          "p4gl_im3d_draw",
+          "p4gl_im3d_draw", "im3d_draw_body",
           "p4gl_im3d_transform"
         ],
         "fprintf": [
           "p4gl_clip_draw_triangles",
-          "p4gl_im3d_draw",
+          "p4gl_im3d_draw", "im3d_draw_body",
           "p4gl_im3d_transform"
         ],
         "fwrite": [
@@ -1291,7 +1294,7 @@
         "stderr": [
           "draw_common",
           "p4gl_clip_draw_triangles",
-          "p4gl_im3d_draw",
+          "p4gl_im3d_draw", "im3d_draw_body",
           "p4gl_im3d_transform"
         ]
       }
@@ -1386,21 +1389,21 @@
     "src/render/p4gl_ptank.c": {
       "reason": "Native expanded quad/index arrays and ignored diagnostics only. Rotation uses retail float sinf/cosf; no host transcendental or allocation address contributes to guest state.",
       "calls": {
-        "__stderrp": ["p4gl_ptank_draw"],
+        "__stderrp": ["p4gl_ptank_draw", "ptank_draw_body"],
         "__acrt_iob_func": [
-          "p4gl_ptank_draw"
+          "p4gl_ptank_draw", "ptank_draw_body"
         ],
         "fprintf": [
-          "p4gl_ptank_draw"
+          "p4gl_ptank_draw", "ptank_draw_body"
         ],
         "fwrite": [
-          "p4gl_ptank_draw"
+          "p4gl_ptank_draw", "ptank_draw_body"
         ],
         "realloc": [
           "ensure_capacity"
         ],
         "stderr": [
-          "p4gl_ptank_draw"
+          "p4gl_ptank_draw", "ptank_draw_body"
         ]
       }
     },

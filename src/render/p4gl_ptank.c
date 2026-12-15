@@ -231,7 +231,19 @@ static void to_clip(const float proj[8], const float cam[3], float out[4])
     out[3] = cam[2];
 }
 
+static int ptank_draw_body(void *atomic);
+
+/* A matted event shot (p4gl_matte_begin) limits the draw to the 4:3 rectangle. */
 int p4gl_ptank_draw(void *atomic)
+{
+    const int matte = p4gl_matte_begin();
+    const int drawn = ptank_draw_body(atomic);
+
+    if (matte) p4gl_matte_end();
+    return drawn;
+}
+
+static int ptank_draw_body(void *atomic)
 {
     /* Top-left, top-right, bottom-right, bottom-left. */
     static const float corner[4][2] = {{-1.0f, 1.0f}, {1.0f, 1.0f}, {1.0f, -1.0f}, {-1.0f, -1.0f}};

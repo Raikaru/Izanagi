@@ -275,6 +275,32 @@ static void hudFilterAdjust(int direction, void *unused)
         p4_settings_message("Could not save HUD filter setting");
 }
 
+/* The Config row Event shots (video.event_shots): safe draws an event shot that has not been checked for the wide picture as the original 4:3 picture with black bars at its sides; wide draws all of them wide. */
+static void eventShotsFormat(char *out, size_t size, void *unused)
+{
+    (void)unused;
+    p4pc_ee_snprintf(out, size, "%s", p4cfg_video()->eventShots ? "wide" : "safe");
+}
+
+static void eventShotsAdjust(int direction, void *unused)
+{
+    (void)unused;
+    (void)direction;
+    if (p4cfg_set_str("video.event_shots", p4cfg_video()->eventShots ? "safe" : "wide") != 0)
+        p4_settings_message("Could not save event shots setting");
+}
+
+static void registerEventShotsSetting(void)
+{
+    static int registered;
+    static const P4SettingsEntry entry = {
+        .label = "Event shots", .format = eventShotsFormat, .adjust = eventShotsAdjust,
+        .key = "video.event_shots", .description = "Wide aspects: safe keeps unchecked cutscene shots 4:3 with black bars; wide draws them all wide."
+    };
+    if (!registered && (p4cfg_player_run() || p4cfg_get("video.event_shots") != NULL))
+        registered = p4_settings_register(&entry) == 0;
+}
+
 static void registerHudFilterSetting(void)
 {
     static int registered;
@@ -414,6 +440,7 @@ int p4gl_context_open(void)
     registerAspectSetting();
     registerMovieFitSetting();
     registerHudFilterSetting();
+    registerEventShotsSetting();
     registerMovieFilterSetting();
     p4gl_frame_rasters_open();
     registerResolutionSetting();

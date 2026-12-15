@@ -11,6 +11,7 @@ __attribute__((constructor)) static void p4_phone_tests_main_ready(void) { if (S
 void p4_settings_android_keyboard_watch(int enabled) { (void)enabled; }
 void p4_android_pad_layout_pump(void) { }
 void p4_android_edit_pad_layout(void) { }
+void p4_android_set_touch_pad(const char *mode) { (void)mode; }
 int p4_android_prepare_restart(void) { return -1; }
 
 /* The Zig runtime's process spawning names fexecve, which bionic has from API 28 (the build targets 24). The tests never spawn. */

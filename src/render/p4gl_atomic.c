@@ -1798,6 +1798,14 @@ static int sSkinFast = -1;
 static int sSkinSimd = -1;
 static int sSkinWantBounds; /* the next skin_upload also finds the bounds of the positions (the caller's draw copies only the rectangle they project to: p4gl_date_rect.h) */
 
+/* The delta-time bone-pop trace (P4PC_DT_BONELOG, p4dt_bone_observe in src/platform/dt.c; tools/dt_trace_gate.py `bonepop`): every skinned draw hands the hierarchy it reads (the node
+ * matrices as the update and the draw-time pose updates left them) to the trace, which prints the node translations when they changed. */
+extern void p4dt_bone_observe(const void *hier, const float *nodes, int numNodes);
+static void bone_observe(const void *hier)
+{
+    p4dt_bone_observe(hier, ptr_at(hier, P4_HANIM_MATRICES), (int)i32_at(hier, P4_HANIM_NUMNODES));
+}
+
 static int skin_upload(P4AtomicCacheEntry *e, const void *geometry, const void *morph, const void *skin,
                        const void *hier)
 {
@@ -2946,6 +2954,7 @@ typedef struct ParkState {
     float speed;
     int hidden;
     int actor; /* the model is a character: only one can be parked */
+    int type, id; /* the registry's model type and id (P4PC_EVENT_ACTOR_LOG) */
 } ParkState;
 
 static ParkState sPark[PARK_STATES];
@@ -2976,7 +2985,7 @@ static int park_model_of(const void *atomic, int *id)
 
 static int wide_parked_hidden(const void *atomic, const void *camera)
 {
-    static int on = -1, log = -1;
+    static int on = -1, log = -1, actorLog = -1;
     const float ratio = p4gl_event_view_ratio();
     const uint32_t flip = p4pc_flip_count();
     const void *hier;
@@ -2988,6 +2997,7 @@ static int wide_parked_hidden(const void *atomic, const void *camera)
 
     if (on < 0) on = p4gl_gl_feature("P4PC_PARK");
     if (log < 0) log = p4gl_gl_opt_in("P4PC_PARK_LOG");
+    if (actorLog < 0) actorLog = p4gl_gl_opt_in("P4PC_EVENT_ACTOR_LOG");
     if (!on || ratio == 0.0f || p4gl_camera_wide_scale(camera) <= 1.0f || (hier = hierarchy_of(atomic)) == NULL) return 0;
     for (int i = 0; i < PARK_STATES; i++) {
         if (sPark[i].hier == hier) {
@@ -3014,6 +3024,8 @@ static int wide_parked_hidden(const void *atomic, const void *camera)
         const int type = park_model_of(atomic, &mid);
 
         st->actor = type == (int)PARK_TYPE_NPC || type == (int)PARK_TYPE_PARTY;
+        st->type = type;
+        st->id = mid;
         if (!st->actor) { /* scenery or anything else that animates: never parked */
             st->hidden = 0;
             st->flip = flip;
@@ -3072,12 +3084,34 @@ static int wide_parked_hidden(const void *atomic, const void *camera)
                     (double)root[2], clipW > 0.0f ? (double)(clipX / clipW) : 9.0, (double)(1.0f / ratio), outside, (double)(now - st->stillNs) * 1e-9, (double)st->speed, st->hidden);
         }
     }
+    if (actorLog > 0) {
+        /* one line per actor and rendered frame: the root's world position, its x in the picture (ndc of the wide camera) against the edge of the 4:3 picture (+-edge), the pose's speed and how
+         * long the root has stood still. tools/widescreen_event_sweep.py reads these for births, teleports, stationary animated roots and actors cut by the 4:3 edge. */
+        float clipX = mvp[0] * nodes[12] + mvp[4] * nodes[13] + mvp[8] * nodes[14] + mvp[12];
+        float clipW = mvp[3] * nodes[12] + mvp[7] * nodes[13] + mvp[11] * nodes[14] + mvp[15];
+        const float edge = 1.0f / p4gl_camera_wide_scale(camera);
+
+        fprintf(stderr, "EVACT flip %u hier %p type %d id %d root %.2f %.2f %.2f ndcx %.4f edge %.4f speed %.1f still %.3f hidden %d\n", (unsigned)flip, hier, st->type, st->id, (double)nodes[12],
+                (double)nodes[13], (double)nodes[14], clipW > 0.0f ? (double)(clipX / clipW) : 9.0, (double)edge, (double)st->speed, (double)(now - st->stillNs) * 1e-9, st->hidden);
+    }
     st->flip = flip;
     st->ns = now;
     return st->hidden;
 }
 
+static int atomic_draw_body(void *atomic);
+
+/* A matted event shot (p4gl_matte_begin) limits the draw to the 4:3 rectangle. */
 int p4gl_atomic_draw(void *atomic)
+{
+    const int matte = p4gl_matte_begin();
+    const int drawn = atomic_draw_body(atomic);
+
+    if (matte) p4gl_matte_end();
+    return drawn;
+}
+
+static int atomic_draw_body(void *atomic)
 {
     P4GeomView gv;
 
@@ -3181,6 +3215,9 @@ int p4gl_atomic_draw(void *atomic)
 
         frame = ptr_at(atomic, P4_ATOMIC_PARENT);
         sSkinWantBounds = p4gl_sky_date() && sDateRect != 0;
+        if (skin != NULL && hier != NULL) {
+            bone_observe(hier);
+        }
         if (skin != NULL && hier != NULL && (skin_gpu_prepare(e, geometry, morph, skin, hier) || skin_upload(e, geometry, morph, skin, hier))) {
             frame = NULL; /* skinned vertices are in world space */
             skinned = 1;

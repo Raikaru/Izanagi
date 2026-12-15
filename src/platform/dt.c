@@ -1009,7 +1009,13 @@ static void p4dtCameraSmooth(const void *task)
         pos[0] *= k;
         pos[1] *= k;
         pos[2] *= k;
-        ((uint8_t *)P4_G2H(fr))[3] |= 0x03u; /* the frame's world matrix is out of date: rwFRAMEPRIVATEHIERARCHYSYNCLTM | SYNCOBJ */
+        /* The frame's world matrix is out of date: RwFrameUpdateObjects marks the hierarchy dirty the way RenderWare does, root flags AND the root's link in the dirty frame
+         * list. Setting the private flags by hand (public issue 54) left a frame that claims to be listed and is not: RwFrameUpdateObjects then never listed it, and the
+         * RwFrameRemoveChild / RwFrameDestroy that follows (a battle or a floor change) unlinked a link that was in no list, which turned the dirty list into a ring that
+         * _rwFrameSyncDirty (CameraBeginUpdate) walked forever. */
+        extern void *func_003e9680(void *); /* RwFrameUpdateObjects */
+
+        func_003e9680(P4_G2H(fr));
     }
 }
 
@@ -1188,6 +1194,102 @@ float p4dt_layer_clock_read(const void *layer, float real, float step, float dur
     s = p4dtc_clock_replay(sClk[i].t0, step, duration, n);
     diff = s > real ? s - real : real - s;
     return diff <= step * 0.25f ? s : real;
+}
+
+/* A layer whose non-looping clip has ended (mdlAdvanceLayer's `finished` path: the clock is clamped at the clip's end and every update after the ending one poses it with the plain
+ * animation pose, func_00397c40, without the look-at pass of mdlUpdateHierarchyPose) keeps the pose the tick left it on a sub-tick update. The tick that ended the clip posed it
+ * with the look-at pass; the updates between that tick and the next (which is where the script starts the next clip) posed the plain pose, so the head chain and the hair on it
+ * jumped for two frames at every clip end above 30 fps (public issue 42, "very quick head turns in cutscenes"; docs/platform/delta_time.md, slice 27). The ticks pose as the
+ * PS2 does. P4PC_DT_FINISHED=0 restores the old behaviour (the bone-pop gate's negative control). */
+int p4dt_finished_hold(const void *layer);
+int p4dt_finished_hold(const void *layer)
+{
+    static int on = -1, logOn = -1;
+    static struct {
+        const void *l;
+        uint64_t t;
+    } last[64];
+    int i, slot = -1;
+
+    if (on < 0) {
+        const char *e = p4_host_getenv("P4PC_DT_FINISHED");
+
+        on = !(e != NULL && e[0] == '0');
+        logOn = p4_host_getenv("P4PC_DT_BONELOG") != NULL;
+    }
+    if (!p4_dt_active || p4_dt_ticks != 0)
+        return 0;
+    if (logOn) { /* the bone-pop trace's coverage: every finished layer that a sub-tick update met, once per layer and tick (with P4PC_DT_FINISHED=0 too: the layers the old code posed plain) */
+        for (i = 0; i < 64; i++) {
+            if (last[i].l == layer) {
+                slot = i;
+                break;
+            }
+            if (last[i].l == NULL && slot < 0)
+                slot = i;
+        }
+        if (slot < 0)
+            slot = 0;
+        if (last[slot].l != layer || last[slot].t != sGameTicks) {
+            last[slot].l = layer;
+            last[slot].t = sGameTicks;
+            fprintf(stderr, "p4pc finished: t=%llu layer=%08x\n", (unsigned long long)sGameTicks, (unsigned)P4_H2G(layer));
+        }
+    }
+    return on;
+}
+
+/* P4PC_DT_BONELOG=<first tick>,<last tick>: the delta-time bone-pop trace (tools/dt_trace_gate.py `bonepop`, docs/platform/delta_time.md, slice 27). Every skinned draw of the game ticks
+ * first..last hands over the hierarchy it reads (src/render/p4gl_atomic.c: the node matrices as the update and the draw-time pose updates left them); the translation of every node is
+ * printed once per change (a hierarchy whose nodes are the same as at its last report prints nothing: the reader holds the last line until the next one). A character whose head
+ * chain jumps for a frame or two and is back shows as a line whose nodes are far from both its neighbours'. */
+void p4dt_bone_observe(const void *hier, const float *nodes, int numNodes);
+void p4dt_bone_observe(const void *hier, const float *nodes, int numNodes)
+{
+    static int on = -1;
+    static unsigned lo, hi;
+    static struct {
+        const void *h;
+        uint64_t hash;
+    } seen[256];
+    uint64_t hash = 1469598103934665603ull;
+    int i, k, slot = -1;
+    char line[8192];
+    size_t len;
+
+    if (on < 0) {
+        const char *e = getenv("P4PC_DT_BONELOG");
+
+        on = e != NULL && sscanf(e, "%u,%u", &lo, &hi) == 2;
+    }
+    if (!on || sGameTicks < lo || sGameTicks > hi || nodes == NULL || numNodes <= 0 || numNodes > 200)
+        return;
+    for (i = 0; i < numNodes; i++) {
+        for (k = 12; k < 15; k++) {
+            uint32_t bits;
+
+            memcpy(&bits, &nodes[16 * i + k], sizeof bits);
+            hash = (hash ^ bits) * 1099511628211ull;
+        }
+    }
+    for (i = 0; i < 256; i++) {
+        if (seen[i].h == hier) {
+            slot = i;
+            break;
+        }
+        if (seen[i].h == NULL && slot < 0)
+            slot = i;
+    }
+    if (slot < 0)
+        slot = 0;
+    if (seen[slot].h == hier && seen[slot].hash == hash)
+        return;
+    seen[slot].h = hier;
+    seen[slot].hash = hash;
+    len = (size_t)snprintf(line, sizeof line, "p4pc bone: flip %u t=%llu h=%llx n=%d", (unsigned)p4pc_flip_count(), (unsigned long long)sGameTicks, (unsigned long long)(uintptr_t)hier, numNodes);
+    for (i = 0; i < numNodes && len + 40 < sizeof line; i++)
+        len += (size_t)snprintf(line + len, sizeof line - len, " %.2f,%.2f,%.2f", (double)nodes[16 * i + 12], (double)nodes[16 * i + 13], (double)nodes[16 * i + 14]);
+    fprintf(stderr, "%s\n", line);
 }
 
 int p4dt_sub_update(void)

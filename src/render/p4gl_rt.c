@@ -84,7 +84,7 @@ typedef struct Chunk {
 /* The driver's entry points, kept when the recorders replace them in the table. */
 #define RT_NAMES(X) \
     X(GetString) X(GetStringi) X(GetIntegerv) X(GenTextures) X(DeleteTextures) X(BindTexture) X(TexImage2D) X(CopyTexSubImage2D) X(ActiveTexture) \
-    X(TexSubImage2D) X(TexParameteri) X(PixelStorei) X(ClearColor) X(Clear) X(Flush) X(Viewport) X(GetError) X(Enable) X(Disable) X(BlendFunc) \
+    X(TexSubImage2D) X(TexParameteri) X(PixelStorei) X(ClearColor) X(Clear) X(Flush) X(Viewport) X(Scissor) X(GetError) X(Enable) X(Disable) X(BlendFunc) \
     X(GenVertexArrays) X(BindVertexArray) X(GenBuffers) X(BindBuffer) X(BufferData) X(BindBufferBase) X(EnableVertexAttribArray) X(VertexAttribPointer) \
     X(VertexAttribDivisor) X(CreateShader) X(DeleteShader) X(ShaderSource) X(CompileShader) X(GetShaderiv) X(GetShaderInfoLog) X(CreateProgram) \
     X(DeleteProgram) X(AttachShader) X(LinkProgram) X(GetProgramiv) X(UseProgram) X(GetUniformLocation) X(Uniform2f) X(Uniform1i) X(Uniform1f) \
@@ -118,6 +118,8 @@ static inline float fw(uint64_t w) { uint32_t b = (uint32_t)w; float v; memcpy(&
     X(Clear, (GLbitfield a0), (a0), (W(a0)), ((GLbitfield)w[0])) \
     X(Flush, (void), (), (0), ()) \
     X(Viewport, (GLint a0, GLint a1, GLsizei a2, GLsizei a3), (a0, a1, a2, a3), (W(a0), W(a1), W(a2), W(a3)), \
+      ((GLint)w[0], (GLint)w[1], (GLsizei)w[2], (GLsizei)w[3])) \
+    X(Scissor, (GLint a0, GLint a1, GLsizei a2, GLsizei a3), (a0, a1, a2, a3), (W(a0), W(a1), W(a2), W(a3)), \
       ((GLint)w[0], (GLint)w[1], (GLsizei)w[2], (GLsizei)w[3])) \
     X(Enable, (GLenum a0), (a0), (W(a0)), ((GLenum)w[0])) \
     X(Disable, (GLenum a0), (a0), (W(a0)), ((GLenum)w[0])) \

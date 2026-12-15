@@ -131,6 +131,7 @@ extern void (P4GL_APIENTRY *p4gl_glClearColor)(GLfloat r, GLfloat g, GLfloat b, 
 extern void (P4GL_APIENTRY *p4gl_glClear)(GLbitfield mask);
 extern void (P4GL_APIENTRY *p4gl_glFlush)(void);
 extern void (P4GL_APIENTRY *p4gl_glViewport)(GLint x, GLint y, GLsizei width, GLsizei height);
+extern void (P4GL_APIENTRY *p4gl_glScissor)(GLint x, GLint y, GLsizei width, GLsizei height);
 extern GLenum (P4GL_APIENTRY *p4gl_glGetError)(void);
 
 /* Im2D (src/render/p4gl_im2d.c). */
@@ -289,6 +290,9 @@ int p4gl_gl_feature(const char *name); /* 1 unless the environment variable `nam
 /* Widescreen void fill: in the margins (leftMargin / rightMargin pixels at the target's edges, outside the 4:3 picture) the pixels no draw wrote (depth cleared, colour
  * still `clear`) take the colour of the nearest written pixel towards the middle of the row when it lies inside the margin. Returns 1 when it ran. */
 int p4gl_gl_void_fill(unsigned framebuffer, int w, int h, const float clear[4], int leftMargin, int rightMargin);
+/* Event-shot matte: opaque black over the two side margins (pixels), and the scissor box the shot's 3D draws are limited to (on: x, y, w, h; off: the box is released). */
+int p4gl_gl_matte(unsigned framebuffer, int w, int h, int leftMargin, int rightMargin);
+void p4gl_gl_scissor(int on, int x, int y, int w, int h);
 int p4gl_gl_pass_begin(void);
 void p4gl_gl_pass_end(void);
 

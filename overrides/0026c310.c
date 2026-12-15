@@ -1,5 +1,5 @@
-/* MT_Scene_UpdateCameraResource (retail 0x0026c310): the decomp body, except that the field of view goes through p4gl_scene_fov (event cameras in the wide picture). */
-extern f32 p4gl_scene_fov(f32 fov);
+/* MT_Scene_UpdateCameraResource (retail 0x0026c310): the decomp body, except that the field of view goes through p4gl_scene_camera (event cameras in the wide picture: the shot's policy, matted or wide). */
+extern f32 p4gl_scene_camera(const void *camera, const void *resource, f32 fov);
 
 void MT_Scene_UpdateCameraResource(u8 *resource)
 {
@@ -157,5 +157,5 @@ void MT_Scene_UpdateCameraResource(u8 *resource)
     func_003e0f40(matrix);
     /* Port: the event camera's field of view for the wide picture (src/render/p4gl_camera.c, video.cutscene_fov).
      * PCSX2's widescreen patch ("zoom fix", 0x0026c620..0x0026c658) divides this FOV by 1.2578125 here and nowhere else. */
-    K_View_SetFov(scene, p4gl_scene_fov(*(f32 *)&((SceneCameraUpdate *)resource)->fov));
+    K_View_SetFov(scene, p4gl_scene_camera(scene, resource, *(f32 *)&((SceneCameraUpdate *)resource)->fov));
 }

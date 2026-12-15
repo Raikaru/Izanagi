@@ -1,0 +1,55 @@
+# Public issue 54 (a freeze at the next encounter or floor change after the first battle of a dungeon floor, above 30 fps): from story0418tv the route of
+# save0418tv_to_castle_3f.walk into Yukiko's Castle 1F, then three Shadows one after the other (each walked up to and fought by the battle driver, Attack only;
+# the first is Teddie's tutorial fight), then the stairs to the 2F landing where Teddie's scene ends and the player is free. The run ends there. The walk of
+# tools/dt_freeze_gate.py (90 fps: v0.1.8.4 and v0.1.8.5 hung in RenderWare's dirty frame list on the stairs after a camera pull-in).
+timeout:6000
+wait:140
+press:cross
+wait:140
+press:cross
+wait:140
+press:cross
+skipmsg
+walk:93,470,50
+push:93,580,8
+wait:20
+press:cross
+choose:1
+skipmsg
+walk:0,200,40
+press:cross
+timeout:12000
+skipfield:40:0
+skipmsg
+battle:first=cross,cross,cross;plan=cross,cross,cross;skip=0;delay=20
+battleskip:on
+plan:on
+timeout:40000
+# fight 1: Teddie's tutorial fight
+walk:shadow,400
+wait:600
+skipmsg
+waitcontrol:on
+wait:120
+log
+# fights 2 and 3: the next Shadow
+walk:shadow,400
+wait:600
+skipmsg
+waitcontrol:on
+wait:120
+log
+walk:shadow,400
+wait:600
+skipmsg
+waitcontrol:on
+wait:120
+log
+# the stairs to the 2F landing
+walk:goal
+press:cross
+wait:600
+choose:2                  # Teddie's battle tutorial: understood, not repeat.
+skipmsg
+waitcontrol:on
+log

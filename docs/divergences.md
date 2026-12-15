@@ -33,7 +33,7 @@ Defaults differ between a player run and a test or harness run: gates and tests 
 | [DIV-AUDIO-VOLUME](#div-audio-volume) | Player volume and category gains | `audio.volume`, `P4PC_VOLUME` | no | accepted |
 | [DIV-AUDIO-LATENCY](#div-audio-latency) | Audio output path (audio.latency) | `audio.latency`, `P4PC_AUDIO_LATENCY` | no | accepted |
 | [DIV-INPUT-MAPPING](#div-input-mapping) | Keyboard and gamepad mapping, extra dead zone | `input.deadzone`, `input.axis_scale`, `input.kb.*` ... | no | accepted |
-| [DIV-INPUT-TOUCH](#div-input-touch) | Touch controls on phones | `input.touch_scroll`, `input.touch_layout` | no | accepted |
+| [DIV-INPUT-TOUCH](#div-input-touch) | Touch controls on phones | `input.touch_scroll`, `input.touch_layout`, `input.touch_pad` | no | accepted |
 | [DIV-UI-CONFIG-ROWS](#div-ui-config-rows) | PC rows in the game's Config screen | always | no | accepted |
 | [DIV-MOVIE-DECODE](#div-movie-decode) | Movies decoded by the port, not Sofdec | always | no | accepted |
 | [DIV-SAVE-FOLDER-CARD](#div-save-folder-card) | Memory cards are host folders | `P4PC_SAVE_DIR` | no | accepted |
@@ -56,6 +56,7 @@ Defaults differ between a player run and a test or harness run: gates and tests 
 | [DIV-RENDER-WIDE-VOID-FILL](#div-render-wide-void-fill) | Widescreen margins: the void past a level's geometry is filled | `P4PC_VOID_FILL` | no | accepted |
 | [DIV-RENDER-WIDE-WALL-PATCH](#div-render-wide-wall-patch) | Widescreen near-plane patches: a shade is cut where its wall is cut | `P4PC_WIDE_WALL_PATCH` | no | accepted |
 | [DIV-RENDER-WIDE-GROUND-SKIRT](#div-render-wide-ground-skirt) | Widescreen ground skirts: the PS2 room's ground continues past its cut | `P4PC_WIDE_WALL_PATCH` | no | accepted |
+| [DIV-RENDER-EVENT-SHOT-MATTE](#div-render-event-shot-matte) | Widescreen event shots: an unchecked shot is the 4:3 picture with black side mattes | `video.event_shots`, `P4PC_EVENT_SHOTS`, `P4PC_EVENT_CERTIFIED` ... | no | accepted |
 
 ## Video and presentation
 
@@ -211,6 +212,20 @@ Defaults differ between a player run and a test or harness run: gates and tests 
 - **How it shows:** The road and the bank of the Dojima street continue to the right edge of a 16:9 or wider picture instead of ending in black or a smeared block (public issue 44).
 - **Status:** accepted
 - **Code:** [`src/render/p4gl_atomic.c`](../src/render/p4gl_atomic.c)
+- **Docs:** [`docs/platform/video_presentation.md`](platform/video_presentation.md)
+
+### DIV-RENDER-EVENT-SHOT-MATTE
+
+**Widescreen event shots: an unchecked shot is the 4:3 picture with black side mattes**
+
+- **PS2:** An event (cutscene) is staged for the 4:3 frame: the game parks characters and props just outside it, and nothing beside the picture was ever built or animated to be seen.
+- **Port:** At a wider aspect, every shot of an event's camera (a run of the enabled scene camera between two cuts, named event major:minor@F with F the event's frame when it began; a cut is a change of the camera resource, of its command parameters or a placement) that is not in config/widescreen_event_certified.txt (or P4PC_EVENT_CERTIFIED) is drawn with the original field of view, its 3D draws scissored to the centred 4:3 rectangle and the two side margins opaque black. The 2D layers keep their wide layout. The picture changes on the frame of the cut, with no blend. A shot the sweep has certified is drawn wide (video.cutscene_fov decides matched or wide, and the parked-character hide stays for it). Field, battle and menu cameras are never matted.
+- **Switch:** `video.event_shots`, `P4PC_EVENT_SHOTS`, `P4PC_EVENT_CERTIFIED`, `P4PC_EVENT_SHOT_LOG`
+- **Default:** safe (matted until certified) at a wider aspect than 4:3; no effect at 4:3; `wide` draws every shot wide
+- **Game state:** no, presentation only
+- **How it shows:** A cutscene of a 16:9 or wider picture never shows what lies beside the 4:3 staging (characters walking in place at the edge, set ends); certified shots fill the whole picture.
+- **Status:** accepted
+- **Code:** [`src/render/p4gl_camera.c`](../src/render/p4gl_camera.c), [`src/render/p4gl_gl.c`](../src/render/p4gl_gl.c), [`overrides/00288af0.c`](../overrides/00288af0.c), [`overrides/00146e60.c`](../overrides/00146e60.c), [`overrides/0026db60.c`](../overrides/0026db60.c), [`overrides/0026c310.c`](../overrides/0026c310.c)
 - **Docs:** [`docs/platform/video_presentation.md`](platform/video_presentation.md)
 
 ## Renderer
@@ -408,8 +423,8 @@ Defaults differ between a player run and a test or harness run: gates and tests 
 **Touch controls on phones**
 
 - **PS2:** No touch input.
-- **Port:** Android draws an on-screen touch pad (a stick as a second source for the left stick, buttons, and a CONFIG pill) and, on mobile, swipes scroll the native menus (input.touch_scroll).
-- **Switch:** `input.touch_scroll`, `input.touch_layout`
+- **Port:** Android draws an on-screen touch pad (a stick as a second source for the left stick, buttons, and a CONFIG pill; shown unless a real game controller is in use, input.touch_pad) and, on mobile, swipes scroll the native menus (input.touch_scroll).
+- **Switch:** `input.touch_scroll`, `input.touch_layout`, `input.touch_pad`
 - **Default:** touch scroll on
 - **Game state:** no, presentation only
 - **How it shows:** On-screen controls and menu swiping on a phone.

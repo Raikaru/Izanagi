@@ -98,7 +98,7 @@ static void busySettingsFile(void)
 static void unsetAll(void)
 {
     static const char *const names[] = {"P4PC_FULLSCREEN", "P4PC_WINDOW_W", "P4PC_WINDOW_H", "P4PC_VSYNC", "P4PC_RESOLUTION", "P4PC_PRESENT_FIT", "P4PC_PRESENT", "P4PC_VOLUME",
-                                        "P4PC_STICK_DEADZONE", "P4PC_ASPECT", "P4PC_MOVIE_FIT", "P4PC_DYNRES", "P4PC_FEEDBACK", "P4PC_HUD_FILTER", "P4PC_MOVIE_FILTER"};
+                                        "P4PC_STICK_DEADZONE", "P4PC_ASPECT", "P4PC_MOVIE_FIT", "P4PC_DYNRES", "P4PC_FEEDBACK", "P4PC_HUD_FILTER", "P4PC_MOVIE_FILTER", "P4PC_EVENT_SHOTS"};
     size_t i;
 
     for (i = 0; i < sizeof names / sizeof names[0]; i++) {
@@ -393,6 +393,24 @@ int main(void)
     p4cfg_clear();
     p4cfg_parse_text("[video]\ncutscene_fov = bogus\n");
     CHECK(p4cfg_video()->cutsceneFov == 1);
+
+    /* Event shots: safe (an unchecked shot is 4:3 with black mattes) unless the file or P4PC_EVENT_SHOTS says wide. */
+    p4cfg_clear();
+    CHECK(p4cfg_video()->eventShots == 0);
+    p4cfg_clear(); /* parse_text replaces entries, not the cached typed video policy */
+    p4cfg_parse_text("[video]\nevent_shots = wide\n");
+    CHECK(p4cfg_video()->eventShots == 1);
+    p4cfg_clear();
+    p4cfg_parse_text("[video]\nevent_shots = bogus\n");
+    CHECK(p4cfg_video()->eventShots == 0);
+    p4_os_setenv("P4PC_EVENT_SHOTS", "wide", 1);
+    p4cfg_clear();
+    CHECK(p4cfg_video()->eventShots == 1);
+    p4cfg_clear();
+    p4cfg_parse_text("[video]\nevent_shots = safe\n");
+    CHECK(p4cfg_video()->eventShots == 1);
+    unsetAll();
+    p4cfg_clear();
 
     /* A request that needs the offscreen picture selects it; direct is overridden with a message. */
     p4cfg_clear();

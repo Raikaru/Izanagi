@@ -69,6 +69,10 @@ mapping. Other player keys are:
 - `input.kb.<button>`: two SDL key-name slots, comma separated, or `none`.
 - `input.pad.<button>`: one SDL gamepad button name (`south/east/west/north`, also read as `a/b/x/y`, for the face buttons; see [input](input.md#player-controls)), or `none`.
 - `input.touch_scroll`: mobile menu swiping, 0/1, default 1.
+- `input.touch_pad` (Android): the on-screen pad. `auto` (default) shows it and hides it only while a real game controller is in use (a connected device with gamepad buttons and a
+  stick or d-pad that has sent a button press or stick push since the last touch of the screen; a touch brings the pad back); `on` always shows it; `off` never does (two fingers held on
+  the screen for a second still open Config). Devices that merely claim to be gamepads (fingerprint reader, IR blaster, virtual input) never hide it. Set it in Config > **Touch controls**
+  or with the launcher's **Touch controls** button; the boot log lists the phone's input devices and every show/hide decision (`p4pc touchpad:` lines).
 
 Input defaults and axis invariants are in [input](input.md#player-controls).
 

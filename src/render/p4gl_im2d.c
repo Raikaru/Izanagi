@@ -24,6 +24,7 @@
 #include "p4gl_gl.h"
 #include "p4gl_gsblend.h"
 #include "p4gl_layout_group.h"
+#include "p4gl_layout_table.h"
 #include "p4gl_passcull.h"
 #include "p4gl_profile.h"
 #include "p4gl_readback.h"
@@ -1894,6 +1895,23 @@ static void scene_pop(void)
  * masks and clips a named producer draws are its members. Only the widescreen path tracks groups (a 4:3 picture has one transform for everything). */
 static uint32_t layout_parent_key(void);
 
+/* How far a fill group's outer boundary is carried past the canvas map's edge at this aspect, in the target's -1..1 width: the sub-cell geometry offset that covers the first native
+ * column (solidOffset in im2d_canvas for a piece that reaches an edge by its own vertices), as an expansion: the group's left boundary goes that far left and its right boundary that
+ * far right, so the group covers the target whole and its pieces keep sharing their vertices. Never negative: a picture a hair wider than 4:3 is not shrunk. */
+static float group_edge_extend(void)
+{
+    static uint32_t previousWidth;
+    static float extend;
+    const uint32_t nativeWidth = p4gl_aspect_native_width();
+
+    if (nativeWidth != previousWidth) {
+        previousWidth = nativeWidth;
+        extend = 1.0f / 640.0f - 1.0f / (float)nativeWidth;
+        if (extend < 0.0f) extend = 0.0f;
+    }
+    return extend;
+}
+
 /* The phase of a row's group, read once from the game's own state at the scope's start (0 when the row has no reader or the argument is no guest address),
  * and the component/class the state refines (the fade's mode decides which fade it is). */
 static uint32_t group_phase_read(const P4GroupRow *row, uint32_t argument, P4LayoutGroup *group)
@@ -1931,6 +1949,7 @@ static void group_queue_enter(uint32_t queue)
         sGroup.screen = row->screen;
         sGroup.component = row->component;
         sGroup.klass = row->klass;
+        p4g_layout_resolve(&sGroup, group_edge_extend());
     }
 }
 
@@ -1955,6 +1974,7 @@ static void group_node_enter(uint32_t callback, uint32_t argument)
     sGroup.callback = callback;
     sGroup.instance = argument;
     sGroup.phase = group_phase_read(row, argument, &sGroup);
+    p4g_layout_resolve(&sGroup, group_edge_extend());
 }
 
 void p4gl_layout_begin(uint32_t callback, unsigned command)
@@ -2010,12 +2030,24 @@ void p4gl_group_begin(int screen, int component, int klass, uint32_t instance, u
     sGroup.callback = 0;
     sGroup.instance = instance;
     sGroup.phase = phase;
+    p4g_layout_resolve(&sGroup, group_edge_extend());
 }
 
 /* Retail layers 0x4a..0x53 are the field banner and minimap. The map's
  * opening state callback supplies its mode before the tile/symbol layers:
  * compact map is edge-anchored; expanded map remains a centred layout. */
 static int sCompactMap;
+
+static float sModelShift;
+
+void p4gl_layout_model_shift_begin(int screen, int component)
+{
+    sModelShift = p4g_layout_anchor_ndc_shift((unsigned)screen, (unsigned)component, p4gl_aspect_width());
+}
+
+void p4gl_layout_model_shift_end(void) { sModelShift = 0.0f; }
+
+float p4gl_layout_model_shift(void) { return sModelShift; }
 
 /* A screen-model scope (cut-in) was drawn since the last call: returns it and clears it. The widescreen void fill leaves such a frame's margins alone. */
 static int sModelScopeSeen;
@@ -2116,7 +2148,7 @@ void p4gl_title_photo_draw(float depth, uint32_t color, uint8_t alpha, int32_t e
  * apart by their scope, so the widescreen mode looks at each draw. Every row was found with P4PC_LAYOUT_LOG on the screen
  * a player reported (docs/platform/video_presentation.md "Widescreen layouts"). A row only applies where the scope's own
  * layout is the unclipped default, never over an explicit queue/callback policy. */
-enum { RULE_ANY, RULE_NOISE_TILE, RULE_TOP_LEFT_SPRITE, RULE_BIG, RULE_BUST, RULE_SIDE, RULE_OVERHANG, RULE_TV_SET, RULE_SCREEN, RULE_BUST_SPRITE, RULE_PAGE_BACKDROP, RULE_EDGE_ART, RULE_TOWN_MAP, RULE_TITLE_PHOTO, RULE_CHOICE_PANEL, RULE_CHOICE_TEXT, RULE_BOX, RULE_BOX_TEXT, RULE_PROMPT, RULE_LEVELUP_TEXT, RULE_RESULT, RULE_HERO_LVUP, RULE_CORNER_TL };
+enum { RULE_ANY, RULE_NOISE_TILE, RULE_TOP_LEFT_SPRITE, RULE_BIG, RULE_BUST, RULE_OVERHANG, RULE_TV_SET, RULE_SCREEN, RULE_BUST_SPRITE, RULE_PAGE_BACKDROP, RULE_EDGE_ART, RULE_TOWN_MAP, RULE_TITLE_PHOTO, RULE_CHOICE_PANEL, RULE_CHOICE_TEXT, RULE_BOX, RULE_BOX_TEXT, RULE_PROMPT, RULE_LEVELUP_TEXT, RULE_RESULT, RULE_HERO_LVUP, RULE_CORNER_TL };
 #define OVER_CENTER 1u
 #define OVER_LEFT 2u
 static const struct { uint32_t first, last; int kind; int layout; unsigned over; } kElementRules[] = {
@@ -2185,13 +2217,7 @@ static const struct { uint32_t first, last; int kind; int layout; unsigned over;
      * left corner. */
     {0x0020b1a0u, 0x0020b5b0u, RULE_TV_SET, P4GL_LAYOUT_TV, OVER_LEFT},
     {0x0020b1a0u, 0x0020b5b0u, RULE_NOISE_TILE, P4GL_LAYOUT_TV, OVER_LEFT},
-    /* The enemy analysis cut-in (callbacks 0021a7b0, 00219790): its panel hangs from the left edge of the screen and the diamond with the
-     * enemy from the right edge, where the 4:3 game cuts them; centred they were cut in the middle of the wide picture. The panel is one group: everything callback 00219790
-     * (btlPanelAnimate) draws, the tab, the name, the affinity row and the skill grid, hangs from the left edge. Sorted by the middle of each draw (RULE_SIDE) the pieces right of
-     * x 320 (the last letters of a long name such as Monopolizing Cupid, the right column of the skill grid and its borders) went to the right edge and stood apart from the rest
-     * of the panel (public issue 44, Rise's analysis at 16:9). The diamond callback keeps the split: its left-edge shade against the diamond's own polygons. */
-    {0x00219790u, 0x00219790u, RULE_ANY, P4GL_LAYOUT_LEFT, OVER_CENTER},
-    {0x0021a7b0u, 0x0021a7b0u, RULE_SIDE, P4GL_LAYOUT_RIGHT, OVER_CENTER},
+    /* The enemy analysis cut-in (callbacks 00219790, 0021a7b0) is a group of the layout table (p4gl_layout_table.h: the panel and the shade bar LEFT, the diamond RIGHT). */
     /* The Persona stat / level-up screen (callbacks 00119e10, 0021fea0): its red wedge and the LEVEL UP lettering are 512-pixel quads whose
      * right edge runs just past the 4:3 screen (x 643), so they ended in a vertical line at the canvas with the backdrop colour beyond;
      * every wide quad that overhangs the right edge fills the target (the Persona art, which lies inside the screen, stays centred). */
@@ -2495,9 +2521,6 @@ int p4gl_layout_element(uint32_t key, int layout, int rasterWidth, int rasterHei
         }
         case RULE_CORNER_TL:
             if (box[2] <= 265.0f && box[3] <= 340.0f && box[0] < 150.0f && box[1] < 30.0f) return kElementRules[i].layout;
-            break;
-        case RULE_SIDE:
-            if (width < 620.0f) return (box[0] + box[2]) * 0.5f < 320.0f ? P4GL_LAYOUT_LEFT : kElementRules[i].layout;
             break;
         }
     }
@@ -2962,14 +2985,16 @@ void p4gl_layout_span(int layout, float x0, float x1, float span[2])
  * salmon line left of the blush glow in the Okina mall event at 16:9). */
 static int im2d_reaches_x_edge(const P4Sky2Vertex *vertices, int32_t count)
 {
-    /* The pieces of one fill take the offset together: the radial scene-change fade (callback 001221a0, fadeDrawMesh) is 36 abutting quads on a ring of radius 600, and the ones around
-     * the top and the bottom have all their x inside the screen (their ends lie beyond it in y), so by the vertices alone part of the ring moved a sixth of a cell and part did not: a
-     * dotted seam of the scene showed along the two rays between them in the middle of the black screen (public issue 44, v0.1.8.4). */
-    if (layout_in_queue(0x001221a0u)) return 1;
     for (int32_t i = 0; i < count; i++) {
         if (vertices[i].x <= 0.0f || vertices[i].x >= 640.0f) return 1;
     }
     return 0;
+}
+
+/* The layout of a group the table names (p4gl_layout_table.h): decided once when its scope opened, the same for every draw of the group whatever its bounds or its raster. */
+static int group_layout(const P4GroupXform *xf)
+{
+    return xf->anchor == P4G_ANCHOR_LEFT ? P4GL_LAYOUT_LEFT : xf->anchor == P4G_ANCHOR_RIGHT ? P4GL_LAYOUT_RIGHT : xf->anchor == P4G_ANCHOR_FILL ? P4GL_LAYOUT_FILL : P4GL_LAYOUT_CENTER;
 }
 
 static int im2d_canvas(const P4Sky2Vertex *vertices, int32_t count, int width, int height,
@@ -3016,7 +3041,7 @@ static int im2d_canvas(const P4Sky2Vertex *vertices, int32_t count, int width, i
             return 0; /* Crop at the full target, not at the centred UI canvas. */
         }
     }
-    if (ratio != 1.0f && width == 640 && height == 448 && (layout == P4GL_LAYOUT_CENTER || layout == P4GL_LAYOUT_LEFT) && !sModelFit && count > 0) {
+    if (ratio != 1.0f && width == 640 && height == 448 && (layout == P4GL_LAYOUT_CENTER || layout == P4GL_LAYOUT_LEFT) && !sModelFit && !sGroup.xf.valid && count > 0) { /* a group the table names has its layout already */
         float box[4] = {vertices[0].x, vertices[0].y, vertices[0].x, vertices[0].y};
         const P4RwRaster *bound = raster != 0 ? (const P4RwRaster *)P4_G2H(raster) : NULL;
 
@@ -3039,6 +3064,9 @@ static int im2d_canvas(const P4Sky2Vertex *vertices, int32_t count, int width, i
         } else if (raster != 0 && p4gl_raster_is_frame(P4_G2H(raster))) {
             town_map_note(raster);
             layout = P4GL_LAYOUT_FILL;
+        } else if (sGroup.xf.valid && sMovieFit < 0) {
+            layout = group_layout(&sGroup.xf);
+            clip = sGroup.xf.clip != 0;
         } else {
             int fullWidthSolid = 0;
             if (raster == 0 && sMovieFit < 0) {
@@ -3058,11 +3086,15 @@ static int im2d_canvas(const P4Sky2Vertex *vertices, int32_t count, int width, i
             }
         }
         if (layout != P4GL_LAYOUT_FILL) {
-            clip = layout != P4GL_LAYOUT_OPEN && layout != P4GL_LAYOUT_BOX && layout != P4GL_LAYOUT_SLIDE; /* OPEN keeps the 4:3 scale and centre but not its edges (BOX too: the window runs to the screen's) */
+            if (!sGroup.xf.valid) clip = layout != P4GL_LAYOUT_OPEN && layout != P4GL_LAYOUT_BOX && layout != P4GL_LAYOUT_SLIDE; /* OPEN keeps the 4:3 scale and centre but not its edges (BOX too: the window runs to the screen's) */
             layout_transform(layout, ratio, &sx, &dx);
             sy = ratio < 1.0f ? ratio : 1.0f;
         }
-        if ((raster == 0 || (sSceneDraw & SCENE_DRAW)) && layout == P4GL_LAYOUT_FILL && !clip && sTargetOverrideW == 0 && im2d_reaches_x_edge(vertices, count)) {
+        if (layout == P4GL_LAYOUT_FILL && !clip && sTargetOverrideW == 0 && sGroup.xf.valid && sGroup.xf.extend != P4G_EDGE_NONE) {
+            /* a fill the table names: every piece of the group takes the group's one transform, its declared outer boundaries carried to the target's edge (not the piece's own reach) */
+            sx = 1.0f + 0.5f * (sGroup.xf.extLo + sGroup.xf.extHi);
+            dx = 0.5f * (sGroup.xf.extHi - sGroup.xf.extLo);
+        } else if ((raster == 0 || (sSceneDraw & SCENE_DRAW)) && layout == P4GL_LAYOUT_FILL && !clip && sTargetOverrideW == 0 && im2d_reaches_x_edge(vertices, count)) {
             const uint32_t nativeWidth = p4gl_aspect_native_width();
             static uint32_t previousWidth;
             static float solidOffset;

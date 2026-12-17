@@ -28,6 +28,7 @@
 #include "p4gl_passcull.h"
 #include "p4gl_profile.h"
 #include "p4gl_readback.h"
+#include "../../movie/movie_content.h"
 #include "p4pc/gmem.h"
 #include "p4pc/ps2_libc.h"
 #include "p4pc/tables.h"
@@ -1949,7 +1950,7 @@ static void group_queue_enter(uint32_t queue)
         sGroup.screen = row->screen;
         sGroup.component = row->component;
         sGroup.klass = row->klass;
-        p4g_layout_resolve(&sGroup, group_edge_extend());
+        p4g_layout_resolve(&sGroup, group_edge_extend(), p4gl_aspect_width());
     }
 }
 
@@ -1974,7 +1975,7 @@ static void group_node_enter(uint32_t callback, uint32_t argument)
     sGroup.callback = callback;
     sGroup.instance = argument;
     sGroup.phase = group_phase_read(row, argument, &sGroup);
-    p4g_layout_resolve(&sGroup, group_edge_extend());
+    p4g_layout_resolve(&sGroup, group_edge_extend(), p4gl_aspect_width());
 }
 
 void p4gl_layout_begin(uint32_t callback, unsigned command)
@@ -2030,7 +2031,65 @@ void p4gl_group_begin(int screen, int component, int klass, uint32_t instance, u
     sGroup.callback = 0;
     sGroup.instance = instance;
     sGroup.phase = phase;
-    p4g_layout_resolve(&sGroup, group_edge_extend());
+    p4g_layout_resolve(&sGroup, group_edge_extend(), p4gl_aspect_width());
+}
+
+/* How far from its resting place a group that slides in is (P4G_PHASE_ONE: at the start of the game's own tween, 0: at rest), read from animation records the game keeps for it: `count` records of
+ * 0x30 bytes from `first` (start[2], target[2], current[2] in floats, the Result page's BtlResultAnimRecord), summed over x, the axis the pieces slide along. A tween that has not moved (start == target) is at rest. */
+uint32_t p4gl_anim_remaining(const void *records, unsigned first, unsigned count)
+{
+    const float *rec = (const float *)((const uint8_t *)records + (size_t)first * 0x30u);
+    float start = 0.0f, target = 0.0f, current = 0.0f, left;
+
+    if (records == NULL) return 0;
+    for (unsigned i = 0; i < count; i++, rec += 12) {
+        start += rec[0];
+        target += rec[2];
+        current += rec[4];
+    }
+    if (start == target) return 0;
+    left = (current - target) / (start - target);
+    left = left < 0.0f ? 0.0f : left > 1.0f ? 1.0f : left;
+    return (uint32_t)(left * (float)P4G_PHASE_ONE);
+}
+
+/* How far the Persona stat screen's art slide-in tween (ShdPersonaModelWork start/target/current.x, set by shdPersonaDrawSineQuad) still has to go: P4G_PHASE_ONE at the
+ * start, 0 at rest. Read once per flip and cached, so every scope of the group in that flip (the art strips, the glow silhouette and the gauge bar are three scopes) gets the
+ * same phase and so the same transform. The work block is the callback's own argument as a guest pointer (P4_H2G(work)); the layout of its two blocks is the decomp's:
+ * PersonaRenderWork::model at 0x4F8, SdkTask::work at 0x38, ShdPersonaModelWork start/current/target.x at 0x20/0x28/0x30. */
+uint32_t p4gl_persona_art_phase(uint32_t personaWork)
+{
+    extern uint32_t p4pc_flip_count(void);
+    static uint32_t flip, phase;
+    const uint32_t now = p4pc_flip_count();
+
+    if (now != flip) {
+        flip = now;
+        phase = 0;
+        if (personaWork >= 0x00100000u && personaWork < 0x04000000u) {
+            uint32_t task = 0, model = 0;
+
+            memcpy(&task, (const uint8_t *)P4_G2H(personaWork) + 0x4F8u, sizeof task);
+            if (task >= 0x00100000u && task < 0x04000000u) {
+                memcpy(&model, (const uint8_t *)P4_G2H(task) + 0x38u, sizeof model);
+                if (model >= 0x00100000u && model < 0x04000000u) {
+                    const uint8_t *m = (const uint8_t *)P4_G2H(model);
+                    float start = 0.0f, current = 0.0f, target = 0.0f;
+
+                    memcpy(&start, m + 0x20u, sizeof start);
+                    memcpy(&current, m + 0x28u, sizeof current);
+                    memcpy(&target, m + 0x30u, sizeof target);
+                    if (start != target) {
+                        float left = (current - target) / (start - target);
+
+                        left = left < 0.0f ? 0.0f : left > 1.0f ? 1.0f : left;
+                        phase = (uint32_t)(left * (float)P4G_PHASE_ONE);
+                    }
+                }
+            }
+        }
+    }
+    return phase;
 }
 
 /* Retail layers 0x4a..0x53 are the field banner and minimap. The map's
@@ -2148,19 +2207,13 @@ void p4gl_title_photo_draw(float depth, uint32_t color, uint8_t alpha, int32_t e
  * apart by their scope, so the widescreen mode looks at each draw. Every row was found with P4PC_LAYOUT_LOG on the screen
  * a player reported (docs/platform/video_presentation.md "Widescreen layouts"). A row only applies where the scope's own
  * layout is the unclipped default, never over an explicit queue/callback policy. */
-enum { RULE_ANY, RULE_NOISE_TILE, RULE_TOP_LEFT_SPRITE, RULE_BIG, RULE_BUST, RULE_OVERHANG, RULE_TV_SET, RULE_SCREEN, RULE_BUST_SPRITE, RULE_PAGE_BACKDROP, RULE_EDGE_ART, RULE_TOWN_MAP, RULE_TITLE_PHOTO, RULE_CHOICE_PANEL, RULE_CHOICE_TEXT, RULE_BOX, RULE_BOX_TEXT, RULE_PROMPT, RULE_LEVELUP_TEXT, RULE_RESULT, RULE_HERO_LVUP, RULE_CORNER_TL };
+enum { RULE_ANY, RULE_NOISE_TILE, RULE_TOP_LEFT_SPRITE, RULE_BIG, RULE_BUST, RULE_TV_SET, RULE_BUST_SPRITE, RULE_PAGE_BACKDROP, RULE_EDGE_ART, RULE_TOWN_MAP, RULE_TITLE_PHOTO, RULE_CHOICE_PANEL, RULE_CHOICE_TEXT, RULE_BOX, RULE_BOX_TEXT, RULE_PROMPT };
 #define OVER_CENTER 1u
 #define OVER_LEFT 2u
 static const struct { uint32_t first, last; int kind; int layout; unsigned over; } kElementRules[] = {
-    /* The tunnel of the TV entry (rotating nested frames over solid backdrops): its quads run past the 4:3 canvas, so the
-     * sides showed only the backdrop colour changing from frame to frame. */
-    {0x00268230u, 0x00268230u, RULE_ANY, P4GL_LAYOUT_FILL, OVER_CENTER},
-    /* The memory-card screen: yellow backdrop, big translucent circles and the sliding DATA list. Each list row's circle is a texture drawn
-     * through the destination alpha test, after screen-wide alpha-only draws (a 640x448 quad, and the 640-wide bands above and below the list)
-     * cleared the stencil: those span the whole screen, so they fill the target; centred they left the margins with the stencil of the rows drawn
-     * before, and the circle's colour showed through there as blocks. The rest (circles, DATA list) is OPEN. */
-    {0x002a6650u, 0x002a6650u, RULE_SCREEN, P4GL_LAYOUT_FILL, OVER_CENTER},
-    {0x002a6650u, 0x002a6650u, RULE_ANY, P4GL_LAYOUT_OPEN, OVER_CENTER},
+    /* The tunnel of the TV entry (callback 00268230) is a group of the layout table (p4gl_layout_table.h: shuffle/cutin, shuffle/band, shuffle/backdrop; tv_tunnel). */
+    /* The memory-card screen (callback 002a6650, mcDrawDispatch) is a group of the layout table (card/fill FILL for the screen-wide stencil clears and bands; card/- centred unclipped for the rest;
+     * public issue 44 / #12: the clears span the wide target so the circles' stencil never shows in the margins, and the circles and DATA list are unclipped). */
     /* The weather-forecast window: its 6x5 grid of 126-pixel noise tiles (a 128x128 texture) covers the picture... */
     {0x00283490u, 0x00283490u, RULE_NOISE_TILE, P4GL_LAYOUT_FILL, OVER_CENTER},
     /* ...and its large ring sprite hangs from the top-left corner of the screen. */
@@ -2218,30 +2271,13 @@ static const struct { uint32_t first, last; int kind; int layout; unsigned over;
     {0x0020b1a0u, 0x0020b5b0u, RULE_TV_SET, P4GL_LAYOUT_TV, OVER_LEFT},
     {0x0020b1a0u, 0x0020b5b0u, RULE_NOISE_TILE, P4GL_LAYOUT_TV, OVER_LEFT},
     /* The enemy analysis cut-in (callbacks 00219790, 0021a7b0) is a group of the layout table (p4gl_layout_table.h: the panel and the shade bar LEFT, the diamond RIGHT). */
-    /* The Persona stat / level-up screen (callbacks 00119e10, 0021fea0): its red wedge and the LEVEL UP lettering are 512-pixel quads whose
-     * right edge runs just past the 4:3 screen (x 643), so they ended in a vertical line at the canvas with the backdrop colour beyond;
-     * every wide quad that overhangs the right edge fills the target (the Persona art, which lies inside the screen, stays centred). */
-    /* The battle Result page and the party member's level-up page (callback 00222d20): both hang their pieces from the screen's edges in the
-     * 4:3 game and slide them in from beyond the edges (public issue 44: the EXP / MONEY / ITEM icons were cut by the 4:3 canvas's left edge in the middle of the wide picture, the word Result and
-     * the Persona's name came in from inside the picture, and the level-up's red wedge and its lettering ended in a vertical line at the canvas's right edge). The left pieces hang from the
-     * left edge, the portrait, wedge and lines from the right edge, and the lettering that crosses the screen is moved by a per-draw amount so that it starts beyond the wide edge (SLIDE). */
-    {0x0021fea0u, 0x0021fea0u, RULE_RESULT, P4GL_LAYOUT_LEFT, OVER_CENTER},
-    {0x00222d20u, 0x00222d20u, RULE_HERO_LVUP, P4GL_LAYOUT_LEFT, OVER_CENTER},
-    /* The new-Persona page of the Shuffle Time (callback 003889b0, shown with the Discard prompt when the stock is full): the black and red band with the words Persona New hangs from
-     * the top-left corner of the screen, which it passes (public issue 44: it ended in a vertical line at the 4:3 canvas's left edge). The card and its name bar stay centred. */
-    {0x003889b0u, 0x003889b0u, RULE_CORNER_TL, P4GL_LAYOUT_LEFT, OVER_CENTER},
-    {0x00119e10u, 0x00119e10u, RULE_OVERHANG, P4GL_LAYOUT_FILL, OVER_CENTER},
-    {0x0021fea0u, 0x0021fea0u, RULE_OVERHANG, P4GL_LAYOUT_FILL, OVER_CENTER},
-    /* ...but the Persona's own silhouette (the glow of the level-up: a 512x512 raster and a solid pass over the same 512x512 box as the two halves of the Persona's art, 131 to 643) is
-     * no wedge: it is drawn where the art is (centred, clipped like it), or it was stretched to 1.33 times the Persona's width at 16:9 (public issue 44). The lettering LEVEL UP!! (rotating 256 and
-     * 128-pixel glyph tiles that run past the right edge of the 4:3 screen) is drawn unclipped, so that the line goes on into the wide picture instead of ending at the 4:3 canvas. */
-    {0x00119e10u, 0x00119e10u, RULE_LEVELUP_TEXT, P4GL_LAYOUT_OPEN, OVER_CENTER},
-    {0x0021fea0u, 0x0021fea0u, RULE_LEVELUP_TEXT, P4GL_LAYOUT_OPEN, OVER_CENTER},
-    /* The Shuffle Time cut-in's diagonal bars (00212270) are cut by the screen edge in the 4:3 game: unclipped, their whole shape shows. The shuffle card screen's black Decline/Start band
-     * (0038cd70: the band, its button icons and its words, which slide in together from beyond the screen's right edge) hangs from the right edge as in the 4:3 game: centred and open,
-     * the icons were seen inside the wide picture before the band had reached them (public issue 44). */
-    {0x00212270u, 0x00212270u, RULE_ANY, P4GL_LAYOUT_OPEN, OVER_CENTER},
-    {0x0038cd70u, 0x0038cd70u, RULE_ANY, P4GL_LAYOUT_RIGHT, OVER_CENTER},
+    /* The Persona stat / level-up screen (callback 00119e10) and the party member's level-up page (callback 00222d20) are groups of the layout table (p4gl_layout_table.h: the Persona screen's
+     * red wedge FILL and LEVEL UP!! lettering centred unclipped, persona_lvup/*; the member's level-up page result/levelup_backdrop, logo, portrait and panel, named by the producer's own scopes
+     * in btlLogoDraw, mirror rows in config/mirror_fixes.txt). The battle Result page (callback 0021fea0) is a set of groups of the layout table too. */
+    /* The battle encounter cut-in (callback 00212270, btlEncounterDrawTransition) and the shuffle card screen's black Decline/Start band (callback 0038cd70, btlShuffleDrawCardForeground) are
+     * groups of the layout table (p4gl_layout_table.h: shuffle/cutin CENTER unclipped, shuffle/band RIGHT clipped to the 4:3 canvas). */
+    /* The new-Persona page of the Shuffle Time (callback 003889b0) is a group of the layout table (p4gl_layout_table.h: shuffle/newpersona LEFT clipped to the 4:3 canvas; the card and its name bar stay centred). */
+    /* The Persona stat / level-up screen (callback 00119e10) is a group of the layout table (persona_lvup/wedge FILL; persona_lvup/lettering centred unclipped; the Persona art and its glow stay centred). */
 };
 
 /* The bust a conversation shows hangs from the edge it is cut by; the window's left end follows a bust that stands on the left. */
@@ -2319,101 +2355,6 @@ static uint32_t layout_parent_key(void)
     return 0u;
 }
 
-/* SLIDE (p4gl_layout_element decides, im2d_canvas applies): the edge the draw hangs from and how far it is moved (canvas units, to the right when positive). */
-static int sSlideBase = P4GL_LAYOUT_LEFT;
-static float sSlideShift;
-
-static float slide_ramp(float v, float rest, float start)
-{
-    const float t = (v - rest) / (start - rest);
-    return t <= 0.0f ? 0.0f : t >= 1.0f ? 1.0f : t;
-}
-
-/* The wide picture is 640 * ratio canvas units wide at the 4:3 scale: a piece that starts at the 4:3 game's edge and slides in from beyond it starts `2 * extra + 40` units
- * further out here, in proportion to how far from its resting place it is (a piece at rest is not moved; the shift follows the draw's own position, so a word's pieces
- * come in one after the other). */
-static float slide_extra(void)
-{
-    const float ratio = p4gl_aspect_width();
-
-    return ratio > 1.0f ? 640.0f * (ratio - 1.0f) + 40.0f : 0.0f;
-}
-
-/* Persona 4 Golden's 16:9 Result page (measured on an owner's screenshot, positions only): the portrait's art spans 64 % to 94 % of the picture, its centre at 77 %, with the
- * backdrop showing to its right, where the 4:3 game has it flush with the right edge (canvas 413 to 630 of 640: 98 % at the PS2's right edge). Hung from the right edge the PS2 art stood
- * at 73 % to 99 % of a 16:9 picture: the portrait and the lines beside it move 78 canvas units left of the right edge at 16:9, in proportion to the extra width (0 at 4:3), and keep that distance
- * from the edge at wider pictures. */
-static float result_portrait_shift(void)
-{
-    const float ratio = p4gl_aspect_width();
-    const float full = 640.0f * (4.0f / 3.0f - 1.0f); /* the extra canvas width of a 16:9 picture: 213 units */
-    const float t = ratio > 1.0f ? 640.0f * (ratio - 1.0f) / full : 0.0f;
-
-    return -78.0f * (t > 1.0f ? 1.0f : t);
-}
-
-/* The Result page (the battle's EXP / MONEY / ITEM list) shares its callback 0021fea0 with the Persona stat page. It is on screen in this flip or the one before when one of its marks was
- * drawn: the big word Result (a 256x128 tile of the lower band, 140 or more wide: its first frames draw it before anything else of the page) or its yellow panel (0,0)-(415,448). */
-static uint32_t sResultFlip;
-static int sResultSeen;
-
-static int result_screen(void)
-{
-    extern uint32_t p4pc_flip_count(void);
-    const uint32_t flip = p4pc_flip_count();
-
-    return sResultSeen && (sResultFlip == flip || sResultFlip + 1u == flip);
-}
-
-static int result_element(int rasterWidth, int rasterHeight, const float box[4], int vertexCount)
-{
-    extern uint32_t p4pc_flip_count(void);
-    const float width = box[2] - box[0], height = box[3] - box[1];
-
-    if ((rasterWidth == 256 && rasterHeight == 128 && box[1] >= 385.0f && box[3] <= 460.0f && width >= 140.0f) ||
-        (rasterWidth == 0 && vertexCount == 4 && box[0] <= 1.0f && box[1] <= 1.0f && box[2] >= 405.0f && box[2] <= 425.0f && box[3] >= 447.0f)) {
-        sResultSeen = 1;
-        sResultFlip = p4pc_flip_count();
-    }
-    if (!result_screen()) return -1;
-    if (rasterWidth > 0 && box[1] >= 355.0f && box[3] <= 470.0f) {
-        /* the lettering (Plv, Result): in from beyond the right edge to the lower left */
-        sSlideBase = P4GL_LAYOUT_LEFT;
-        sSlideShift = slide_extra() * slide_ramp(box[0], 273.0f, 673.0f);
-        return P4GL_LAYOUT_SLIDE;
-    }
-    if (rasterWidth == 0 && width <= 10.0f && height >= 440.0f) {
-        /* the thin vertical lines that slide in from the left to rest beside the portrait: they hang from the right, starting beyond the left edge */
-        sSlideBase = P4GL_LAYOUT_RIGHT;
-        {
-            const float r = slide_ramp(box[0], 440.0f, -219.0f);
-
-            sSlideShift = -slide_extra() * r + result_portrait_shift() * (1.0f - r);
-        }
-        return P4GL_LAYOUT_SLIDE;
-    }
-    if (rasterWidth == 256 && rasterHeight == 512) { /* the portrait, where Persona 4 Golden puts it at 16:9 */
-        sSlideBase = P4GL_LAYOUT_RIGHT;
-        sSlideShift = result_portrait_shift() * (1.0f - slide_ramp(box[0], 386.0f, 608.0f)); /* in from the right edge as at 4:3, settling at Golden's place */
-        return P4GL_LAYOUT_SLIDE;
-    }
-    if (rasterWidth == 0 && box[0] >= 400.0f && box[2] > 640.5f) return P4GL_LAYOUT_RIGHT; /* the orange shape behind it, cut by the right edge */
-    if (rasterWidth == 0 && box[0] >= 620.0f) return P4GL_LAYOUT_RIGHT; /* the strip at the right edge */
-    if (box[2] <= 430.0f) return P4GL_LAYOUT_LEFT; /* the yellow panel, the icons, the lines of text */
-    return -1;
-}
-
-static int hero_levelup_element(int rasterWidth, int rasterHeight, const float box[4])
-{
-    const float width = box[2] - box[0], height = box[3] - box[1];
-
-    if (rasterWidth == 0 && box[2] >= 639.0f && width >= 200.0f) return P4GL_LAYOUT_RIGHT; /* the red wedge and the white band, cut by the right edge */
-    if (rasterWidth > 0 && (rasterWidth == 128 || rasterWidth == 256) && rasterHeight == rasterWidth && width >= 31.0f && height >= 31.0f && width < 250.0f) return P4GL_LAYOUT_RIGHT; /* LEVEL UP!! */
-    if (width >= 250.0f && height >= 500.0f) return P4GL_LAYOUT_RIGHT; /* the portrait and its silhouettes */
-    if (box[2] <= 340.0f) return P4GL_LAYOUT_LEFT; /* the stripes, the name plate, the bars, the Persona's lines */
-    return -1;
-}
-
 int p4gl_layout_element(uint32_t key, int layout, int rasterWidth, int rasterHeight, const float box[4], int vertexCount)
 {
     const float width = box[2] - box[0], height = box[3] - box[1];
@@ -2451,9 +2392,6 @@ int p4gl_layout_element(uint32_t key, int layout, int rasterWidth, int rasterHei
              * the conversation window's left end with them), public issue 44 */
             if (!(sSceneDraw & SCENE_DRAW) && vertexCount == 4 && rasterWidth >= 128 && rasterHeight >= 256 && width >= 200.0f && width < 400.0f && height >= 400.0f)
                 return bust_side(box, kElementRules[i].layout);
-            break;
-        case RULE_SCREEN:
-            if (width >= 639.0f && box[0] <= 1.0f && box[2] >= 639.0f) return kElementRules[i].layout;
             break;
         case RULE_TITLE_PHOTO:
             if (vertexCount == 6 && rasterWidth == 512 && rasterHeight == 512 && width >= 600.0f && height >= 400.0f) return kElementRules[i].layout;
@@ -2500,27 +2438,6 @@ int p4gl_layout_element(uint32_t key, int layout, int rasterWidth, int rasterHei
             if (width >= 100.0f && width < 400.0f && height >= 100.0f && box[0] < 600.0f && box[2] > 640.5f &&
                 (rasterWidth == 0 || (rasterWidth >= 128 && rasterHeight >= 128)))
                 return kElementRules[i].layout;
-            break;
-        case RULE_OVERHANG:
-            if (width >= 500.0f && box[2] > 640.5f && box[0] > 0.0f && !(vertexCount >= 4 && height >= 500.0f)) return kElementRules[i].layout;
-            break;
-        case RULE_LEVELUP_TEXT:
-            if (rasterWidth > 0 && width <= 260.0f && height <= 260.0f && box[2] > 640.5f) return kElementRules[i].layout;
-            break;
-        case RULE_RESULT: {
-            const int chosen = result_element(rasterWidth, rasterHeight, box, vertexCount);
-
-            if (chosen >= 0) return chosen;
-            break;
-        }
-        case RULE_HERO_LVUP: {
-            const int chosen = hero_levelup_element(rasterWidth, rasterHeight, box);
-
-            if (chosen >= 0) return chosen;
-            break;
-        }
-        case RULE_CORNER_TL:
-            if (box[2] <= 265.0f && box[3] <= 340.0f && box[0] < 150.0f && box[1] < 30.0f) return kElementRules[i].layout;
             break;
         }
     }
@@ -2581,16 +2498,16 @@ static __attribute__((noinline)) void layout_log(int layout, int clip, const P4S
     }
     {
         extern uint32_t p4pc_flip_count(void);
-        static const char *const names[] = {"CENTER", "LEFT", "RIGHT", "FILL", "ZOOM", "OPEN", "TV", "PARTY", "BOX", "PROMPT", "SLIDE"};
+        static const char *const names[] = {"CENTER", "LEFT", "RIGHT", "FILL", "ZOOM", "OPEN", "TV", "PARTY", "BOX", "PROMPT"};
         const P4RwRaster *bound = raster != 0 ? (const P4RwRaster *)P4_G2H(raster) : NULL;
         /* the group of the draw: screen/component (named by a table row, or none), its class, the queue and callback of the producer, the callback's argument, the phase read from the
          * game's state, and the transform the draw was given (the canvas map; the clip box only for a clipped draw) */
         fprintf(stderr, "p4gl: layoutlog flip %u key %08x cmd %u%s layout %s clip %d %s %dx%d bbox (%.0f,%.0f)-(%.0f,%.0f) x%d"
                 " scope %s group %s/%s cls %u q %08x cb %08x inst %08x ph %08x canvas %.5f %.5f %.5f%s",
                 (unsigned)p4pc_flip_count(), (unsigned)sLayoutKey, sLayoutCommand, chain,
-                layout >= 0 && layout <= 10 ? names[layout] : "?", clip, raster != 0 ? "textured" : "solid",
+                layout >= 0 && layout <= 9 ? names[layout] : "?", clip, raster != 0 ? "textured" : "solid",
                 bound != NULL ? (int)bound->width : 0, bound != NULL ? (int)bound->height : 0,
-                (double)x0, (double)y0, (double)x1, (double)y1, (int)count, sLayout >= 0 && sLayout <= 10 ? names[sLayout] : "?",
+                (double)x0, (double)y0, (double)x1, (double)y1, (int)count, sLayout >= 0 && sLayout <= 9 ? names[sLayout] : "?",
                 p4g_screen_name(sGroup.screen), p4g_component_name(sGroup.component), (unsigned)sGroup.klass, (unsigned)sGroup.queue, (unsigned)sGroup.callback,
                 (unsigned)sGroup.instance, (unsigned)sGroup.phase, (double)canvas[0], (double)canvas[1], (double)canvas[2], clip ? "" : "\n");
         if (clip) fprintf(stderr, " clip %.5f %.5f %.5f %.5f\n", (double)bounds[0], (double)bounds[1], (double)bounds[2], (double)bounds[3]);
@@ -2601,9 +2518,9 @@ static __attribute__((noinline)) void layout_log(int layout, int clip, const P4S
  * layout instead of the scope's, to try a layout on a screen without rebuilding. Example: 0020b3a0=FILL,00263cb0=OPEN. */
 static int layout_name(const char *text)
 {
-    static const char *const names[] = {"CENTER", "LEFT", "RIGHT", "FILL", "ZOOM", "OPEN", "TV", "PARTY", "BOX", "PROMPT", "SLIDE"};
+    static const char *const names[] = {"CENTER", "LEFT", "RIGHT", "FILL", "ZOOM", "OPEN", "TV", "PARTY", "BOX", "PROMPT"};
 
-    for (int i = 0; i < 11; i++) {
+    for (int i = 0; i < 10; i++) {
         int n = 0;
 
         while (names[i][n] != 0 && text[n] == names[i][n]) n++;
@@ -2944,9 +2861,6 @@ static void layout_transform(int layout, float ratio, float *sx, float *dx)
     *dx = 0.0f;
     if (layout == P4GL_LAYOUT_LEFT) *dx = *sx - 1.0f;
     if (layout == P4GL_LAYOUT_RIGHT || layout == P4GL_LAYOUT_PARTY) *dx = 1.0f - *sx;
-    if (layout == P4GL_LAYOUT_SLIDE) {
-        *dx = (sSlideBase == P4GL_LAYOUT_RIGHT ? 1.0f - *sx : *sx - 1.0f) + *sx * sSlideShift / 320.0f;
-    }
     if (layout == P4GL_LAYOUT_PROMPT && ratio > 1.0f) {
         /* a rigid shift by what the window's right part (BOX: BOX_RIGHT_FROM..BOX_RIGHT_TO) moves at the prompt's own place: the ring stays round and lands at 93.0 % of a 16:9 picture */
         *dx = *sx * (ratio - 1.0f) * box_ramp(PROMPT_CENTER, BOX_RIGHT_FROM, BOX_RIGHT_TO);
@@ -3005,6 +2919,8 @@ static int im2d_canvas(const P4Sky2Vertex *vertices, int32_t count, int width, i
     int layout = layout_force(sLayoutKey, sLayout);
     const uint32_t raster = p4gl_render_state(P4GL_RS_TEXTURERASTER);
     int clip = 0;
+    float clipDx = 0.0f; /* the clip box hangs from the anchor, not from the group's shifted place */
+    int haveClipDx = 0;
 
     if (width == 640 && height == 448 && sMovieFit >= P4CFG_MOVIE_ZOOM) {
         float left = vertices[0].x, right = left;
@@ -3025,19 +2941,34 @@ static int im2d_canvas(const P4Sky2Vertex *vertices, int32_t count, int width, i
                 sx = ratio > 1.0f ? 1.0f / ratio : 1.0f;
                 sy = ratio < 1.0f ? ratio : 1.0f;
                 const float scaledWidth = halfWidth * sx, scaledHeight = halfHeight * sy;
-                const float zoom = 1.0f / (scaledWidth < scaledHeight ? scaledWidth : scaledHeight);
-                sx *= zoom;
-                sy *= zoom;
+                /* zoom and the fill backdrop cover the target (crop the larger overspill); crop contains the
+                 * movie's content (never cutting the picture): it fills the screen height on a wide target and
+                 * leaves the remaining sides to the dimmed blurred backdrop. */
+                const float factor = sMovieFit == P4CFG_MOVIE_CROP
+                    ? 1.0f / (scaledWidth > scaledHeight ? scaledWidth : scaledHeight)
+                    : 1.0f / (scaledWidth < scaledHeight ? scaledWidth : scaledHeight);
+                sx *= factor;
+                sy *= factor;
             }
+            const float centreX = -(left + right - 640.0f) / 640.0f * sx;
+            const float centreY = (top + bottom - 448.0f) / 448.0f * sy;
             canvas[0] = sx;
             canvas[1] = sy;
-            canvas[2] = -(left + right - 640.0f) / 640.0f * sx;
-            canvas[3] = (top + bottom - 448.0f) / 448.0f * sy;
+            canvas[2] = centreX;
+            canvas[3] = centreY;
             const uint32_t nativeWidth = p4gl_aspect_native_width();
             sMovieCanvasAdj[0] = 1.0f / (float)nativeWidth - sx / 640.0f;
             sMovieCanvasAdj[1] = (sy - 1.0f) / 448.0f;
             canvas[2] += sMovieCanvasAdj[0];
             canvas[3] += sMovieCanvasAdj[1];
+            if (sMovieFit == P4CFG_MOVIE_CROP) {
+                /* Clip to the content's own output box: the exact-cell half-cell of a full-frame picture drawn
+                 * 1:1 at a native target must not spill one column past its edge (bars clips there). */
+                const float hx = halfWidth * sx, hy = halfHeight * sy;
+                bounds[0] = centreX - hx; bounds[1] = centreY - hy;
+                bounds[2] = centreX + hx; bounds[3] = centreY + hy;
+                return 1;
+            }
             return 0; /* Crop at the full target, not at the centred UI canvas. */
         }
     }
@@ -3086,9 +3017,12 @@ static int im2d_canvas(const P4Sky2Vertex *vertices, int32_t count, int width, i
             }
         }
         if (layout != P4GL_LAYOUT_FILL) {
-            if (!sGroup.xf.valid) clip = layout != P4GL_LAYOUT_OPEN && layout != P4GL_LAYOUT_BOX && layout != P4GL_LAYOUT_SLIDE; /* OPEN keeps the 4:3 scale and centre but not its edges (BOX too: the window runs to the screen's) */
+            if (!sGroup.xf.valid) clip = layout != P4GL_LAYOUT_OPEN && layout != P4GL_LAYOUT_BOX; /* OPEN keeps the 4:3 scale and centre but not its edges (BOX too: the window runs to the screen's) */
             layout_transform(layout, ratio, &sx, &dx);
             sy = ratio < 1.0f ? ratio : 1.0f;
+            clipDx = dx;
+            haveClipDx = 1;
+            if (sGroup.xf.valid && sMovieFit < 0 && sGroup.xf.shift != 0.0f) dx += sx * sGroup.xf.shift / 320.0f; /* the group's rest offset and entrance, the same for every draw of it */
         }
         if (layout == P4GL_LAYOUT_FILL && !clip && sTargetOverrideW == 0 && sGroup.xf.valid && sGroup.xf.extend != P4G_EDGE_NONE) {
             /* a fill the table names: every piece of the group takes the group's one transform, its declared outer boundaries carried to the target's edge (not the piece's own reach) */
@@ -3115,8 +3049,9 @@ static int im2d_canvas(const P4Sky2Vertex *vertices, int32_t count, int width, i
     if (clip) {
         const float halfX = sx;
         const float halfY = ratio < 1.0f ? ratio : 1.0f;
-        bounds[0] = dx - halfX; bounds[1] = -halfY;
-        bounds[2] = dx + halfX; bounds[3] = halfY;
+        if (!haveClipDx) clipDx = dx;
+        bounds[0] = clipDx - halfX; bounds[1] = -halfY;
+        bounds[2] = clipDx + halfX; bounds[3] = halfY;
     }
     return clip;
 }
@@ -4267,7 +4202,7 @@ static int32_t im2d_draw(GLenum mode, const P4Sky2Vertex *vertices, int32_t numV
     /* a movie's cubic filter and the fill backdrop's blur are shader work on the continuous program, also where the target is the native grid (a zoomed or stretched picture, a backdrop) */
     sHudSharpDraw = sMovieFit >= 0 && !line ? (sMovieBlur ? 3 : sMovieFilter == P4CFG_MOVIE_FILTER_CUBIC ? 2 : 0) : 0;
     sHudUvClamp = 0;
-    if (!line && (pw != nw || ph != nh)) {
+    if (!line && (pw != nw || ph != nh || (sMovieFit == P4CFG_MOVIE_CROP && sMovieFilter != P4CFG_MOVIE_FILTER_PIXEL))) {
         int smooth = 0;
         if (!im2d_prepare_texture(&texture)) return 0;
         prepared = 1;
@@ -4761,11 +4696,24 @@ flush_and_draw:
 }
 
 
+/* P4PC_NO_2D=1 (a sweep/test switch, tools/widescreen_event_sweep_run.py): drop the 2D layer (HUD, dialogue box, busts, 2D fades) so a capture shows the 3D scene alone. */
+static __attribute__((noinline)) int no2d(void)
+{
+    static int value = -1;
+
+    if (value < 0) {
+        const char *env = getenv("P4PC_NO_2D");
+        value = env != NULL && *env != 0 && *env != '0';
+    }
+    return value;
+}
+
 /* RwIm2DRenderLine (SkyIm2DRenderLine, FUN_0040AFB0): one line between two vertices. */
 int32_t func_0040afb0(uint8_t *vertices, int32_t numVertices, int32_t vert1, int32_t vert2)
 {
     uint16_t indices[2];
 
+    if (no2d()) return 1;
     if (vertices == NULL || !vertex_count_ok(numVertices)
         || !index_ok(vert1, numVertices) || !index_ok(vert2, numVertices)) {
         return 0;
@@ -4781,6 +4729,7 @@ int32_t func_0040b230(uint8_t *vertices, int32_t numVertices, int32_t vert1, int
 {
     uint16_t indices[3];
 
+    if (no2d()) return 1;
     if (vertices == NULL || !vertex_count_ok(numVertices)
         || !index_ok(vert1, numVertices) || !index_ok(vert2, numVertices)
         || !index_ok(vert3, numVertices)) {
@@ -4797,6 +4746,7 @@ int32_t func_0040c0f0(int32_t primType, uint8_t *vertices, int32_t numVertices)
 {
     GLenum mode = im2d_mode(primType);
 
+    if (no2d()) return 1;
     if (mode == 0 || vertices == NULL || numVertices <= 0) {
         return 0;
     }
@@ -4836,7 +4786,7 @@ static const uint8_t *movie_trim_uv(const uint8_t *vertices, int32_t count, P4Sk
 }
 
 /* static, not locals: a local array of a build with -ftrivial-auto-var-init is filled by a memset call, which the CRT guard does not allow in the game's own units (the movie draw runs on the game thread only) */
-static P4Sky2Vertex sMovieTrimmed[8], sMovieBackdrop[8];
+static P4Sky2Vertex sMovieTrimmed[8], sMovieBackdrop[8], sMovieCrop[8];
 
 int32_t p4gl_movie_draw(int32_t primitive, uint8_t *vertices, int32_t count)
 {
@@ -4855,9 +4805,96 @@ int32_t p4gl_movie_draw(int32_t primitive, uint8_t *vertices, int32_t count)
     sModelFit = 0;
     sMovieBlur = 0;
     sMovieFit = video->movieFit;
-    sMovieFilter = scaled || video->movieFit == P4CFG_MOVIE_ZOOM || video->movieFit == P4CFG_MOVIE_STRETCH ? video->movieFilter : P4CFG_MOVIE_FILTER_PIXEL;
+    sMovieFilter = scaled || video->movieFit == P4CFG_MOVIE_ZOOM || video->movieFit == P4CFG_MOVIE_STRETCH || video->movieFit == P4CFG_MOVIE_CROP
+        ? video->movieFilter : P4CFG_MOVIE_FILTER_PIXEL;
     sMovieFilterDraw = sMovieFilter != P4CFG_MOVIE_FILTER_PIXEL;
-    if (video->movieFit == P4CFG_MOVIE_FILL) {
+    if (video->movieFit == P4CFG_MOVIE_CROP && count > 0 && count <= 8) {
+        /* Fit the picture's content (video.movie_fit = crop): the movie's own black bars inside the picture are cut
+         * (measured by the uploader, src/movie/movie_content.h), the content is scaled to the screen height (contained
+         * when the target is narrower, never cutting picture content) and the sides are filled with the dimmed,
+         * blurred content, like fill. A row with a subtitle pixel is not black, so its region is kept. */
+        const uint32_t rasterValue = p4gl_render_state(P4GL_RS_TEXTURERASTER);
+        const P4RwRaster *movie = rasterValue != 0 ? (const P4RwRaster *)P4_G2H(rasterValue) : NULL;
+        int32_t movieW = 0, movieH = 0;
+
+        if (movie != NULL && p4gl_raster_movie_size(movie, &movieW, &movieH) && movieW > 0 && movieH > 0) {
+            const P4Sky2Vertex *in = (const P4Sky2Vertex *)picture;
+            float rect[4] = {0.0f, 0.0f, 1.0f, 1.0f};
+            float left = in[0].x, right = left, top = in[0].y, bottom = top;
+            int32_t potW = 1, potH = 1;
+            float fx, fy;
+
+            (void)p4pc_movie_content_uv(movieW, movieH, rect);
+            for (int32_t i = 1; i < count; i++) {
+                if (in[i].x < left) left = in[i].x;
+                if (in[i].x > right) right = in[i].x;
+                if (in[i].y < top) top = in[i].y;
+                if (in[i].y > bottom) bottom = in[i].y;
+            }
+            while (potW < movieW) potW <<= 1;
+            while (potH < movieH) potH <<= 1;
+            fx = (float)potW / (float)movieW;
+            fy = (float)potH / (float)movieH;
+            /* Sample the content region inset by half a texel where a bar was cut: a bilinear tap at the cut
+             * edge would otherwise mix in the black bar row next to the first/last content row. */
+            {
+                float u0 = rect[0], u1 = rect[2], v0 = rect[1], v1 = rect[3];
+
+                if (rect[0] > 0.0f) u0 += 0.5f / (float)movieW;
+                if (rect[2] < 1.0f) u1 -= 0.5f / (float)movieW;
+                if (rect[1] > 0.0f) v0 += 0.5f / (float)movieH;
+                if (rect[3] < 1.0f) v1 -= 0.5f / (float)movieH;
+                for (int32_t i = 0; i < count; i++) {
+                    float un = in[i].u * fx, vn = in[i].v * fy;
+                    float gu, gv, su, sv;
+
+                    if (un < 0.0f) un = 0.0f; else if (un > 1.0f) un = 1.0f;
+                    if (vn < 0.0f) vn = 0.0f; else if (vn > 1.0f) vn = 1.0f;
+                    gu = rect[0] + un * (rect[2] - rect[0]);
+                    gv = rect[1] + vn * (rect[3] - rect[1]);
+                    su = u0 + un * (u1 - u0);
+                    sv = v0 + vn * (v1 - v0);
+
+                    sMovieCrop[i] = in[i];
+                    sMovieCrop[i].x = left + (right - left) * gu;
+                    sMovieCrop[i].y = top + (bottom - top) * gv;
+                    sMovieCrop[i].u = su / fx;
+                    sMovieCrop[i].v = sv / fy;
+                }
+            }
+            {
+                const float contentW = (right - left) * (rect[2] - rect[0]);
+                const float contentH = (bottom - top) * (rect[3] - rect[1]);
+                const float targetW = 640.0f * p4gl_aspect_width(), targetH = 448.0f;
+                const float contentAspect = contentW / contentH, targetAspect = targetW / targetH;
+                const float diff = contentAspect > targetAspect ? contentAspect - targetAspect : targetAspect - contentAspect;
+                const int fills = diff <= 0.002f * targetAspect;
+                const int resampled = scaled || rect[0] != 0.0f || rect[1] != 0.0f || rect[2] != 1.0f || rect[3] != 1.0f;
+
+                if (!fills) {
+                    for (int32_t i = 0; i < count; i++) {
+                        backdrop[i] = sMovieCrop[i];
+                        backdrop[i].r *= 0.4f;
+                        backdrop[i].g *= 0.4f;
+                        backdrop[i].b *= 0.4f;
+                    }
+                    sMovieFit = P4CFG_MOVIE_ZOOM;
+                    sMovieBlur = 1;
+                    sMovieFilter = P4CFG_MOVIE_FILTER_SMOOTH;
+                    sMovieFilterDraw = 1;
+                    (void)func_0040c0f0(primitive, (uint8_t *)backdrop, count);
+                    sMovieBlur = 0;
+                }
+                /* A full-frame picture that is not resampled is the native 1:1 image (never filtered, as in bars); a
+                 * cropped content region is always enlarged above its source sample grid. */
+                sMovieFit = P4CFG_MOVIE_CROP;
+                sMovieFilter = resampled ? video->movieFilter : P4CFG_MOVIE_FILTER_PIXEL;
+                sMovieFilterDraw = sMovieFilter != P4CFG_MOVIE_FILTER_PIXEL;
+            }
+            picture = (const uint8_t *)sMovieCrop;
+        }
+    }
+    else if (video->movieFit == P4CFG_MOVIE_FILL) {
         /* The whole picture as in bars, over a backdrop: the same quad drawn first as zoom covers the canvas, blurred and dimmed, so the bars show the picture's own colours instead of
          * black and nothing is cropped (the burned-in subtitles of an undubbed movie stay whole). Nothing is drawn behind a picture that already fills the canvas (4:3 target). */
         float left = 0.0f, right = 0.0f, top = 0.0f, bottom = 0.0f;
@@ -4926,6 +4963,7 @@ int32_t func_0040d0a0(int32_t primType, uint8_t *vertices, int32_t numVertices,
     GLenum mode = im2d_mode(primType);
     int32_t i;
 
+    if (no2d()) return 1;
     if (mode == 0 || vertices == NULL || indices == NULL || numIndices <= 0
         || !vertex_count_ok(numVertices)) {
         return 0;

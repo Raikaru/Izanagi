@@ -8,6 +8,9 @@
 #include <string.h>
 
 #define BUILTINS P4_SETTINGS_MODEL_BUILTINS
+#define ACTIONS P4_SETTINGS_MODEL_ACTIONS
+#define SCREENSHOT_ACTION (ACTIONS - 1)
+#define IS_SCREENSHOT_PAD(b) ((b) == ACTIONS + SCREENSHOT_ACTION)
 static P4SettingsEntry extensions[P4_SETTINGS_EXTENSION_MAX], builtins[9] = {
     [0] = {.flags = P4_SETTINGS_DESKTOP | P4_SETTINGS_TOGGLE},
     [1] = {.flags = P4_SETTINGS_DESKTOP},
@@ -21,6 +24,7 @@ static VideoAdjustment videoQueue[32];
 static unsigned videoCount;
 static unsigned char restartVideoRows[BUILTINS + P4_SETTINGS_EXTENSION_MAX];
 static char pending[96], status[160];
+static int comboButtons[4], comboCount;
 static Uint64 statusUntil;
 static SDL_JoystickID selectedPad;
 #if defined(SDL_PLATFORM_ANDROID)
@@ -65,11 +69,11 @@ void p4_settings_cursor_end(void)
 #endif
 }
 static const char *const buttons[] = {"up", "down", "left", "right", "cross", "circle", "triangle", "square",
-    "start", "select", "l1", "r1", "l2", "r2", "l3", "r3"};
+    "start", "select", "l1", "r1", "l2", "r2", "l3", "r3", "screenshot"};
 static const char *const defaultKeys[] = {"Up, W", "Down, S", "Left, A", "Right, D", "Z", "X", "C", "V",
-    "Return", "Backspace", "Q", "E", "1", "3", "Left Shift", "Right Shift"};
+    "Return", "Backspace", "Q", "E", "1", "3", "Left Shift", "Right Shift", "F8, none"};
 static const char *const defaultPad[] = {"dpup", "dpdown", "dpleft", "dpright", "south", "east", "north", "west",
-    "start", "back", "leftshoulder", "rightshoulder", "none", "none", "leftstick", "rightstick"};
+    "start", "back", "leftshoulder", "rightshoulder", "none", "none", "leftstick", "rightstick", "none"};
 static const char *const labels[] = {"Fullscreen", "Window width", "Window height", "Resolution", "Picture fit",
     "Presentation", "Vsync", "Volume", "Stick deadzone", "Reset all bindings"};
 static const char *const keys[] = {"video.fullscreen", "video.width", "video.height", "video.resolution", "video.fit",
@@ -86,6 +90,34 @@ static int sameBinding(int pad, const char *a, const char *b)
         if (x >= 0 && y >= 0) return x == y;
     }
     return !SDL_strcasecmp(a, b);
+}
+/* A gamepad binding's display text: L1/R1/L3/R3 names, and a combo's buttons joined with " + ". */
+static void padDisplay(const char *assigned, char *out, size_t capacity)
+{
+    char copy[192];
+    size_t used = 0;
+
+    out[0] = '\0';
+    snprintf(copy, sizeof copy, "%s", assigned);
+    for (char *part = strtok(copy, "+"); part; part = strtok(NULL, "+")) {
+        const char *display;
+        while (*part == ' ') part++;
+        size_t n = strlen(part);
+        while (n && part[n - 1] == ' ') part[--n] = '\0';
+        display = !SDL_strcasecmp(part, "leftshoulder") ? "L1" :
+            !SDL_strcasecmp(part, "rightshoulder") ? "R1" :
+            !SDL_strcasecmp(part, "leftstick") ? "L3" :
+            !SDL_strcasecmp(part, "rightstick") ? "R3" : part;
+        snprintf(out + used, capacity - used, "%s%s", used ? " + " : "", display);
+        used += strlen(out + used);
+    }
+}
+static void comboPending(void)
+{
+    size_t used = 0;
+    pending[0] = '\0';
+    for (int i = 0; i < comboCount; i++)
+        snprintf(pending + used, sizeof pending - used, "%s%s", i ? "+" : "", p4pc_pad_button_name(comboButtons[i])), used = strlen(pending);
 }
 /* Audio latency (audio.latency, every platform): the output path the sound device opens with. It is read when the device opens, so a change applies at the next start. */
 static const char *const audioLatencies[] = {"normal", "low", "safe"};
@@ -198,7 +230,7 @@ static int count(void)
 }
 static void bindingKey(int index, char *out, size_t cap)
 {
-    snprintf(out, cap, "input.%s.%s", index < 16 ? "kb" : "pad", buttons[index % 16]);
+    snprintf(out, cap, "input.%s.%s", index < ACTIONS ? "kb" : "pad", buttons[index < ACTIONS ? index : index - ACTIONS]);
 }
 int p4_settings_register(const P4SettingsEntry *entry)
 {
@@ -242,6 +274,7 @@ void p4_settings_model_reset(void)
     binding = conflict = bindingEntry = -1;
     feedback = -1;
     pending[0] = status[0] = '\0';
+    comboCount = 0;
 }
 int p4_settings_model_capturing(void) { return binding >= 0; }
 int p4_settings_model_feedback(void)
@@ -305,17 +338,18 @@ static int saveBindings(const P4CfgChange *changes, size_t count)
 }
 static void commitBinding(void)
 {
-    char keys[32][40], values[32][192];
-    P4CfgChange changes[32];
+    char keys[2 * ACTIONS][40], values[2 * ACTIONS][192];
+    P4CfgChange changes[2 * ACTIONS];
     size_t count = 0;
     if (conflict >= 0) {
-        for (int i = binding < 16 ? 0 : 16; i < (binding < 16 ? 16 : 32); i++) {
+        const int first = binding < ACTIONS ? 0 : ACTIONS, end = binding < ACTIONS ? ACTIONS : 2 * ACTIONS;
+        for (int i = first; i < end; i++) {
             if (i == binding)
                 continue;
             char key[40];
             bindingKey(i, key, sizeof key);
             int changed = 0;
-            if (i < 16) {
+            if (i < ACTIONS) {
                 char slots[2][96];
                 keyboardSlots(i, slots);
                 for (int j = 0; j < 2; j++)
@@ -325,7 +359,7 @@ static void commitBinding(void)
                     }
                 if (changed)
                     snprintf(values[count], sizeof values[count], "%s, %s", slots[0], slots[1]);
-            } else if (sameBinding(1, p4cfg_str(key, defaultPad[i - 16]), pending)) {
+            } else if (sameBinding(1, p4cfg_str(key, defaultPad[i - ACTIONS]), pending)) {
                 snprintf(values[count], sizeof values[count], "none");
                 changed = 1;
             }
@@ -337,7 +371,7 @@ static void commitBinding(void)
         }
     }
     bindingKey(binding, keys[count], sizeof keys[count]);
-    if (binding < 16) {
+    if (binding < ACTIONS) {
         char slots[2][96];
         keyboardSlots(binding, slots);
         snprintf(slots[bindingSlot], 96, "%s", pending);
@@ -345,8 +379,10 @@ static void commitBinding(void)
     } else
         snprintf(values[count], sizeof values[count], "%s", pending);
     changes[count] = (P4CfgChange){keys[count], values[count]};
-    if (saveBindings(changes, count + 1))
+    if (saveBindings(changes, count + 1)) {
         binding = conflict = -1;
+        comboCount = 0;
+    }
 }
 static void captureBinding(const char *value)
 {
@@ -357,28 +393,31 @@ static void captureBinding(const char *value)
         commitBinding();
         return;
     }
-    for (int i = binding < 16 ? 0 : 16; i < (binding < 16 ? 16 : 32); i++) {
-        char copy[96];
-        if (i == binding)
-            continue;
-        bindingKey(i, key, sizeof key);
-        snprintf(copy, sizeof copy, "%s", p4cfg_str(key, i < 16 ? defaultKeys[i] : defaultPad[i - 16]));
-        for (char *part = strtok(copy, ","); part; part = strtok(NULL, ",")) {
-            while (*part == ' ')
-                part++;
-            size_t n = strlen(part);
-            while (n && part[n - 1] == ' ')
-                part[--n] = '\0';
-            if (sameBinding(binding >= 16, part, pending)) {
-                conflict = i;
-                break;
+    {
+        const int first = binding < ACTIONS ? 0 : ACTIONS, end = binding < ACTIONS ? ACTIONS : 2 * ACTIONS;
+        for (int i = first; i < end; i++) {
+            char copy[192];
+            if (i == binding)
+                continue;
+            bindingKey(i, key, sizeof key);
+            snprintf(copy, sizeof copy, "%s", p4cfg_str(key, i < ACTIONS ? defaultKeys[i] : defaultPad[i - ACTIONS]));
+            for (char *part = strtok(copy, ","); part; part = strtok(NULL, ",")) {
+                while (*part == ' ')
+                    part++;
+                size_t n = strlen(part);
+                while (n && part[n - 1] == ' ')
+                    part[--n] = '\0';
+                if (sameBinding(binding >= ACTIONS, part, pending)) {
+                    conflict = i;
+                    break;
+                }
             }
+            if (conflict >= 0)
+                break;
         }
-        if (conflict >= 0)
-            break;
     }
     if (conflict >= 0) {
-        snprintf(status, sizeof status, "Used by %s. Confirm replaces.", buttons[conflict % 16]);
+        snprintf(status, sizeof status, "Used by %s. Confirm replaces.", buttons[conflict < ACTIONS ? conflict : conflict - ACTIONS]);
         return;
     }
     commitBinding();
@@ -389,6 +428,7 @@ void p4_settings_model_cancel_capture(void)
     if (binding < 0) return;
     binding = conflict = bindingEntry = -1;
     status[0] = pending[0] = '\0';
+    comboCount = 0;
     feedback = 2;
 }
 void p4_settings_model_confirm_capture(void)
@@ -458,28 +498,30 @@ static int adjust(int selected, int direction)
         return 1;
     }
     if (selected < P4_SETTINGS_MODEL_BINDINGS_END) {
-        binding = selected < 41 ? (selected - 9) / 2 : 16 + selected - 41;
-        bindingSlot = selected < 41 ? (selected - 9) % 2 : 0;
+        binding = selected < P4_SETTINGS_MODEL_KB_END ? (selected - 9) / 2 : ACTIONS + selected - P4_SETTINGS_MODEL_KB_END;
+        bindingSlot = selected < P4_SETTINGS_MODEL_KB_END ? (selected - 9) % 2 : 0;
         bindingEntry = selected;
         conflict = -1;
         pending[0] = '\0';
+        comboCount = 0;
         if (direction < 0) {
             captureBinding("none");
         } else {
-            p4_settings_message(binding < 16 ? "Press key. Back: cancel."
+            p4_settings_message(binding < ACTIONS ? "Press key. Back: cancel."
+                : IS_SCREENSHOT_PAD(binding) ? "Press buttons together, release. Back: cancel."
                 : "Press button. Back: cancel.");
             feedback = 1;
         }
         return 1;
     }
     if (selected == P4_SETTINGS_MODEL_RESET_BINDINGS) {
-        char names[32][40];
-        P4CfgChange changes[32];
-        for (int i = 0; i < 32; ++i) {
+        char names[2 * ACTIONS][40];
+        P4CfgChange changes[2 * ACTIONS];
+        for (int i = 0; i < 2 * ACTIONS; ++i) {
             bindingKey(i, names[i], sizeof names[i]);
-            changes[i] = (P4CfgChange){names[i], i < 16 ? defaultKeys[i] : defaultPad[i - 16]};
+            changes[i] = (P4CfgChange){names[i], i < ACTIONS ? defaultKeys[i] : defaultPad[i - ACTIONS]};
         }
-        if (!saveBindings(changes, 32)) return 0;
+        if (!saveBindings(changes, 2 * ACTIONS)) return 0;
         p4_settings_message("Default bindings restored.");
         return 1;
     }
@@ -521,7 +563,7 @@ unsigned p4_settings_entry_flags(int index)
 {
     if (index < 0 || index >= count()) return 0;
     if (index < 9) return builtins[index].flags;
-    if (index < 41) return P4_SETTINGS_KEYBOARD;
+    if (index < P4_SETTINGS_MODEL_KB_END) return P4_SETTINGS_KEYBOARD;
     return index >= BUILTINS ? extensions[index - BUILTINS].flags : 0;
 }
 int p4_settings_entry_available(int index)
@@ -571,23 +613,19 @@ int p4_settings_entry(int i, char *label, size_t labelCap, char *value, size_t v
         else if (i == 6) snprintf(value, valueCap, "%s", vsyncs[p4cfg_video()->vsync == 2 ? 0 : p4cfg_video()->vsync == 1 ? 1 : 2]);
         else snprintf(value, valueCap, "%s", p4cfg_str(keys[i], "auto"));
     } else if (i < P4_SETTINGS_MODEL_BINDINGS_END) {
-        int b = i < 41 ? (i - 9) / 2 : 16 + i - 41;
-        snprintf(label, labelCap, "%s %s%s", b < 16 ? "Key" : "Pad", buttons[b % 16],
-            b < 16 ? ((i - 9) % 2 ? " (2)" : " (1)") : "");
+        int b = i < P4_SETTINGS_MODEL_KB_END ? (i - 9) / 2 : ACTIONS + i - P4_SETTINGS_MODEL_KB_END;
+        snprintf(label, labelCap, "%s %s%s", b < ACTIONS ? "Key" : "Pad", buttons[b % ACTIONS],
+            b < ACTIONS ? ((i - 9) % 2 ? " (2)" : " (1)") : "");
         if (binding >= 0 && i == bindingEntry) {
-            snprintf(value, valueCap, "%s", conflict >= 0 ? "Replace?" : binding < 16 ? "Press key" : "Press button");
-        } else if (b < 16) {
+            snprintf(value, valueCap, "%s", conflict >= 0 ? "Replace?" : binding < ACTIONS ? "Press key" : "Press button");
+        } else if (b < ACTIONS) {
             char slots[2][96];
             keyboardSlots(b, slots);
             snprintf(value, valueCap, "%s", slots[(i - 9) % 2]);
         } else {
-            char key[40];
+            char key[40], display[192];
             bindingKey(b, key, sizeof key);
-            const char *assigned = p4cfg_str(key, defaultPad[b - 16]);
-            const char *display = !SDL_strcasecmp(assigned, "leftshoulder") ? "L1" :
-                !SDL_strcasecmp(assigned, "rightshoulder") ? "R1" :
-                !SDL_strcasecmp(assigned, "leftstick") ? "L3" :
-                !SDL_strcasecmp(assigned, "rightstick") ? "R3" : assigned;
+            padDisplay(p4cfg_str(key, defaultPad[b - ACTIONS]), display, sizeof display);
             snprintf(value, valueCap, "%s", display);
         }
     } else if (i == P4_SETTINGS_MODEL_RESET_BINDINGS) {
@@ -661,7 +699,7 @@ static void touchMode(int active)
 static int mappedPadButton(int index)
 {
     char key[40];
-    bindingKey(16 + index, key, sizeof key);
+    bindingKey(ACTIONS + index, key, sizeof key);
     return p4pc_pad_button_from_name(p4cfg_str(key, defaultPad[index]));
 }
 static void captureKey(SDL_Scancode key)
@@ -792,12 +830,46 @@ int p4_settings_event(const SDL_Event *event)
         if (conflict >= 0) {
             if (b == mappedPadButton(4)) p4_settings_model_confirm_capture();
             else if (b == mappedPadButton(5)) p4_settings_model_cancel_capture();
-        } else if (binding >= 16) {
+        } else if (IS_SCREENSHOT_PAD(binding)) {
+            /* A combo: every button held joins the pending binding; the release commits it. Circle
+             * with nothing pressed cancels (Back: cancel); once buttons are held it joins the combo. */
+            int seen = 0;
+            if (comboCount == 0 && b == mappedPadButton(5)) {
+                p4_settings_model_cancel_capture();
+            } else {
+                for (int i = 0; i < comboCount; i++)
+                    if (comboButtons[i] == b) seen = 1;
+                if (!seen && comboCount < (int)(sizeof comboButtons / sizeof comboButtons[0])) {
+                    comboButtons[comboCount++] = b;
+                    comboPending();
+                    snprintf(status, sizeof status, "Release to set the combo.");
+                    statusUntil = SDL_GetTicks() + 4000;
+                }
+            }
+        } else if (binding >= ACTIONS) {
             captureBinding(p4pc_pad_button_name(b));
         } else if (b == mappedPadButton(5)) {
             p4_settings_model_cancel_capture();
         }
         return 1;
+    }
+    if (event->type == SDL_EVENT_GAMEPAD_BUTTON_UP) {
+        if (binding >= 0 && conflict < 0 && IS_SCREENSHOT_PAD(binding)) {
+            int b = event->gbutton.button, at = -1;
+            for (int i = 0; i < comboCount; i++)
+                if (comboButtons[i] == b) { at = i; break; }
+            if (at >= 0) {
+                for (int i = at; i + 1 < comboCount; i++) comboButtons[i] = comboButtons[i + 1];
+                comboCount--;
+                comboPending();
+                if (comboCount == 0 && pending[0]) {
+                    char value[96];
+                    snprintf(value, sizeof value, "%s", pending);
+                    captureBinding(value);
+                }
+            }
+        }
+        return binding >= 0;
     }
     return binding >= 0 && event->type == SDL_EVENT_GAMEPAD_BUTTON_UP;
 }

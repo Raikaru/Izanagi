@@ -21,8 +21,10 @@
 #include "p4gl.h"
 #include "p4gl_gl.h"
 #include "p4gl_layout_group.h"
+#include "p4gl_layout_table.h"
 #include "p4gl_readback.h"
 #include "../src/platform/config/p4cfg.h"
+#include "../src/movie/movie_content.h"
 #include "p4pc/gmem.h"
 #include "p4pc/tmx.h"
 #include "p4pc/image.h"
@@ -3379,12 +3381,24 @@ static void event_shot_frame(void)
     p4gl_aspect_set(4.0f / 3.0f);
     p4cfg_clear();
     p4cfg_parse_text("");
+    p4_os_setenv("P4PC_EVENT_CERTIFIED", "", 1);
+    p4_os_setenv("P4PC_EVENT_CERTIFIED_MODE", "", 1);
     p4gl_event_shot_certify_list(NULL);
     if (p4gl_event_shot_certified(850, 6, 3)) fail("event shot: nothing is certified by default");
     p4gl_event_shot_certify_list("850:6@3, 12:7");
     if (!p4gl_event_shot_certified(850, 6, 3) || p4gl_event_shot_certified(850, 6, 4) || p4gl_event_shot_certified(850, 5, 3) || !p4gl_event_shot_certified(12, 7, 0) ||
         !p4gl_event_shot_certified(12, 7, 99))
         fail("event shot: the list certifies a shot, or every shot of an event named without @");
+    p4gl_event_shot_certify_list(NULL);
+    /* P4PC_EVENT_CERTIFIED_MODE=only: the environment list replaces the compiled list instead of adding to it (the cut gate's fixture) */
+    p4_os_setenv("P4PC_EVENT_CERTIFIED", "850:6@3", 1);
+    p4_os_setenv("P4PC_EVENT_CERTIFIED_MODE", "only", 1);
+    p4gl_event_shot_certify_list(NULL);
+    if (!p4gl_event_shot_certified(850, 6, 3) || p4gl_event_shot_certified(450, 2, 80)) fail("event shot: mode only replaces the compiled list with P4PC_EVENT_CERTIFIED");
+    p4_os_setenv("P4PC_EVENT_CERTIFIED", "", 1);
+    p4_os_setenv("P4PC_EVENT_CERTIFIED_MODE", "", 1);
+    p4gl_event_shot_certify_list(NULL);
+    if (!p4gl_event_shot_certified(450, 2, 80)) fail("event shot: the compiled list certifies 450:2@80 by default");
     p4gl_event_shot_certify_list(NULL);
     if (p4gl_readback_configure(1, W, H) != 0) {
         fail("event shot target");
@@ -3631,10 +3645,22 @@ static void widescreen_effects_frame(void)
     RpSkyRenderStateSet(2, 0x44);
     p4gl_glClearColor(0, 0, 0, 1);
     p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    p4gl_layout_begin(0x00268230u, 0);
+    {
+        uint8_t packet[0x30] = {0}; /* the TV-entry tunnel is a drawing group of the layout table, named by its callback node (p4gl_layout_node_begin, like a real queue node) */
+        const uint32_t callback = 0x00268230u;
+
+        memcpy(packet + 8, &callback, sizeof callback);
+        p4gl_layout_node_begin(packet);
+    }
     im2d_rect(0, 100, 100, 140, 1, 0, 0, 0);
     p4gl_layout_end();
-    p4gl_layout_begin(0x002a6650u, 0);
+    {
+        uint8_t packet[0x30] = {0}; /* the memory-card screen's callback node: its drawing group (card/- centred unclipped) comes from the layout table */
+        const uint32_t callback = 0x002a6650u;
+
+        memcpy(packet + 8, &callback, sizeof callback);
+        p4gl_layout_node_begin(packet);
+    }
     im2d_rect(-50, 200, 30, 240, 0, 1, 0, 0);
     im2d_rect(620, 260, 700, 300, 0, 0, 1, 0);
     p4gl_layout_end();
@@ -3672,7 +3698,7 @@ static void widescreen_effects_frame(void)
     if (p4gl_layout_element(0x00283490u, P4GL_LAYOUT_CENTER, 256, 256, icon, 4) != P4GL_LAYOUT_CENTER)
         fail("forecast-window cards and icons stay in the 4:3 canvas");
     if (p4gl_layout_element(0x00283490u, P4GL_LAYOUT_RIGHT, 128, 128, tile, 4) != P4GL_LAYOUT_RIGHT ||
-        p4gl_layout_element(0x00268230u, P4GL_LAYOUT_LEFT, 0, 0, tile, 4) != P4GL_LAYOUT_LEFT)
+        p4gl_layout_element(0x00283490u, P4GL_LAYOUT_LEFT, 128, 128, tile, 4) != P4GL_LAYOUT_LEFT)
         fail("an explicit queue/callback layout is never overridden by an element rule");
     /* The battle command interface (0020b1a0..0020b5b0, LEFT): the TV set is one frame (TV) that keeps its 4:3 size, the screen-wide
      * fills and the help bar span the target, the wheel and its text stay at the left edge. */
@@ -3860,34 +3886,8 @@ static void widescreen_effects_frame(void)
             p4gl_layout_element(0x001265a0u, P4GL_LAYOUT_RIGHT, 512, 512, photo, 6) != P4GL_LAYOUT_RIGHT)
             fail("the title's logo, text and silhouettes stay centred");
     }
-    /* The memory-card screen: its screen-wide alpha-clear draws fill the target (or the margins keep the stencil of the rows before), the circles stay open. */
-    {
-        const float screen[4] = {0.0f, 0.0f, 640.0f, 448.0f}, band[4] = {0.0f, 405.0f, 640.0f, 453.0f}, circle[4] = {-49.0f, -74.0f, 111.0f, 86.0f};
-
-        if (p4gl_layout_element(0x002a6650u, P4GL_LAYOUT_CENTER, 128, 128, screen, 4) != P4GL_LAYOUT_FILL ||
-            p4gl_layout_element(0x002a6650u, P4GL_LAYOUT_CENTER, 128, 128, band, 4) != P4GL_LAYOUT_FILL)
-            fail("the memory-card screen's screen-wide alpha clears fill the wide target");
-        if (p4gl_layout_element(0x002a6650u, P4GL_LAYOUT_CENTER, 128, 128, circle, 4) != P4GL_LAYOUT_OPEN ||
-            p4gl_layout_element(0x002a6650u, P4GL_LAYOUT_CENTER, 0, 0, circle, 41) != P4GL_LAYOUT_OPEN)
-            fail("the memory-card screen's circles and list stay open");
-    }
-    /* The Persona level-up screen (callback 00119e10, public issue 44): the red wedge (a triangle past the right edge) fills the wide target, but the Persona's glow silhouette (a
-     * 512x512 raster and a solid pass over the box of the Persona's art) stays where the art is, and the lettering's 256 and 128-pixel tiles that run past the 4:3 screen are open. */
-    {
-        const float wedge[4] = {135.0f, -11.0f, 651.0f, 473.0f}, silhouette[4] = {131.0f, -40.0f, 643.0f, 472.0f}, half[4] = {387.0f, -40.0f, 643.0f, 472.0f};
-        const float tile[4] = {680.0f, 166.0f, 850.0f, 328.0f}, small[4] = {539.0f, 33.0f, 631.0f, 123.0f}, tail[4] = {607.0f, 97.0f, 641.0f, 131.0f};
-
-        if (p4gl_layout_element(0x00119e10u, P4GL_LAYOUT_CENTER, 0, 0, wedge, 3) != P4GL_LAYOUT_FILL)
-            fail("the level-up screen's red wedge fills the wide target");
-        if (p4gl_layout_element(0x00119e10u, P4GL_LAYOUT_CENTER, 512, 512, silhouette, 4) != P4GL_LAYOUT_CENTER ||
-            p4gl_layout_element(0x00119e10u, P4GL_LAYOUT_CENTER, 0, 0, silhouette, 4) != P4GL_LAYOUT_CENTER ||
-            p4gl_layout_element(0x00119e10u, P4GL_LAYOUT_CENTER, 512, 512, half, 4) != P4GL_LAYOUT_CENTER)
-            fail("the level-up screen's Persona glow silhouette is not stretched with the wedge");
-        if (p4gl_layout_element(0x00119e10u, P4GL_LAYOUT_CENTER, 256, 256, tile, 4) != P4GL_LAYOUT_OPEN ||
-            p4gl_layout_element(0x00119e10u, P4GL_LAYOUT_CENTER, 128, 128, small, 4) != P4GL_LAYOUT_CENTER ||
-            p4gl_layout_element(0x00119e10u, P4GL_LAYOUT_CENTER, 128, 128, tail, 4) != P4GL_LAYOUT_OPEN)
-            fail("the level-up lettering's tiles that pass the 4:3 screen are open, the others stay centred");
-    }
+    /* The memory-card screen (callback 002a6650) and the level-up screens (callbacks 00119e10 and 00222d20) are drawing groups of the layout table: group_card_screen and
+     * group_levelup_pages below hold their pieces to it. */
     /* The conversation's text (the glyph callback 0027b5a0) and its prompt follow a window drawn in the same flip: before any window the glyphs stay centred. */
     {
         const float glyph[4] = {49.0f, 338.0f, 79.0f, 370.0f};
@@ -3983,50 +3983,23 @@ static void widescreen_effects_frame(void)
         p4gl_layout_end();
         p4gl_aspect_set(aspect);
     }
-    /* Cut-ins and stat screens whose shapes the 4:3 game cuts at the screen edge. */
+    /* The battle encounter cut-in (callback 00212270) and the shuffle card screen's Decline / Start band (callback 0038cd70) are drawing groups of the layout table (group_shuffle_pages
+     * checks their draws): the callback rows name shuffle/cutin (centre, unclipped) and shuffle/band (right, clipped to the 4:3 canvas), and the producer's shuffle/backdrop is a fill. */
     {
-        const float diamond[4] = {219.0f, -67.0f, 784.0f, 497.0f};
-        const float bars[4] = {-152.0f, -3.0f, 182.0f, 381.0f};
+        const P4GroupRow *cutin = p4g_row_find(0x00212270u), *band = p4g_row_find(0x0038cd70u);
+        const P4LayoutRow *cutinRow = p4g_layout_row(P4G_SCREEN_SHUFFLE, P4G_COMP_SHUFFLE_CUTIN);
+        const P4LayoutRow *bandRow = p4g_layout_row(P4G_SCREEN_SHUFFLE, P4G_COMP_SHUFFLE_BAND);
+        const P4LayoutRow *backdropRow = p4g_layout_row(P4G_SCREEN_SHUFFLE, P4G_COMP_SHUFFLE_BACKDROP);
 
-        if (p4gl_layout_element(0x00212270u, P4GL_LAYOUT_CENTER, 0, 0, bars, 4) != P4GL_LAYOUT_OPEN ||
-            p4gl_layout_element(0x0038cd70u, P4GL_LAYOUT_CENTER, 0, 0, diamond, 4) != P4GL_LAYOUT_RIGHT ||
-            p4gl_layout_element(0x00212270u, P4GL_LAYOUT_RIGHT, 0, 0, bars, 4) != P4GL_LAYOUT_RIGHT)
+        if (cutin == NULL || cutin->screen != P4G_SCREEN_SHUFFLE || cutin->component != P4G_COMP_SHUFFLE_CUTIN || cutin->klass != P4G_RIGID ||
+            band == NULL || band->screen != P4G_SCREEN_SHUFFLE || band->component != P4G_COMP_SHUFFLE_BAND || band->klass != P4G_RIGID ||
+            cutinRow == NULL || cutinRow->anchor != P4G_ANCHOR_CENTER || cutinRow->clip != 0 ||
+            bandRow == NULL || bandRow->anchor != P4G_ANCHOR_RIGHT || bandRow->clip != 1 ||
+            backdropRow == NULL || backdropRow->anchor != P4G_ANCHOR_FILL || backdropRow->extend != P4G_EDGE_BOTH)
             fail("the Shuffle Time bars are unclipped, only over the default scope; the Decline / Start band hangs from the right edge (public issue 44)");
     }
-    /* The pieces that slide in from beyond the screen's edges hang from them (public issue 44): the battle Result page (callback 0021fea0), the member's level-up page (00222d20) and the
-     * new-Persona page (003889b0). */
-    {
-        const float tile[4] = {673.0f, 391.0f, 893.0f, 455.0f}, icon[4] = {-41.0f, 20.0f, 13.0f, 73.0f}, portrait[4] = {608.0f, 257.0f, 863.0f, 683.0f}, shape[4] = {415.0f, 35.0f, 669.0f, 535.0f};
-        const float line[4] = {-219.0f, 0.0f, -216.0f, 448.0f}, wedge[4] = {265.0f, 0.0f, 640.0f, 281.0f}, word[4] = {72.0f, -182.0f, 253.0f, -34.0f}, stripe[4] = {-51.0f, 0.0f, -46.0f, 448.0f};
-        const float plate[4] = {-10.0f, 20.0f, 103.0f, 90.0f}, hero[4] = {300.0f, -30.0f, 607.0f, 584.0f}, band[4] = {-490.0f, -276.0f, 258.0f, 336.0f}, bar[4] = {154.0f, 43.0f, 536.0f, 51.0f};
-
-        if (p4gl_layout_element(0x0021fea0u, P4GL_LAYOUT_CENTER, 256, 128, tile, 4) != P4GL_LAYOUT_SLIDE)
-            fail("the word Result slides in from beyond the right edge: its start is moved out of the wide picture");
-        if (p4gl_layout_element(0x0021fea0u, P4GL_LAYOUT_CENTER, 256, 128, icon, 4) != P4GL_LAYOUT_LEFT ||
-            p4gl_layout_element(0x0021fea0u, P4GL_LAYOUT_CENTER, 256, 512, portrait, 4) != P4GL_LAYOUT_SLIDE ||
-            p4gl_layout_element(0x0021fea0u, P4GL_LAYOUT_CENTER, 0, 0, shape, 4) != P4GL_LAYOUT_RIGHT ||
-            p4gl_layout_element(0x0021fea0u, P4GL_LAYOUT_CENTER, 0, 0, line, 4) != P4GL_LAYOUT_SLIDE)
-            fail("the Result page: the icons hang from the left edge, the portrait (at Golden's place, 78 units off the right edge at 16:9) and the lines come in from beyond the edges, its shape hangs from the right edge");
-        if (p4gl_layout_element(0x00222d20u, P4GL_LAYOUT_CENTER, 0, 0, wedge, 3) != P4GL_LAYOUT_RIGHT ||
-            p4gl_layout_element(0x00222d20u, P4GL_LAYOUT_CENTER, 256, 256, word, 4) != P4GL_LAYOUT_RIGHT ||
-            p4gl_layout_element(0x00222d20u, P4GL_LAYOUT_CENTER, 256, 512, hero, 4) != P4GL_LAYOUT_RIGHT ||
-            p4gl_layout_element(0x00222d20u, P4GL_LAYOUT_CENTER, 0, 0, stripe, 4) != P4GL_LAYOUT_LEFT ||
-            p4gl_layout_element(0x00222d20u, P4GL_LAYOUT_CENTER, 256, 128, plate, 4) != P4GL_LAYOUT_LEFT)
-            fail("the level-up page: the wedge, the lettering and the portrait hang from the right edge, the stripes and the name plate from the left edge");
-        if (p4gl_layout_element(0x003889b0u, P4GL_LAYOUT_CENTER, 0, 0, band, 4) != P4GL_LAYOUT_LEFT ||
-            p4gl_layout_element(0x003889b0u, P4GL_LAYOUT_CENTER, 512, 256, bar, 4) != P4GL_LAYOUT_CENTER)
-            fail("the new-Persona page: the band hangs from the top-left corner, the name bar stays centred");
-    }
-    /* The Persona stat / level-up screen: the red wedge overhangs the right edge and fills the target; the art stays, and so does its glow silhouette: the 512x512 quad over the art's own box
-     * (131 to 643), which the first version of this rule took for lettering and stretched with the wedge (public issue 44; the LEVEL UP!! lettering is the 256 and 128-pixel tiles below). */
-    {
-        const float silhouette[4] = {131.0f, -40.0f, 643.0f, 472.0f}, wedge[4] = {135.0f, -11.0f, 651.0f, 473.0f}, art[4] = {114.0f, -27.0f, 626.0f, 485.0f};
-
-        if (p4gl_layout_element(0x00119e10u, P4GL_LAYOUT_CENTER, 512, 512, silhouette, 4) != P4GL_LAYOUT_CENTER ||
-            p4gl_layout_element(0x0021fea0u, P4GL_LAYOUT_CENTER, 0, 0, wedge, 3) != P4GL_LAYOUT_FILL ||
-            p4gl_layout_element(0x00119e10u, P4GL_LAYOUT_CENTER, 512, 512, art, 4) != P4GL_LAYOUT_CENTER)
-            fail("the level-up screen's wedge fills the target, its Persona art and glow silhouette stay centred");
-    }
+    /* The battle Result page (callback 0021fea0) and the level-up pages (callbacks 00222d20 and 00119e10) are drawing groups of the layout table (group_result_page and
+     * group_levelup_pages); the new-Persona page's corner band (003889b0) is shuffle/newpersona there too (group_shuffle_pages). */
     /* Event cameras (MT_Scene_UpdateCameraResource 0x0026c310): PCSX2's widescreen "zoom fix" at 16:9, the same width at other aspects. */
     {
         const float fov = 40.0f, deg = 3.14159265358979f / 180.0f;
@@ -4590,6 +4563,197 @@ static void movie_edge_frames(void)
     p4gl_aspect_set(1.0f);
     free(rgba);
     free(bars);
+}
+
+/* video.movie_fit = crop: the movie's own black bars inside the picture are measured from the decoded planes
+ * (strict black rows, hysteresis across frames, subtitle rows kept) and cropped; the content fills the screen height
+ * and the sides hold the dimmed, blurred content. 16:9 and 21:9 targets, letterboxed and full-frame pictures. */
+static void movie_crop_synthetic_yuv(uint8_t *y, uint8_t *cb, uint8_t *cr, int top, int bottom, int subtitle_row)
+{
+    const int w = 640, h = 448;
+
+    memset(y, 16, (size_t)w * h);
+    memset(cb, 128, (size_t)w * h / 4);
+    memset(cr, 128, (size_t)w * h / 4);
+    for (int row = top; row < h - bottom; row++)
+        for (int x = 0; x < w; x++)
+            y[(size_t)row * w + x] = (uint8_t)(60 + x * 140 / 639);
+    if (subtitle_row >= 0 && subtitle_row < h)
+        for (int x = 200; x < 440; x++)
+            y[(size_t)subtitle_row * w + x] = 235; /* burned-in text inside the bar: this row is picture */
+}
+
+static void movie_crop_analyze(uint8_t *y, uint8_t *cb, uint8_t *cr, int frames, int top, int bottom, int subtitle_row)
+{
+    const int32_t stride[3] = {640, 320, 320};
+
+    for (int i = 0; i < frames; i++) {
+        movie_crop_synthetic_yuv(y, cb, cr, top, bottom, subtitle_row);
+        p4pc_movie_content_analyze(y, cb, cr, stride, 640, 448, 0);
+    }
+}
+
+static P4RwRaster *movie_bar_fixture_raster(int top, int bottom)
+{
+    P4RwRaster *r = p4t_galloc(sizeof *r, 16);
+    uint8_t *rgba = malloc((size_t)640 * 448 * 4);
+
+    if (r == NULL || rgba == NULL) { free(rgba); fail("movie crop fixture allocation"); return NULL; }
+    r->width = 640;
+    r->height = 448;
+    r->depth = 32;
+    r->cFlags = 0x80;
+    if (func_003f98a0(NULL, r, 0x584) != 1) { free(rgba); fail("movie crop fixture RASTERCREATE 0x584"); return NULL; }
+    for (unsigned y = 0; y < 448; y++)
+        for (unsigned x = 0; x < 640; x++) {
+            uint8_t *p = rgba + ((size_t)y * 640 + x) * 4;
+            if ((int)y < top || (int)y >= 448 - bottom) {
+                p[0] = p[1] = p[2] = 0; /* the movie's own black letterbox rows */
+            } else {
+                p[0] = (uint8_t)(60 + x * 160 / 639); p[1] = 120; p[2] = 200;
+            }
+            p[3] = 255;
+        }
+    if (p4gl_raster_set_rgba(r, rgba, 640, 448) != 0) { free(rgba); fail("movie crop fixture upload"); return NULL; }
+    free(rgba);
+    return r;
+}
+
+static void movie_crop_frames(void)
+{
+    uint8_t *y = malloc((size_t)640 * 448), *cb = malloc((size_t)640 * 224), *cr = malloc((size_t)640 * 224);
+    P4RwRaster *letter = movie_bar_fixture_raster(41, 41), *full = movie_fixture_raster(0, 448);
+    uint8_t *rgba = malloc((size_t)1120 * 448 * 4), *other = malloc((size_t)1120 * 448 * 4);
+    P4Sky2Vertex vertices[4];
+    float rect[4];
+    static const struct { float ratio; unsigned w, h; const char *name; } targets[] = {
+        {4.0f / 3.0f, 853, 448, "16:9"}, {1.75f, 1120, 448, "21:9"}
+    };
+
+    if (y == NULL || cb == NULL || cr == NULL || letter == NULL || full == NULL || rgba == NULL || other == NULL) {
+        free(y); free(cb); free(cr); free(rgba); free(other);
+        return;
+    }
+    func_003f5070(P4GL_RS_ZTESTENABLE, 0);
+    func_003f5070(P4GL_RS_ZWRITEENABLE, 0);
+    func_003f5070(P4GL_RS_VERTEXALPHAENABLE, 0);
+    func_003f5070(20, 1);
+    RpSkyRenderStateSet(2, 0x44);
+    RpSkyRenderStateSet(3, 0);
+    p4gl_frame_mask_set(0);
+    p4gl_glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    p4gl_glClearColor(0, 0, 0, 1);
+
+    /* detection: 5 frames to apply a new bar position, 1 frame does not flicker it, and a subtitle row is kept */
+    p4pc_movie_content_reset();
+    movie_crop_analyze(y, cb, cr, 4, 41, 41, -1);
+    if (p4pc_movie_content_uv(640, 448, rect) && rect[1] != 0.0f) fail("movie crop: bars apply only after five frames");
+    movie_crop_analyze(y, cb, cr, 1, 41, 41, -1);
+    if (!p4pc_movie_content_uv(640, 448, rect) || rect[0] != 0.0f || rect[2] != 1.0f) fail("movie crop: bar measurement");
+    if (!(rect[1] > 40.0f / 448.0f && rect[1] < 42.0f / 448.0f)) fail("movie crop: top bar measured");
+    if (!(rect[3] > 406.0f / 448.0f && rect[3] < 408.0f / 448.0f)) fail("movie crop: bottom bar measured");
+    movie_crop_analyze(y, cb, cr, 1, 0, 0, -1); /* one full-frame flash does not move the bars */
+    if (!(p4pc_movie_content_uv(640, 448, rect) && rect[1] > 40.0f / 448.0f)) fail("movie crop: one frame does not flicker the bars");
+    movie_crop_analyze(y, cb, cr, 5, 0, 0, -1); /* a sustained change does */
+    if (!(p4pc_movie_content_uv(640, 448, rect) && rect[1] < 2.0f / 448.0f && rect[3] > 446.0f / 448.0f)) fail("movie crop: a sustained change applies");
+    movie_crop_analyze(y, cb, cr, 5, 41, 41, -1);
+    if (!(p4pc_movie_content_uv(640, 448, rect) && rect[1] > 40.0f / 448.0f)) fail("movie crop: letterbox re-applies");
+    movie_crop_analyze(y, cb, cr, 1, 41, 41, 20); /* one subtitle frame is not applied yet */
+    if (!(p4pc_movie_content_uv(640, 448, rect) && rect[1] > 40.0f / 448.0f)) fail("movie crop: one subtitle frame does not move the bar");
+    movie_crop_analyze(y, cb, cr, 4, 41, 41, 20);
+    if (!(p4pc_movie_content_uv(640, 448, rect) && rect[1] > 19.0f / 448.0f && rect[1] < 21.0f / 448.0f)) fail("movie crop: a subtitle row stops the bar");
+    if (!(rect[3] > 406.0f / 448.0f && rect[3] < 408.0f / 448.0f)) fail("movie crop: the bar rows with the text stay");
+
+    for (unsigned t = 0; t < 2; t++) {
+        const unsigned w = targets[t].w, h = targets[t].h;
+        const float expectW = (float)h * 640.0f / 366.0f, expectX = ((float)w - expectW) * 0.5f;
+
+        p4gl_aspect_set(targets[t].ratio);
+        if (p4gl_readback_configure(1, w, h) != 0) { fail("movie crop target"); continue; }
+        movie_fixture_quad(vertices, 0);
+        p4pc_movie_content_reset();
+        movie_crop_analyze(y, cb, cr, 6, 41, 41, -1);
+        movie_mode("crop", "smooth");
+        func_003f5070(P4GL_RS_TEXTURERASTER, P4_H2G(letter));
+        func_003f5070(P4GL_RS_TEXTUREFILTER, SMOKE_FILTER_NEAREST);
+        func_003f5070(P4GL_RS_TEXTUREADDRESS, 3);
+        p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        if (p4gl_movie_draw(SMOKE_PRIM_TRISTRIP, (uint8_t *)vertices, 4) != 1 || p4gl_readback_rgba(w, h, rgba) != 0) {
+            fail("movie crop draw/readback"); continue;
+        }
+        func_003f5070(P4GL_RS_TEXTURERASTER, 0);
+        {
+            unsigned x0 = w, x1 = 0, y0 = h, y1 = 0;
+
+            for (unsigned yy = 0; yy < h; yy++)
+                for (unsigned xx = 0; xx < w; xx++) {
+                    const uint8_t *p = rgba + ((size_t)yy * w + xx) * 4;
+                    if (p[2] > 150) { /* the foreground content's blue is 200; the dimmed backdrop is near 80 */
+                        if (xx < x0) x0 = xx;
+                        if (xx > x1) x1 = xx;
+                        if (yy < y0) y0 = yy;
+                        if (yy > y1) y1 = yy;
+                    }
+                }
+            if (x1 < x0 || y1 < y0) { fail("movie crop draws the picture content"); continue; }
+            if (y0 != 0 || y1 != h - 1) {
+                fprintf(stderr, "movie crop %s: content rows %u..%u, want 0..%u (fills the screen height)\n", targets[t].name, y0, y1, h - 1);
+                fail("movie crop scales the content to the screen height (no bars at the top or bottom)");
+            }
+            if (x0 + 3 < (unsigned)expectX || x0 > (unsigned)expectX + 4 ||
+                x1 + 4 < (unsigned)(expectX + expectW - 1.0f) || x1 > (unsigned)(expectX + expectW + 4.0f)) {
+                fprintf(stderr, "movie crop %s: content columns %u..%u, want about %.1f..%.1f (full content width, never cut)\n",
+                        targets[t].name, x0, x1, (double)expectX, (double)(expectX + expectW - 1.0f));
+                fail("movie crop keeps the whole content width and centres it");
+            }
+            /* the gradient runs left to right across the whole content (no horizontal crop) */
+            if (rgba[((size_t)(h / 2) * w + x0 + 2) * 4] > 140 ||
+                rgba[((size_t)(h / 2) * w + x1 - 2) * 4] < 140)
+                fail("movie crop shows the content's left and right edges");
+            /* the side margins hold the dimmed blurred content, never black */
+            if (x0 > 4) {
+                const uint8_t *p = rgba + ((size_t)(h / 2) * w + 3) * 4;
+                if (p[0] + p[1] + p[2] < 30 || p[2] > 150) {
+                    fprintf(stderr, "movie crop %s: left margin pixel is %u %u %u\n", targets[t].name, p[0], p[1], p[2]);
+                    fail("movie crop fills the side margins with the dimmed, blurred picture");
+                }
+            }
+        }
+        /* a full-frame movie is the whole picture: crop holds it as bars/fill do at 16:9, over the blurred sides */
+        p4pc_movie_content_reset();
+        movie_crop_analyze(y, cb, cr, 6, 0, 0, -1);
+        movie_mode("crop", "smooth");
+        func_003f5070(P4GL_RS_TEXTURERASTER, P4_H2G(full));
+        p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        if (p4gl_movie_draw(SMOKE_PRIM_TRISTRIP, (uint8_t *)vertices, 4) != 1 || p4gl_readback_rgba(w, h, rgba) != 0) {
+            fail("movie crop full-frame draw/readback"); continue;
+        }
+        movie_mode("fill", "smooth");
+        p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        if (p4gl_movie_draw(SMOKE_PRIM_TRISTRIP, (uint8_t *)vertices, 4) != 1 || p4gl_readback_rgba(w, h, other) != 0) {
+            fail("movie crop fill draw/readback"); continue;
+        }
+        func_003f5070(P4GL_RS_TEXTURERASTER, 0);
+        {
+            unsigned worst = 0;
+
+            for (unsigned yy = 0; yy < h; yy++)
+                for (unsigned xx = 0; xx < w; xx++) {
+                    const unsigned d = movie_diff(rgba + ((size_t)yy * w + xx) * 4, other + ((size_t)yy * w + xx) * 4);
+                    if (d > worst) worst = d;
+                }
+            if (worst > 3) {
+                fprintf(stderr, "movie crop %s full-frame differs from fill by up to %u levels\n", targets[t].name, worst);
+                fail("a full-frame movie in crop is the whole picture over the blurred sides (fill)");
+            }
+        }
+    }
+    p4gl_glClearColor(0, 0, 0, 1);
+    p4cfg_clear();
+    p4cfg_parse_text("");
+    p4gl_aspect_set(1.0f);
+    p4pc_movie_content_reset();
+    free(y); free(cb); free(cr); free(rgba); free(other);
 }
 
 static void cell_quad(P4Sky2Vertex out[4], float l, float t, float r, float b,
@@ -5915,6 +6079,465 @@ static unsigned group_analysis_diamond(float ratio, unsigned width)
     return bad;
 }
 
+/* The battle Result page (btlResultSimpleDraw, callback 0021fea0 of queue 00795f20): one callback draws it all; the producer's mirror rows (config/mirror_fixes.txt) open one scope per component,
+ * and the layout table hangs each from its edge. `left` is how much of the game's own entrance tween is still to come (1: its start, 0: at rest; the phase the producer reads from the work's
+ * animation records, p4gl_anim_remaining). The pieces are the decomp's: the panel 0..415, the backdrop's rectangle and strip (629..647), the portrait (386 + the tween, 256 x 426) and the
+ * rectangle that hides the lettering behind it (415 + the tween, 254 x 500), the thin lines (from -219 at the start to 440 at rest), the two tiles of the word Result (73 and 273 + the tween, which
+ * starts 600 units out), the column's icons and the strip behind them. */
+static float sResultLeft;
+
+static void group_result_draw(void)
+{
+    static uint8_t *work;
+    const float dx = 600.0f * sResultLeft, px = 222.0f * sResultLeft, lx = -659.0f * sResultLeft;
+    const uint32_t phase = (uint32_t)(sResultLeft * (float)P4G_PHASE_ONE);
+
+    if (work == NULL) work = p4t_galloc(0x580, 16);
+    p4gl_layout_queue_begin(0x00795f20u);
+    group_node(0x0021fea0u, P4_H2G(work), 0);
+    p4gl_group_begin(P4G_SCREEN_RESULT, P4G_COMP_RESULT_BACKGROUND, P4G_RIGID, P4_H2G(work), 0);
+    im2d_box(-449, -552, 654, 550, 1, 0.9f, 0.2f);              /* the first big rotated rectangle, in the page's yellow: it covers the screen the page replaces */
+    p4gl_layout_end();
+    p4gl_group_begin(P4G_SCREEN_RESULT, P4G_COMP_RESULT_BACKDROP, P4G_RIGID, P4_H2G(work), 0);
+    im2d_box(415, -224, 1100, 448, 1, 0.7f, 0);                 /* the orange rotated rectangle behind the portrait, as far as it shows */
+    p4gl_layout_end();
+    p4gl_group_begin(P4G_SCREEN_RESULT, P4G_COMP_RESULT_PORTRAIT, P4G_RIGID, P4_H2G(work), phase);
+    im2d_box(386.0f + px, 35, 642.0f + px, 461, 0.2f, 0.2f, 0.2f); /* the portrait */
+    p4gl_layout_end();
+    p4gl_group_begin(P4G_SCREEN_RESULT, P4G_COMP_RESULT_PANEL, P4G_RIGID, P4_H2G(work), 0);
+    im2d_box(0, 0, 415, 448, 1, 0.9f, 0.2f);                    /* the yellow panel */
+    p4gl_layout_end();
+    p4gl_group_begin(P4G_SCREEN_RESULT, P4G_COMP_RESULT_BACKDROP, P4G_RIGID, P4_H2G(work), 0);
+    im2d_box(629, 0, 647, 448, 1, 0.9f, 0.2f);                  /* the strip at the right edge */
+    p4gl_layout_end();
+    p4gl_group_begin(P4G_SCREEN_RESULT, P4G_COMP_RESULT_LINES, P4G_RIGID, P4_H2G(work), phase);
+    im2d_box(440.0f + lx, 0, 443.0f + lx, 448, 1, 1, 1);        /* a thin line */
+    im2d_box(480.0f + lx, 0, 483.0f + lx, 448, 1, 1, 1);        /* and another */
+    p4gl_layout_end();
+    p4gl_group_begin(P4G_SCREEN_RESULT, P4G_COMP_RESULT_MASK, P4G_RIGID, P4_H2G(work), 0);
+    im2d_box(0, 0, 640, 448, 0, 0, 0);                          /* the screen-wide depth mask */
+    p4gl_layout_end();
+    p4gl_group_begin(P4G_SCREEN_RESULT, P4G_COMP_RESULT_PORTRAIT, P4G_RIGID, P4_H2G(work), phase);
+    im2d_box(415.0f + px, 35, 669.0f + px, 535, 1, 1, 1);       /* the rectangle that hides the lettering behind the portrait */
+    p4gl_layout_end();
+    p4gl_group_begin(P4G_SCREEN_RESULT, P4G_COMP_RESULT_LETTERING, P4G_RIGID, P4_H2G(work), phase);
+    im2d_box(73.0f + dx, 391, 293.0f + dx, 455, 0.2f, 0.2f, 0.2f);  /* the tiles of Result: they share a transform, so the word cannot tear */
+    im2d_box(273.0f + dx, 391, 425.0f + dx, 455, 0.2f, 0.2f, 0.2f);
+    im2d_box(76.0f + dx, 369, 118.0f + dx, 388, 0.2f, 0.2f, 0.2f);  /* Plv */
+    p4gl_layout_end();
+    p4gl_group_begin(P4G_SCREEN_RESULT, P4G_COMP_RESULT_COLUMN, P4G_RIGID, P4_H2G(work), 0);
+    im2d_box(17, 20, 77, 73, 0, 0, 0);                          /* the EXP icon */
+    im2d_box(0, 20, 70, 270, 1, 0.9f, 0.1f);                    /* the strip behind the icons */
+    p4gl_layout_end();
+    p4gl_layout_end();
+    p4gl_layout_end();
+}
+
+/* Where the group's draws land on a target `w` wide: the leftmost and rightmost target x of the component's draws (canvas boxes in the trace), as fractions of the width. */
+static int group_result_extent(int component, unsigned w, float *left, float *right)
+{
+    int any = 0;
+
+    for (unsigned i = 0; i < p4gl_group_trace_count(); i++) {
+        const P4GroupDraw *d = &p4gl_group_trace_draws()[i];
+        float tx0, tx1, ty;
+
+        if (d->group.screen != P4G_SCREEN_RESULT || d->group.component != component) continue;
+        p4g_to_target(d->canvas, d->box[0], d->box[1], (float)w, 448.0f, &tx0, &ty);
+        p4g_to_target(d->canvas, d->box[2], d->box[1], (float)w, 448.0f, &tx1, &ty);
+        if (!any || tx0 / (float)w < *left) *left = tx0 / (float)w;
+        if (!any || tx1 / (float)w > *right) *right = tx1 / (float)w;
+        any = 1;
+    }
+    return any;
+}
+
+/* Where the first draw of a component lands on a target `w` wide (the fixture draws the Result portrait's art, 386..642, before the transparent rectangle that hides the lettering behind it): its
+ * left and right target x as fractions of the width. */
+static int group_result_first_draw(int component, unsigned w, float *left, float *right)
+{
+    for (unsigned i = 0; i < p4gl_group_trace_count(); i++) {
+        const P4GroupDraw *d = &p4gl_group_trace_draws()[i];
+        float tx0, tx1, ty;
+
+        if (d->group.screen != P4G_SCREEN_RESULT || d->group.component != component) continue;
+        p4g_to_target(d->canvas, d->box[0], d->box[1], (float)w, 448.0f, &tx0, &ty);
+        p4g_to_target(d->canvas, d->box[2], d->box[1], (float)w, 448.0f, &tx1, &ty);
+        *left = tx0 / (float)w;
+        *right = tx1 / (float)w;
+        return 1;
+    }
+    return 0;
+}
+
+static unsigned group_result_page(float aspect, unsigned width)
+{
+    static const float phases[] = {0.0f, 0.5f, 1.0f}; /* at rest, half way in, at the start of the tween */
+    const float rel = aspect * 0.75f;                 /* the picture's width in 4:3 widths (p4gl_aspect_set's argument) */
+    unsigned bad = 0;
+
+    for (size_t k = 0; k < sizeof phases / sizeof phases[0]; k++) {
+        float l = 0.0f, r = 0.0f;
+
+        sResultLeft = phases[k];
+        if (!group_fixture_begin(rel, width)) return 1;
+        group_result_draw();
+        if (group_layouts_are(P4G_SCREEN_RESULT, P4G_COMP_RESULT_PANEL, P4GL_LAYOUT_LEFT, "result panel") != 1 ||
+            group_layouts_are(P4G_SCREEN_RESULT, P4G_COMP_RESULT_COLUMN, P4GL_LAYOUT_LEFT, "result column") != 2 ||
+            group_layouts_are(P4G_SCREEN_RESULT, P4G_COMP_RESULT_LETTERING, P4GL_LAYOUT_LEFT, "result lettering") != 3 ||
+            group_layouts_are(P4G_SCREEN_RESULT, P4G_COMP_RESULT_PORTRAIT, P4GL_LAYOUT_RIGHT, "result portrait") != 2 ||
+            group_layouts_are(P4G_SCREEN_RESULT, P4G_COMP_RESULT_LINES, P4GL_LAYOUT_RIGHT, "result lines") != 2 ||
+            group_layouts_are(P4G_SCREEN_RESULT, P4G_COMP_RESULT_BACKDROP, P4GL_LAYOUT_RIGHT, "result backdrop") != 2 ||
+            group_layouts_are(P4G_SCREEN_RESULT, P4G_COMP_RESULT_MASK, P4GL_LAYOUT_FILL, "result mask") != 1 ||
+            group_layouts_are(P4G_SCREEN_RESULT, P4G_COMP_RESULT_BACKGROUND, P4GL_LAYOUT_FILL, "result background") != 1)
+            fail("the Result page's components: the panel, column and lettering hang from the left edge, the portrait, the lines and the backdrop from the right, the mask and the background fill");
+        /* the word is one piece: its tiles and the Plv mark share one transform (the tile pairs used to tear, each moved by its own x), and so do the portrait and the rectangle behind it */
+        bad += group_audit_now("result page");
+        if (phases[k] == 0.0f) {
+            /* at rest: the column starts at the left edge (Golden: icons from 2 % of the width, their 4:3 place), and the portrait's art (386..642, the sprite box) rests 58 canvas units in from the
+             * 4:3 right edge at 16:9, in proportion to the extra width up to there and held beyond: its two ends (63.4 % and 93.4 % of the box; the dark art 64.7 % to 93.3 %) are within 2 % of
+             * Persona 4 Golden's measured 63.7 % to 94.4 % band (golden_result_169_owner.png; Golden's art is 2 % wider than the PS2 art at the same height, so 58 units centres the PS2 art in it) */
+            const float t = (rel - 1.0f) * 3.0f > 1.0f ? 1.0f : (rel - 1.0f) * 3.0f;
+            const float expect = 1.0f - (58.0f * t - 2.0f) / (640.0f * rel);
+
+            if (!group_result_extent(P4G_COMP_RESULT_COLUMN, width, &l, &r) || fabsf(l) > 1e-3f)
+                fail("the Result column starts at the left edge of the wide picture, as in the 4:3 game");
+            if (!group_result_first_draw(P4G_COMP_RESULT_PORTRAIT, width, &l, &r) || fabsf(r - expect) > 2e-3f) {
+                static char text[200];
+
+                snprintf(text, sizeof text, "the Result portrait's art right end rests at %.4f of the width, its place is %.4f (58 canvas units in from the right edge at 16:9)", (double)r, (double)expect);
+                fail(text);
+            }
+            if (fabsf(rel - 4.0f / 3.0f) < 1e-3f && (fabsf(l - 0.637f) > 0.02f || fabsf(r - 0.9444f) > 0.02f))
+                fail("the Result portrait's art at 16:9 ends where Persona 4 Golden's 16:9 Result page puts it (the dark art spans 63.7 % to 94.4 % of the picture; the PS2 art is centred in that band)");
+        }
+        if (phases[k] == 1.0f) {
+            /* at the start of the tween the lettering is beyond the wide picture's right edge and the lines beyond its left edge: nothing of them shows */
+            if (!group_result_extent(P4G_COMP_RESULT_LETTERING, width, &l, &r) || l < 1.0f)
+                fail("the word Result starts beyond the wide picture's right edge (it came in from inside the picture)");
+            if (!group_result_extent(P4G_COMP_RESULT_LINES, width, &l, &r) || r > 0.0f)
+                fail("the Result page's lines start beyond the wide picture's left edge");
+        }
+        group_fixture_end();
+    }
+    group_expect("result page", bad);
+    return bad;
+}
+
+/* The Shuffle Time screens that are one callback each: the battle encounter cut-in (callback 00212270, btlEncounterDrawTransition) draws the fan and the horizontal bar strip (full-picture
+ * fills that reach both edges of the 4:3 screen; the producer's own scope names them shuffle/backdrop) and the rotating bars and two words (shuffle/cutin, named by the callback's row: centred
+ * and unclipped); the shuffle card screen's black Decline / Start band (callback 0038cd70, btlShuffleDrawCardForeground: the band, its button icons and its words, which slide in together
+ * from beyond the screen's right edge) hangs from the right edge clipped to the 4:3 canvas (shuffle/band). Each component is one group; the layout table's row decides every draw of it. */
+static uint8_t *sShuffleWork;
+
+static void group_shuffle_backdrop_draw(void)
+{
+    p4gl_layout_queue_begin(0x00796340u);
+    group_node(0x00212270u, P4_H2G(sShuffleWork), 0);
+    p4gl_group_begin(P4G_SCREEN_SHUFFLE, P4G_COMP_SHUFFLE_BACKDROP, P4G_RIGID, P4_H2G(sShuffleWork), 0);
+    im2d_box(0, 0, 640, 448, 0, 0, 0);
+    im2d_box(0, 92, 640, 224, 0, 0, 0);
+    p4gl_layout_end();
+    p4gl_layout_end();
+    p4gl_layout_end();
+}
+
+static unsigned group_shuffle_pages(float ratio, unsigned width)
+{
+    unsigned bad = 0, i;
+
+    if (sShuffleWork == NULL) sShuffleWork = p4t_galloc(0x48, 16);
+    if (sShuffleWork == NULL || !group_fixture_begin(ratio, width)) return 1;
+    /* the encounter cut-in: the fan and bar strip fill the target (shuffle/backdrop), the rotated bars and the two words are centred unclipped (shuffle/cutin) */
+    p4gl_layout_queue_begin(0x00796340u);
+    group_node(0x00212270u, P4_H2G(sShuffleWork), 0);
+    p4gl_group_begin(P4G_SCREEN_SHUFFLE, P4G_COMP_SHUFFLE_BACKDROP, P4G_RIGID, P4_H2G(sShuffleWork), 0);
+    im2d_box(0, 0, 640, 448, 0, 0, 0);
+    im2d_box(0, 92, 640, 224, 0, 0, 0);
+    p4gl_layout_end();
+    im2d_box(-190, -41, 143, 342, 0.2f, 0.2f, 0.2f);
+    im2d_box(495, 105, 829, 489, 0.2f, 0.2f, 0.2f);
+    im2d_box(165, 170, 300, 210, 0.2f, 0.2f, 0.2f);
+    p4gl_layout_end();
+    p4gl_layout_end();
+    if (group_layouts_are(P4G_SCREEN_SHUFFLE, P4G_COMP_SHUFFLE_BACKDROP, P4GL_LAYOUT_FILL, "shuffle backdrop") != 2 ||
+        group_layouts_are(P4G_SCREEN_SHUFFLE, P4G_COMP_SHUFFLE_CUTIN, P4GL_LAYOUT_CENTER, "shuffle cut-in") != 3)
+        fail("the encounter cut-in's fan and bar strip fill the wide target, and its bars and words are one centred unclipped component");
+    for (i = 0; i < p4gl_group_trace_count(); i++)
+        if (p4gl_group_trace_draws()[i].clip != 0) fail("the encounter cut-in stays unclipped (its bars run past the 4:3 canvas)");
+    bad = group_audit_now("shuffle cut-in");
+    group_expect("shuffle cut-in", bad);
+    group_fixture_end();
+    group_covers_all("shuffle cut-in backdrop", ratio, width, group_shuffle_backdrop_draw);
+    /* the card screen's Decline / Start band: hung from the right edge, clipped to the 4:3 canvas (the right 1 - 1/ratio of the wide target) */
+    if (!group_fixture_begin(ratio, width)) return 1;
+    p4gl_layout_queue_begin(0x00794e40u);
+    group_node(0x0038cd70u, P4_H2G(sShuffleWork), 0);
+    im2d_box(409, 301, 784, 521, 0, 0, 0);
+    im2d_box(354, 487, 375, 508, 0.2f, 0.2f, 0.2f);
+    im2d_box(369, 448, 440, 500, 0.2f, 0.2f, 0.2f);
+    p4gl_layout_end();
+    p4gl_layout_end();
+    if (group_layouts_are(P4G_SCREEN_SHUFFLE, P4G_COMP_SHUFFLE_BAND, P4GL_LAYOUT_RIGHT, "shuffle band") != 3)
+        fail("the shuffle card screen's Decline / Start band is one component hung from the right edge");
+    for (i = 0; i < p4gl_group_trace_count(); i++) {
+        const P4GroupDraw *d = &p4gl_group_trace_draws()[i];
+
+        if (d->group.screen != P4G_SCREEN_SHUFFLE) continue;
+        if (d->clip != 1 || fabsf(d->bounds[0] - (1.0f - 2.0f / ratio)) > 1e-3f || fabsf(d->bounds[2] - 1.0f) > 1e-3f)
+            fail("the shuffle card screen's band is clipped to the 4:3 canvas at the right edge");
+    }
+    bad = group_audit_now("shuffle band");
+    group_expect("shuffle band", bad);
+    group_fixture_end();
+    return bad;
+}
+
+/* The TV entry tunnel (callback 00268230, cldDungeonInDrawFrame: rotating nested frames over solid backdrops): its quads run past the 4:3 canvas, so the sides used to show only the
+ * backdrop colour, changing every frame. One callback, one FILL group whose both outer boundaries are carried to the target's edge. */
+static void group_tv_tunnel_draw(void)
+{
+    p4gl_layout_queue_begin(0x007964f0u);
+    group_node(0x00268230u, 0, 0);
+    im2d_box(0, 0, 640, 480, 0, 0, 0);
+    im2d_box(0, 0, 640, 480, 0.5f, 0.5f, 0.5f);
+    p4gl_layout_end();
+    p4gl_layout_end();
+}
+
+static unsigned group_tv_tunnel(float ratio, unsigned width)
+{
+    unsigned bad = 0;
+
+    if (!group_fixture_begin(ratio, width)) return 1;
+    group_tv_tunnel_draw();
+    if (group_layouts_are(P4G_SCREEN_TV_TUNNEL, P4G_COMP_TV_TUNNEL, P4GL_LAYOUT_FILL, "tv tunnel") != 2)
+        fail("the TV entry tunnel's frames are one fill group");
+    bad = group_audit_now("tv tunnel");
+    group_expect("tv tunnel", bad);
+    group_fixture_end();
+    group_covers_all("tv tunnel", ratio, width, group_tv_tunnel_draw);
+    return bad;
+}
+
+/* The new-Persona page of the Shuffle Time (callback 003889b0, btlShuffleDrawViewForeground; the page shown with the Discard prompt when the stock is full): the callback's own draws
+ * (the card and its name bar) stay centred; the black and red band with the words Persona New, which the producer's own scope names shuffle/newpersona (btlShuffleDrawRoster), passes the
+ * top-left corner of the 4:3 screen and hangs from that corner, clipped to the 4:3 canvas (public issue 44: it ended in a vertical line at the canvas's left edge). */
+static unsigned group_shuffle_newpersona(float ratio, unsigned width)
+{
+    unsigned bad = 0, i;
+
+    if (sShuffleWork == NULL) sShuffleWork = p4t_galloc(0x48, 16);
+    if (sShuffleWork == NULL || !group_fixture_begin(ratio, width)) return 1;
+    p4gl_layout_queue_begin(0x00795ef0u);
+    group_node(0x003889b0u, P4_H2G(sShuffleWork), 0);
+    im2d_box(154, 43, 536, 51, 0.2f, 0.2f, 0.2f);  /* the card's name bar */
+    im2d_box(154, 51, 536, 218, 0.2f, 0.2f, 0.2f); /* the card */
+    p4gl_group_begin(P4G_SCREEN_SHUFFLE, P4G_COMP_SHUFFLE_NEWPERSONA, P4G_RIGID, P4_H2G(sShuffleWork), 0);
+    im2d_box(-490, -276, 258, 336, 0, 0, 0);       /* the black and red band */
+    im2d_box(6, 0, 175, 113, 0.9f, 0.2f, 0.2f);    /* the two words */
+    im2d_box(109, 19, 196, 83, 0, 0, 0);
+    p4gl_layout_end();
+    p4gl_layout_end();
+    if (group_layouts_are(P4G_SCREEN_SHUFFLE, P4G_COMP_SHUFFLE_NEWPERSONA, P4GL_LAYOUT_LEFT, "new-persona band") != 3 ||
+        group_layouts_are(P4G_SCREEN_SHUFFLE, P4G_COMP_NONE, P4GL_LAYOUT_CENTER, "new-persona card") != 2)
+        fail("the new-Persona page's band is one group hung from the top-left corner, its card stays centred");
+    for (i = 0; i < p4gl_group_trace_count(); i++) {
+        const P4GroupDraw *d = &p4gl_group_trace_draws()[i];
+
+        if (d->group.screen == P4G_SCREEN_SHUFFLE && d->group.component == P4G_COMP_SHUFFLE_NEWPERSONA &&
+            (d->clip != 1 || fabsf(d->bounds[0] + 1.0f) > 1e-3f || fabsf(d->bounds[2] - (2.0f / ratio - 1.0f)) > 1e-3f))
+            fail("the new-Persona page's band is clipped to the 4:3 canvas at the left edge");
+    }
+    bad = group_audit_now("new-persona band");
+    group_expect("new-persona band", bad);
+    group_fixture_end();
+    return bad;
+}
+
+/* The level-up pages. The party member's level-up page (callback 00222d20, btlLogoDraw / btlLogoDrawTitle of queue 00795f20): one callback draws the page; the producer's own scopes in
+ * btlLogoDraw name its components (mirror rows of config/mirror_fixes.txt): result/levelup_backdrop (nLineDrawSet: the yellow background and the coloured stripes) fills the wide target;
+ * result/levelup_logo (btlLogoDrawTitle: the red wedge and band triangles and the LEVEL UP!! lettering) hangs from the right edge, clipped to the 4:3 canvas; result/levelup_portrait
+ * (datScreenWipeDraw and the overlay shdDrawColourQuad: the 256 x 512 portrait reveal) and result/levelup_panel (sflDataDrawEntry: name plate, bars, numbers and text) both hang from
+ * the left edge, clipped: Yu stands beside and overlaps the HP/SP panel at 4:3, so the portrait keeps that composition. The Persona stat / level-up screen (callback 00119e10,
+ * shdPersonaDrawPanels of queue 00795f20): its red overhang wedge is persona_lvup/wedge FILL; its LEVEL UP!! lettering tiles, which run past the right edge, are persona_lvup/lettering
+ * CENTRE unclipped; its left panel (arcana plate and name, the "Next LV" row, the affinity icons and stat bars, the skill list and the Next LV box), which hugs and is cut by the 4:3
+ * screen's left edge, is persona_lvup/panel LEFT clipped; the Persona art and its glow silhouette, composed with that panel (she stands beside it and overlaps its right part), are
+ * persona_lvup/art LEFT unclipped with it (entering from beyond the wide picture's right edge as at 4:3); the small corner triangles stay centred clipped. */
+static uint8_t *sLevelWork;
+
+static void group_levelup_backdrop_draw(void)
+{
+    p4gl_layout_queue_begin(0x00795f20u);
+    group_node(0x00222d20u, P4_H2G(sLevelWork), 0);
+    p4gl_group_begin(P4G_SCREEN_RESULT, P4G_COMP_LEVELUP_BACKDROP, P4G_RIGID, P4_H2G(sLevelWork), 0);
+    im2d_box(0, 0, 640, 480, 0, 0, 0);
+    im2d_box(-51, 0, -46, 448, 0.5f, 0, 0);
+    im2d_box(21, 0, 30, 448, 0.5f, 0, 0);
+    p4gl_layout_end();
+    p4gl_layout_end();
+    p4gl_layout_end();
+}
+
+static unsigned group_levelup_pages(float ratio, unsigned width)
+{
+    unsigned bad = 0, i;
+
+    if (sLevelWork == NULL) sLevelWork = p4t_galloc(0x74, 16);
+    if (sLevelWork == NULL || !group_fixture_begin(ratio, width)) return 1;
+    /* the party member's level-up page: backdrop FILL, logo and portrait RIGHT clipped, panel LEFT clipped */
+    p4gl_layout_queue_begin(0x00795f20u);
+    group_node(0x00222d20u, P4_H2G(sLevelWork), 0);
+    p4gl_group_begin(P4G_SCREEN_RESULT, P4G_COMP_LEVELUP_BACKDROP, P4G_RIGID, P4_H2G(sLevelWork), 0);
+    im2d_box(0, 0, 640, 480, 0, 0, 0);
+    im2d_box(-51, 0, -46, 448, 0.5f, 0, 0);
+    im2d_box(51, 0, 55, 448, 0.5f, 0, 0);
+    p4gl_layout_end();
+    p4gl_group_begin(P4G_SCREEN_RESULT, P4G_COMP_LEVELUP_LOGO, P4G_RIGID, P4_H2G(sLevelWork), 0);
+    im2d_box(265, 0, 640, 281, 0.9f, 0.2f, 0.2f);
+    im2d_box(631, 237, 812, 385, 0.9f, 0.2f, 0.2f);
+    p4gl_layout_end();
+    p4gl_group_begin(P4G_SCREEN_RESULT, P4G_COMP_LEVELUP_PORTRAIT, P4G_RIGID, P4_H2G(sLevelWork), 0);
+    im2d_box(340, -19, 647, 594, 0.2f, 0.2f, 0.2f);
+    im2d_box(300, -30, 607, 584, 0.9f, 0.9f, 0.9f);
+    p4gl_layout_end();
+    p4gl_group_begin(P4G_SCREEN_RESULT, P4G_COMP_LEVELUP_PANEL, P4G_RIGID, P4_H2G(sLevelWork), 0);
+    im2d_box(-10, 20, 103, 133, 0.9f, 0.2f, 0.2f);
+    im2d_box(228, 54, 327, 67, 0.2f, 0.2f, 0.2f);
+    p4gl_layout_end();
+    p4gl_layout_end();
+    p4gl_layout_end();
+    if (group_layouts_are(P4G_SCREEN_RESULT, P4G_COMP_LEVELUP_BACKDROP, P4GL_LAYOUT_FILL, "level-up backdrop") != 3 ||
+        group_layouts_are(P4G_SCREEN_RESULT, P4G_COMP_LEVELUP_LOGO, P4GL_LAYOUT_RIGHT, "level-up logo") != 2 ||
+        group_layouts_are(P4G_SCREEN_RESULT, P4G_COMP_LEVELUP_PORTRAIT, P4GL_LAYOUT_LEFT, "level-up portrait") != 2 ||
+        group_layouts_are(P4G_SCREEN_RESULT, P4G_COMP_LEVELUP_PANEL, P4GL_LAYOUT_LEFT, "level-up panel") != 2)
+        fail("the level-up page's backdrop fills the target; its logo hangs from the right edge, its panel and Yu's portrait from the left edge");
+    for (i = 0; i < p4gl_group_trace_count(); i++) {
+        const P4GroupDraw *d = &p4gl_group_trace_draws()[i];
+
+        if (d->group.screen != P4G_SCREEN_RESULT || d->group.component == P4G_COMP_NONE) continue;
+        if (d->group.component == P4G_COMP_LEVELUP_BACKDROP) {
+            if (d->clip != 0 || d->canvas[0] <= 1.0f) fail("the level-up page's backdrop is a fill group that carries both outer boundaries to the target's edge");
+        } else if (d->group.component == P4G_COMP_LEVELUP_PANEL || d->group.component == P4G_COMP_LEVELUP_PORTRAIT) {
+            if (d->clip != 1 || fabsf(d->bounds[0] + 1.0f) > 1e-3f || fabsf(d->bounds[2] - (2.0f / ratio - 1.0f)) > 1e-3f)
+                fail("the level-up page's panel and Yu's portrait are clipped to the 4:3 canvas at the left edge (they hang from the left with the 4:3 relation kept)");
+        } else if (d->group.component == P4G_COMP_LEVELUP_LOGO) {
+            if (d->clip != 1 || fabsf(d->bounds[0] - (1.0f - 2.0f / ratio)) > 1e-3f || fabsf(d->bounds[2] - 1.0f) > 1e-3f)
+                fail("the level-up page's logo is clipped to the 4:3 canvas at the right edge");
+        }
+    }
+    bad = group_audit_now("level-up page");
+    group_expect("level-up page", bad);
+    group_fixture_end();
+    group_covers_all("level-up backdrop", ratio, width, group_levelup_backdrop_draw);
+    /* the Persona stat / level-up screen: the wedge fills, the lettering is centred unclipped, the left panel and the Persona art+glow hang from the left edge clipped, the small corner
+     * triangle stays centred clipped */
+    if (!group_fixture_begin(ratio, width)) return 1;
+    p4gl_layout_queue_begin(0x00795f20u);
+    group_node(0x00119e10u, P4_H2G(sLevelWork), 0);
+    im2d_box(-21, 337, 110, 460, 0.2f, 0.2f, 0.2f);   /* the small corner triangle (NONE: centred clipped) */
+    p4gl_group_begin(P4G_SCREEN_PERSONA_LVUP, P4G_COMP_PERSONA_LVUP_PANEL, P4G_RIGID, P4_H2G(sLevelWork), 0);
+    im2d_box(-18, 76, 103, 133, 0.9f, 0.2f, 0.2f);    /* the arcana plate and name */
+    im2d_box(-55, 139, 305, 193, 0.9f, 0.2f, 0.2f);   /* the affinity icons row */
+    im2d_box(-10, 195, 55, 291, 0.9f, 0.2f, 0.2f);    /* the stat labels */
+    im2d_box(98, 203, 302, 218, 0.9f, 0.2f, 0.2f);    /* a stat bar */
+    im2d_box(25, 304, 210, 330, 0.9f, 0.2f, 0.2f);    /* a skill row */
+    im2d_box(188, 360, 320, 460, 0.9f, 0.2f, 0.2f);   /* the Next LV box */
+    p4gl_layout_end();
+    p4gl_group_begin(P4G_SCREEN_PERSONA_LVUP, P4G_COMP_PERSONA_LVUP_ART, P4G_RIGID, P4_H2G(sLevelWork), 0);
+    im2d_box(114, -27, 370, 485, 0.2f, 0.2f, 0.2f);   /* the Persona art, left strip */
+    im2d_box(370, -27, 626, 485, 0.2f, 0.2f, 0.2f);   /* the Persona art, right strip */
+    im2d_box(114, -27, 626, 485, 0.2f, 0.2f, 0.2f);   /* the glow silhouette over the same box */
+    p4gl_layout_end();
+    p4gl_group_begin(P4G_SCREEN_PERSONA_LVUP, P4G_COMP_PERSONA_LVUP_WEDGE, P4G_RIGID, P4_H2G(sLevelWork), 0);
+    im2d_box(135, -11, 651, 473, 0.9f, 0.2f, 0.2f);
+    p4gl_layout_end();
+    p4gl_group_begin(P4G_SCREEN_PERSONA_LVUP, P4G_COMP_PERSONA_LVUP_LETTERING, P4G_RIGID, P4_H2G(sLevelWork), 0);
+    im2d_box(268, 21, 359, 110, 0.9f, 0.9f, 0.9f);
+    im2d_box(717, 201, 887, 364, 0.9f, 0.9f, 0.9f);
+    p4gl_layout_end();
+    p4gl_layout_end();
+    p4gl_layout_end();
+    if (group_layouts_are(P4G_SCREEN_PERSONA_LVUP, P4G_COMP_PERSONA_LVUP_WEDGE, P4GL_LAYOUT_FILL, "persona level-up wedge") != 1 ||
+        group_layouts_are(P4G_SCREEN_PERSONA_LVUP, P4G_COMP_PERSONA_LVUP_LETTERING, P4GL_LAYOUT_CENTER, "persona level-up lettering") != 2 ||
+        group_layouts_are(P4G_SCREEN_PERSONA_LVUP, P4G_COMP_PERSONA_LVUP_PANEL, P4GL_LAYOUT_LEFT, "persona level-up panel") != 6 ||
+        group_layouts_are(P4G_SCREEN_PERSONA_LVUP, P4G_COMP_PERSONA_LVUP_ART, P4GL_LAYOUT_LEFT, "persona level-up art") != 3 ||
+        group_layouts_are(P4G_SCREEN_PERSONA_LVUP, P4G_COMP_NONE, P4GL_LAYOUT_CENTER, "persona level-up corner") != 1)
+        fail("the Persona level-up screen's wedge fills the target, its lettering is centred, its left panel and Persona art hang from the left edge and its corner triangle stays centred");
+    for (i = 0; i < p4gl_group_trace_count(); i++) {
+        const P4GroupDraw *d = &p4gl_group_trace_draws()[i];
+
+        if (d->group.screen != P4G_SCREEN_PERSONA_LVUP) continue;
+        if (d->group.component == P4G_COMP_PERSONA_LVUP_WEDGE && d->clip != 0) fail("the Persona level-up wedge is unclipped (it fills the target)");
+        if (d->group.component == P4G_COMP_PERSONA_LVUP_LETTERING && d->clip != 0) fail("the Persona level-up lettering is centred and unclipped (the tiles run past the 4:3 canvas)");
+        if (d->group.component == P4G_COMP_PERSONA_LVUP_PANEL &&
+            (d->clip != 1 || fabsf(d->bounds[0] + 1.0f) > 1e-3f || fabsf(d->bounds[2] - (2.0f / ratio - 1.0f)) > 1e-3f ||
+             fabsf(d->canvas[0] - 1.0f / ratio) > 1e-4f || fabsf(d->canvas[2] - (1.0f / ratio - 1.0f)) > 1e-4f))
+            fail("the Persona level-up screen's left panel hangs from the left edge, clipped to the 4:3 canvas (its left edge is the picture's)");
+        if (d->group.component == P4G_COMP_PERSONA_LVUP_ART &&
+            (d->clip != 0 || fabsf(d->canvas[0] - 1.0f / ratio) > 1e-4f || fabsf(d->canvas[2] - (1.0f / ratio - 1.0f)) > 1e-4f))
+            fail("the Persona level-up screen's Persona art hangs from the left edge with the panel, unclipped (it enters from beyond the wide picture's right edge)");
+        if (d->group.component == P4G_COMP_NONE && (d->clip != 1 || fabsf(d->canvas[2]) > 1e-4f)) fail("the Persona level-up screen's corner triangles stay centred, clipped to the 4:3 canvas");
+    }
+    bad = group_audit_now("persona level-up");
+    group_expect("persona level-up", bad);
+    group_fixture_end();
+    return bad;
+}
+
+/* The memory-card screen (callback 002a6650, mcDrawDispatch): its screen-wide stencil clears and bands (mcSetSkyRenderState, mcDrawFadedColor, mcAnimateTransition; the producer's own
+ * scopes name them card/fill) fill the wide target, so the circles' stencil never shows in the margins; the circles, dials, card rows and text keep their centred 4:3 place, unclipped
+ * (card/-). Public issue 44 / #12. */
+static uint8_t *sCardWork;
+
+static void group_card_fill_draw(void)
+{
+    p4gl_layout_queue_begin(0x00796370u);
+    group_node(0x002a6650u, P4_H2G(sCardWork), 0);
+    p4gl_group_begin(P4G_SCREEN_CARD, P4G_COMP_CARD_FILL, P4G_RIGID, 0, 0);
+    im2d_box(0, 0, 640, 448, 0, 0, 0);
+    im2d_box(0, 0, 640, 45, 0, 0, 0);
+    p4gl_layout_end();
+    p4gl_layout_end();
+    p4gl_layout_end();
+}
+
+static unsigned group_card_screen(float ratio, unsigned width)
+{
+    unsigned bad = 0, i;
+
+    if (sCardWork == NULL) sCardWork = p4t_galloc(0x100, 16);
+    if (sCardWork == NULL || !group_fixture_begin(ratio, width)) return 1;
+    p4gl_layout_queue_begin(0x00796370u);
+    group_node(0x002a6650u, P4_H2G(sCardWork), 0);
+    im2d_box(163, 255, 363, 443, 0.2f, 0.2f, 0.2f);  /* a circle fan */
+    im2d_box(424, 28, 792, 373, 0.2f, 0.2f, 0.2f);   /* a circle off the 4:3 edge */
+    p4gl_group_begin(P4G_SCREEN_CARD, P4G_COMP_CARD_FILL, P4G_RIGID, 0, 0);
+    im2d_box(0, 0, 640, 448, 0, 0, 0);
+    im2d_box(0, 0, 640, 45, 0, 0, 0);
+    im2d_box(0, 131, 640, 225, 0, 0, 0);
+    p4gl_layout_end();
+    p4gl_layout_end();
+    p4gl_layout_end();
+    if (group_layouts_are(P4G_SCREEN_CARD, P4G_COMP_NONE, P4GL_LAYOUT_CENTER, "card screen") != 2 ||
+        group_layouts_are(P4G_SCREEN_CARD, P4G_COMP_CARD_FILL, P4GL_LAYOUT_FILL, "card screen fill") != 3)
+        fail("the memory-card screen's circles and list stay centred; its screen-wide clears fill the target");
+    for (i = 0; i < p4gl_group_trace_count(); i++) {
+        const P4GroupDraw *d = &p4gl_group_trace_draws()[i];
+
+        if (d->group.screen != P4G_SCREEN_CARD) continue;
+        if (d->group.component == P4G_COMP_NONE && d->clip != 0)
+            fail("the memory-card screen's circles and list are unclipped");
+        if (d->group.component == P4G_COMP_CARD_FILL && (d->clip != 0 || d->canvas[0] <= 1.0f))
+            fail("the memory-card screen's screen-wide clears are a fill that carries both outer boundaries to the target's edge");
+    }
+    bad = group_audit_now("card screen");
+    group_expect("card screen", bad);
+    group_fixture_end();
+    group_covers_all("card screen fill", ratio, width, group_card_fill_draw);
+    return bad;
+}
+
 /* The blush glow of event 850:6 (queue 00794ba0 of the scene): an alpha mask quad and the colour quad the destination alpha test lets through. When the glow reaches
  * the picture's edge, the mask reaches x <= 0 and the colour quad (a few units inside it) does not: each takes the solid offset on its own account, a sixth of a cell
  * apart, and the colour quad's first column ends beside a mask that was never there (public issue 44: the thin salmon line). One producer, one place, one transform. */
@@ -6062,6 +6685,12 @@ static void widescreen_group_fixtures(void)
         group_expect("radial fade, ticks 1..30", group_radial_ticks(aspects[i].ratio, aspects[i].width));
         (void)group_analysis_panel(aspects[i].ratio, aspects[i].width);
         (void)group_analysis_diamond(aspects[i].ratio, aspects[i].width);
+        (void)group_result_page(aspects[i].ratio, aspects[i].width);
+        (void)group_shuffle_pages(aspects[i].ratio, aspects[i].width);
+        (void)group_tv_tunnel(aspects[i].ratio, aspects[i].width);
+        (void)group_shuffle_newpersona(aspects[i].ratio, aspects[i].width);
+        (void)group_levelup_pages(aspects[i].ratio, aspects[i].width);
+        (void)group_card_screen(aspects[i].ratio, aspects[i].width);
         (void)group_glow_pair(aspects[i].ratio, aspects[i].width);
         (void)group_filter_cells(aspects[i].ratio, aspects[i].width);
         group_fades_closed(aspects[i].ratio, aspects[i].width);
@@ -6140,6 +6769,7 @@ static int test_main(int argc, char **argv)
             resolution_frame(png);
             movie_fit_frames();
             movie_edge_frames();
+            movie_crop_frames();
             func_003fb830(NULL, tex, 0);
         }
     }

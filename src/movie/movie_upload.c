@@ -13,6 +13,7 @@
 #include "p4gl.h"
 #include "p4pc/game_mode.h"
 #include "p4pc/golden_movie.h"
+#include "movie_content.h"
 #include "../platform/config/p4cfg.h"
 
 /* Writes the macroblock-column RGB32 image src (mbw columns by mbh rows of 16x16 pixels) into
@@ -129,6 +130,8 @@ void p4pc_movie_upload(void *raster, uint32_t owner, int32_t mbw, int32_t mbh) {
             p4gl_raster_set_rgba(r, rgba, r->width, r->height);
         return;
     }
+    if (pic != NULL && p4_game_mode() != P4_GAME_MODE_GOLDEN)
+        p4pc_movie_content_analyze(pic->plane[0], pic->plane[1], pic->plane[2], pic->stride, pic->width, pic->height, pic->color_range == 2);
     if (pic != NULL && pic->width == r->width && pic->height == r->height && gpu_convert(r, pic)) return;
     size_t bytes = (size_t)r->width * r->height * 4;
     if (bytes > cap) {

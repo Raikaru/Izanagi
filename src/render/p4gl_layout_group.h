@@ -49,6 +49,10 @@ enum {
     P4G_SCREEN_RESULT,   /* the battle Result page, the party member's level-up page */
     P4G_SCREEN_GLOW,     /* a glow the scene draws over the picture (the blush of event 850:6): an alpha mask and its colour quad */
     P4G_SCREEN_FILTER,   /* the scene's colour filter: a grid of cells laid over the picture */
+    P4G_SCREEN_SHUFFLE,  /* the battle encounter cut-in, the shuffle card screen's Decline / Start band and the new-Persona page's corner band */
+    P4G_SCREEN_TV_TUNNEL, /* the TV entry tunnel (cldDungeonInDrawFrame): rotating nested frames over solid backdrops, a full-picture fill */
+    P4G_SCREEN_PERSONA_LVUP, /* the Persona stat / level-up screen (shdPersonaDrawPanels, callback 00119e10): the red overhang wedge and the LEVEL UP!! lettering */
+    P4G_SCREEN_CARD,     /* the memory-card screen (mcDrawDispatch, callback 002a6650): the circles, dials, cards and text centred unclipped over screen-wide fills */
     P4G_SCREEN_COUNT
 };
 
@@ -61,11 +65,37 @@ enum {
     P4G_COMP_ANALYSIS_DIAMOND, /* the diamond with the enemy and its left-edge shade (the cut-in callback) */
     P4G_COMP_GLOW_PAIR,        /* the mask quad that writes the destination alpha and the colour quad the alpha test lets through: one place, one transform */
     P4G_COMP_FILTER_CELLS,     /* the colour filter's 80 x 64 cells (queue 0x00794960): 8 columns by 7 rows that abut */
-    P4G_COMP_ANALYSIS_SHADE    /* the dark bar behind the panel that hangs from the screen's left edge (drawn by the diamond's callback, named by the producer's own scope) */
+    P4G_COMP_ANALYSIS_SHADE,   /* the dark bar behind the panel that hangs from the screen's left edge (drawn by the diamond's callback, named by the producer's own scope) */
+    P4G_COMP_RESULT_PANEL,     /* the Result page's yellow panel behind the column (btlResultSimpleDraw, hangs from the left edge) */
+    P4G_COMP_RESULT_BACKDROP,  /* the two big rotated rectangles and the strip at the right edge (hang from the right edge) */
+    P4G_COMP_RESULT_PORTRAIT,  /* the portrait, and the rectangle that hides the lettering behind it: hung from the right edge, at rest where Golden puts it */
+    P4G_COMP_RESULT_LINES,     /* the five particles and the thin lines: in from beyond the left edge to rest beside the portrait */
+    P4G_COMP_RESULT_LETTERING, /* Plv, the level, the name and the word Result: in from beyond the right edge to the lower left */
+    P4G_COMP_RESULT_COLUMN,    /* the EXP / MONEY / ITEM icons, labels, values and item rows */
+    P4G_COMP_RESULT_MASK,      /* the screen-wide depth mask drawn before the lettering */
+    P4G_COMP_RESULT_BANNERS,   /* the pulse banners of the page's flag-4 form: unclipped, they run past the edges of the 4:3 screen */
+    P4G_COMP_RESULT_BACKGROUND, /* the big rectangle in the page's own yellow that covers the screen the page replaces */
+    P4G_COMP_SHUFFLE_CUTIN,     /* the battle encounter cut-in's rotating fan, bars and two words (btlEncounterDrawTransition, callback 00212270): centred, unclipped */
+    P4G_COMP_SHUFFLE_BAND,      /* the shuffle card screen's black Decline / Start band, its button icons and its words (btlShuffleDrawCardForeground, callback 0038cd70): hung from the right edge, clipped */
+    P4G_COMP_SHUFFLE_BACKDROP,  /* the encounter cut-in's fan and horizontal bar strip (btlEncounterDrawTransition, producer scope): a full-picture fill */
+    P4G_COMP_TV_TUNNEL,         /* the TV entry tunnel's nested frames and backdrops (cldDungeonInDrawFrame, callback 00268230): a full-picture fill */
+    P4G_COMP_SHUFFLE_NEWPERSONA, /* the new-Persona page's black and red band with the words Persona New (btlShuffleDrawRoster, producer scope): hung from the top-left corner, clipped */
+    P4G_COMP_LEVELUP_BACKDROP,  /* the party member's level-up page's decorative backdrop set (nLineDrawSet in btlLogoDraw, callback 00222d20): a full-picture fill */
+    P4G_COMP_LEVELUP_LOGO,      /* its red wedge and band triangles and the LEVEL UP!! lettering (btlLogoDrawTitle): hung from the right edge */
+    P4G_COMP_LEVELUP_PORTRAIT,  /* its portrait reveal, the 256 x 512 quads of datScreenWipeDraw and the overlay shdDrawColourQuad (btlLogoDraw): hung from the right edge */
+    P4G_COMP_LEVELUP_PANEL,     /* its name plate, bars, numbers and text (sflDataDrawEntry in btlLogoDraw): hung from the left edge */
+    P4G_COMP_PERSONA_LVUP_WEDGE, /* the Persona stat / level-up screen's red wedge (shdPersonaDrawSlidingPanels, callback 00119e10): fills the wide target */
+    P4G_COMP_PERSONA_LVUP_LETTERING, /* its LEVEL UP!! lettering tiles (shdPersonaDrawPanelSprites): centred, unclipped */
+    P4G_COMP_CARD_FILL,         /* the memory-card screen's screen-wide stencil clears, bands and dark header band (mcSetSkyRenderState, mcDrawFadedColor, mcAnimateTransition, the 0x22 header sprite): a full-picture fill */
+    P4G_COMP_PERSONA_LVUP_PANEL, /* the Persona stat / level-up screen's left panel: the arcana plate and name, the "Next LV" row, the affinity and stat panels, the skill list and the Next LV box (shdPersonaDrawPanelsStep, callback 00119e10): hung from the left edge */
+    P4G_COMP_PERSONA_LVUP_ART    /* the Persona stat / level-up screen's Persona art (the 256 x 512 strips of shdPersonaDrawSineQuad) and its glow silhouette (shdDrawColourQuad) and gauge bar (shdPersonaDrawSmoothBar): composed with the left panel, hung from the left edge with it */
 };
 
 /* How a row's phase is read from the game's own state (src/render/p4gl_im2d.c group_read). */
 enum { P4G_PH_NONE = 0, P4G_PH_FADE, P4G_PH_ANALYSIS };
+
+/* A producer that tells its own phase (p4gl_group_begin's last argument) passes, for a group that slides in, how far from its resting place the game's own tween has it: 0 at rest, 65536 at the start. */
+#define P4G_PHASE_ONE 65536u
 
 /* What the layout table (p4gl_layout_table.h) decided for a group, resolved once when its scope opens and carried with the group (a deferred draw resolves with the
  * group's transform, not with whatever scope is open when it is flushed). valid 0: no row names the group and the legacy per-piece rules decide. */
@@ -75,6 +105,7 @@ typedef struct P4GroupXform {
     uint8_t clip;   /* 1: clipped to the 4:3 canvas, 0: unclipped */
     uint8_t extend; /* P4G_EDGE_*: the outer boundaries of a fill that are carried to the target's edge, once for the whole group */
     float extLo, extHi; /* how far (in the target's -1..1 width) the left and the right boundary are carried past the canvas map's edge: resolved from extend and the aspect */
+    float shift;    /* canvas units (the game's 640-wide frame; to the right when positive) the group is moved from its anchor: the row's rest offset and the entrance from beyond an edge, resolved from the aspect and the phase */
 } P4GroupXform;
 
 typedef struct P4LayoutGroup {
@@ -100,11 +131,28 @@ static const P4GroupRow kP4GroupRows[] = {
     /* the analysis cut-in: the panel and the diamond are two components of one screen */
     {0x00219790u, 0x00219790u, P4G_SCREEN_ANALYSIS, P4G_COMP_ANALYSIS_INFO, P4G_RIGID, P4G_PH_ANALYSIS, 0},
     {0x0021a7b0u, 0x0021a7b0u, P4G_SCREEN_ANALYSIS, P4G_COMP_ANALYSIS_DIAMOND, P4G_RIGID, P4G_PH_NONE, 0},
-    /* the Result page and the party member's level-up page: named, not promised yet (their pieces still slide by their own place) */
+    /* the Result page (btlResultSimpleDraw) is named by its callback; its components (result/panel, column, lettering, backdrop, background, portrait, lines, mask, banners) are named by the producer's own scopes
+     * (mirror rows of config/mirror_fixes.txt, p4gl_group_begin). The party member's level-up page: named, not promised yet (its pieces still slide by their own place) */
     {0x0021fea0u, 0x0021fea0u, P4G_SCREEN_RESULT, P4G_COMP_NONE, P4G_FREE, P4G_PH_NONE, 0},
     {0x00222d20u, 0x00222d20u, P4G_SCREEN_RESULT, P4G_COMP_NONE, P4G_FREE, P4G_PH_NONE, 0},
     /* queue 0x00794960: the scene's colour filter, a grid of 80 x 64 cells (the first drawn from callback 00160680, the others straight from the queue) over the whole picture */
     {0x00794960u, 0x00794960u, P4G_SCREEN_FILTER, P4G_COMP_FILTER_CELLS, P4G_MESH, P4G_PH_NONE, 1},
+    /* the battle encounter cut-in (btlEncounterDrawTransition) and the shuffle card screen's Decline / Start band (btlShuffleDrawCardForeground): each callback draws its one component, whose
+     * place the layout table decides (shuffle/cutin centred unclipped, shuffle/band right clipped), replacing the per-draw element rules */
+    {0x00212270u, 0x00212270u, P4G_SCREEN_SHUFFLE, P4G_COMP_SHUFFLE_CUTIN, P4G_RIGID, P4G_PH_NONE, 0},
+    {0x0038cd70u, 0x0038cd70u, P4G_SCREEN_SHUFFLE, P4G_COMP_SHUFFLE_BAND, P4G_RIGID, P4G_PH_NONE, 0},
+    /* the TV entry tunnel (cldDungeonInDrawFrame): one callback, one full-picture fill group */
+    {0x00268230u, 0x00268230u, P4G_SCREEN_TV_TUNNEL, P4G_COMP_TV_TUNNEL, P4G_RIGID, P4G_PH_NONE, 0},
+    /* the new-Persona page's foreground view (btlShuffleDrawViewForeground, callback 003889b0): the callback's own draws (the card and its name bar) stay centred; its roster's corner band
+     * (the words Persona New) is named shuffle/newpersona by the producer's own scope (a mirror row of config/mirror_fixes.txt) */
+    {0x003889b0u, 0x003889b0u, P4G_SCREEN_SHUFFLE, P4G_COMP_NONE, P4G_FREE, P4G_PH_NONE, 0},
+    /* the Persona stat / level-up screen's foreground view (shdPersonaDrawPanels, callback 00119e10): the red wedge, the LEVEL UP!! lettering, the left panel (arcana plate, stats, skills,
+     * Next LV box) and the Persona art with its glow silhouette (composed with the panel) are named by the producer's own scopes (mirror rows in config/mirror_fixes.txt); the small
+     * corner triangles stay centred */
+    {0x00119e10u, 0x00119e10u, P4G_SCREEN_PERSONA_LVUP, P4G_COMP_NONE, P4G_FREE, P4G_PH_NONE, 0},
+    /* the memory-card screen (mcDrawDispatch): the callback draws the whole screen centred and unclipped (card/-), its screen-wide clears and bands are named card/fill by the producer's own
+     * scopes (mirror rows in config/mirror_fixes.txt) */
+    {0x002a6650u, 0x002a6650u, P4G_SCREEN_CARD, P4G_COMP_NONE, P4G_RIGID, P4G_PH_NONE, 0},
 };
 
 static inline const P4GroupRow *p4g_row_find(uint32_t callback)
@@ -444,16 +492,16 @@ static inline const char *p4g_violation_name(int kind)
 
 static inline const char *p4g_screen_name(int screen)
 {
-    static const char *const names[] = {"none", "fade", "analysis", "result", "glow", "filter"};
+    static const char *const names[] = {"none", "fade", "analysis", "result", "glow", "filter", "shuffle", "tvtunnel", "personalvup", "card"};
 
     return screen >= 0 && screen < P4G_SCREEN_COUNT ? names[screen] : "?";
 }
 
 static inline const char *p4g_component_name(int component)
 {
-    static const char *const names[] = {"-", "flat", "wipe", "radial", "info", "diamond", "pair", "cells", "shade"};
+    static const char *const names[] = {"-", "flat", "wipe", "radial", "info", "diamond", "pair", "cells", "shade", "panel", "backdrop", "portrait", "lines", "lettering", "column", "mask", "banners", "background", "cutin", "band", "shbackdrop", "tvtunnel", "newpersona", "lvbackdrop", "lvlogo", "lvportrait", "lvpanel", "pswedge", "pslettering", "cardfill", "pspanel", "psart"};
 
-    return component >= 0 && component <= P4G_COMP_ANALYSIS_SHADE ? names[component] : "?";
+    return component >= 0 && component <= P4G_COMP_PERSONA_LVUP_ART ? names[component] : "?";
 }
 
 #endif

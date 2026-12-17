@@ -350,6 +350,11 @@ int main(void)
     p4_os_setenv("P4PC_MOVIE_FIT", "fill", 1);
     p4cfg_clear();
     CHECK(p4cfg_video()->movieFit == P4CFG_MOVIE_FILL);
+    p4_os_setenv("P4PC_MOVIE_FIT", "crop", 1);
+    p4cfg_clear();
+    CHECK(p4cfg_video()->movieFit == P4CFG_MOVIE_CROP);
+    p4cfg_parse_text("[video]\nmovie_fit = crop\n");
+    CHECK(p4cfg_video()->movieFit == P4CFG_MOVIE_CROP);
     unsetAll();
     p4cfg_clear();
     p4cfg_parse_text("[video]\nmovie_fit = invalid\n");

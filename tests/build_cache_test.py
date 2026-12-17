@@ -81,6 +81,18 @@ class CacheTest(CacheFixture):
         self.assertEqual(len(calls), 7)
         self.assertEqual(len(self.entries()), 7)
 
+    def test_hits_refresh_entry_mtime_so_age_means_last_use(self):
+        cache.run_bytes("unit", {"source": 1}, lambda: b"bytes")
+        entry, = self.entries()
+        os.utime(entry, (1000000, 1000000))
+        self.assertEqual(cache.lookup("unit", {"source": 1}), b"bytes")
+        self.assertGreater(entry.stat().st_mtime, 1000000)
+        os.utime(entry, (1000000, 1000000))
+        def forbidden():
+            raise AssertionError("cache hit recomputed")
+        self.assertEqual(cache.run_bytes("unit", {"source": 1}, forbidden), b"bytes")
+        self.assertGreater(entry.stat().st_mtime, 1000000)
+
     def test_disabled_path_does_not_evaluate_keys_or_create_cache(self):
         calls = []
         def key():

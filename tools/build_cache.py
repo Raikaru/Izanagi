@@ -185,6 +185,14 @@ def _read(entry, key):
         raise CacheCorruption(f"immutable build cache mutation at {entry}: {error}; entry retained, never regenerated") from error
 
 
+def _touch(entry):
+    """Refresh an entry's modification time on a hit, so age-based retention measures last use, not creation."""
+    try:
+        os.utime(entry, None)
+    except OSError:
+        pass
+
+
 def _locate(kind, inputs):
     request = inputs() if callable(inputs) else inputs
     request = {"schema": 1, "kind": kind, "inputs": request,
@@ -208,7 +216,9 @@ def lookup(kind, inputs):
         return None
     with timed(kind, key=key, entry=str(entry), cache="hit"):
         with timed("cache.verify", kind=kind, key=key):
-            return _read(entry, key)
+            data = _read(entry, key)
+        _touch(entry)
+        return data
 
 
 def run_bytes(kind, inputs, producer):
@@ -231,7 +241,9 @@ def run_bytes(kind, inputs, producer):
             if entry.exists() or entry.is_symlink():
                 trace["cache"] = "hit"
                 with timed("cache.verify", kind=kind, key=key):
-                    return _read(entry, key)
+                    data = _read(entry, key)
+                _touch(entry)
+                return data
             trace["cache"] = "miss"
             with timed(kind + ".compute", key=key):
                 data = producer()

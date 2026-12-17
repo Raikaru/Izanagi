@@ -50,12 +50,18 @@
 static SDL_Window *sWindow;
 static SDL_Gamepad *sGamepad;
 static void loadBindings(void);
+static char *nextToken(char **cursor, char sep);
 static void virtualPadInit(void);
 static void virtualPadUpdate(void);
 static int sInitState; /* 0 not tried, 1 ok, -1 failed */
 static int sInputMode; /* 0 player, 1 script (video only), 2 explicit virtual fixture only */
 static void (*sKeyHook)(int);
 static void (*sDiagKeyHook)(void);
+static void (*sScreenshotHook)(void);
+static SDL_Scancode sShotKeys[2] = { SDL_SCANCODE_F8, SDL_SCANCODE_UNKNOWN };
+static SDL_GamepadButton sShotPad[4];
+static int sShotPadCount;
+static int sShotComboHeld;
 static int sSettingsFence;
 static int (*sSettingsEvent)(const SDL_Event *);
 static int (*sSettingsActive)(void);
@@ -86,6 +92,11 @@ void p4pc_pad_set_diag_key_hook(void (*hook)(void))
     sDiagKeyHook = hook;
 }
 
+void p4pc_pad_set_screenshot_hook(void (*hook)(void))
+{
+    sScreenshotHook = hook;
+}
+
 static void openGamepad(SDL_JoystickID id)
 {
     if (sGamepad != NULL) {
@@ -93,6 +104,7 @@ static void openGamepad(SDL_JoystickID id)
     }
     sGamepad = SDL_OpenGamepad(id);
     if (sGamepad != NULL) {
+        sShotComboHeld = 0;
         fprintf(stderr, "p4pc pad: gamepad %s\n", SDL_GetGamepadName(sGamepad));
     }
 }
@@ -237,6 +249,12 @@ static void pumpEvents(void)
             if (!event.key.repeat && event.key.scancode == SDL_SCANCODE_F12 && sDiagKeyHook != NULL &&
                 (sInputMode == 0 || (getenv("P4PC_SETTINGS_TEST") != NULL && event.key.which == P4_SETTINGS_TEST_DEVICE))) {
                 sDiagKeyHook();
+            }
+            if (!event.key.repeat && sScreenshotHook != NULL &&
+                (sInputMode == 0 || (getenv("P4PC_SETTINGS_TEST") != NULL && event.key.which == P4_SETTINGS_TEST_DEVICE)) &&
+                ((sShotKeys[0] != SDL_SCANCODE_UNKNOWN && event.key.scancode == sShotKeys[0]) ||
+                 (sShotKeys[1] != SDL_SCANCODE_UNKNOWN && event.key.scancode == sShotKeys[1]))) {
+                sScreenshotHook();
             }
             if (sInputMode == 0 && !event.key.repeat && (event.key.scancode == SDL_SCANCODE_F11 ||
                                       (event.key.scancode == SDL_SCANCODE_RETURN && (event.key.mod & SDL_KMOD_ALT) != 0))) {
@@ -621,6 +639,21 @@ static void readGamepad(P4PadSnapshot *out)
     p4pc_pad_stick(SDL_GetGamepadAxis(sGamepad, SDL_GAMEPAD_AXIS_RIGHTX), SDL_GetGamepadAxis(sGamepad, SDL_GAMEPAD_AXIS_RIGHTY), sStickDead, &x, &y);
     out->rx = x;
     out->ry = y;
+    if (sScreenshotHook != NULL && sShotPadCount > 0) {
+        int all = 1, i;
+        for (i = 0; i < sShotPadCount; i++) {
+            if (!SDL_GetGamepadButton(sGamepad, sShotPad[i])) {
+                all = 0;
+                break;
+            }
+        }
+        if (all && !sShotComboHeld) {
+            sShotComboHeld = 1;
+            sScreenshotHook();
+        } else if (!all) {
+            sShotComboHeld = 0;
+        }
+    }
 }
 
 static uint16_t autoButtonBit(const char *name, size_t len);
@@ -710,6 +743,67 @@ static void loadBindings(void)
             }
         }
     }
+    {
+        char copy[128];
+        char *cursor;
+        const char *v = p4cfg_get("input.kb.screenshot");
+
+        sShotKeys[0] = sShotKeys[1] = SDL_SCANCODE_UNKNOWN;
+        if (v == NULL) v = "F8";
+        snprintf(copy, sizeof copy, "%s", v);
+        cursor = copy;
+        {
+            int slot = 0;
+            char *tok;
+            while (slot < 2 && (tok = nextToken(&cursor, ',')) != NULL) {
+                if (tok[0] == '\0' || SDL_strcasecmp(tok, "none") == 0) continue;
+                {
+                    const SDL_Scancode sc = SDL_GetScancodeFromName(tok);
+                    if (sc == SDL_SCANCODE_UNKNOWN) fprintf(stderr, "p4pc pad: input.kb.screenshot: unknown key '%s'\n", tok);
+                    else sShotKeys[slot++] = sc;
+                }
+            }
+        }
+    }
+    {
+        char copy[192];
+        char *cursor;
+        const char *v = p4cfg_get("input.pad.screenshot");
+
+        sShotPadCount = 0;
+        sShotComboHeld = 0;
+        if (v == NULL) v = "none";
+        snprintf(copy, sizeof copy, "%s", v);
+        cursor = copy;
+        if (SDL_strcasecmp(v, "none") != 0) {
+            char *tok;
+            while (sShotPadCount < 4 && (tok = nextToken(&cursor, '+')) != NULL) {
+                const int b = p4pc_pad_button_from_name(tok);
+                if (b == SDL_GAMEPAD_BUTTON_INVALID) {
+                    fprintf(stderr, "p4pc pad: input.pad.screenshot: unknown gamepad button '%s'\n", tok);
+                } else {
+                    sShotPad[sShotPadCount++] = (SDL_GamepadButton)b;
+                }
+            }
+        }
+    }
+}
+
+/* Trims one token in place and returns the next token or NULL (separator `sep`). */
+static char *nextToken(char **cursor, char sep)
+{
+    char *p = *cursor, *start, *end;
+
+    if (p == NULL) return NULL;
+    start = p;
+    while (*p != '\0' && *p != sep) p++;
+    end = p;
+    if (*p == sep) *cursor = p + 1;
+    else *cursor = NULL;
+    while (start < end && (*start == ' ' || *start == '\t')) start++;
+    while (end > start && (end[-1] == ' ' || end[-1] == '\t')) end--;
+    *end = '\0';
+    return start;
 }
 
 void p4pc_pad_reload_bindings(void)

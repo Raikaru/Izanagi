@@ -39,6 +39,7 @@
 
 #include "adx_dec.h"
 #include "mpeg2_dec.h"
+#include "movie_content.h"
 #include "mwply.h"
 #include "sfd_demux.h"
 #include "p4pc/game_mode.h"
@@ -337,6 +338,7 @@ static int ply_open_stream(MwPly *p) {
 void p4pc_movie_start(void *h, const char *path, int32_t loop) {
     MwPly *p = ply_from(h);
     if (!p || !path) return;
+    p4pc_movie_content_reset();
     ply_close_stream(p);
     size_t path_length = 0;
     while (path_length + 1 < sizeof p->path && path[path_length] != '\0') {

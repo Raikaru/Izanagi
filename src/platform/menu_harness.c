@@ -481,11 +481,11 @@ static void settingsCheck(const char *name)
         int touch = settingsEntry("Touch scrolling");
         ok = ok && touch >= 0 && p4_settings_entry_available(touch) &&
             p4_settings_entry_available(3) && p4_settings_entry_available(6) &&
-            p4_settings_entry_available(41);
+            p4_settings_entry_available(P4_SETTINGS_MODEL_KB_END);
 #else
         for (int i = 0; i < 9; ++i)
             if (!p4_settings_entry_available(i)) ok = 0;
-        ok = ok && p4_settings_entry_available(9) && p4_settings_entry_available(41);
+        ok = ok && p4_settings_entry_available(9) && p4_settings_entry_available(P4_SETTINGS_MODEL_KB_END);
 #endif
     } else if (!strcmp(name, "touch-on") || !strcmp(name, "touch-off")) {
         ok = p4_settings_active() &&

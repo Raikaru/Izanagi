@@ -12,9 +12,15 @@
 #include <SDL3/SDL.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int failures, persistenceCalls;
+static void fail(const char *what)
+{
+    fprintf(stderr, "settings_render: FAIL %s\n", what);
+    ++failures;
+}
 #define CHECK(x) do { if (!(x)) { \
     fprintf(stderr, "settings_render: FAIL line %d: %s\n", __LINE__, #x); \
     ++failures; \
@@ -86,7 +92,7 @@ static void padDisplayNames(void)
     for (unsigned i = 0; i < sizeof assigned / sizeof assigned[0]; ++i) {
         char label[96], value[96];
         CHECK(p4cfg_set_str("input.pad.up", assigned[i]) == 0);
-        CHECK(p4_settings_entry(41, label, sizeof label, value, sizeof value) == 0);
+        CHECK(p4_settings_entry(P4_SETTINGS_MODEL_KB_END, label, sizeof label, value, sizeof value) == 0);
         CHECK(strcmp(value, display[i]) == 0);
         CHECK(strcmp(p4cfg_str("input.pad.up", ""), assigned[i]) == 0);
     }
@@ -167,6 +173,62 @@ static void resolutionFailure(const char *ini)
     CHECK(!strcmp(p4cfg_str("video.resolution", ""), "scale:2"));
     targetSize(1280, 896);
 }
+/* The screenshot readback (p4gl_context_screenshot_*): the next presented frame is read back asynchronously at the
+ * output resolution (16:9 and 21:9 targets) and comes back as the pixels drawn, not a blank, stale or cropped frame. */
+static void screenshotReadback(void)
+{
+    static const struct { const char *aspect, *resolution; uint32_t w, h; } cases[] = {
+        {"16:9", "853x448", 853, 448},
+        {"21:9", "1120x448", 1120, 448}
+    };
+
+    for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        const uint32_t w = cases[i].w, h = cases[i].h;
+        uint32_t sw = 0, sh = 0;
+        uint8_t *rgba = NULL;
+        int state = 0;
+
+        CHECK(p4cfg_set_str("video.aspect", cases[i].aspect) == 0);
+        CHECK(p4cfg_set_str("video.resolution", cases[i].resolution) == 0);
+        CHECK(p4cfg_set_str("video.present", "blit") == 0);
+        CHECK(p4cfg_set_str("video.fit", "stretch") == 0);
+        CHECK(p4gl_context_apply_settings() == 0);
+        targetSize(w, h);
+        p4gl_glBindFramebuffer(GL_FRAMEBUFFER, p4gl_readback_framebuffer());
+        p4gl_glClearColor(0.25f, 0.5f, 0.75f, 1.0f);
+        p4gl_glClear(GL_COLOR_BUFFER_BIT);
+        CHECK(p4gl_context_screenshot_request() == 0);
+        CHECK(p4gl_context_screenshot_request() == -1); /* one capture in flight */
+        for (int frame = 0; frame < 12; frame++) {
+            p4gl_context_present();
+            state = p4gl_context_screenshot_state();
+            if (state == 3 || state == -1) break;
+        }
+        if (state != 3) {
+            fprintf(stderr, "screenshot readback %s: state %d\n", cases[i].aspect, state);
+            fail("screenshot readback completes");
+            p4gl_context_screenshot_cancel();
+            continue;
+        }
+        CHECK(p4gl_context_screenshot_take(&sw, &sh, &rgba) == 0);
+        CHECK(sw == w && sh == h);
+        if (rgba != NULL) {
+            unsigned bad = 0;
+            for (uint32_t y = 0; y < sh; y++)
+                for (uint32_t x = 0; x < sw; x++) {
+                    const uint8_t *px = rgba + ((size_t)y * sw + x) * 4;
+                    if (px[0] < 62 || px[0] > 66 || px[1] < 126 || px[1] > 130 || px[2] < 189 || px[2] > 193 || px[3] != 255) bad++;
+                }
+            if (bad != 0) {
+                fprintf(stderr, "screenshot readback %s: %u of %u pixels differ\n", cases[i].aspect, bad, sw * sh);
+                fail("screenshot readback returns the presented frame's pixels");
+            }
+            free(rgba);
+        }
+        CHECK(p4gl_context_screenshot_state() == 0);
+    }
+}
+
 static int registryValue, registryQueries;
 static int registryCount(void *userdata, uint64_t *revision)
 {
@@ -310,7 +372,7 @@ int main(int argc, char **argv)
         (P4_SETTINGS_DESKTOP | P4_SETTINGS_TOGGLE));
     CHECK(p4_settings_entry_flags(3) == 0); /* real provider inherits general availability */
     CHECK(p4_settings_entry_flags(9) == P4_SETTINGS_KEYBOARD);
-    CHECK(p4_settings_entry_flags(41) == 0);
+    CHECK(p4_settings_entry_flags(P4_SETTINGS_MODEL_KB_END) == 0);
     CHECK(!strcmp(p4_settings_model_description(0), "Fullscreen ON/OFF."));
     CHECK(!strcmp(p4_settings_model_description(3), "Choose render size."));
     CHECK(!strcmp(p4_settings_model_description(9), "Confirm: bind. Left: clear."));
@@ -335,6 +397,7 @@ int main(int argc, char **argv)
     padDisplayNames();
     policySizes();
     resolutionFailure(ini);
+    screenshotReadback();
     exitRow();
     pageRegistry();
     CHECK(p4gl_glGetError() == GL_NO_ERROR);

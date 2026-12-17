@@ -6,6 +6,7 @@
 #define P4PC_RENDER_P4GL_GL_H
 
 #include <stddef.h>
+#include <stdint.h>
 
 /* GL entry points are __stdcall on 32-bit Windows (the callee pops its arguments) and plain C
  * elsewhere. A pointer declared without it corrupts the stack on every call. */
@@ -25,6 +26,7 @@ typedef float GLfloat;
 typedef double GLdouble;
 typedef char GLchar;
 typedef ptrdiff_t GLsizeiptr;
+typedef ptrdiff_t GLintptr;
 typedef void GLvoid;
 
 #define GL_FALSE 0
@@ -198,6 +200,14 @@ extern void (P4GL_APIENTRY *p4gl_glUniformMatrix4fv)(GLint location, GLsizei cou
 #define GL_READ_FRAMEBUFFER 0x8CA8
 #define GL_DRAW_FRAMEBUFFER 0x8CA9
 #define GL_COLOR_ATTACHMENT0 0x8CE0
+#define GL_PIXEL_PACK_BUFFER 0x88EB
+#define GL_STREAM_READ 0x88E1
+#define GL_SYNC_GPU_COMMANDS_COMPLETE 0x9117
+#define GL_ALREADY_SIGNALED 0x911A
+#define GL_TIMEOUT_EXPIRED 0x911B
+#define GL_CONDITION_SATISFIED 0x911C
+#define GL_WAIT_FAILED 0x911D
+#define GL_MAP_READ_BIT 0x0001
 #define GL_FRAMEBUFFER_COMPLETE 0x8CD5
 extern void (P4GL_APIENTRY *p4gl_glGenFramebuffers)(GLsizei n, GLuint *framebuffers);
 extern void (P4GL_APIENTRY *p4gl_glBindFramebuffer)(GLenum target, GLuint framebuffer);
@@ -206,6 +216,14 @@ extern void (P4GL_APIENTRY *p4gl_glFramebufferTexture2D)(GLenum target, GLenum a
 extern GLenum (P4GL_APIENTRY *p4gl_glCheckFramebufferStatus)(GLenum target);
 extern void (P4GL_APIENTRY *p4gl_glReadPixels)(GLint x, GLint y, GLsizei width, GLsizei height,
                                  GLenum format, GLenum type, void *pixels);
+/* Async pixel-pack readback and sync (the player screenshot): GL 3.3 core and ES 3.0 entry points. */
+extern void *(P4GL_APIENTRY *p4gl_glFenceSync)(GLenum condition, GLbitfield flags);
+extern GLenum (P4GL_APIENTRY *p4gl_glClientWaitSync)(void *sync, GLbitfield flags, uint64_t timeout);
+extern void (P4GL_APIENTRY *p4gl_glDeleteSync)(void *sync);
+extern void *(P4GL_APIENTRY *p4gl_glMapBufferRange)(GLenum target, GLintptr offset, GLsizeiptr length, GLbitfield access);
+extern GLboolean (P4GL_APIENTRY *p4gl_glUnmapBuffer)(GLenum target);
+/* 1 when the async pixel-pack readback entry points exist (OpenGL 3.3 / ES 3.0); the Vulkan runtime falls back to a sync read. */
+int p4gl_gl_async_readback(void);
 extern void (P4GL_APIENTRY *p4gl_glGenRenderbuffers)(GLsizei n, GLuint *renderbuffers);
 extern void (P4GL_APIENTRY *p4gl_glDeleteFramebuffers)(GLsizei n, const GLuint *framebuffers);
 extern void (P4GL_APIENTRY *p4gl_glDeleteRenderbuffers)(GLsizei n, const GLuint *renderbuffers);

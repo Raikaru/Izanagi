@@ -29,6 +29,7 @@ public class P4Launcher extends Activity {
     private static final int REQ_ISO = 1;
     private static final int REQ_ELF = 2;
     private static final int REQ_LOGS = 3;
+    private static final int REQ_SHOTS = 4;
     private static final String PREFS = "p4pc";
 
     private SharedPreferences prefs;
@@ -96,6 +97,10 @@ public class P4Launcher extends Activity {
         logs.setText("Export logs (for a bug report)");
         logs.setOnClickListener(v -> exportLogs());
         col.addView(logs);
+        final Button shots = new Button(this);
+        shots.setText("Export screenshots (to share)");
+        shots.setOnClickListener(v -> exportScreenshots());
+        col.addView(shots);
         reportInfo = new TextView(this);
         reportInfo.setVisibility(View.GONE);
         col.addView(reportInfo);
@@ -282,6 +287,10 @@ public class P4Launcher extends Activity {
             writeLogs(uri);
             return;
         }
+        if (req == REQ_SHOTS) {
+            writeScreenshots(uri);
+            return;
+        }
         getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
         prefs.edit().putString(req == REQ_ISO ? "iso" : "elf", uri.toString()).apply();
         refresh();
@@ -301,6 +310,35 @@ public class P4Launcher extends Activity {
             startActivityForResult(save, REQ_LOGS);
         } catch (RuntimeException e) {
             Toast.makeText(this, "No file manager is available to save the logs: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** Asks where to save the zip of the game's screenshots (system file dialog, like Export logs), then writes it there. */
+    private void exportScreenshots() {
+        if (!ScreenshotExport.has(this)) {
+            Toast.makeText(this, "No screenshots yet: in the game press F8 with a keyboard, or use your bound gamepad combo.", Toast.LENGTH_LONG).show();
+        }
+        final Intent save = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        save.addCategory(Intent.CATEGORY_OPENABLE);
+        save.setType("application/zip");
+        save.putExtra(Intent.EXTRA_TITLE, ScreenshotExport.suggestedName(new java.util.Date()));
+        try {
+            startActivityForResult(save, REQ_SHOTS);
+        } catch (RuntimeException e) {
+            Toast.makeText(this, "No file manager is available to save the screenshots: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void writeScreenshots(Uri uri) {
+        try (java.io.OutputStream out = getContentResolver().openOutputStream(uri)) {
+            if (out == null) throw new java.io.IOException("the file could not be opened");
+            final java.util.List<String> names = ScreenshotExport.write(ScreenshotExport.folder(getFilesDir(), 0), out);
+            Toast.makeText(this, "Saved " + names.size() + (names.size() == 1 ? " screenshot" : " screenshots") + ". Unzip to view or share them.", Toast.LENGTH_LONG).show();
+            reportInfo.setText("Saved: " + uri.getLastPathSegment() + "\nUnzip it to view or share the screenshots. In the game: F8 or your bound gamepad combo.");
+            reportInfo.setVisibility(View.VISIBLE);
+            openDownloads.setVisibility(View.VISIBLE);
+        } catch (Exception e) {
+            Toast.makeText(this, "Could not save the screenshots: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
     }
 

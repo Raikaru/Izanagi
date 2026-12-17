@@ -92,6 +92,7 @@ const char *p4cfg_template(void)
            "# Wide aspects only: an event (cutscene) shot is staged for a 4:3 frame. safe (the default): a shot not yet checked for the wide picture is drawn as the original 4:3 picture with black bars at its sides, and goes wide once it is checked; wide: every event shot is drawn wide.\n"
            "# event_shots = safe\n"
            "# Movies only: bars keeps the original picture; zoom fills uniformly and crops centrally; stretch fills non-uniformly; fill keeps the whole picture and fills the bars with a blurred copy of it (subtitles stay whole).\n"
+           "# crop cuts only the movie's own black bars inside the picture, scales the content to the screen height and fills the sides with a blurred copy.\n"
            "movie_fit = bars\n"
            "# Movies only, when the picture is larger than the original 640x448: pixel (hard blocks, as a PS2 picture scaled up), smooth (bilinear, the default) or cubic (bicubic, sharper). No effect at the original size.\n"
            "# movie_filter = smooth\n"
@@ -132,6 +133,8 @@ const char *p4cfg_template(void)
            "kb.r2 = 3\n"
            "kb.l3 = Left Shift\n"
            "kb.r3 = Right Shift\n"
+           "# Screenshot: the key (F8 by default; the diagnostics report on F12 is separate) and the gamepad combo below.\n"
+           "kb.screenshot = F8\n"
            "# Gamepad: the SDL button for each PS2 button (south, east, west, north, back, start, leftshoulder, rightshoulder, leftstick, rightstick, dpup, dpdown,\n"
            "# dpleft, dpright, misc1, touchpad ...; a, b, x, y are read as south, east, west, north). L2 and R2 are the analog triggers (pad.l2 / pad.r2 = none keeps them there). Defaults shown.\n"
            "pad.cross = south\n"
@@ -148,6 +151,8 @@ const char *p4cfg_template(void)
            "pad.down = dpdown\n"
            "pad.left = dpleft\n"
            "pad.right = dpright\n"
+           "# Screenshot combo: gamepad buttons held together, joined with +, or none (unset by default; the screenshots folder is beside this file).\n"
+           "pad.screenshot = none\n"
            "\n"
            "[mods]\n"
            "# Opt-in package ids, comma separated. Empty keeps retail behavior; P4PC_MODS=0 overrides this list.\n"
@@ -857,7 +862,8 @@ static void readVideo(P4CfgVideo *video, const char *resolution)
     v = p4cfg_get("video.movie_fit");
     video->movieFit = v != NULL && strcmp(v, "zoom") == 0 ? P4CFG_MOVIE_ZOOM :
                       v != NULL && strcmp(v, "stretch") == 0 ? P4CFG_MOVIE_STRETCH :
-                      v != NULL && strcmp(v, "fill") == 0 ? P4CFG_MOVIE_FILL : P4CFG_MOVIE_BARS;
+                      v != NULL && strcmp(v, "fill") == 0 ? P4CFG_MOVIE_FILL :
+                      v != NULL && strcmp(v, "crop") == 0 ? P4CFG_MOVIE_CROP : P4CFG_MOVIE_BARS;
     v = p4cfg_get("video.movie_filter");
     if (v == NULL || v[0] == '\0') v = p4cfg_default_movie_filter(p4cfg_player_run());
     video->movieFilter = P4CFG_MOVIE_FILTER_PIXEL;

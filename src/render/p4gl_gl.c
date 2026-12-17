@@ -81,6 +81,11 @@ void (P4GL_APIENTRY *p4gl_glFramebufferTexture2D)(GLenum target, GLenum attachme
 GLenum (P4GL_APIENTRY *p4gl_glCheckFramebufferStatus)(GLenum target);
 void (P4GL_APIENTRY *p4gl_glReadPixels)(GLint x, GLint y, GLsizei width, GLsizei height,
                          GLenum format, GLenum type, void *pixels);
+void *(P4GL_APIENTRY *p4gl_glFenceSync)(GLenum condition, GLbitfield flags);
+GLenum (P4GL_APIENTRY *p4gl_glClientWaitSync)(void *sync, GLbitfield flags, uint64_t timeout);
+void (P4GL_APIENTRY *p4gl_glDeleteSync)(void *sync);
+void *(P4GL_APIENTRY *p4gl_glMapBufferRange)(GLenum target, GLintptr offset, GLsizeiptr length, GLbitfield access);
+GLboolean (P4GL_APIENTRY *p4gl_glUnmapBuffer)(GLenum target);
 void (P4GL_APIENTRY *p4gl_glGenRenderbuffers)(GLsizei n, GLuint *renderbuffers);
 void (P4GL_APIENTRY *p4gl_glDeleteFramebuffers)(GLsizei n, const GLuint *framebuffers);
 void (P4GL_APIENTRY *p4gl_glDeleteRenderbuffers)(GLsizei n, const GLuint *renderbuffers);
@@ -697,6 +702,7 @@ static struct {
 } sStats;
 static int sStatsOn;
 static FILE *sHitchTrace;
+static int sAsyncReadback;
 
 static void hitch_note_at(const char *kind, uint64_t start, uint64_t end, unsigned object, int width, int height)
 {
@@ -2704,6 +2710,11 @@ void p4gl_gl_scissor(int on, int x, int y, int w, int h)
     }
 }
 
+int p4gl_gl_async_readback(void)
+{
+    return sAsyncReadback;
+}
+
 int p4gl_gl_load(void)
 {
     int missing = 0;
@@ -2762,6 +2773,15 @@ int p4gl_gl_load(void)
     missing |= p4gl_resolve((void **)&p4gl_glFramebufferTexture2D, "glFramebufferTexture2D");
     missing |= p4gl_resolve((void **)&p4gl_glCheckFramebufferStatus, "glCheckFramebufferStatus");
     missing |= p4gl_resolve((void **)&p4gl_glReadPixels, "glReadPixels");
+    /* Optional: the async readback of the player screenshot (src/platform/config/screenshot.c). OpenGL 3.3 / ES 3.0 have
+     * them; the Vulkan runtime (a GL subset) does not, and falls back to a synchronous read at present. */
+    p4gl_glFenceSync = (void *(P4GL_APIENTRY *)(GLenum, GLbitfield))p4gl_win_proc("glFenceSync");
+    p4gl_glClientWaitSync = (GLenum (P4GL_APIENTRY *)(void *, GLbitfield, uint64_t))p4gl_win_proc("glClientWaitSync");
+    p4gl_glDeleteSync = (void (P4GL_APIENTRY *)(void *))p4gl_win_proc("glDeleteSync");
+    p4gl_glMapBufferRange = (void *(P4GL_APIENTRY *)(GLenum, GLintptr, GLsizeiptr, GLbitfield))p4gl_win_proc("glMapBufferRange");
+    p4gl_glUnmapBuffer = (GLboolean (P4GL_APIENTRY *)(GLenum))p4gl_win_proc("glUnmapBuffer");
+    sAsyncReadback = p4gl_glFenceSync != NULL && p4gl_glClientWaitSync != NULL && p4gl_glDeleteSync != NULL &&
+                     p4gl_glMapBufferRange != NULL && p4gl_glUnmapBuffer != NULL;
     missing |= p4gl_resolve((void **)&p4gl_glGenRenderbuffers, "glGenRenderbuffers");
     missing |= p4gl_resolve((void **)&p4gl_glDeleteFramebuffers, "glDeleteFramebuffers");
     missing |= p4gl_resolve((void **)&p4gl_glDeleteRenderbuffers, "glDeleteRenderbuffers");

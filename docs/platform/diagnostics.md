@@ -99,6 +99,21 @@ thread prints it:
 - With `P4PC_LATENCY_TRACE` set, a `latency (ms, mean/p50/p95/max) window ...` line follows each perf line and a `run` line the summary: the
   stages from the pad read to the blank that shows the frame, and the pad-read throttle ([Input-to-screen latency](latency.md)).
 
+## Screenshots
+
+Press **F8** in the game on a desktop player run, or send the same on Android (a hardware keyboard's F8, or your
+bound gamepad combo): the presented frame is saved as a PNG in `screenshots/` beside `p4pc.ini` (and
+the saves): `p4pc-screenshot-YYYYMMDD-HHMMSS.png` (`-2`, `-3` when two land in the same second). On Windows that is
+`%APPDATA%\p4pc\Persona4\screenshots\`; on Android it is the app's `screenshots/` folder (the launcher's **Export
+screenshots (to share)** saves them as one zip through the system file dialog, like Export logs). A short notice
+`SCREENSHOT SAVED` with the file name appears at the top of the screen. The picture is the frame at the output
+resolution (the render target, or the window's pixels when drawing directly), without the window's border and without
+the notice itself; on a wide aspect it is the game picture as presented (bars included). The readback is asynchronous
+(a pixel-pack buffer with a fence), so the frame is not stalled; the PNG is written on a worker thread. F8 is not F12
+(the diagnostic report); bind another key in `input.kb.screenshot` (up to two SDL key names, comma separated) and
+a gamepad combo in `input.pad.screenshot` (button names joined with `+`, e.g. `leftshoulder+rightshoulder`; the default
+is `none` so L1/R1 keep their game job), from Config > Controls or the settings file. Screenshots are never sent anywhere and are not part of the F12 report.
+
 ## F12: one-key report
 
 Press **F12** at any moment of a desktop game (Windows, Linux, macOS) and it writes one zip, `p4pc-report-YYYYMMDD-HHMMSS.zip`, into `crash-reports/` inside the profile folder

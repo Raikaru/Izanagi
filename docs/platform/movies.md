@@ -59,14 +59,24 @@ Golden's VP9 movies on Android decode on the hardware decoder and are scaled on 
 4:3 picture and the shorter movie's authored letterboxing. `zoom` uniformly
 covers the selected canvas with centred cropping; `stretch` fills it
 non-uniformly; `fill` keeps the whole picture as in `bars` and fills the bars with a dimmed,
-blurred copy of it (no crop, so burned-in subtitles stay whole). Native Config's **Movie fit** row changes this policy live.
+blurred copy of it (no crop, so burned-in subtitles stay whole); `crop` cuts only the
+movie's own black letterbox bars inside the 640x448 picture, scales the remaining content
+to the screen height (contained when the target is narrower, so real picture content is
+never cut), and fills the remaining sides with the same dimmed, blurred picture as `fill`.
+The bars are measured per frame from the decoded planes (`src/movie/movie_content.h`): a
+row counts as black only when every sampled luma is at black and chroma is neutral; a new
+bar position is applied after five consecutive frames (hysteresis, so a dark scene does not
+flicker and a shot that changes its own letterboxing follows it); a row with any picture
+pixel, such as a burned-in Undub subtitle or a logo, is not black, so its region stays
+picture and is kept. Native Config's **Movie fit** row changes this policy live.
 `video.movie_filter` (`P4PC_MOVIE_FILTER`: `pixel`, `smooth`, `cubic`) chooses how the picture is
 sampled above the native sample grid ([Movie filter](video_presentation.md#movie-filter)).
 The quad stops at the picture's last texel and the texture is exactly the picture, so the picture's
 border is its own (public issue 44).
 The actual movie draw seam applies it without modifying decoded pixels, guest
-vertices, camera framing or movie clocks. Black pixels encoded in an SFD remain
-part of its picture; the renderer does not guess a content rectangle.
+vertices, camera framing or movie clocks. `bars`, `zoom`, `stretch` and `fill` treat
+the whole decoded picture as picture (black pixels encoded in an SFD stay part of it);
+`crop` alone measures the movie's own black letterbox rows and cuts them, as above.
 
 
 ## Coverage

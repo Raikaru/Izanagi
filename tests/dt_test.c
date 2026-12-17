@@ -2,6 +2,7 @@
 /* The delta-time clock (src/platform/dt_core.c, include/p4pc/dt.h): whole ticks come out of display-rate updates exactly, a rate never drifts against the
  * 30 Hz tick, a long gap is never a step larger than the pinned one, and the deadline grid is fixed. Pure integer arithmetic: no host clock is read. */
 #include "p4pc/dt.h"
+#include "p4pc/dt_stash.h"
 
 extern const char *const p4dt_cont_names[];
 extern const char *const p4dt_ok_names[];
@@ -432,6 +433,173 @@ static void test_clock_replay(void)
     CHECK(p4dtc_clock_replay(1.0f, 0.0625f, 0.0f, 16) == 2.0f, "sixteen steps of a sixteenth");
 }
 
+/* ---- the stash: an entry is put back only while its owner is what it was (public issue 54's follow-up: the camera's stash was written into memory a battle or a floor change had freed) ---- */
+#define W_CAMPTR 0x00764B70u
+#define W_CAM 0x01500000u
+#define W_FRAME 0x01501000u
+#define W_TASK 0x01502000u
+#define W_WORK 0x01503000u
+#define W_SLOT (W_WORK + 0xCu)
+#define W_FOLLOW 0x01504000u
+
+typedef struct {
+    uint32_t addr, val;
+} FakeWord;
+typedef struct {
+    FakeWord w[16];
+    int n;
+    uint32_t task, work; /* the camera task that is on a list (0: none) */
+} FakeWorld;
+
+static void fake_set(FakeWorld *f, uint32_t addr, uint32_t val)
+{
+    int i;
+
+    for (i = 0; i < f->n; i++)
+        if (f->w[i].addr == addr) {
+            f->w[i].val = val;
+            return;
+        }
+    f->w[f->n].addr = addr;
+    f->w[f->n].val = val;
+    f->n++;
+}
+
+static uint32_t fake_word(void *user, uint32_t addr)
+{
+    FakeWorld *f = user;
+    int i;
+
+    for (i = 0; i < f->n; i++)
+        if (f->w[i].addr == addr)
+            return f->w[i].val;
+    return 0; /* freed memory reads as whatever it holds; the test's worlds never rely on it */
+}
+
+static int fake_task_alive(void *user, uint32_t node, uint32_t work)
+{
+    FakeWorld *f = user;
+
+    return f->task == node && f->work == work;
+}
+
+static void fake_world(FakeWorld *f)
+{
+    memset(f, 0, sizeof *f);
+    fake_set(f, W_CAMPTR, W_CAM);
+    fake_set(f, W_CAM + 4u, W_FRAME);
+    fake_set(f, W_SLOT, W_FOLLOW);
+    f->task = W_TASK;
+    f->work = W_WORK;
+}
+
+static void stash_entry(P4DtStashEntry *e, uint8_t *buf, P4DtStashKind kind)
+{
+    memset(e, 0, sizeof *e);
+    e->ptr = buf;
+    e->len = P4DT_STASH_BYTES;
+    memcpy(e->bytes, buf, P4DT_STASH_BYTES); /* the tick's bytes */
+    e->owner.kind = kind;
+    if (kind == P4DT_STASH_CAMFRAME) {
+        e->owner.a = W_CAM;
+        e->owner.b = W_FRAME;
+    } else if (kind == P4DT_STASH_CAMTASK) {
+        e->owner.a = W_TASK;
+        e->owner.b = W_WORK;
+        e->owner.c = W_SLOT;
+        e->owner.d = W_FOLLOW;
+    }
+}
+
+static void test_stash(void)
+{
+    static const uint8_t tick[8] = {1, 2, 3, 4, 5, 6, 7, 8}, shown[8] = {9, 9, 9, 9, 9, 9, 9, 9}, freed[8] = {0xDD, 0xDD, 0xDD, 0xDD, 0xDD, 0xDD, 0xDD, 0xDD};
+    FakeWorld f;
+    P4DtStashWorld w = {fake_word, fake_task_alive, W_CAMPTR, &f};
+    P4DtStashEntry e[3];
+    uint8_t buf[3][8];
+    int dropped, put;
+
+    /* the owner is what it was: the tick's bytes come back over the shown ones (the old behaviour, unchanged) */
+    fake_world(&f);
+    memcpy(buf[0], tick, 8);
+    stash_entry(&e[0], buf[0], P4DT_STASH_CAMFRAME);
+    memcpy(buf[0], shown, 8);
+    put = p4dt_stash_restore(e, 1, &w, 1, &dropped);
+    CHECK(put == 1 && dropped == 0 && memcmp(buf[0], tick, 8) == 0, "a live camera frame is put back (put %d dropped %d)", put, dropped);
+    memcpy(buf[0], tick, 8);
+    stash_entry(&e[0], buf[0], P4DT_STASH_CAMTASK);
+    memcpy(buf[0], shown, 8);
+    put = p4dt_stash_restore(e, 1, &w, 1, &dropped);
+    CHECK(put == 1 && dropped == 0 && memcmp(buf[0], tick, 8) == 0, "a live camera task's frame is put back (put %d dropped %d)", put, dropped);
+    memcpy(buf[0], tick, 8);
+    stash_entry(&e[0], buf[0], P4DT_STASH_ANY);
+    memcpy(buf[0], shown, 8);
+    put = p4dt_stash_restore(e, 1, &w, 1, &dropped);
+    CHECK(put == 1 && dropped == 0 && memcmp(buf[0], tick, 8) == 0, "an entry without an owner is always put back");
+
+    /* the engine camera is gone, or has another parent frame: the memory was freed (or is somebody else's): nothing is written into it */
+    memcpy(buf[0], tick, 8);
+    stash_entry(&e[0], buf[0], P4DT_STASH_CAMFRAME);
+    memcpy(buf[0], freed, 8);
+    fake_set(&f, W_CAMPTR, 0);
+    put = p4dt_stash_restore(e, 1, &w, 1, &dropped);
+    CHECK(put == 0 && dropped == 1 && memcmp(buf[0], freed, 8) == 0, "no current camera: the freed frame is left alone (put %d dropped %d)", put, dropped);
+    fake_world(&f);
+    fake_set(&f, W_CAMPTR, W_CAM + 0x100u);
+    put = p4dt_stash_restore(e, 1, &w, 1, &dropped);
+    CHECK(put == 0 && dropped == 1 && memcmp(buf[0], freed, 8) == 0, "another camera: the frame is left alone");
+    fake_world(&f);
+    fake_set(&f, W_CAM + 4u, W_FRAME + 0x100u);
+    put = p4dt_stash_restore(e, 1, &w, 1, &dropped);
+    CHECK(put == 0 && dropped == 1 && memcmp(buf[0], freed, 8) == 0, "another parent frame: the old frame is left alone");
+
+    /* the camera task is gone, has another block, or no longer points at the frame or matrix */
+    memcpy(buf[0], tick, 8);
+    stash_entry(&e[0], buf[0], P4DT_STASH_CAMTASK);
+    memcpy(buf[0], freed, 8);
+    fake_world(&f);
+    f.task = 0;
+    put = p4dt_stash_restore(e, 1, &w, 1, &dropped);
+    CHECK(put == 0 && dropped == 1 && memcmp(buf[0], freed, 8) == 0, "the camera task is gone: its block's frames are left alone (put %d dropped %d)", put, dropped);
+    fake_world(&f);
+    f.work = W_WORK + 0x40u;
+    put = p4dt_stash_restore(e, 1, &w, 1, &dropped);
+    CHECK(put == 0 && dropped == 1 && memcmp(buf[0], freed, 8) == 0, "a camera task of another block: left alone");
+    fake_world(&f);
+    fake_set(&f, W_SLOT, W_FOLLOW + 0x400u);
+    put = p4dt_stash_restore(e, 1, &w, 1, &dropped);
+    CHECK(put == 0 && dropped == 1 && memcmp(buf[0], freed, 8) == 0, "the follow target is another frame now: the old frame is left alone");
+
+    /* a mixed batch (a floor change destroyed the camera task's frames, not a record without an owner), newest first: the first (the tick's) bytes of a field stashed twice win */
+    fake_world(&f);
+    f.task = 0;
+    memcpy(buf[0], tick, 8);
+    memcpy(buf[1], tick, 8);
+    stash_entry(&e[0], buf[0], P4DT_STASH_CAMTASK);
+    stash_entry(&e[1], buf[1], P4DT_STASH_ANY);
+    memcpy(buf[0], freed, 8);
+    memcpy(buf[1], shown, 8);
+    put = p4dt_stash_restore(e, 2, &w, 1, &dropped);
+    CHECK(put == 1 && dropped == 1 && memcmp(buf[0], freed, 8) == 0 && memcmp(buf[1], tick, 8) == 0, "a mixed batch: the dead owner's entry is dropped, the other is put back");
+    fake_world(&f);
+    memcpy(buf[2], tick, 8);
+    stash_entry(&e[0], buf[2], P4DT_STASH_ANY);
+    memcpy(buf[2], shown, 8);
+    stash_entry(&e[1], buf[2], P4DT_STASH_ANY); /* stashed twice: the second entry holds the shown bytes */
+    put = p4dt_stash_restore(e, 2, &w, 1, &dropped);
+    CHECK(put == 2 && memcmp(buf[2], tick, 8) == 0, "a field stashed twice ends with its first bytes");
+
+    /* the negative control (P4PC_DT_STASHCHECK=0): the old behaviour writes into the dead owner's memory, and counts it */
+    fake_world(&f);
+    f.task = 0;
+    memcpy(buf[0], tick, 8);
+    stash_entry(&e[0], buf[0], P4DT_STASH_CAMTASK);
+    memcpy(buf[0], freed, 8);
+    put = p4dt_stash_restore(e, 1, &w, 0, &dropped);
+    CHECK(put == 1 && dropped == 1 && memcmp(buf[0], tick, 8) == 0, "without the check the dead owner's memory is written (put %d dropped %d)", put, dropped);
+}
+
 int main(void)
 {
     test_look_keep();
@@ -448,6 +616,7 @@ int main(void)
     test_roster_names();
     test_layer_ticks_only();
     test_clock_replay();
+    test_stash();
     if (failures != 0) {
         fprintf(stderr, "dt_test: %d failure(s)\n", failures);
         return 1;

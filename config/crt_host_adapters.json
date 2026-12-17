@@ -836,7 +836,11 @@
         "free": [
           "capturePixels",
           "captureWindow",
-          "p4gl_context_present"
+          "p4gl_context_present",
+          "context_recover",
+          "p4gl_context_close",
+          "screenshot_forget",
+          "p4gl_context_screenshot_cancel"
         ],
         "fwrite": [
           "context_recover",
@@ -856,10 +860,12 @@
           "p4gl_comparison_evidence"
         ],
         "malloc": [
-          "capturePixels"
+          "capturePixels",
+          "p4gl_context_present"
         ],
         "memcpy": [
-          "capturePixels"
+          "capturePixels",
+          "p4gl_context_present"
         ],
         "memset": [
           "captureWindow",
@@ -1212,7 +1218,7 @@
           "p4gl_title_photo_draw",
           "im2d_prepare_texture"
         ],
-        "getenv": ["layout_force", "layout_log", "group_trace_on"],
+        "getenv": ["layout_force", "layout_log", "group_trace_on", "no2d"],
         "malloc": [
           "build_variant_program",
           "compile_stage",
@@ -1643,7 +1649,7 @@
         "malloc": ["chunk_acquire", "start_common", "sync_init"],
         "memcpy": ["merge_draw_run", "pool_refill", "rec"],
         "memmove": ["pool_refill"],
-        "memset": ["p4gl_rt_frame_end", "p4gl_rt_install", "rec", "start_common"],
+        "memset": ["p4gl_rt_frame_end", "p4gl_rt_install", "rec", "start_common", "rt_FenceSync", "rt_ClientWaitSync", "rt_MapBufferRange", "rt_UnmapBuffer"],
         "stderr": [
           "chunk_acquire",
           "exec_chunk",

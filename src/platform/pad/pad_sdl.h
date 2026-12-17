@@ -122,6 +122,9 @@ void p4pc_pad_keys_to_snapshot(const bool *keys, int numkeys, P4PadSnapshot *out
 void p4pc_pad_settings_fence(void);
 /* The player's F12 key (a key-down that is not a repeat, player input mode only) calls `hook` on the game thread; NULL removes it. */
 void p4pc_pad_set_diag_key_hook(void (*hook)(void));
+/* The player's screenshot key / gamepad combo (input.kb.screenshot, input.pad.screenshot: F8 and no combo by default;
+ * player input mode only): a key-down that is not a repeat, or the combo pressed together, calls `hook`. */
+void p4pc_pad_set_screenshot_hook(void (*hook)(void));
 /* Explicit virtual-input fixture only; holds real SDL virtual buttons for
  * the requested game frames. Never attaches or reads a physical device. */
 int p4pc_pad_virtual_press(unsigned bits, unsigned frames);

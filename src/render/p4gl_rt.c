@@ -92,7 +92,7 @@ typedef struct Chunk {
     X(ColorMask) X(BlendEquation) X(BlendFuncSeparate) X(BlendColor) X(Uniform3f) X(Uniform3fv) X(Uniform4f) X(Uniform4fv) X(UniformMatrix3fv) \
     X(UniformMatrix4fv) X(GenFramebuffers) X(BindFramebuffer) X(FramebufferTexture2D) X(CheckFramebufferStatus) X(ReadPixels) X(GenRenderbuffers) \
     X(DeleteFramebuffers) X(DeleteRenderbuffers) X(BindRenderbuffer) X(RenderbufferStorage) X(FramebufferRenderbuffer) X(ProgramParameteri) X(GetProgramBinary) \
-    X(ProgramBinary)
+    X(ProgramBinary) X(FenceSync) X(ClientWaitSync) X(DeleteSync) X(MapBufferRange) X(UnmapBuffer)
 
 static struct {
 #define X(n) __typeof__(p4gl_gl##n) n;
@@ -177,14 +177,15 @@ enum {
 #define X(n, p, c, wl, u) OP_##n,
     RT_SCALAR(X)
 #undef X
-    OP_TEXIMAGE, OP_TEXSUBIMAGE, OP_BUFFERDATA, OP_UNIFORMV, OP_DELETE, OP_REFILL, OP_SWAP, OP_SWAPINT, OP_RPC, OP_PIXELSTORE, OP_BINDFRAMEBUFFER, OP_REBIND
+    OP_TEXIMAGE, OP_TEXSUBIMAGE, OP_BUFFERDATA, OP_UNIFORMV, OP_DELETE, OP_REFILL, OP_SWAP, OP_SWAPINT, OP_RPC, OP_PIXELSTORE, OP_BINDFRAMEBUFFER, OP_REBIND, OP_DELETESYNC
 };
 
 /* Calls that wait for the render thread. The caller's stack holds the arguments and the result. */
 enum {
     RPC_GETSTRING, RPC_GETSTRINGI, RPC_GETINTEGERV, RPC_GETERROR, RPC_CREATESHADER, RPC_CREATEPROGRAM, RPC_SHADERSOURCE, RPC_GETSHADERIV,
     RPC_GETSHADERINFOLOG, RPC_GETPROGRAMIV, RPC_GETUNIFORMLOCATION, RPC_CHECKFRAMEBUFFER, RPC_READPIXELS, RPC_GEN, RPC_TEXIMAGE, RPC_TEXSUBIMAGE,
-    RPC_BUFFERDATA, RPC_PROGRAMPARAMETERI, RPC_GETPROGRAMBINARY, RPC_PROGRAMBINARY, RPC_GETUNIFORMLOCATIONS, RPC_NOP
+    RPC_BUFFERDATA, RPC_PROGRAMPARAMETERI, RPC_GETPROGRAMBINARY, RPC_PROGRAMBINARY, RPC_GETUNIFORMLOCATIONS,
+    RPC_FENCESYNC, RPC_CLIENTWAITSYNC, RPC_MAPBUFFERRANGE, RPC_UNMAPBUFFER, RPC_NOP
 };
 enum { K_TEX, K_BUF, K_VAO, K_FBO, K_RBO, K_N };
 enum { DEL_TEX, DEL_BUF, DEL_FBO, DEL_RBO };
@@ -239,7 +240,7 @@ static const char *const kOpName[] = {
 #define X(n, p, c, wl, u) #n,
     RT_SCALAR(X)
 #undef X
-    "TexImage", "TexSubImage", "BufferData", "UniformV", "Delete", "Refill", "Swap", "SwapInt", "Rpc", "PixelStore", "BindFramebuffer", "Rebind"
+    "TexImage", "TexSubImage", "BufferData", "UniformV", "Delete", "Refill", "Swap", "SwapInt", "Rpc", "PixelStore", "BindFramebuffer", "Rebind", "DeleteSync"
 };
 
 void p4gl_rt_set_default(int on) { S.defaultOn = on != 0; }
@@ -933,6 +934,67 @@ static void P4GL_APIENTRY rt_ReadPixels(GLint x, GLint y, GLsizei w, GLsizei h, 
         rpc(&c_);
     }
 }
+static void P4GL_APIENTRY rt_DeleteSync(void *sync)
+{
+    if (R.DeleteSync == NULL) return;
+    if (!S.on) {
+        R.DeleteSync(sync);
+        return;
+    }
+    REC(OP_DELETESYNC, (uint64_t)(uintptr_t)sync);
+}
+
+static void *P4GL_APIENTRY rt_FenceSync(GLenum condition, GLbitfield flags)
+{
+    if (R.FenceSync == NULL) return NULL;
+    if (!S.on) {
+        return R.FenceSync(condition, flags);
+    }
+    {
+        RPC_BEGIN(RPC_FENCESYNC);
+        c_.a[0] = condition; c_.a[1] = flags;
+        return (void *)(uintptr_t)rpc(&c_);
+    }
+}
+
+static GLenum P4GL_APIENTRY rt_ClientWaitSync(void *sync, GLbitfield flags, uint64_t timeout)
+{
+    if (R.ClientWaitSync == NULL) return 0x911D;
+    if (!S.on) {
+        return R.ClientWaitSync(sync, flags, timeout);
+    }
+    {
+        RPC_BEGIN(RPC_CLIENTWAITSYNC);
+        c_.a[0] = (uint64_t)(uintptr_t)sync; c_.a[1] = flags; c_.a[2] = timeout;
+        return (GLenum)rpc(&c_);
+    }
+}
+
+static void *P4GL_APIENTRY rt_MapBufferRange(GLenum target, GLintptr offset, GLsizeiptr length, GLbitfield access)
+{
+    if (R.MapBufferRange == NULL) return NULL;
+    if (!S.on) {
+        return R.MapBufferRange(target, offset, length, access);
+    }
+    {
+        RPC_BEGIN(RPC_MAPBUFFERRANGE);
+        c_.a[0] = target; c_.a[1] = wi(offset); c_.a[2] = wi(length); c_.a[3] = access;
+        return (void *)(uintptr_t)rpc(&c_);
+    }
+}
+
+static GLboolean P4GL_APIENTRY rt_UnmapBuffer(GLenum target)
+{
+    if (R.UnmapBuffer == NULL) return 0;
+    if (!S.on) {
+        return R.UnmapBuffer(target);
+    }
+    {
+        RPC_BEGIN(RPC_UNMAPBUFFER);
+        c_.a[0] = target;
+        return (GLboolean)rpc(&c_);
+    }
+}
 
 /* ---- the render thread ---- */
 
@@ -1009,6 +1071,10 @@ static RT_NOINLINE void rpc_exec(RpcCall *c)
         case RPC_READPIXELS:
             R.ReadPixels((GLint)a[0], (GLint)a[1], (GLsizei)a[2], (GLsizei)a[3], (GLenum)a[4], (GLenum)a[5], (void *)(uintptr_t)a[6]);
             break;
+        case RPC_FENCESYNC: c->ret = (uint64_t)(uintptr_t)R.FenceSync((GLenum)a[0], (GLbitfield)a[1]); break;
+        case RPC_CLIENTWAITSYNC: c->ret = (uint64_t)R.ClientWaitSync((void *)(uintptr_t)a[0], (GLbitfield)a[1], (uint64_t)a[2]); break;
+        case RPC_MAPBUFFERRANGE: c->ret = (uint64_t)(uintptr_t)R.MapBufferRange((GLenum)a[0], (GLintptr)a[1], (GLsizeiptr)a[2], (GLbitfield)a[3]); break;
+        case RPC_UNMAPBUFFER: c->ret = (uint64_t)R.UnmapBuffer((GLenum)a[0]); break;
         case RPC_GEN: {
             GLuint *out = (GLuint *)(uintptr_t)a[2];
             const GLsizei n = (GLsizei)a[1];
@@ -1370,6 +1436,7 @@ static RT_NOINLINE void exec_chunk(Chunk *c)
             p4gl_surface_resumed(&S.surface);
             surface_bind();
             break;
+        case OP_DELETESYNC: if (R.DeleteSync != NULL) R.DeleteSync((void *)(uintptr_t)w[0]); break;
         case OP_RPC: rpc_exec((RpcCall *)(uintptr_t)w[0]); break;
         default: break;
         }

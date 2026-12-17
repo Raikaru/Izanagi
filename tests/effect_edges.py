@@ -406,8 +406,8 @@ def battle_results(paths, control):
     ]
     ok, detail = edge_parity(paths, control, rows, "battle_results")
     left, right = portrait_distances(paths[3])
-    golden = 295.0 <= left <= 325.0
-    return ok and golden, detail + f"; portrait at rest (f_9530): its dark art starts {left:.0f} and ends {right:.0f} canvas units from the right edge (Golden's 16:9 Result page: art at 64 % to 94 % of the picture, the PS2's was flush with the edge; need the start 295 to 325 units in, at every wide aspect)"
+    golden = 265.0 <= left <= 299.0
+    return ok and golden, detail + f"; portrait at rest (f_9530): its dark art starts {left:.0f} and ends {right:.0f} canvas units from the right edge (Golden's 16:9 Result page: art at 63.7 % to 94.4 % of the picture, the PS2 art is 2 % narrower and centred in that band: its rows 8-60 % start 286 units in; need the start 265 to 299 units in, at every wide aspect)"
 
 
 def persona_new(paths, control):

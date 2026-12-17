@@ -3,7 +3,8 @@
 # place, until he walks in) is played with the menu harness's P4PC_START_EVENT, the window captures keep the side margins, and tests/event_shot_margins.py judges them with the run's P4PC_EVENT_SHOT_LOG lines:
 #   matte  no shot is certified (the default): every shot is matted, the 3D band of both margins is black in every frame (zero motion), the 4:3 centre shows the scene
 #   wide   the event is certified (P4PC_EVENT_CERTIFIED=850:6): every shot is wide and the margins show the room
-#   cut    the Velvet Room's first event (450:2) with only its shot @41 certified: it alone is wide, and the picture goes back to the matte on exactly the flip of the next cut (flip 623)
+#   cut    the Velvet Room's first event (450:2) with P4PC_EVENT_CERTIFIED_MODE=only and only its shot @41 certified: it alone is wide, and the picture goes back to the matte on exactly the flip of the next cut (flip 623)
+#          although the compiled list certifies @80 too: the cut gate does not depend on what is certified
 # No reference image: any renderer may judge it.
 # Usage: widescreen_event_shot_gate.sh <p4pc> matte|wide|cut 16:9|21:9
 . "$(dirname "$0")/input_guard.sh"
@@ -28,9 +29,11 @@ esac
 last=${frames##*,}
 here=$(cd "$(dirname "$0")" && pwd) || exit 1
 export P4PC_CONFIG=none P4PC_ASPECT="$amode" P4PC_WINDOW_W="$width" P4PC_WINDOW_H=720 P4PC_PRESENT=blit P4PC_RESOLUTION=scale:1
-unset P4PC_CAPTURE_STATE P4PC_CAPTURE_REF P4PC_CAPTURE_REF_MAX P4PC_REF_RGB P4PC_REF_MAX P4PC_EVENT_SHOTS P4PC_CUTSCENE_FOV
+unset P4PC_CAPTURE_STATE P4PC_CAPTURE_REF P4PC_CAPTURE_REF_MAX P4PC_REF_RGB P4PC_REF_MAX P4PC_EVENT_SHOTS P4PC_CUTSCENE_FOV P4PC_EVENT_CERTIFIED_MODE
 export P4PC_VIRTUAL_CLOCK=1 P4PC_TURBO_WINDOW=4 P4PC_CAPTURE_FRAMES="$frames" P4PC_CAPTURE_WINDOW=1 P4PC_EVENT_SHOT_LOG=1
 if [ -n "$certified" ]; then export P4PC_EVENT_CERTIFIED="$certified"; else unset P4PC_EVENT_CERTIFIED; fi
+# the certified list is compiled in and the promotion adds @80 to it: mode only makes the one-shot P4PC_EVENT_CERTIFIED replace it for the cut fixture
+if [ "$mode" = cut ]; then export P4PC_EVENT_CERTIFIED_MODE=only; else unset P4PC_EVENT_CERTIFIED_MODE; fi
 . "$here/artifacts.sh"
 gate_artifacts_begin p4pc_event_shot || exit 1
 export P4PC_CAPTURE_PNG="$work/frame_%d.png"

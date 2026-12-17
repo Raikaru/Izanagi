@@ -116,6 +116,16 @@ int p4gl_context_capture_written(void);
 /* The F12 report's picture: asks for the next presented frame as a PNG at `path` (0, or -1 when one is already waiting); the state is 0 none asked, 1 waiting, 2 written, -1 failed. */
 int p4gl_context_snapshot_request(const char *path);
 int p4gl_context_snapshot_state(void);
+/* The player screenshot (src/platform/config/screenshot.c): the next presented frame is read back at the output
+ * resolution asynchronously through a pixel-pack buffer and a fence, so a frame is never stalled for the readback.
+ * request: 0 accepted, -1 when a capture is already in flight. state: 0 idle, 1 waiting for its frame, 2 readback in
+ * flight, 3 pixels ready (take), -1 failed. take hands over a malloc'd, bottom-up RGBA buffer (caller frees). */
+int p4gl_context_screenshot_request(void);
+int p4gl_context_screenshot_state(void);
+int p4gl_context_screenshot_take(uint32_t *w, uint32_t *h, uint8_t **rgba);
+void p4gl_context_screenshot_cancel(void);
+/* Frames presented so far (the same count P4PC_CAPTURE_FRAMES uses). */
+unsigned p4gl_context_presented_frames(void);
 
 /* Widescreen is a projection/layout choice, not a stretch of the finished frame.
  * The game keeps its 640x448 coordinate grid; frame textures retain the entire target. */
@@ -143,15 +153,14 @@ int p4gl_matte_begin(void);  /* before a 3D draw: limits it to the 4:3 rectangle
 void p4gl_matte_end(void);
 int p4gl_matte_active(void); /* the current scene camera is a matted shot */
 int p4gl_event_shot_certified(uint32_t major, uint32_t minor, int32_t shot);
-void p4gl_event_shot_certify_list(const char *list); /* P4PC_EVENT_CERTIFIED syntax (comma separated major:minor[@N]), added to the built-in list; NULL clears the additions */
+void p4gl_event_shot_certify_list(const char *list); /* P4PC_EVENT_CERTIFIED syntax (comma separated major:minor[@N]), added to the built-in list; NULL clears the additions and lets the environment be read again */
 void p4gl_aspect_camera_end(void *camera);
 /* Original window for pixel-aspect layout calculations, not world projection. */
 float p4gl_camera_retail_view_x(const void *camera);
-/* SLIDE: LEFT or RIGHT (p4gl_layout_slide_base) moved by a per-draw amount, unclipped, for a piece that slides in from beyond the screen's edge: its start must be past the edge of the wide picture too.
- * OPEN: centred at the 4:3 scale like CENTER but not clipped to the 4:3 canvas, for screens whose decoration and list
+/* OPEN: centred at the 4:3 scale like CENTER but not clipped to the 4:3 canvas, for screens whose decoration and list
  * animations run past the original edges (the memory-card screen). BOX: the conversation window, centred at the 4:3 scale, its ends stretched to the edges of
  * the screen. */
-enum { P4GL_LAYOUT_CENTER, P4GL_LAYOUT_LEFT, P4GL_LAYOUT_RIGHT, P4GL_LAYOUT_FILL, P4GL_LAYOUT_ZOOM, P4GL_LAYOUT_OPEN, P4GL_LAYOUT_TV, P4GL_LAYOUT_PARTY, P4GL_LAYOUT_BOX, P4GL_LAYOUT_PROMPT, P4GL_LAYOUT_SLIDE };
+enum { P4GL_LAYOUT_CENTER, P4GL_LAYOUT_LEFT, P4GL_LAYOUT_RIGHT, P4GL_LAYOUT_FILL, P4GL_LAYOUT_ZOOM, P4GL_LAYOUT_OPEN, P4GL_LAYOUT_TV, P4GL_LAYOUT_PARTY, P4GL_LAYOUT_BOX, P4GL_LAYOUT_PROMPT };
 /* Per-element layout of one Im2D draw inside a producer that mixes full-screen effects with ordinary 4:3 interface: the
  * ordering-table callback `key` (queue or node, retail address), the scope's layout, the bound raster's size (0 when
  * untextured), the draw's bounding box (x0, y0, x1, y1 in virtual coordinates) and vertex count. Returns the layout to use. */
@@ -188,6 +197,8 @@ void p4gl_layout_end(void);
  * canvas with its group and resolved transform (tests enable it, run draws, audit it with p4g_audit; P4PC_GROUP_AUDIT=1 audits each flip in a player run). */
 struct P4GroupDraw;
 void p4gl_group_begin(int screen, int component, int klass, uint32_t instance, uint32_t phase);
+/* Phase of a group that slides in (0 at rest .. 65536 at the start of the tween): summed from `count` 0x30-byte animation records (start, target, current floats) from `first`. */
+uint32_t p4gl_anim_remaining(const void *records, unsigned first, unsigned count);
 void p4gl_group_trace_enable(int on);
 void p4gl_group_trace_clear(void);
 unsigned p4gl_group_trace_count(void);

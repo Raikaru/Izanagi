@@ -66,8 +66,11 @@ mapping. Other player keys are:
   open, SDL's output is used. In the game's own Config the row **Audio latency** (Normal / Low / Safe) writes this setting; it applies at the next start.
 - `input.deadzone` / `P4PC_STICK_DEADZONE`: 0..50 percent, default 0.
 - `input.axis_scale` / `P4PC_AXIS_SCALE`: stick sensitivity, 0.5..2.0, default 1.33 (PCSX2's `AxisScale`, the full stick range at 75 percent of the physical travel). 1.0 is a DualShock 2's linear range: the game's |48| camera threshold is then crossed at 37.5 percent of the travel (29 percent at 1.33).
-- `input.kb.<button>`: two SDL key-name slots, comma separated, or `none`.
+- `input.kb.<button>`: two SDL key-name slots, comma separated, or `none`. The extra action's key is
+  `input.kb.screenshot` (default `F8`; the screenshot hotkey, [Screenshots](diagnostics.md#screenshots)).
 - `input.pad.<button>`: one SDL gamepad button name (`south/east/west/north`, also read as `a/b/x/y`, for the face buttons; see [input](input.md#player-controls)), or `none`.
+  `input.pad.screenshot` is a combo of up to four button names joined with `+`, or `none`
+  (default `none`, unbound; a bound example is `leftshoulder+rightshoulder`, shown as `L1 + R1`).
 - `input.touch_scroll`: mobile menu swiping, 0/1, default 1.
 - `input.touch_pad` (Android): the on-screen pad. `auto` (default) shows it and hides it only while a real game controller is in use (a connected device with gamepad buttons and a
   stick or d-pad that has sent a button press or stick push since the last touch of the screen; a touch brings the pad back); `on` always shows it; `off` never does (two fingers held on
@@ -488,10 +491,10 @@ strict golden replay remains a separate, unchanged oracle. See the
 The native witness also cycles the registered Aspect ratio through 16:9, auto
 and 4:3, checks its restart marker and unchanged running target, and verifies
 the first touch selects while the second changes a value.
-The registered **Movie fit** row cycles bars, zoom, stretch and fill without a restart
+The registered **Movie fit** row cycles bars, zoom, stretch, fill and crop without a restart
 marker. Each phase checks the native row, formatted choice, live typed getter
 and a reload of the saved INI; closing must retain stretch. Windows and phone
-fixtures capture all three choices (`settings_movie_*` / `native_movie_*`).
+fixtures capture the bars/zoom/stretch choices (`settings_movie_*` / `native_movie_*`).
 An absolute second argument to `settings_native_gate.sh` retains those Windows
 PNGs, the saved INI and boot log outside the gate's successful scratch cleanup.
 `settings_render`

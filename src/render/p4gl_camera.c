@@ -178,6 +178,7 @@ static const int32_t kCertified[][3] = {
 static int32_t sCertExtra[P4_CERT_EXTRA][3];
 static unsigned sCertExtraCount;
 static int sCertEnvRead;
+static int sCertOnly; /* P4PC_EVENT_CERTIFIED_MODE=only: P4PC_EVENT_CERTIFIED replaces the compiled list (the cut gate's fixture) */
 
 static int cert_number(const char **at, int32_t *out)
 {
@@ -194,11 +195,11 @@ static int cert_number(const char **at, int32_t *out)
     return digits != 0;
 }
 
-/* "850:6" or "850:6@3", separated by commas, semicolons or blanks. Malformed entries are skipped. */
+/* "850:6" or "850:6@3", separated by commas, semicolons or blanks. Malformed entries are skipped. NULL clears the additions and lets the environment be read again. */
 void p4gl_event_shot_certify_list(const char *list)
 {
     sCertExtraCount = 0;
-    sCertEnvRead = 1;
+    sCertEnvRead = list != NULL;
     while (list != NULL && *list != '\0') {
         int32_t major = 0, minor = 0, shot = -1;
         int ok;
@@ -225,18 +226,28 @@ void p4gl_event_shot_certify_list(const char *list)
     }
 }
 
+static int cert_mode_only(const char *mode)
+{
+    /* "only" without a libc call: game code is renamed and the CRT guard refuses an unrenamed strcmp */
+    return mode != NULL && mode[0] == 'o' && mode[1] == 'n' && mode[2] == 'l' && mode[3] == 'y' && mode[4] == 0;
+}
+
 static __attribute__((noinline)) void certify_env(void)
 {
+    const char *mode = getenv("P4PC_EVENT_CERTIFIED_MODE");
     const char *value = getenv("P4PC_EVENT_CERTIFIED");
 
+    sCertOnly = cert_mode_only(mode);
     p4gl_event_shot_certify_list(value);
 }
 
 int p4gl_event_shot_certified(uint32_t major, uint32_t minor, int32_t shot)
 {
     if (!sCertEnvRead) certify_env();
-    for (unsigned i = 0; i < sizeof kCertified / sizeof kCertified[0]; i++) {
-        if (kCertified[i][0] == (int32_t)major && kCertified[i][1] == (int32_t)minor && (kCertified[i][2] < 0 || kCertified[i][2] == shot)) return 1;
+    if (!sCertOnly) {
+        for (unsigned i = 0; i < sizeof kCertified / sizeof kCertified[0]; i++) {
+            if (kCertified[i][0] == (int32_t)major && kCertified[i][1] == (int32_t)minor && (kCertified[i][2] < 0 || kCertified[i][2] == shot)) return 1;
+        }
     }
     for (unsigned i = 0; i < sCertExtraCount; i++) {
         if (sCertExtra[i][0] == (int32_t)major && sCertExtra[i][1] == (int32_t)minor && (sCertExtra[i][2] < 0 || sCertExtra[i][2] == shot)) return 1;

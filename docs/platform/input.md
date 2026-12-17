@@ -20,9 +20,14 @@ Keyboard defaults (physical keys):
 | L1 / R1 | Q / E |
 | L2 / R2 | 1 / 3 |
 | L3 / R3 | Left Shift / Right Shift |
+| Screenshot | F8 (gamepad combo unbound by default) |
 
 `input.kb.<button>` takes up to two comma-separated SDL key names or `none`.
-`input.pad.<button>` takes an SDL gamepad button name or `none`. The face buttons are named
+`input.pad.<button>` takes an SDL gamepad button name or `none`. The extra action **Screenshot**
+(`input.kb.screenshot`, default `F8`; `input.pad.screenshot`, default `none`)
+is bound in Config > Controls like the others; its gamepad slot is a combo of up to four buttons held
+together, written with `+` (`l1 + r1` is shown as `L1 + R1`), or `none` to leave it unbound (the default;
+L1 and R1 keep their normal camera job). See [Screenshots](diagnostics.md#screenshots). The face buttons are named
 `south`, `east`, `west`, `north` (Cross, Circle, Square, Triangle by position); `a`, `b`, `x`, `y` are read
 as the same four, whatever SDL version is bundled (SDL 3.2's own name table has only `a/b/x/y`, newer
 ones only `south/east/west/north`, so the port maps these four itself). The first-run file and the

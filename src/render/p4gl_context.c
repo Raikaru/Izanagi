@@ -48,6 +48,26 @@ int p4gl_device_ready(void)
  * but not bit for bit the same picture: on llvmpipe 176 edge pixels of the 640x448 new-game gate frame differ (0.0018% MAD, one
  * deterministic set), so the gates, which compare against references made with the window, leave it off. */
 static int sOffscreen;
+/* Player screenshot (p4gl_context_screenshot_request): one capture in flight, read back through a pixel-pack
+ * buffer after a fence so the presented frame is not stalled. sShotRgba is the CPU copy handed to the screenshot
+ * module when the readback completes. */
+static int sShotState;
+static GLuint sShotPbo;
+static void *sShotSync;
+static uint32_t sShotW, sShotH;
+static uint8_t *sShotRgba;
+static unsigned sShotIssuedFrame;
+
+static void screenshot_forget(void)
+{
+    if (sShotRgba != NULL) {
+        free(sShotRgba);
+        sShotRgba = NULL;
+    }
+    sShotPbo = 0;
+    sShotSync = NULL;
+    sShotState = -1;
+}
 /* video.present = blit (P4PC_PRESENT=blit): draw into an exact-pixel RGBA8 target
  * resolved from video.resolution, then fit it to the window. The window's framebuffer is only written, never read or relied on to
  * keep its contents across a swap: what EGL on Android, ANGLE (flip-model D3D11 swap chains, Metal drawables) and a high-DPI window do not
@@ -230,17 +250,17 @@ static void registerAspectSetting(void)
 
 static void movieFitFormat(char *out, size_t size, void *unused)
 {
-    static const char *const names[] = {"bars", "zoom", "stretch", "fill"};
+    static const char *const names[] = {"bars", "zoom", "stretch", "fill", "crop"};
     (void)unused;
     snprintf(out, size, "%s", names[p4cfg_video()->movieFit]);
 }
 
 static void movieFitAdjust(int direction, void *unused)
 {
-    static const char *const names[] = {"bars", "zoom", "stretch", "fill"};
+    static const char *const names[] = {"bars", "zoom", "stretch", "fill", "crop"};
     int mode = p4cfg_video()->movieFit;
     (void)unused;
-    mode = (mode + (direction < 0 ? 3 : 1)) % 4;
+    mode = (mode + (direction < 0 ? 4 : 1)) % 5;
     if (p4cfg_set_str("video.movie_fit", names[mode]) != 0)
         p4_settings_message("Could not save movie fit setting");
 }
@@ -250,7 +270,7 @@ static void registerMovieFitSetting(void)
     static int registered;
     static const P4SettingsEntry entry = {
         .label = "Movie fit", .format = movieFitFormat, .adjust = movieFitAdjust,
-        .key = "video.movie_fit", .description = "Movie picture: bars, zoom, stretch, or fill (whole picture, blurred sides)."
+        .key = "video.movie_fit", .description = "Movie picture: bars, zoom, stretch, fill (whole picture, blurred sides) or crop (cuts own bars, blurred sides)."
     };
     if (!registered)
         registered = p4_settings_register(&entry) == 0;
@@ -468,6 +488,7 @@ void p4gl_context_open_device(void)
 void p4gl_context_close(void)
 {
     sNoDevice = 0;
+    if (sShotState != 0) p4gl_context_screenshot_cancel();
     if (sContext != NULL) {
         p4gl_rt_stop(1);
         p4gl_profile_close();
@@ -501,6 +522,7 @@ static int context_recover(int adopt)
         adopt = 0;
     }
     p4gl_rt_stop(0); /* its commands are dropped or run; the context is replaced or taken over below, and goes back to the thread at the end */
+    if (sShotState == 1 || sShotState == 2) screenshot_forget(); /* its PBO and fence went with the context */
     p4gl_readback_pixel_size(&w, &h);
     p4gl_readback_virtual_size(&virtualWidth, &virtualHeight);
     p4gl_readback_context_lost();
@@ -665,6 +687,50 @@ int p4gl_context_snapshot_request(const char *path)
 int p4gl_context_snapshot_state(void)
 {
     return sSnapState;
+}
+
+int p4gl_context_screenshot_request(void)
+{
+    if (sShotState != 0) {
+        return -1;
+    }
+    sShotState = 1;
+    return 0;
+}
+
+int p4gl_context_screenshot_state(void)
+{
+    return sShotState;
+}
+
+int p4gl_context_screenshot_take(uint32_t *w, uint32_t *h, uint8_t **rgba)
+{
+    if (sShotState != 3 || sShotRgba == NULL || w == NULL || h == NULL || rgba == NULL) {
+        return -1;
+    }
+    *w = sShotW;
+    *h = sShotH;
+    *rgba = sShotRgba;
+    sShotRgba = NULL;
+    sShotState = 0;
+    return 0;
+}
+
+void p4gl_context_screenshot_cancel(void)
+{
+    if (sShotSync != NULL) {
+        p4gl_glDeleteSync(sShotSync);
+        sShotSync = NULL;
+    }
+    if (sShotPbo != 0) {
+        p4gl_glDeleteBuffers(1, &sShotPbo);
+        sShotPbo = 0;
+    }
+    if (sShotRgba != NULL) {
+        free(sShotRgba);
+        sShotRgba = NULL;
+    }
+    sShotState = 0;
 }
 
 /* Read the caller's selected framebuffer into opaque, top-down RGBA. One
@@ -1126,6 +1192,11 @@ int p4gl_context_apply_settings(void)
     return applySettings(p4cfg_video(), NULL);
 }
 
+unsigned p4gl_context_presented_frames(void)
+{
+    return sPresented;
+}
+
 void p4gl_context_present(void)
 {
     static unsigned hzTick;
@@ -1165,6 +1236,97 @@ void p4gl_context_present(void)
         p4pc_fpu_check("the frame's game and GL calls");
         p4gl_frame_rasters_present();
         frame = ++sPresented;
+        if (sShotState == 1) {
+            uint32_t sw = 0, sh = 0;
+
+            if (sOffscreen) {
+                p4gl_readback_pixel_size(&sw, &sh);
+            } else {
+                int ww = 0, wh = 0;
+                if (SDL_GetWindowSizeInPixels(window, &ww, &wh)) {
+                    sw = (uint32_t)ww;
+                    sh = (uint32_t)wh;
+                }
+            }
+            if (sw == 0 || sh == 0) {
+                sShotState = -1;
+            } else {
+                const size_t bytes = (size_t)sw * (size_t)sh * 4u;
+                uint8_t *pixels = malloc(bytes);
+
+                if (pixels == NULL) {
+                    sShotState = -1;
+                } else if (!p4gl_gl_async_readback()) {
+                    /* The Vulkan runtime has no pixel-pack buffers or fences: read the presented frame directly (once per key press). */
+                    p4gl_glBindFramebuffer(GL_READ_FRAMEBUFFER, sOffscreen ? p4gl_readback_framebuffer() : 0);
+                    p4gl_glReadPixels(0, 0, (GLsizei)sw, (GLsizei)sh, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+                    sShotRgba = pixels;
+                    sShotW = sw;
+                    sShotH = sh;
+                    sShotState = 3;
+                } else {
+                    GLuint pbo = 0;
+                    p4gl_glGenBuffers(1, &pbo);
+                    if (pbo == 0) {
+                        free(pixels);
+                        sShotState = -1;
+                    } else {
+                        p4gl_glBindBuffer(GL_PIXEL_PACK_BUFFER, pbo);
+                        p4gl_glBufferData(GL_PIXEL_PACK_BUFFER, (GLsizeiptr)bytes, NULL, GL_STREAM_READ);
+                        p4gl_glBindFramebuffer(GL_READ_FRAMEBUFFER, sOffscreen ? p4gl_readback_framebuffer() : 0);
+                        p4gl_glReadPixels(0, 0, (GLsizei)sw, (GLsizei)sh, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+                        sShotSync = p4gl_glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+                        p4gl_glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+                        if (sShotSync == NULL) {
+                            p4gl_glDeleteBuffers(1, &pbo);
+                            free(pixels);
+                            sShotState = -1;
+                        } else {
+                            sShotPbo = pbo;
+                            sShotRgba = pixels;
+                            sShotW = sw;
+                            sShotH = sh;
+                            sShotIssuedFrame = frame;
+                            sShotState = 2;
+                        }
+                    }
+                }
+            }
+        } else if (sShotState == 2 && frame >= sShotIssuedFrame + 2u) {
+            const GLenum wait = p4gl_glClientWaitSync(sShotSync, 0, 0);
+
+            if (wait == GL_ALREADY_SIGNALED || wait == GL_CONDITION_SATISFIED) {
+                const size_t bytes = (size_t)sShotW * (size_t)sShotH * 4u;
+                void *mapped;
+
+                p4gl_glBindBuffer(GL_PIXEL_PACK_BUFFER, sShotPbo);
+                mapped = p4gl_glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, (GLsizeiptr)bytes, GL_MAP_READ_BIT);
+                if (mapped != NULL) {
+                    memcpy(sShotRgba, mapped, bytes);
+                    (void)p4gl_glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+                }
+                p4gl_glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+                p4gl_glDeleteSync(sShotSync);
+                sShotSync = NULL;
+                p4gl_glDeleteBuffers(1, &sShotPbo);
+                sShotPbo = 0;
+                if (mapped != NULL) {
+                    sShotState = 3;
+                } else {
+                    free(sShotRgba);
+                    sShotRgba = NULL;
+                    sShotState = -1;
+                }
+            } else if (wait != GL_TIMEOUT_EXPIRED) {
+                p4gl_glDeleteSync(sShotSync);
+                sShotSync = NULL;
+                p4gl_glDeleteBuffers(1, &sShotPbo);
+                sShotPbo = 0;
+                free(sShotRgba);
+                sShotRgba = NULL;
+                sShotState = -1;
+            }
+        }
         testWindowActions(window, frame);
         capture = captureWanted(frame) || sCaptureNextPath[0] != '\0';
         if (capture) {

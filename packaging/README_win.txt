@@ -30,6 +30,7 @@ Controls (defaults; rebind in Config -> Controls)
   L1 / R1          Q / E      L2 / R2         1 / 3
   L3 / R3          Left Shift / Right Shift
   Fullscreen       F11 or Alt+Enter
+  Screenshot       F8 (gamepad combo unbound by default; saved in the screenshots folder beside p4pc.ini)
 @LOCKSTEP_KEY@
 
 Gamepad: any controller SDL knows (Xbox, PlayStation, Switch Pro ...) works when

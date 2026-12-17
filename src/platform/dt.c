@@ -6,6 +6,7 @@
  * flip). The mode is on for an update only while every task alive is known (the roster below): a game state with an unknown task (a menu, a
  * battle, a shop) runs at the PS2's own 30 Hz update, exactly as the pinned game. */
 #include "p4pc/dt.h"
+#include "p4pc/dt_stash.h"
 
 /* The roster tables (src/platform/dt_core.c): NULL-terminated lists of task names, compared on their first 23 characters (a task's 24-byte name field keeps a
  * NUL). CONT tasks run on every update, OK tasks on the tick only. Declared here and not in dt.h: every mirrored unit that includes dt.h would gain two
@@ -311,11 +312,15 @@ static void goOff(float dt)
  * values and the draw of the sub-tick update has used the shown ones. Every update begins by putting back what the update before it stashed (newest first). */
 #define STASH_MAX 4096
 #define STASH_BYTES 8
-static struct {
-    uint8_t *ptr;
-    uint32_t len;
-    uint8_t bytes[STASH_BYTES];
-} sStash[STASH_MAX];
+#define GP_CURRENT_CAMERA 0x00764B70u /* iGpffffba80: kwlnGetCamera() */
+
+/* What a stashed field belongs to (include/p4pc/dt_stash.h; public issue 54's follow-up): the camera's stash is put back at the start of the NEXT update, and a battle, a floor
+ * change or the end of an event may destroy the camera task, the player's frame and the camera's matrices in between: the bytes would be written into freed memory, or into whatever
+ * was allocated there since. An entry with an owner is put back only while the owner is what it was when the entry was made; otherwise it is dropped (nothing is left to put back). */
+static P4DtStashOwner sOwner; /* the owner of the p4dt_stash calls made while it is set (the camera's stash functions set it and clear it) */
+static uint64_t sStashDropped, sStashPutBack, sStashRestores;
+
+static P4DtStashEntry sStash[STASH_MAX];
 static int sStashN;
 
 void p4dt_stash(void *ptr, uint32_t len);
@@ -327,6 +332,7 @@ void p4dt_stash(void *ptr, uint32_t len)
         return;
     sStash[sStashN].ptr = (uint8_t *)ptr;
     sStash[sStashN].len = len;
+    sStash[sStashN].owner = sOwner;
     memcpy(sStash[sStashN].bytes, ptr, len);
     sStashN++;
 }
@@ -339,21 +345,68 @@ void p4dt_stash_v3(void *v)
     p4dt_stash((uint8_t *)v + 8, 4);
 }
 
+/* 1 when the field camera task `node` is alive with the work block `work` (both task lists: the running one and the waiting one). */
+static int cameraTaskAlive(uint32_t node, uint32_t work)
+{
+    uint32_t heads[2] = {LIST_RUNNING, LIST_WAITING};
+    int l;
+
+    for (l = 0; l < 2; l++) {
+        uint32_t n = g32(heads[l], 0);
+        int guard = 0;
+
+        while (n != 0 && guard++ < 2048) {
+            if (n == node)
+                return strncmp((const char *)P4_G2H(n), "field camera controler", 22) == 0 && g32(n, 0x38u) == work;
+            n = g32(n, TASK_NEXT_IN_LIST);
+        }
+    }
+    return 0;
+}
+
+static uint32_t worldWord(void *user, uint32_t guest)
+{
+    (void)user;
+    return P4_G32(guest);
+}
+
+static int worldCameraTaskAlive(void *user, uint32_t node, uint32_t work)
+{
+    (void)user;
+    return cameraTaskAlive(node, work);
+}
+
 static void stashRestore(void)
 {
-    int i;
+    static int check = -1, log = -1;
+    static const P4DtStashWorld world = {worldWord, worldCameraTaskAlive, GP_CURRENT_CAMERA, NULL};
+    int dropped = 0, put;
 
-    /* newest first: a field stashed twice in one update ends with its first (the tick's) bytes */
-    for (i = sStashN - 1; i >= 0; i--)
-        memcpy(sStash[i].ptr, sStash[i].bytes, sStash[i].len);
+    if (check < 0) {
+        const char *e = getenv("P4PC_DT_STASHCHECK"); /* 0: the old behaviour (every entry is put back), the owners still counted: the gate's negative control */
+        check = e == NULL || atoi(e) != 0;
+        log = getenv("P4PC_DT_LOG") != NULL;
+    }
+    if (sStashN == 0)
+        return;
+    put = p4dt_stash_restore(sStash, sStashN, &world, check, &dropped);
+    sStashPutBack += (uint64_t)put;
+    sStashRestores++;
+    if (dropped != 0) {
+        sStashDropped += (uint64_t)dropped;
+        if (log)
+            fprintf(stderr, "p4pc dt: stash: %d of %d entries %s, their owner is gone (flip %u, %llu in all)\n", dropped, sStashN, check ? "dropped" : "WRITTEN ANYWAY (P4PC_DT_STASHCHECK=0)",
+                    (unsigned)p4pc_flip_count(), (unsigned long long)sStashDropped);
+    }
+    if (log && sStashRestores % 1000u == 0)
+        fprintf(stderr, "p4pc dt: stash: %llu entries put back, %llu dropped in %llu restores (flip %u)\n", (unsigned long long)sStashPutBack, (unsigned long long)sStashDropped,
+                (unsigned long long)sStashRestores, (unsigned)p4pc_flip_count());
     sStashN = 0;
 }
 
 /* The field camera's frame (the current camera's parent frame: its modelling matrix at +0x10 and the world matrix at +0x50) is a continuous state that the camera task
  * rewrites on every update from the player's (shown) position; the PS2's tick logic reads it (the player's heading is the stick turned by the camera's yaw), so a
  * tick must find what the last tick's update left, as at 30: a sub-tick update stashes it before any task runs and the next update puts it back. */
-#define GP_CURRENT_CAMERA 0x00764B70u /* iGpffffba80: kwlnGetCamera() */
-
 static void p4dtStashCameraFrame(void)
 {
     uint32_t cam = P4_G32(GP_CURRENT_CAMERA), frame, k;
@@ -363,8 +416,12 @@ static void p4dtStashCameraFrame(void)
     frame = P4_G32(cam + 4u);
     if (frame < 0x100000u || frame > 0x02000000u)
         return;
+    sOwner.kind = P4DT_STASH_CAMFRAME;
+    sOwner.a = cam;
+    sOwner.b = frame;
     for (k = 0x10u; k < 0x90u; k += 8u)
         p4dt_stash(P4_G2H(frame + k), 8);
+    memset(&sOwner, 0, sizeof sOwner);
 }
 
 void p4dt_begin_update(void)
@@ -533,9 +590,15 @@ int p4dt_task_spec_begin(const void *task)
             fr = g32(work, slot);
             if (fr < 0x100000u || fr > 0x02000000u)
                 continue;
+            sOwner.kind = P4DT_STASH_CAMTASK;
+            sOwner.a = guest;
+            sOwner.b = work;
+            sOwner.c = work + slot;
+            sOwner.d = fr;
             for (k = 0x10u; k < 0x90u; k += 8u)
                 p4dt_stash(P4_G2H(fr + k), 8);
         }
+        memset(&sOwner, 0, sizeof sOwner);
     }
     {
         /* the three matrices the camera block points to (slotBuffer +0x2BC, matrix +0x2C0, cachedMatrix +0x2C4: the follow smoothing's memory) */
@@ -545,9 +608,15 @@ int p4dt_task_spec_begin(const void *task)
             m = g32(work, slot);
             if (m < 0x100000u || m > 0x02000000u)
                 continue;
+            sOwner.kind = P4DT_STASH_CAMTASK;
+            sOwner.a = guest;
+            sOwner.b = work;
+            sOwner.c = work + slot;
+            sOwner.d = m;
             for (k = 0; k < 0x40u; k += 8u)
                 p4dt_stash(P4_G2H(m + k), 8);
         }
+        memset(&sOwner, 0, sizeof sOwner);
     }
     return p4dt_spec_begin(P4_G2H(g32(guest, 0x38u)), 0x2D8u);
 }

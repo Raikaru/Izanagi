@@ -2,9 +2,11 @@
 /* The delta-time clock (include/p4pc/dt.h): whole-tick accumulator, step size and deadline grid, all in integers so that a run on a virtual clock
  * is exact and a rate's cumulative time never drifts. No guest, host or game dependency: tests/dt_test.c drives it directly. */
 #include "p4pc/dt.h"
+#include "p4pc/dt_stash.h"
 
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
 
 /* The nominal period of a rate in units, rounded down to a whole unit would drift by a fraction of a unit per update; p4dtc_nominal divides the
  * cumulative time instead. */
@@ -274,3 +276,37 @@ const char *const p4dt_ok_names[] = {
     "traest proc",
     NULL,
 };
+
+/* ---- the stash (include/p4pc/dt_stash.h) ---- */
+int p4dt_stash_owner_holds(const P4DtStashOwner *o, const P4DtStashWorld *w)
+{
+    uint32_t cam;
+
+    switch (o->kind) {
+    case P4DT_STASH_CAMFRAME:
+        cam = w->word(w->user, w->camera_pointer);
+        return cam == o->a && cam >= 0x100000u && cam < 0x02000000u && w->word(w->user, cam + 4u) == o->b;
+    case P4DT_STASH_CAMTASK:
+        return w->camera_task_alive(w->user, o->a, o->b) && w->word(w->user, o->c) == o->d;
+    default:
+        return 1;
+    }
+}
+
+int p4dt_stash_restore(P4DtStashEntry *e, int n, const P4DtStashWorld *w, int check, int *dropped)
+{
+    int i, put = 0, gone = 0;
+
+    for (i = n - 1; i >= 0; i--) {
+        if (!p4dt_stash_owner_holds(&e[i].owner, w)) {
+            gone++;
+            if (check)
+                continue;
+        }
+        memcpy(e[i].ptr, e[i].bytes, e[i].len);
+        put++;
+    }
+    if (dropped != NULL)
+        *dropped = gone;
+    return put;
+}

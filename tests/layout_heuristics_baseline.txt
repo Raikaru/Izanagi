@@ -2,21 +2,12 @@
 # `function <name> <n>`: tests of a draw's bounds, raster or vertex count inside that function; `row <first>:<last>:<kind> <n>`: a row of the per-draw element table.
 # The file only shrinks: a screen family that moves to the layout table (src/render/p4gl_layout_table.h) deletes its lines in the same change; nothing is added.
 function bust_side 2
-function hero_levelup_element 16
 function im2d_canvas 15
-function p4gl_layout_element 80
-function result_element 33
-row 0x00119e10:0x00119e10:RULE_LEVELUP_TEXT 1
-row 0x00119e10:0x00119e10:RULE_OVERHANG 1
+function p4gl_layout_element 64
 row 0x001265a0:0x001265a0:RULE_TITLE_PHOTO 1
 row 0x0012cd90:0x0012cd90:RULE_EDGE_ART 1
 row 0x0020b1a0:0x0020b5b0:RULE_NOISE_TILE 1
 row 0x0020b1a0:0x0020b5b0:RULE_TV_SET 1
-row 0x00212270:0x00212270:RULE_ANY 1
-row 0x0021fea0:0x0021fea0:RULE_LEVELUP_TEXT 1
-row 0x0021fea0:0x0021fea0:RULE_OVERHANG 1
-row 0x0021fea0:0x0021fea0:RULE_RESULT 1
-row 0x00222d20:0x00222d20:RULE_HERO_LVUP 1
 row 0x0025ec10:0x0025ec10:RULE_BUST_SPRITE 1
 row 0x0025ec10:0x0025ec10:RULE_CHOICE_TEXT 1
 row 0x0025ec10:0x0025ec10:RULE_PROMPT 1
@@ -24,15 +15,10 @@ row 0x0025ec10:0x0025ec10:RULE_TOWN_MAP 1
 row 0x0025ec50:0x0025ec50:RULE_TOWN_MAP 1
 row 0x00263cb0:0x00263cb0:RULE_ANY 1
 row 0x00266690:0x00266690:RULE_ANY 1
-row 0x00268230:0x00268230:RULE_ANY 1
 row 0x0027b5a0:0x0027b5a0:RULE_BOX_TEXT 1
 row 0x00283490:0x00283490:RULE_NOISE_TILE 1
 row 0x00283490:0x00283490:RULE_TOP_LEFT_SPRITE 1
-row 0x002a6650:0x002a6650:RULE_ANY 1
-row 0x002a6650:0x002a6650:RULE_SCREEN 1
 row 0x0034b950:0x0034b950:RULE_PAGE_BACKDROP 1
-row 0x003889b0:0x003889b0:RULE_CORNER_TL 1
-row 0x0038cd70:0x0038cd70:RULE_ANY 1
 row 0x0045e310:0x0045e310:RULE_BOX 1
 row 0x0045e310:0x0045e310:RULE_CHOICE_PANEL 1
 row 0x00796460:0x00796460:RULE_BUST 1

@@ -116,8 +116,10 @@ enum { P4CFG_RESOLUTION_SCALE = 0, P4CFG_RESOLUTION_NATIVE = 1, P4CFG_RESOLUTION
  * transition is one output pixel wide). */
 enum { P4CFG_HUD_PIXEL = 0, P4CFG_HUD_SMOOTH = 1, P4CFG_HUD_SHARP = 2 };
 /* video.movie_fit. bars: the picture as authored. zoom: covers the canvas uniformly, cropping its top and bottom (or sides). stretch: fills it non-uniformly.
- * fill: the whole picture as in bars, and the bars filled with a dimmed, blurred copy of the picture itself (nothing is cropped: burned-in subtitles stay whole). */
-enum { P4CFG_MOVIE_BARS = 0, P4CFG_MOVIE_ZOOM = 1, P4CFG_MOVIE_STRETCH = 2, P4CFG_MOVIE_FILL = 3 };
+ * fill: the whole picture as in bars, and the bars filled with a dimmed, blurred copy of the picture itself (nothing is cropped: burned-in subtitles stay whole).
+ * crop: the movie's own black bars inside the picture are cut and the content is scaled to fill the screen height (contained, never cropped),
+ * with the remaining sides filled by the dimmed, blurred picture (like fill). */
+enum { P4CFG_MOVIE_BARS = 0, P4CFG_MOVIE_ZOOM = 1, P4CFG_MOVIE_STRETCH = 2, P4CFG_MOVIE_FILL = 3, P4CFG_MOVIE_CROP = 4 };
 /* video.movie_filter. pixel: every GS sample fills its whole physical cell (hard blocks; what the gates measure). smooth: the picture is sampled at the output pixel with a
  * bilinear filter. cubic: sampled at the output pixel with a Catmull-Rom bicubic filter (sharper than smooth, no stair-steps). */
 enum { P4CFG_MOVIE_FILTER_PIXEL = 0, P4CFG_MOVIE_FILTER_SMOOTH = 1, P4CFG_MOVIE_FILTER_CUBIC = 2 };

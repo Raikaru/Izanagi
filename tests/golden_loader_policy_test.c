@@ -125,6 +125,7 @@ void p4save_import_settings_init(void) { }
 void p4_golden_difficulty_settings_init(void) { }
 void p4support_init(void) { }
 void p4f12_install(void) { }
+void p4_screenshot_install(void) { }
 void p4_settings_exit_row_init(void) { }
 void p4pc_start(int argc, char **argv) { (void)argc; (void)argv; ++started; }
 static int run(void) { char *args[] = {"test", "synthetic.elf", NULL}; return p4pc_loader_test_entry(2, args); }

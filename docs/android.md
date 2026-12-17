@@ -82,7 +82,10 @@ Storage Access Framework to access the selected disc image. Log output goes to
 logcat under the `p4pc` tag and to the app's `files/boot.log`; the run before is kept as
 `boot.prev.log` (`boot.unclean.log` when it did not end by itself). The launcher's
 **Export logs** button saves the logs, the settings without paths and the device facts as
-one zip through the system file dialog (`LogExport.java`, `LogBundle.java`); after a native crash the launcher shows a **Save crash report** banner (not a dialog) that
+one zip through the system file dialog (`LogExport.java`, `LogBundle.java`); **Export screenshots (to share)**
+saves the game's screenshots as one zip the same way (F8 on a hardware keyboard, or your bound gamepad combo;
+the PNGs are in the app's `screenshots/` folder beside `p4pc.ini`, see [Screenshots](platform/diagnostics.md#screenshots),
+`ScreenshotExport.java`); after a native crash the launcher shows a **Save crash report** banner (not a dialog) that
 saves the same zip, with a hint to attach it to a GitHub issue and a button to the Downloads folder. The launcher also checks GitHub Releases for a newer version about once a
 day (`UpdateCheck.java`; **Check for updates once a day** turns it off; there is no store to update the app): the app's only network use, which needs the `INTERNET` permission,
 sends no identifier, and ends with the launcher. [diagnostics](platform/diagnostics.md) lists what the logs hold and has the [privacy note](platform/diagnostics.md#privacy).

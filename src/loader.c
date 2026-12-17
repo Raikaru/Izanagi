@@ -22,6 +22,7 @@
 #include "platform/diag/p4diag.h"
 #include "platform/diag/p4latency.h"
 #include "platform/config/support_page.h"
+#include "platform/config/screenshot.h"
 #include "platform/diag/p4f12_glue.h"
 extern void p4_settings_exit_row_init(void); /* src/platform/config/p4settings.c: the Exit game row of the Config page, a player run only */
 #include "platform/golden/golden_cpk_vfs.h"
@@ -262,6 +263,7 @@ int main(int argc, char **argv) {
     p4save_import_settings_init();
     p4support_init(); /* a player run: the SUPPORT page (crash report, update check); nothing for a gate */
     p4f12_install(); /* F12: the player's diagnostic report, where the support layer runs */
+    p4_screenshot_install(); /* the screenshot key / gamepad combo (docs/platform/diagnostics.md) */
     if (!sim) p4_settings_exit_row_init(); /* a player run: the Exit game row of the Config page (desktop); nothing for a gate */
     char *game_argv[] = { (char *)path, NULL };
     p4pc_start(1, game_argv);

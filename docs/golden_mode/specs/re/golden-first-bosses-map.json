@@ -1,0 +1,3373 @@
+{
+ "ai_programs": {
+  "chie_program_index": 3,
+  "golden_procs": 185,
+  "golden_yukiko": [
+   "AI_yukiko_P4G",
+   "AI_yukiko_P4G_100",
+   "AI_yukiko_P4G_80",
+   "AI_yukiko_P4G_50",
+   "AI_yukiko_P4G_30",
+   "AI_yukiko_P4G_Critical",
+   "AI_yukiko_P4G_SALMON_NG"
+  ],
+  "ps2_procs": 120
+ },
+ "ai_yosuke": {
+  "name": "enemyAI_d_yousuke",
+  "program_index": 2,
+  "rotation_12_turns": {
+   "knocked_down_every_call": {
+    "golden": [
+     "skill352",
+     "skill227",
+     "attack",
+     "attack",
+     "attack",
+     "attack",
+     "attack",
+     "attack",
+     "attack",
+     "attack",
+     "attack",
+     "attack"
+    ],
+    "ps2": [
+     "skill352",
+     "skill227",
+     "attack",
+     "guard",
+     "skill352",
+     "skill227",
+     "attack",
+     "guard",
+     "skill352",
+     "skill227",
+     "attack",
+     "guard"
+    ]
+   },
+   "one_more_on_odd_calls": {
+    "golden": [
+     "skill352",
+     "skill352",
+     "skill227",
+     "message",
+     "attack",
+     "message",
+     "skill227",
+     "message",
+     "attack",
+     "message",
+     "skill227",
+     "message"
+    ],
+    "ps2": [
+     "skill352",
+     "skill227",
+     "attack",
+     "skill227",
+     "guard",
+     "skill227",
+     "skill352",
+     "skill227",
+     "attack",
+     "skill227",
+     "guard",
+     "skill227"
+    ]
+   },
+   "plain": {
+    "golden": [
+     "skill352",
+     "skill227",
+     "attack",
+     "attack",
+     "attack",
+     "attack",
+     "attack",
+     "attack",
+     "attack",
+     "attack",
+     "attack",
+     "attack"
+    ],
+    "ps2": [
+     "skill352",
+     "skill227",
+     "attack",
+     "guard",
+     "skill352",
+     "skill227",
+     "attack",
+     "guard",
+     "skill352",
+     "skill227",
+     "attack",
+     "guard"
+    ]
+   },
+   "yu_hp_30_or_less_from_call_4": {
+    "golden": [
+     "skill352",
+     "skill227",
+     "attack",
+     "message",
+     "message",
+     "message",
+     "message",
+     "message",
+     "message",
+     "message",
+     "message",
+     "message"
+    ],
+    "ps2": [
+     "skill352",
+     "skill227",
+     "attack",
+     "guard",
+     "skill352",
+     "skill227",
+     "attack",
+     "guard",
+     "skill352",
+     "skill227",
+     "attack",
+     "guard"
+    ]
+   }
+  }
+ },
+ "boss_scripts": {
+  "e200": {
+   "golden_members": {
+    "BED/e200_ENCOUNT.BED": 14288,
+    "BED/e200_END.BED": 33088,
+    "BED/e200_H160.BED": 9584,
+    "BED/e200_HATUDO.BED": 4064,
+    "BED/e200_H_PER_H.BED": 8,
+    "BED/e200_H_PER_P.BED": 8,
+    "BED/e200_H_PER_S.BED": 8,
+    "BED/e200_START.BED": 8,
+    "script/e200.bf": 8286
+   },
+   "golden_procs": [
+    "BTL_BOSS_200_ENCOUNT",
+    "BTL_BOSS_200_BTLSTART",
+    "BTL_BOSS_200_ACTSTART",
+    "BTL_BOSS_200_ACTEND",
+    "BTL_BOSS_200_BTLEND",
+    "BtlCommonEncEnd",
+    "BtlCommonCamStart",
+    "BtlCommonCamEnd",
+    "setPlayerPos",
+    "setEnemyPos",
+    "camBattleStart_01",
+    "CamBattleStart_02",
+    "CamBattleStart_03",
+    "camActStart_01",
+    "camActStart_02",
+    "camActStart_03",
+    "camActEnd_01",
+    "InfoDefence"
+   ],
+   "ps2_members": {
+    "BED/e200_ENCOUNT.BED": 23392,
+    "BED/e200_END.BED": 49328,
+    "BED/e200_H160.BED": 10960,
+    "BED/e200_HATUDO.BED": 3760,
+    "BED/e200_H_PER_H.BED": 8,
+    "BED/e200_H_PER_P.BED": 8,
+    "BED/e200_H_PER_S.BED": 8,
+    "BED/e200_START.BED": 8,
+    "script/e200.bf": 7518
+   },
+   "ps2_procs": [
+    "BTL_BOSS_200_ENCOUNT",
+    "BTL_BOSS_200_BTLSTART",
+    "BTL_BOSS_200_ACTSTART",
+    "BTL_BOSS_200_ACTEND",
+    "BTL_BOSS_200_BTLEND"
+   ]
+  },
+  "e201": {
+   "golden_members": {
+    "BED/e201_ENCOUNT.BED": 10080,
+    "BED/e201_END.BED": 30192,
+    "BED/e201_HATUDO.BED": 4064,
+    "BED/e201_H_PER_H.BED": 8,
+    "BED/e201_H_PER_P.BED": 8,
+    "BED/e201_H_PER_S.BED": 8,
+    "BED/e201_START.BED": 8,
+    "script/e201.bf": 7095
+   },
+   "golden_procs": [
+    "BTL_BOSS_201_ENCOUNT",
+    "BTL_BOSS_201_BTLSTART",
+    "BTL_BOSS_201_ACTSTART",
+    "BTL_BOSS_201_ACTEND",
+    "BTL_BOSS_201_BTLEND",
+    "BtlCommonEncEnd",
+    "BtlCommonCamStart",
+    "BtlCommonCamEnd",
+    "setPlayerPos",
+    "setEnemyPos",
+    "camBattleStart_01",
+    "camBattleStart_02",
+    "camBattleStart_03",
+    "camBattleStart_04",
+    "camBattleStart_05",
+    "camBattleStart_06",
+    "camActStart_01",
+    "camActStart_02",
+    "camActStart_03",
+    "camActStart_04",
+    "camActEnd_01",
+    "SpecialAttack"
+   ],
+   "ps2_members": {
+    "BED/e201_ENCOUNT.BED": 7280,
+    "BED/e201_END.BED": 54896,
+    "BED/e201_HATUDO.BED": 3872,
+    "BED/e201_H_PER_H.BED": 8,
+    "BED/e201_H_PER_P.BED": 8,
+    "BED/e201_H_PER_S.BED": 8,
+    "BED/e201_START.BED": 8,
+    "script/e201.bf": 5303
+   },
+   "ps2_procs": [
+    "BTL_BOSS_201_ENCOUNT",
+    "BTL_BOSS_201_BTLSTART",
+    "BTL_BOSS_201_ACTSTART",
+    "BTL_BOSS_201_ACTEND",
+    "BTL_BOSS_201_BTLEND"
+   ]
+  }
+ },
+ "castle": {
+  "boss_encounter_callers": {
+   "golden": {
+    "513": "eve_dressroom_chie",
+    "514": "eve_danceroom_yukiko",
+    "515": "eve_sauna_bossroom",
+    "516": "eve_strip_bossroom",
+    "517": "eve_strip_bossroom",
+    "518": "eve_gameworld_bossroom",
+    "519": "eve_secretbase_bossroom",
+    "520": "eve_heaven_bossroom",
+    "521": "eve_last_bossroom",
+    "522": "eve_last_bossroom",
+    "523": "eve_extra_bossroom",
+    "532": "first_door",
+    "533": "eve_extra_bossroom",
+    "534": "eve_marie_bossroom",
+    "535": "eve_marie_bossroom"
+   },
+   "ps2": {
+    "513": "eve_dressroom_chie",
+    "514": "eve_danceroom_yukiko",
+    "515": "eve_sauna_bossroom",
+    "516": "eve_strip_bossroom",
+    "517": "eve_strip_bossroom",
+    "518": "eve_gameworld_bossroom",
+    "519": "eve_secretbase_bossroom",
+    "520": "eve_heaven_bossroom",
+    "521": "eve_last_bossroom",
+    "522": "eve_last_bossroom",
+    "523": "eve_extra_bossroom",
+    "532": "first_door",
+    "533": "eve_extra_bossroom"
+   }
+  },
+  "dungeon_bf_golden_only": [
+   "dng_go_stair",
+   "dng_back_stair",
+   "encount_trap",
+   "find_something",
+   "get_npc",
+   "find_player",
+   "get_msg_yosuke",
+   "get_msg_chie",
+   "get_msg_yukiko",
+   "get_msg_kanji",
+   "get_msg_kuma",
+   "get_msg_rise",
+   "get_msg_naoto",
+   "choice_2_msg",
+   "choice_3_msg",
+   "tomb_01F_door_enc",
+   "tomb_04F_door_enc",
+   "tomb_07F_door_enc",
+   "death_check",
+   "encount_box",
+   "trap_encount",
+   "tomb_enc_box",
+   "tomb_enc_box_rank_8",
+   "tomb_enc_box_rank_9",
+   "box_open_161_1",
+   "box_open_161_2",
+   "box_open_161_3",
+   "box_open_161_4",
+   "set_pc_pos",
+   "eve_marie_entrance",
+   "eve_marie_half",
+   "eve_marie_bossroom",
+   "common_floor_change",
+   "goto_stair",
+   "backto_stair"
+  ],
+  "dungeon_bf_ps2_only": [
+   "dng_upstair",
+   "dng_downstair",
+   "box_open_hpdamage",
+   "box_open_spdamage",
+   "box_open_encount",
+   "itembox_open_eff",
+   "box_item_lost",
+   "box_open_succeed",
+   "box_open_bonus",
+   "box_open_047_1",
+   "box_open_063_1",
+   "box_open_146",
+   "diminish_HP",
+   "diminish_SP"
+  ],
+  "dungeon_bin_rows_5_to_13": {
+   "10": {
+    "golden": "3c000100000000000000000001020000",
+    "ps2": "3c000100000000000000000001020000"
+   },
+   "11": {
+    "golden": "28000000000000003246000001020000",
+    "ps2": "28000000000000003246000001020000"
+   },
+   "12": {
+    "golden": "28000000000000003246000001020000",
+    "ps2": "28000000000000003246000001020000"
+   },
+   "13": {
+    "golden": "17000200000000000000000001020000",
+    "ps2": "17000200000000000000000001020000"
+   },
+   "5": {
+    "golden": "17000100000000000000000001000000",
+    "ps2": "17000100000000000000000001000000"
+   },
+   "6": {
+    "golden": "2800000000000000283c000001000000",
+    "ps2": "28000000000000002846000001000000"
+   },
+   "7": {
+    "golden": "17000300000000000000000001000000",
+    "ps2": "17000300000000000000000001000000"
+   },
+   "8": {
+    "golden": "28000000000000003246000001010000",
+    "ps2": "28000000000000003246000001010000"
+   },
+   "9": {
+    "golden": "28000000000000003246000001010000",
+    "ps2": "28000000000000003246000001010000"
+   }
+  },
+  "hub_event_tables": {
+   "1": {
+    "golden": [
+     {
+      "flags": [
+       -1,
+       -1,
+       -1
+      ],
+      "kind": 1,
+      "panel": 0,
+      "proc": "return_entrance",
+      "type": 2
+     },
+     {
+      "flags": [
+       -1,
+       -1,
+       -1
+      ],
+      "kind": 1,
+      "panel": 0,
+      "proc": "enter_castle",
+      "type": 2
+     }
+    ],
+    "ps2": [
+     {
+      "flags": [
+       -1,
+       -1,
+       -1
+      ],
+      "kind": 1,
+      "panel": 0,
+      "proc": "return_entrance",
+      "type": 2
+     },
+     {
+      "flags": [
+       -1,
+       -1,
+       -1
+      ],
+      "kind": 1,
+      "panel": 0,
+      "proc": "enter_castle",
+      "type": 2
+     }
+    ]
+   },
+   "2": {
+    "golden": [
+     {
+      "flags": [
+       -1,
+       -1,
+       -1
+      ],
+      "kind": 1,
+      "panel": 0,
+      "proc": "bossroom_return",
+      "type": 2
+     },
+     {
+      "flags": [
+       3694,
+       -1,
+       -1
+      ],
+      "kind": 1,
+      "panel": 0,
+      "proc": "bossroom_door",
+      "type": 2
+     },
+     {
+      "flags": [
+       3110,
+       -1,
+       -1
+      ],
+      "kind": 1,
+      "panel": 69,
+      "proc": "save_point",
+      "type": 2
+     },
+     {
+      "flags": [
+       3693,
+       -1,
+       -1
+      ],
+      "kind": 0,
+      "panel": 0,
+      "proc": "castle_item",
+      "type": 2
+     }
+    ],
+    "ps2": [
+     {
+      "flags": [
+       -1,
+       -1,
+       -1
+      ],
+      "kind": 1,
+      "panel": 0,
+      "proc": "bossroom_return",
+      "type": 2
+     },
+     {
+      "flags": [
+       3598,
+       -1,
+       -1
+      ],
+      "kind": 1,
+      "panel": 0,
+      "proc": "bossroom_door",
+      "type": 2
+     },
+     {
+      "flags": [
+       -1,
+       -1,
+       -1
+      ],
+      "kind": 1,
+      "panel": 69,
+      "proc": "save_point",
+      "type": 2
+     },
+     {
+      "flags": [
+       3597,
+       -1,
+       -1
+      ],
+      "kind": 0,
+      "panel": 0,
+      "proc": "castle_item",
+      "type": 2
+     }
+    ]
+   },
+   "3": {
+    "golden": [
+     {
+      "flags": [
+       -1,
+       -1,
+       -1
+      ],
+      "kind": 1,
+      "panel": 0,
+      "proc": "dressroom_return",
+      "type": 2
+     },
+     {
+      "flags": [
+       -1,
+       -1,
+       -1
+      ],
+      "kind": 1,
+      "panel": 0,
+      "proc": "dressroom_go",
+      "type": 2
+     },
+     {
+      "flags": [
+       3695,
+       -1,
+       -1
+      ],
+      "kind": 1,
+      "panel": 0,
+      "proc": "dressroom_door_1",
+      "type": 2
+     }
+    ],
+    "ps2": [
+     {
+      "flags": [
+       -1,
+       -1,
+       -1
+      ],
+      "kind": 1,
+      "panel": 0,
+      "proc": "dressroom_return",
+      "type": 2
+     },
+     {
+      "flags": [
+       -1,
+       -1,
+       -1
+      ],
+      "kind": 1,
+      "panel": 0,
+      "proc": "dressroom_go",
+      "type": 2
+     },
+     {
+      "flags": [
+       3599,
+       -1,
+       -1
+      ],
+      "kind": 1,
+      "panel": 0,
+      "proc": "dressroom_door_1",
+      "type": 2
+     }
+    ]
+   }
+  }
+ },
+ "enemies": {
+  "256": {
+   "golden": {
+    "affinity": {
+     "dark": "null",
+     "dizzy": "null",
+     "electric": "weak",
+     "light": "null"
+    },
+    "affinity_words": [
+     20,
+     20,
+     20,
+     2068,
+     20,
+     20,
+     256,
+     256,
+     20,
+     20,
+     20,
+     20,
+     8192,
+     20,
+     20,
+     20
+    ],
+    "ai_program": 2,
+    "exp": 100,
+    "flags0": 22,
+    "hp": 300,
+    "id": 256,
+    "level": 3,
+    "name": "Shadow Yosuke",
+    "row": "160302032c01c8000405080a0200000000000000000000000000000000006400b80b00000000000000000000000000000000000000000000005f0200",
+    "skill_names": [],
+    "skills": [],
+    "sp": 200,
+    "stats": [
+     4,
+     5,
+     8,
+     10,
+     2
+    ],
+    "yen": 3000
+   },
+   "ps2": {
+    "affinity": {
+     "dark": "null",
+     "dizzy": "null",
+     "electric": "weak",
+     "light": "null",
+     "physical": "resist"
+    },
+    "affinity_words": [
+     4096,
+     20,
+     20,
+     2068,
+     20,
+     20,
+     256,
+     256,
+     20,
+     20,
+     20,
+     20,
+     8192,
+     20,
+     20,
+     20
+    ],
+    "ai_program": 2,
+    "exp": 138,
+    "flags0": 20,
+    "hp": 300,
+    "id": 256,
+    "level": 3,
+    "name": "Shadow Yosuke",
+    "row": "140302032c01c800030405050300000000000000000000000000000000008a00f40100000000000000000000000000000000000000000000005f0200",
+    "skill_names": [],
+    "skills": [],
+    "sp": 200,
+    "stats": [
+     3,
+     4,
+     5,
+     5,
+     3
+    ],
+    "yen": 500
+   }
+  },
+  "257": {
+   "golden": {
+    "affinity": {
+     "confusion": "null",
+     "dark": "null",
+     "dizzy": "null",
+     "enervation": "null",
+     "exhaustion": "null",
+     "fear": "null",
+     "light": "null",
+     "physical": "resist",
+     "poison": "null",
+     "rage": "null",
+     "silence": "null",
+     "wind": "weak"
+    },
+    "affinity_words": [
+     4096,
+     20,
+     20,
+     20,
+     2048,
+     20,
+     256,
+     256,
+     8192,
+     8192,
+     8192,
+     8192,
+     8192,
+     8192,
+     8192,
+     8192
+    ],
+    "ai_program": 3,
+    "exp": 240,
+    "flags0": 23,
+    "hp": 1000,
+    "id": 257,
+    "level": 6,
+    "name": "Shadow Chie",
+    "row": "17070806e803900104040308100000000000000000000000000000000000f000581b0000000000000000000000000000000000000000000000620500",
+    "skill_names": [],
+    "skills": [],
+    "sp": 400,
+    "stats": [
+     4,
+     4,
+     3,
+     8,
+     16
+    ],
+    "yen": 7000
+   },
+   "ps2": {
+    "affinity": {
+     "confusion": "null",
+     "dark": "null",
+     "dizzy": "null",
+     "enervation": "null",
+     "exhaustion": "null",
+     "fear": "null",
+     "light": "null",
+     "physical": "resist",
+     "poison": "null",
+     "rage": "null",
+     "silence": "null",
+     "wind": "weak"
+    },
+    "affinity_words": [
+     4096,
+     20,
+     20,
+     20,
+     2048,
+     20,
+     256,
+     256,
+     8192,
+     8192,
+     8192,
+     8192,
+     8192,
+     8192,
+     8192,
+     8192
+    ],
+    "ai_program": 3,
+    "exp": 280,
+    "flags0": 23,
+    "hp": 1000,
+    "id": 257,
+    "level": 6,
+    "name": "Shadow Chie",
+    "row": "17060806e803f401040302050400000000000000000000000000000000001801b80b0000000000000000000000000000000000000000000000620500",
+    "skill_names": [],
+    "skills": [],
+    "sp": 500,
+    "stats": [
+     4,
+     3,
+     2,
+     5,
+     4
+    ],
+    "yen": 3000
+   }
+  },
+  "258": {
+   "golden": {
+    "affinity": {
+     "confusion": "null",
+     "dark": "null",
+     "dizzy": "null",
+     "enervation": "null",
+     "exhaustion": "null",
+     "fear": "null",
+     "fire": "drain",
+     "ice": "weak",
+     "light": "null",
+     "poison": "null",
+     "rage": "null",
+     "silence": "null"
+    },
+    "affinity_words": [
+     20,
+     1024,
+     2048,
+     20,
+     20,
+     25,
+     256,
+     256,
+     8192,
+     8192,
+     8192,
+     8192,
+     8192,
+     8192,
+     8192,
+     8192
+    ],
+    "ai_program": 4,
+    "exp": 1668,
+    "flags0": 23,
+    "hp": 2500,
+    "id": 258,
+    "level": 15,
+    "name": "Shadow Yukiko",
+    "row": "1702030fc40920030d0e080a070026020000000000000000000000000000840610270000000000000000000000000000000000000000000000620f00",
+    "skill_names": [
+     "Sharp Student"
+    ],
+    "skills": [
+     550
+    ],
+    "sp": 800,
+    "stats": [
+     13,
+     14,
+     8,
+     10,
+     7
+    ],
+    "yen": 10000
+   },
+   "ps2": {
+    "affinity": {
+     "confusion": "null",
+     "dark": "null",
+     "dizzy": "null",
+     "enervation": "null",
+     "exhaustion": "null",
+     "fear": "null",
+     "fire": "drain",
+     "light": "null",
+     "poison": "null",
+     "rage": "null",
+     "silence": "null"
+    },
+    "affinity_words": [
+     20,
+     1024,
+     20,
+     20,
+     20,
+     20,
+     256,
+     256,
+     8192,
+     8192,
+     8192,
+     8192,
+     8192,
+     8192,
+     8192,
+     8192
+    ],
+    "ai_program": 4,
+    "exp": 1668,
+    "flags0": 23,
+    "hp": 1050,
+    "id": 258,
+    "level": 15,
+    "name": "Shadow Yukiko",
+    "row": "1702030f1a0420030d10090a0700060200000000000000000000000000008406b80b0000000000000000000000000000000000000000000000620f00",
+    "skill_names": [
+     "Sharp Student"
+    ],
+    "skills": [
+     518
+    ],
+    "sp": 800,
+    "stats": [
+     13,
+     16,
+     9,
+     10,
+     7
+    ],
+    "yen": 3000
+   }
+  },
+  "268": {
+   "golden": {
+    "affinity": {
+     "electric": "weak",
+     "fire": "resist"
+    },
+    "affinity_words": [
+     15,
+     4096,
+     20,
+     2068,
+     20,
+     20,
+     20,
+     20,
+     20,
+     20,
+     20,
+     20,
+     20,
+     20,
+     20,
+     20
+    ],
+    "ai_program": 0,
+    "exp": 15,
+    "flags0": 20,
+    "hp": 40,
+    "id": 268,
+    "level": 1,
+    "name": "Slipping Hablerie",
+    "row": "1403020128002300020205010100000000000000000000000000000000000f0000000b03c80000000000000000000000000000000000000000620200",
+    "skill_names": [],
+    "skills": [],
+    "sp": 35,
+    "stats": [
+     2,
+     2,
+     5,
+     1,
+     1
+    ],
+    "yen": 0
+   },
+   "ps2": {
+    "affinity": {
+     "electric": "weak",
+     "fire": "resist"
+    },
+    "affinity_words": [
+     15,
+     4096,
+     20,
+     2068,
+     20,
+     20,
+     20,
+     20,
+     20,
+     20,
+     20,
+     20,
+     20,
+     20,
+     20,
+     20
+    ],
+    "ai_program": 0,
+    "exp": 22,
+    "flags0": 4,
+    "hp": 40,
+    "id": 268,
+    "level": 1,
+    "name": "Slipping Hablerie",
+    "row": "040302012800230002020501010000000000000000000000000000000000160032000203c80000000000000000000000000000000000000000620200",
+    "skill_names": [],
+    "skills": [],
+    "sp": 35,
+    "stats": [
+     2,
+     2,
+     5,
+     1,
+     1
+    ],
+    "yen": 50
+   }
+  }
+ },
+ "formations": {
+  "512": {
+   "golden": {
+    "enemies": [
+     256
+    ],
+    "head": "b204000000000000",
+    "id": 512,
+    "tail": "de0001000200"
+   },
+   "ps2": {
+    "enemies": [
+     256
+    ],
+    "head": "b204000000000000",
+    "id": 512,
+    "tail": "de0001000200"
+   }
+  },
+  "513": {
+   "golden": {
+    "enemies": [
+     257
+    ],
+    "head": "a204000000000000",
+    "id": 513,
+    "tail": "f00002000200"
+   },
+   "ps2": {
+    "enemies": [
+     257
+    ],
+    "head": "a204000000000000",
+    "id": 513,
+    "tail": "f00002000200"
+   }
+  },
+  "514": {
+   "golden": {
+    "enemies": [
+     258
+    ],
+    "head": "a210000000000000",
+    "id": 514,
+    "tail": "f00003000200"
+   },
+   "ps2": {
+    "enemies": [
+     258
+    ],
+    "head": "a210000000000000",
+    "id": 514,
+    "tail": "f00003000200"
+   }
+  },
+  "524": {
+   "golden": {
+    "enemies": [
+     268,
+     268
+    ],
+    "head": "aa04000000000000",
+    "id": 524,
+    "tail": "de0002000900"
+   },
+   "ps2": {
+    "enemies": [
+     268,
+     268
+    ],
+    "head": "aa04000000000000",
+    "id": 524,
+    "tail": "de0002000900"
+   }
+  },
+  "532": {
+   "golden": {
+    "enemies": [
+     275
+    ],
+    "head": "2204000000000000",
+    "id": 532,
+    "tail": "de0003000700"
+   },
+   "ps2": {
+    "enemies": [
+     275
+    ],
+    "head": "2204000000000000",
+    "id": 532,
+    "tail": "de0003000700"
+   }
+  }
+ },
+ "party_by_date": {
+  "golden": [
+   [
+    2,
+    [
+     4,
+     17,
+     6,
+     6
+    ]
+   ],
+   [
+    3,
+    [
+     4,
+     18,
+     6,
+     6
+    ]
+   ],
+   [
+    4,
+    [
+     4,
+     30,
+     6,
+     6
+    ]
+   ]
+  ],
+  "ps2": [
+   [
+    2,
+    [
+     4,
+     17,
+     6,
+     6
+    ]
+   ],
+   [
+    3,
+    [
+     4,
+     18,
+     6,
+     6
+    ]
+   ],
+   [
+    4,
+    [
+     4,
+     30,
+     6,
+     6
+    ]
+   ]
+  ]
+ },
+ "persona": {
+  "exp_curves": {
+   "2": {
+    "golden": [
+     28,
+     66,
+     139,
+     259,
+     437,
+     686,
+     1016,
+     1442,
+     1974,
+     2622,
+     3401,
+     4319
+    ],
+    "ps2": [
+     20,
+     47,
+     99,
+     185,
+     312,
+     490,
+     726,
+     1030,
+     1410,
+     1873,
+     2429,
+     3085
+    ]
+   },
+   "9": {
+    "golden": [
+     23,
+     50,
+     103,
+     192,
+     323,
+     505,
+     749,
+     1061,
+     1452,
+     1928,
+     2500,
+     3175
+    ],
+    "ps2": [
+     23,
+     50,
+     103,
+     192,
+     323,
+     505,
+     749,
+     1061,
+     1452,
+     1928,
+     2500,
+     3175
+    ]
+   }
+  },
+  "izanagi": {
+   "events": [
+    [
+     0,
+     1,
+     39,
+     "Zio"
+    ],
+    [
+     0,
+     1,
+     121,
+     "Cleave"
+    ],
+    [
+     0,
+     1,
+     222,
+     "Rakukaja"
+    ],
+    [
+     2,
+     1,
+     215,
+     "Rakunda"
+    ],
+    [
+     4,
+     1,
+     218,
+     "Tarukaja"
+    ]
+   ],
+   "id": 1,
+   "ps2_equals_golden": true
+  },
+  "jiraiya": {
+   "golden_events": [
+    [
+     0,
+     1,
+     14,
+     "Garu"
+    ],
+    [
+     0,
+     1,
+     120,
+     "Bash"
+    ],
+    [
+     0,
+     1,
+     192,
+     "Dia"
+    ],
+    [
+     6,
+     1,
+     220,
+     "Sukukaja"
+    ],
+    [
+     10,
+     1,
+     97,
+     "Makajam"
+    ],
+    [
+     14,
+     1,
+     123,
+     "Sonic Punch"
+    ]
+   ],
+   "id": 192,
+   "party_row": 0,
+   "ps2_events": [
+    [
+     0,
+     1,
+     14,
+     "Garu"
+    ],
+    [
+     0,
+     1,
+     120,
+     "Bash"
+    ],
+    [
+     0,
+     1,
+     192,
+     "Dia"
+    ],
+    [
+     6,
+     1,
+     220,
+     "Sukukaja"
+    ],
+    [
+     10,
+     1,
+     224,
+     "Dekaja"
+    ],
+    [
+     14,
+     1,
+     123,
+     "Sonic Punch"
+    ]
+   ]
+  }
+ },
+ "ps2_spr_files": {
+  "CAMP/PARTY/FLD_KAO01.SPR": {
+   "size": 5376,
+   "sprites": 1,
+   "texture_shapes": [
+    [
+     64,
+     64,
+     19
+    ]
+   ],
+   "textures": 1
+  },
+  "CAMP/PARTY/FLD_KAO02.SPR": {
+   "size": 5376,
+   "sprites": 1,
+   "texture_shapes": [
+    [
+     64,
+     64,
+     19
+    ]
+   ],
+   "textures": 1
+  },
+  "CAMP/PARTY/FLD_KAO03.SPR": {
+   "size": 5376,
+   "sprites": 1,
+   "texture_shapes": [
+    [
+     64,
+     64,
+     19
+    ]
+   ],
+   "textures": 1
+  },
+  "CAMP/PARTY/FLD_KAO04.SPR": {
+   "size": 5376,
+   "sprites": 1,
+   "texture_shapes": [
+    [
+     64,
+     64,
+     19
+    ]
+   ],
+   "textures": 1
+  },
+  "CAMP/PARTY/FLD_KAO06.SPR": {
+   "size": 5376,
+   "sprites": 1,
+   "texture_shapes": [
+    [
+     64,
+     64,
+     19
+    ]
+   ],
+   "textures": 1
+  },
+  "CAMP/PARTY/FLD_KAO07.SPR": {
+   "size": 5376,
+   "sprites": 1,
+   "texture_shapes": [
+    [
+     64,
+     64,
+     19
+    ]
+   ],
+   "textures": 1
+  },
+  "CAMP/PARTY/FLD_KAO08.SPR": {
+   "size": 5376,
+   "sprites": 1,
+   "texture_shapes": [
+    [
+     64,
+     64,
+     19
+    ]
+   ],
+   "textures": 1
+  },
+  "CAMP/PARTY/FLD_KAO_ITEM01.SPR": {
+   "size": 4832,
+   "sprites": 3,
+   "texture_shapes": [
+    [
+     64,
+     64,
+     20
+    ],
+    [
+     64,
+     64,
+     20
+    ]
+   ],
+   "textures": 2
+  },
+  "DICT/P4_NAMEENT01.SPR": {
+   "size": 429008,
+   "sprites": 183,
+   "texture_shapes": [
+    [
+     256,
+     256,
+     20
+    ],
+    [
+     256,
+     256,
+     20
+    ],
+    [
+     512,
+     256,
+     20
+    ],
+    [
+     512,
+     512,
+     19
+    ],
+    [
+     64,
+     128,
+     19
+    ]
+   ],
+   "textures": 5
+  },
+  "FACILITY/46SHOP_SPR01.SPR": {
+   "size": 488272,
+   "sprites": 90,
+   "texture_shapes": [
+    [
+     256,
+     256,
+     20
+    ],
+    [
+     256,
+     256,
+     20
+    ],
+    [
+     256,
+     128,
+     20
+    ],
+    [
+     128,
+     128,
+     19
+    ],
+    [
+     256,
+     256,
+     20
+    ],
+    [
+     256,
+     512,
+     20
+    ],
+    [
+     256,
+     128,
+     20
+    ],
+    [
+     256,
+     256,
+     20
+    ],
+    [
+     128,
+     128,
+     20
+    ],
+    [
+     256,
+     256,
+     20
+    ],
+    [
+     128,
+     128,
+     20
+    ],
+    [
+     128,
+     128,
+     20
+    ],
+    [
+     256,
+     128,
+     20
+    ],
+    [
+     256,
+     256,
+     20
+    ],
+    [
+     256,
+     256,
+     20
+    ],
+    [
+     128,
+     128,
+     20
+    ],
+    [
+     256,
+     256,
+     20
+    ],
+    [
+     256,
+     64,
+     20
+    ],
+    [
+     256,
+     256,
+     20
+    ],
+    [
+     64,
+     64,
+     19
+    ]
+   ],
+   "textures": 20
+  },
+  "FACILITY/BONUS_EXP01.SPR": {
+   "size": 85936,
+   "sprites": 13,
+   "texture_shapes": [
+    [
+     512,
+     128,
+     19
+    ],
+    [
+     256,
+     64,
+     19
+    ]
+   ],
+   "textures": 2
+  },
+  "FACILITY/GATTAI_BU01.SPR": {
+   "size": 132480,
+   "sprites": 2,
+   "texture_shapes": [
+    [
+     256,
+     512,
+     19
+    ]
+   ],
+   "textures": 1
+  },
+  "FACILITY/I_JMES01.SPR": {
+   "size": 5504,
+   "sprites": 2,
+   "texture_shapes": [
+    [
+     128,
+     32,
+     19
+    ]
+   ],
+   "textures": 1
+  },
+  "FACILITY/I_JMES_B01.SPR": {
+   "size": 17792,
+   "sprites": 2,
+   "texture_shapes": [
+    [
+     128,
+     128,
+     19
+    ]
+   ],
+   "textures": 1
+  },
+  "FACILITY/I_JMES_B02.SPR": {
+   "size": 17792,
+   "sprites": 2,
+   "texture_shapes": [
+    [
+     128,
+     128,
+     19
+    ]
+   ],
+   "textures": 1
+  },
+  "FACILITY/I_JMES_B03.SPR": {
+   "size": 17792,
+   "sprites": 2,
+   "texture_shapes": [
+    [
+     128,
+     128,
+     19
+    ]
+   ],
+   "textures": 1
+  },
+  "FACILITY/I_JMES_B04.SPR": {
+   "size": 17792,
+   "sprites": 2,
+   "texture_shapes": [
+    [
+     128,
+     128,
+     19
+    ]
+   ],
+   "textures": 1
+  },
+  "FACILITY/I_JMES_B05.SPR": {
+   "size": 17792,
+   "sprites": 2,
+   "texture_shapes": [
+    [
+     128,
+     128,
+     19
+    ]
+   ],
+   "textures": 1
+  },
+  "FACILITY/I_JMES_B06.SPR": {
+   "size": 17792,
+   "sprites": 2,
+   "texture_shapes": [
+    [
+     128,
+     128,
+     19
+    ]
+   ],
+   "textures": 1
+  },
+  "FACILITY/I_JMES_B07.SPR": {
+   "size": 17792,
+   "sprites": 2,
+   "texture_shapes": [
+    [
+     128,
+     128,
+     19
+    ]
+   ],
+   "textures": 1
+  },
+  "FACILITY/I_JMES_B08.SPR": {
+   "size": 17792,
+   "sprites": 2,
+   "texture_shapes": [
+    [
+     128,
+     128,
+     19
+    ]
+   ],
+   "textures": 1
+  },
+  "FACILITY/I_JMES_B09.SPR": {
+   "size": 17792,
+   "sprites": 2,
+   "texture_shapes": [
+    [
+     128,
+     128,
+     19
+    ]
+   ],
+   "textures": 1
+  },
+  "FACILITY/I_JMES_B10.SPR": {
+   "size": 17792,
+   "sprites": 2,
+   "texture_shapes": [
+    [
+     128,
+     128,
+     19
+    ]
+   ],
+   "textures": 1
+  },
+  "FACILITY/METAL_001.SPR": {
+   "size": 1046256,
+   "sprites": 144,
+   "texture_shapes": [
+    [
+     1024,
+     1024,
+     20
+    ],
+    [
+     256,
+     512,
+     20
+    ],
+    [
+     256,
+     128,
+     20
+    ],
+    [
+     512,
+     256,
+     20
+    ],
+    [
+     256,
+     256,
+     20
+    ],
+    [
+     512,
+     256,
+     20
+    ],
+    [
+     512,
+     512,
+     20
+    ],
+    [
+     512,
+     256,
+     20
+    ],
+    [
+     512,
+     128,
+     20
+    ],
+    [
+     256,
+     128,
+     20
+    ],
+    [
+     64,
+     64,
+     20
+    ],
+    [
+     64,
+     64,
+     20
+    ],
+    [
+     128,
+     64,
+     20
+    ],
+    [
+     32,
+     32,
+     20
+    ]
+   ],
+   "textures": 14
+  },
+  "FACILITY/VELVET01.SPR": {
+   "size": 654288,
+   "sprites": 489,
+   "texture_shapes": [
+    [
+     128,
+     64,
+     20
+    ],
+    [
+     64,
+     64,
+     20
+    ],
+    [
+     64,
+     64,
+     20
+    ],
+    [
+     64,
+     64,
+     20
+    ],
+    [
+     64,
+     64,
+     20
+    ],
+    [
+     256,
+     512,
+     20
+    ],
+    [
+     256,
+     256,
+     20
+    ],
+    [
+     256,
+     256,
+     19
+    ],
+    [
+     512,
+     256,
+     20
+    ],
+    [
+     32,
+     64,
+     19
+    ],
+    [
+     64,
+     64,
+     19
+    ],
+    [
+     256,
+     256,
+     20
+    ],
+    [
+     256,
+     256,
+     20
+    ],
+    [
+     128,
+     128,
+     19
+    ],
+    [
+     256,
+     256,
+     19
+    ],
+    [
+     128,
+     128,
+     20
+    ],
+    [
+     128,
+     64,
+     20
+    ],
+    [
+     128,
+     64,
+     20
+    ],
+    [
+     64,
+     64,
+     20
+    ],
+    [
+     32,
+     32,
+     20
+    ],
+    [
+     256,
+     128,
+     20
+    ],
+    [
+     256,
+     128,
+     20
+    ],
+    [
+     256,
+     128,
+     20
+    ],
+    [
+     256,
+     512,
+     20
+    ],
+    [
+     256,
+     256,
+     20
+    ],
+    [
+     128,
+     128,
+     19
+    ]
+   ],
+   "textures": 26
+  },
+  "FONT/GAME_HELP02.SPR": {
+   "size": 17792,
+   "sprites": 9,
+   "texture_shapes": [
+    [
+     256,
+     128,
+     20
+    ]
+   ],
+   "textures": 1
+  },
+  "FONT/JYOU_01.SPR": {
+   "size": 17792,
+   "sprites": 2,
+   "texture_shapes": [
+    [
+     128,
+     128,
+     19
+    ]
+   ],
+   "textures": 1
+  },
+  "FONT/JYOU_02_A.SPR": {
+   "size": 17792,
+   "sprites": 2,
+   "texture_shapes": [
+    [
+     128,
+     128,
+     19
+    ]
+   ],
+   "textures": 1
+  },
+  "FONT/JYOU_02_B.SPR": {
+   "size": 17792,
+   "sprites": 2,
+   "texture_shapes": [
+    [
+     128,
+     128,
+     19
+    ]
+   ],
+   "textures": 1
+  },
+  "FONT/JYOU_03_A.SPR": {
+   "size": 17792,
+   "sprites": 2,
+   "texture_shapes": [
+    [
+     128,
+     128,
+     19
+    ]
+   ],
+   "textures": 1
+  },
+  "FONT/JYOU_03_B.SPR": {
+   "size": 17792,
+   "sprites": 2,
+   "texture_shapes": [
+    [
+     128,
+     128,
+     19
+    ]
+   ],
+   "textures": 1
+  },
+  "FONT/JYOU_04_A.SPR": {
+   "size": 17792,
+   "sprites": 2,
+   "texture_shapes": [
+    [
+     128,
+     128,
+     19
+    ]
+   ],
+   "textures": 1
+  },
+  "FONT/JYOU_04_B.SPR": {
+   "size": 17792,
+   "sprites": 2,
+   "texture_shapes": [
+    [
+     128,
+     128,
+     19
+    ]
+   ],
+   "textures": 1
+  },
+  "FONT/JYOU_05_A.SPR": {
+   "size": 17792,
+   "sprites": 2,
+   "texture_shapes": [
+    [
+     128,
+     128,
+     19
+    ]
+   ],
+   "textures": 1
+  },
+  "FONT/JYOU_05_B.SPR": {
+   "size": 17792,
+   "sprites": 2,
+   "texture_shapes": [
+    [
+     128,
+     128,
+     19
+    ]
+   ],
+   "textures": 1
+  },
+  "FONT/JYOU_06_A.SPR": {
+   "size": 17792,
+   "sprites": 2,
+   "texture_shapes": [
+    [
+     128,
+     128,
+     19
+    ]
+   ],
+   "textures": 1
+  },
+  "FONT/JYOU_06_B.SPR": {
+   "size": 17792,
+   "sprites": 2,
+   "texture_shapes": [
+    [
+     128,
+     128,
+     19
+    ]
+   ],
+   "textures": 1
+  },
+  "FONT/JYOU_07_A.SPR": {
+   "size": 17792,
+   "sprites": 2,
+   "texture_shapes": [
+    [
+     128,
+     128,
+     19
+    ]
+   ],
+   "textures": 1
+  },
+  "FONT/JYOU_07_B.SPR": {
+   "size": 17792,
+   "sprites": 2,
+   "texture_shapes": [
+    [
+     128,
+     128,
+     19
+    ]
+   ],
+   "textures": 1
+  },
+  "FONT/JYOU_08_A.SPR": {
+   "size": 17792,
+   "sprites": 2,
+   "texture_shapes": [
+    [
+     128,
+     128,
+     19
+    ]
+   ],
+   "textures": 1
+  },
+  "FONT/JYOU_08_B.SPR": {
+   "size": 17792,
+   "sprites": 2,
+   "texture_shapes": [
+    [
+     128,
+     128,
+     19
+    ]
+   ],
+   "textures": 1
+  },
+  "FONT/WEATHER_NEWS.SPR": {
+   "size": 73648,
+   "sprites": 23,
+   "texture_shapes": [
+    [
+     256,
+     32,
+     20
+    ],
+    [
+     32,
+     16,
+     20
+    ],
+    [
+     256,
+     256,
+     20
+    ],
+    [
+     256,
+     256,
+     20
+    ]
+   ],
+   "textures": 4
+  },
+  "MEMCARD/SAVE_LOAD.SPR": {
+   "size": 64224,
+   "sprites": 76,
+   "texture_shapes": [
+    [
+     256,
+     256,
+     20
+    ],
+    [
+     64,
+     128,
+     20
+    ],
+    [
+     256,
+     64,
+     20
+    ],
+    [
+     256,
+     64,
+     20
+    ]
+   ],
+   "textures": 4
+  },
+  "SMAP/FLD_MAP_01.SPR": {
+   "size": 28896,
+   "sprites": 20,
+   "texture_shapes": [
+    [
+     128,
+     128,
+     20
+    ],
+    [
+     64,
+     64,
+     19
+    ],
+    [
+     128,
+     64,
+     20
+    ],
+    [
+     128,
+     128,
+     20
+    ]
+   ],
+   "textures": 4
+  },
+  "SMAP/I_MINI_MAP01.SPR": {
+   "size": 17680,
+   "sprites": 14,
+   "texture_shapes": [
+    [
+     128,
+     128,
+     20
+    ],
+    [
+     64,
+     64,
+     19
+    ],
+    [
+     64,
+     64,
+     20
+    ]
+   ],
+   "textures": 3
+  },
+  "TEST/TEST_MEMB01.SPR": {
+   "size": 67904,
+   "sprites": 9,
+   "texture_shapes": [
+    [
+     256,
+     256,
+     19
+    ]
+   ],
+   "textures": 1
+  }
+ },
+ "result_screens": {
+  "golden": {
+   "simple_s.arc": [
+    [
+     "result01x2.spr",
+     134528
+    ],
+    [
+     "chara_rslt_smrx2.spr",
+     524736
+    ],
+    [
+     "sysmsg0_br.bmd",
+     3168
+    ],
+    [
+     "sysmsg1_br.bmd",
+     1600
+    ]
+   ],
+   "simple_w.arc": [
+    [
+     "result01x2.spr",
+     134528
+    ],
+    [
+     "chara_rslt_wntrx2.spr",
+     524736
+    ],
+    [
+     "sysmsg0_br.bmd",
+     3168
+    ],
+    [
+     "sysmsg1_br.bmd",
+     1600
+    ]
+   ]
+  },
+  "ps2": {
+   "BR_MSG.BIN": [
+    [
+     "sysmsg0_br.bmd",
+     3113
+    ],
+    [
+     "sysmsg1_br.bmd",
+     967
+    ]
+   ],
+   "SIMPLE_S.BIN": [
+    [
+     "reslt1.spr",
+     20096,
+     [
+      1,
+      26,
+      [
+       [
+        256,
+        128,
+        20
+       ]
+      ]
+     ]
+    ],
+    [
+     "reslt02.spr",
+     16832,
+     [
+      1,
+      2,
+      [
+       [
+        256,
+        128,
+        20
+       ]
+      ]
+     ]
+    ],
+    [
+     "reslt04.spr",
+     67072,
+     [
+      1,
+      10,
+      [
+       [
+        256,
+        512,
+        20
+       ]
+      ]
+     ]
+    ]
+   ],
+   "SIMPLE_W.BIN": [
+    [
+     "reslt1.spr",
+     20096,
+     [
+      1,
+      26,
+      [
+       [
+        256,
+        128,
+        20
+       ]
+      ]
+     ]
+    ],
+    [
+     "reslt02.spr",
+     16832,
+     [
+      1,
+      2,
+      [
+       [
+        256,
+        128,
+        20
+       ]
+      ]
+     ]
+    ],
+    [
+     "reslt03.spr",
+     67072,
+     [
+      1,
+      10,
+      [
+       [
+        256,
+        512,
+        20
+       ]
+      ]
+     ]
+    ]
+   ]
+  }
+ },
+ "scheduler_04_15_pm_c": {
+  "golden": [
+   [
+    50,
+    [
+     0,
+     1,
+     137
+    ]
+   ],
+   [
+    16385,
+    []
+   ],
+   [
+    16386,
+    []
+   ],
+   [
+    16387,
+    []
+   ],
+   [
+    50,
+    [
+     0,
+     2,
+     137
+    ]
+   ],
+   [
+    50,
+    [
+     0,
+     1,
+     139
+    ]
+   ],
+   [
+    50,
+    [
+     0,
+     1,
+     141
+    ]
+   ],
+   [
+    102,
+    [
+     0
+    ]
+   ],
+   [
+    35,
+    [
+     0,
+     3
+    ]
+   ],
+   [
+    8414,
+    []
+   ],
+   [
+    8415,
+    []
+   ],
+   [
+    34,
+    [
+     0,
+     34
+    ]
+   ],
+   [
+    8412,
+    [
+     524
+    ]
+   ],
+   [
+    8413,
+    []
+   ],
+   [
+    102,
+    [
+     1
+    ]
+   ],
+   [
+    150,
+    [
+     0,
+     43
+    ]
+   ],
+   [
+    50,
+    [
+     0,
+     1,
+     144
+    ]
+   ],
+   [
+    50,
+    [
+     0,
+     1,
+     145
+    ]
+   ],
+   [
+    102,
+    [
+     0
+    ]
+   ],
+   [
+    35,
+    [
+     0,
+     3
+    ]
+   ],
+   [
+    8414,
+    []
+   ],
+   [
+    8415,
+    []
+   ],
+   [
+    34,
+    [
+     0,
+     34
+    ]
+   ],
+   [
+    8412,
+    [
+     512
+    ]
+   ],
+   [
+    8413,
+    []
+   ],
+   [
+    102,
+    [
+     1
+    ]
+   ],
+   [
+    50,
+    [
+     0,
+     1,
+     148
+    ]
+   ],
+   [
+    50,
+    [
+     0,
+     1,
+     149
+    ]
+   ],
+   [
+    16385,
+    []
+   ],
+   [
+    16386,
+    []
+   ],
+   [
+    16387,
+    []
+   ],
+   [
+    50,
+    [
+     0,
+     1,
+     150
+    ]
+   ],
+   [
+    50,
+    [
+     0,
+     1,
+     151
+    ]
+   ]
+  ],
+  "proc": "sdl04_15_PM_C",
+  "ps2": [
+   [
+    50,
+    [
+     0,
+     1,
+     137
+    ]
+   ],
+   [
+    50,
+    [
+     0,
+     2,
+     137
+    ]
+   ],
+   [
+    50,
+    [
+     0,
+     1,
+     139
+    ]
+   ],
+   [
+    50,
+    [
+     0,
+     1,
+     141
+    ]
+   ],
+   [
+    102,
+    [
+     0
+    ]
+   ],
+   [
+    35,
+    [
+     0,
+     3
+    ]
+   ],
+   [
+    8414,
+    []
+   ],
+   [
+    8415,
+    []
+   ],
+   [
+    8412,
+    [
+     524
+    ]
+   ],
+   [
+    8413,
+    []
+   ],
+   [
+    102,
+    [
+     1
+    ]
+   ],
+   [
+    50,
+    [
+     0,
+     1,
+     144
+    ]
+   ],
+   [
+    50,
+    [
+     0,
+     1,
+     145
+    ]
+   ],
+   [
+    102,
+    [
+     0
+    ]
+   ],
+   [
+    35,
+    [
+     0,
+     3
+    ]
+   ],
+   [
+    8414,
+    []
+   ],
+   [
+    8415,
+    []
+   ],
+   [
+    8412,
+    [
+     512
+    ]
+   ],
+   [
+    8413,
+    []
+   ],
+   [
+    102,
+    [
+     1
+    ]
+   ],
+   [
+    50,
+    [
+     0,
+     1,
+     148
+    ]
+   ],
+   [
+    50,
+    [
+     0,
+     1,
+     149
+    ]
+   ],
+   [
+    50,
+    [
+     0,
+     1,
+     150
+    ]
+   ],
+   [
+    50,
+    [
+     0,
+     1,
+     151
+    ]
+   ]
+  ]
+ },
+ "skills": {
+  "0": {
+   "element": "physical",
+   "fields": {
+    "ailment_chance": 50,
+    "ailment_mode": 0,
+    "buff_bits": 0,
+    "cost": 0,
+    "cost_is_hp_percent": 0,
+    "effect_kind": 1,
+    "element": "physical",
+    "hit": 90,
+    "hits": [
+     1,
+     1
+    ],
+    "power": 15,
+    "power_class": 1,
+    "side": 2,
+    "target": "single"
+   },
+   "golden_fields": null,
+   "golden_name": "Attack",
+   "golden_row": "02020100000000000002020000005a0101010f000000000000320000000000000000000000030100",
+   "name": "Attack",
+   "ps2_row": "02020100000000000002020000005a0101010f000000000000320000000000000000000000030100",
+   "same": true
+  },
+  "120": {
+   "element": "physical",
+   "fields": {
+    "ailment_chance": 50,
+    "ailment_mode": 0,
+    "buff_bits": 0,
+    "cost": 6,
+    "cost_is_hp_percent": 1,
+    "effect_kind": 1,
+    "element": "physical",
+    "hit": 90,
+    "hits": [
+     1,
+     1
+    ],
+    "power": 60,
+    "power_class": 1,
+    "side": 2,
+    "target": "single"
+   },
+   "golden_fields": null,
+   "golden_name": "Bash",
+   "golden_row": "00020101060001000002000000005a0101013c000000000000320000000000000000000000142800",
+   "name": "Bash",
+   "ps2_row": "00020101060001000002000000005a0101013c000000000000320000000000000000000000142800",
+   "same": true
+  },
+  "121": {
+   "element": "physical",
+   "fields": {
+    "ailment_chance": 50,
+    "ailment_mode": 0,
+    "buff_bits": 0,
+    "cost": 5,
+    "cost_is_hp_percent": 1,
+    "effect_kind": 1,
+    "element": "physical",
+    "hit": 90,
+    "hits": [
+     1,
+     1
+    ],
+    "power": 65,
+    "power_class": 1,
+    "side": 2,
+    "target": "single"
+   },
+   "golden_fields": null,
+   "golden_name": "Cleave",
+   "golden_row": "00020101050001000002000000005a01010141000000000000320000000000000000000000141e00",
+   "name": "Cleave",
+   "ps2_row": "00020101050001000002000000005a01010141000000000000320000000000000000000000141e00",
+   "same": true
+  },
+  "14": {
+   "element": "wind",
+   "fields": {
+    "ailment_chance": 50,
+    "ailment_mode": 0,
+    "buff_bits": 0,
+    "cost": 4,
+    "cost_is_hp_percent": 0,
+    "effect_kind": 1,
+    "element": "wind",
+    "hit": 98,
+    "hits": [
+     1,
+     1
+    ],
+    "power": 40,
+    "power_class": 2,
+    "side": 2,
+    "target": "single"
+   },
+   "golden_fields": null,
+   "golden_name": "Garu",
+   "golden_row": "00020202040000000002000000006201010128000000000000320000000000000000000000000000",
+   "name": "Garu",
+   "ps2_row": "00020202040000000002000000006201010128000000000000320000000000000000000000000000",
+   "same": true
+  },
+  "162": {
+   "element": "physical",
+   "fields": {
+    "ailment_chance": 10,
+    "ailment_mode": 1,
+    "buff_bits": 0,
+    "cost": 16,
+    "cost_is_hp_percent": 1,
+    "effect_kind": 1,
+    "element": "physical",
+    "hit": 90,
+    "hits": [
+     1,
+     2
+    ],
+    "power": 50,
+    "power_class": 1,
+    "side": 2,
+    "target": "group"
+   },
+   "golden_fields": {
+    "ailment_chance": 25,
+    "ailment_mode": 1,
+    "buff_bits": 0,
+    "cost": 16,
+    "cost_is_hp_percent": 1,
+    "effect_kind": 1,
+    "element": "physical",
+    "hit": 90,
+    "hits": [
+     1,
+     2
+    ],
+    "power": 50,
+    "power_class": 1,
+    "side": 2,
+    "target": "group"
+   },
+   "golden_name": "Atom Smasher",
+   "golden_row": "00020101100001000102000000005a01020132000000000001190000040000000000000000050000",
+   "name": "Atom Smasher",
+   "ps2_row": "00020101100001000102000000005a010201320000000000010a0000040000000000000000050000",
+   "same": false
+  },
+  "192": {
+   "element": 16,
+   "fields": {
+    "ailment_chance": 50,
+    "ailment_mode": 0,
+    "buff_bits": 0,
+    "cost": 3,
+    "cost_is_hp_percent": 0,
+    "effect_kind": 2,
+    "element": "heal",
+    "hit": 100,
+    "hits": [
+     1,
+     1
+    ],
+    "power": 50,
+    "power_class": 2,
+    "side": 1,
+    "target": "single"
+   },
+   "golden_fields": null,
+   "golden_name": "Dia",
+   "golden_row": "08030202030000000001000000006401010232000000000000320000000000000000000000000000",
+   "name": "Dia",
+   "ps2_row": "08030202030000000001000000006401010232000000000000320000000000000000000000000000",
+   "same": true
+  },
+  "215": {
+   "element": 17,
+   "fields": {
+    "ailment_chance": 50,
+    "ailment_mode": 0,
+    "buff_bits": 128,
+    "cost": 12,
+    "cost_is_hp_percent": 0,
+    "effect_kind": 0,
+    "element": "support",
+    "hit": 100,
+    "hits": [
+     1,
+     1
+    ],
+    "power": 1,
+    "power_class": 2,
+    "side": 2,
+    "target": "single"
+   },
+   "golden_fields": null,
+   "golden_name": "Rakunda",
+   "golden_row": "080202020c0000000002000000006401010001000000000000320000000000008000000000000000",
+   "name": "Rakunda",
+   "ps2_row": "080202020c0000000002000000006401010001000000000000320000000000008000000000000000",
+   "same": true
+  },
+  "218": {
+   "element": 17,
+   "fields": {
+    "ailment_chance": 50,
+    "ailment_mode": 0,
+    "buff_bits": 5,
+    "cost": 12,
+    "cost_is_hp_percent": 0,
+    "effect_kind": 0,
+    "element": "support",
+    "hit": 100,
+    "hits": [
+     1,
+     1
+    ],
+    "power": 1,
+    "power_class": 2,
+    "side": 1,
+    "target": "single"
+   },
+   "golden_fields": null,
+   "golden_name": "Tarukaja",
+   "golden_row": "080202020c0000000001000000006401010001000000000000320000000000000500000000000000",
+   "name": "Tarukaja",
+   "ps2_row": "080202020c0000000001000000006401010001000000000000320000000000000500000000000000",
+   "same": true
+  },
+  "220": {
+   "element": 17,
+   "fields": {
+    "ailment_chance": 50,
+    "ailment_mode": 0,
+    "buff_bits": 272,
+    "cost": 12,
+    "cost_is_hp_percent": 0,
+    "effect_kind": 0,
+    "element": "support",
+    "hit": 100,
+    "hits": [
+     1,
+     1
+    ],
+    "power": 1,
+    "power_class": 2,
+    "side": 1,
+    "target": "single"
+   },
+   "golden_fields": null,
+   "golden_name": "Sukukaja",
+   "golden_row": "080202020c0000000001000000006401010001000000000000320000000000001001000000000000",
+   "name": "Sukukaja",
+   "ps2_row": "080202020c0000000001000000006401010001000000000000320000000000001001000000000000",
+   "same": true
+  },
+  "222": {
+   "element": 17,
+   "fields": {
+    "ailment_chance": 50,
+    "ailment_mode": 0,
+    "buff_bits": 64,
+    "cost": 12,
+    "cost_is_hp_percent": 0,
+    "effect_kind": 0,
+    "element": "support",
+    "hit": 100,
+    "hits": [
+     1,
+     1
+    ],
+    "power": 1,
+    "power_class": 2,
+    "side": 1,
+    "target": "single"
+   },
+   "golden_fields": null,
+   "golden_name": "Rakukaja",
+   "golden_row": "080202020c0000000001000000006401010001000000000000320000000000004000000000000000",
+   "name": "Rakukaja",
+   "ps2_row": "080202020c0000000001000000006401010001000000000000320000000000004000000000000000",
+   "same": true
+  },
+  "227": {
+   "element": 17,
+   "fields": {
+    "ailment_chance": 50,
+    "ailment_mode": 0,
+    "buff_bits": 1024,
+    "cost": 15,
+    "cost_is_hp_percent": 0,
+    "effect_kind": 0,
+    "element": "support",
+    "hit": 100,
+    "hits": [
+     1,
+     1
+    ],
+    "power": 1,
+    "power_class": 2,
+    "side": 1,
+    "target": "single"
+   },
+   "golden_fields": null,
+   "golden_name": "Power Charge",
+   "golden_row": "080202020f0000000001010000006401010001000000000000320000000000000004000000000000",
+   "name": "Power Charge",
+   "ps2_row": "080202020f0000000001010000006401010001000000000000320000000000000004000000000000",
+   "same": true
+  },
+  "243": {
+   "element": 17,
+   "fields": {
+    "ailment_chance": 50,
+    "ailment_mode": 0,
+    "buff_bits": 0,
+    "cost": 18,
+    "cost_is_hp_percent": 0,
+    "effect_kind": 0,
+    "element": "support",
+    "hit": 100,
+    "hits": [
+     1,
+     1
+    ],
+    "power": 1,
+    "power_class": 2,
+    "side": 1,
+    "target": "single"
+   },
+   "golden_fields": null,
+   "golden_name": "Green Wall",
+   "golden_row": "08020202120000000001000000006401010001000000000000320000000000000000004000000000",
+   "name": "Green Wall",
+   "ps2_row": "08020202120000000001000000006401010001000000000000320000000000000000004000000000",
+   "same": true
+  },
+  "29": {
+   "element": "ice",
+   "fields": {
+    "ailment_chance": 50,
+    "ailment_mode": 0,
+    "buff_bits": 0,
+    "cost": 10,
+    "cost_is_hp_percent": 0,
+    "effect_kind": 1,
+    "element": "ice",
+    "hit": 95,
+    "hits": [
+     1,
+     1
+    ],
+    "power": 40,
+    "power_class": 2,
+    "side": 2,
+    "target": "group"
+   },
+   "golden_fields": null,
+   "golden_name": "Mabufu",
+   "golden_row": "000202020a0000000102000000005f01010128000000000000320000000000000000000000000000",
+   "name": "Mabufu",
+   "ps2_row": "000202020a0000000102000000005f01010128000000000000320000000000000000000000000000",
+   "same": true
+  },
+  "352": {
+   "element": "wind",
+   "fields": {
+    "ailment_chance": 50,
+    "ailment_mode": 0,
+    "buff_bits": 0,
+    "cost": 1,
+    "cost_is_hp_percent": 0,
+    "effect_kind": 1,
+    "element": "wind",
+    "hit": 100,
+    "hits": [
+     1,
+     1
+    ],
+    "power": 20,
+    "power_class": 2,
+    "side": 2,
+    "target": "single"
+   },
+   "golden_fields": null,
+   "golden_name": "Wind of Oblivion",
+   "golden_row": "00020200010000000002000000006401010114000000000000320000000000000000000000000000",
+   "name": "Wind of Oblivion",
+   "ps2_row": "00020200010000000002000000006401010114000000000000320000000000000000000000000000",
+   "same": true
+  },
+  "353": {
+   "element": "physical",
+   "fields": {
+    "ailment_chance": 100,
+    "ailment_mode": 1,
+    "buff_bits": 0,
+    "cost": 1,
+    "cost_is_hp_percent": 0,
+    "effect_kind": 1,
+    "element": "physical",
+    "hit": 100,
+    "hits": [
+     1,
+     1
+    ],
+    "power": 40,
+    "power_class": 1,
+    "side": 2,
+    "target": "single"
+   },
+   "golden_fields": null,
+   "golden_name": "Bottomless Envy",
+   "golden_row": "00020100010000000002000000006401010128000000000001640000010000000000000000006400",
+   "name": "Bottomless Envy",
+   "ps2_row": "00020100010000000002000000006401010128000000000001640000010000000000000000006400",
+   "same": true
+  },
+  "39": {
+   "element": "electric",
+   "fields": {
+    "ailment_chance": 50,
+    "ailment_mode": 0,
+    "buff_bits": 0,
+    "cost": 4,
+    "cost_is_hp_percent": 0,
+    "effect_kind": 1,
+    "element": "electric",
+    "hit": 98,
+    "hits": [
+     1,
+     1
+    ],
+    "power": 40,
+    "power_class": 2,
+    "side": 2,
+    "target": "single"
+   },
+   "golden_fields": null,
+   "golden_name": "Zio",
+   "golden_row": "00020202040000000002000000006201010128000000000000320000000000000000000000000000",
+   "name": "Zio",
+   "ps2_row": "00020202040000000002000000006201010128000000000000320000000000000000000000000000",
+   "same": true
+  },
+  "42": {
+   "element": "electric",
+   "fields": {
+    "ailment_chance": 50,
+    "ailment_mode": 0,
+    "buff_bits": 0,
+    "cost": 10,
+    "cost_is_hp_percent": 0,
+    "effect_kind": 1,
+    "element": "electric",
+    "hit": 95,
+    "hits": [
+     1,
+     1
+    ],
+    "power": 40,
+    "power_class": 2,
+    "side": 2,
+    "target": "group"
+   },
+   "golden_fields": null,
+   "golden_name": "Mazio",
+   "golden_row": "000202020a0000000102000000005f01010128000000000000320000000000000000000000000000",
+   "name": "Mazio",
+   "ps2_row": "000202020a0000000102000000005f01010128000000000000320000000000000000000000000000",
+   "same": true
+  }
+ },
+ "sources": {
+  "golden_tables": "init_free.bin of data_e.cpk (the English locale; the Japanese data.cpk copy only differs in the text blocks): battle/{UNIT,MSG,AICALC,ENCOUNT,SKILL,PERSONA}.TBL, field/script/field.bf, field/table/dungeon.bin",
+  "ps2_files": {
+   "BATTLE/AICALC.TBL": {
+    "sha256": "f46b675b1800acf8f988e5e1cbd3ef306e08cf444f50db47457ca29afdd3d22a",
+    "size": 279328
+   },
+   "BATTLE/BOSS/E200.BIN": {
+    "sha256": "5525bad9c14df44c04a6477eb989221d410d22158486a052b70b73aa831fc49a",
+    "size": 97920
+   },
+   "BATTLE/BOSS/E201.BIN": {
+    "sha256": "bbee29a9c1bcbf7877ea06d583d9c96ffa601cc094033e40f1f7d92ed8f2108c",
+    "size": 73984
+   },
+   "BATTLE/ENCOUNT.TBL": {
+    "sha256": "da1cd20cb00f38222decd4a89f63d0798283cedf050673e1ba16f9e1d7682eb3",
+    "size": 63744
+   },
+   "BATTLE/MSG.TBL": {
+    "sha256": "895098cf6bc05fb5c4a7bce60cefb272e0a9c94a68cf8800de65447666150839",
+    "size": 38240
+   },
+   "BATTLE/PERSONA.TBL": {
+    "sha256": "15269fcf6b301afd441d759c335255a7c06f15f301d1af798d229aeccdf961b7",
+    "size": 41232
+   },
+   "BATTLE/RESULT/BR_MSG.BIN": {
+    "sha256": "e1cafd91ad082671d11738255fa5db13c309df9734f0855b1b13f9721141f08b",
+    "size": 4928
+   },
+   "BATTLE/RESULT/SIMPLE_S.BIN": {
+    "sha256": "5b3d558262467c84cba1c9ddf2cb7231359de1c5eb3f77e113ac2efcb4cd34ec",
+    "size": 105024
+   },
+   "BATTLE/RESULT/SIMPLE_W.BIN": {
+    "sha256": "5b7b1aa6035f7acf308a686e0ef98ac4b9dfc5ac6e357132948a2649154f5922",
+    "size": 105024
+   },
+   "BATTLE/SKILL.TBL": {
+    "sha256": "cbf031b309f826b5e94344c407eb3281f5a5a410c59268e230dd7f907778356c",
+    "size": 18784
+   },
+   "BATTLE/UNIT.TBL": {
+    "sha256": "88864c47c3c3cf9a7b15bf633a6b62a62fa678069d599d0cf56a673b6325d41c",
+    "size": 39152
+   },
+   "FIELD/SCRIPT/DUNGEON.BF": {
+    "sha256": "3bf3a011d37a761ad0d331e0dd70a9509bcb702f96792a8ae1944ef67f0b7e79",
+    "size": 53383
+   },
+   "FIELD/SCRIPT/FIELD.BF": {
+    "sha256": "a1b121727a0b93055a8b2340ff0eee7f6c364b5bfe52dfccb1e3789658003fb1",
+    "size": 144965
+   },
+   "FIELD/TABLE/DUNGEON.BIN": {
+    "sha256": "c7791477de2083228776d58e23a101cc0ab3146b0cfbd9eea49779e7965f0843",
+    "size": 2560
+   },
+   "FONT/JYOU_01.SPR": {
+    "sha256": "2d05fe2a4cc8f99d4f8cdf8eefebd0cac53f5a06076ebde7596fc61a20226181",
+    "size": 17792
+   },
+   "FONT/JYOU_08_B.SPR": {
+    "sha256": "067d6c50d77ca80d8d27f4e88394ef8d3b4fadcefdd6d3093213a1c96aff367c",
+    "size": 17792
+   },
+   "MEMCARD/SAVE_LOAD.SPR": {
+    "sha256": "eea6af073062a2101c1824b1c043d226f192d319d15fb5b603d758adc36f47ca",
+    "size": 64224
+   },
+   "SCHEDULER/SCHEDULER_04.BF": {
+    "sha256": "9294cd04bc5027ae8ff4c2e60854c145ae668637509cebd87ceb9e9d3c1ddb6b",
+    "size": 109456
+   }
+  }
+ },
+ "yu_hp_sp": {
+  "golden_payload_sha256": "88795bd395dc2bc08bed4ac39607d1359de8a8091d0f9234367108e838eff677",
+  "levels_1_to_5": {
+   "1": {
+    "golden": [
+     70,
+     41
+    ],
+    "ps2": [
+     70,
+     41
+    ]
+   },
+   "2": {
+    "golden": [
+     82,
+     49
+    ],
+    "ps2": [
+     82,
+     49
+    ]
+   },
+   "3": {
+    "golden": [
+     94,
+     57
+    ],
+    "ps2": [
+     94,
+     57
+    ]
+   },
+   "4": {
+    "golden": [
+     105,
+     64
+    ],
+    "ps2": [
+     105,
+     64
+    ]
+   },
+   "5": {
+    "golden": [
+     116,
+     72
+    ],
+    "ps2": [
+     116,
+     72
+    ]
+   }
+  }
+ }
+}

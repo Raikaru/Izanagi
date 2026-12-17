@@ -1,0 +1,43 @@
+# From saves/playthrough1120evening (a save with Social Links): load through the title, open the camp menu (Triangle) and its S.Link page (five Down, Cross): the list
+# (frame 1820), then the details of Yosuke (frame 1940) and Chie (frame 2120). The portrait and the rotating flower reach past the right edge of the 4:3 screen: they
+# are not cut at the 4:3 canvas in a wide picture (public issue 44). The same route as the retail reference scene camp-slink-pages.
+timeout:6000
+wait:140
+press:cross
+wait:140
+press:cross
+wait:140
+press:cross
+timeout:20000
+waitcontrol:on
+wait:120
+press:triangle
+wait:150
+press:down
+wait:20
+press:down
+wait:20
+press:down
+wait:20
+press:down
+wait:20
+press:down
+wait:20
+press:cross
+wait:150
+press:cross
+wait:150
+press:down
+wait:30
+press:cross
+wait:150
+press:down
+wait:30
+press:cross
+wait:150
+press:circle
+wait:80
+press:circle
+wait:80
+wait:30
+exit

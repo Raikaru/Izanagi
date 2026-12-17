@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="us-ascii"?>
+<!-- Hard mode's Freeze and Shock riders on the Ice and Elec skills (Zio and Bufu families, Narukami, Thunder Reign, Fanatical Spark, Niflheim ...). -->
+<p4-tables schema="1">
+<status-rider skill="0x01A" element="24" rate="10" key="p4pc.ailments:freeze-bufu"/>
+<status-rider skill="0x01B" element="24" rate="12" key="p4pc.ailments:freeze-bufula"/>
+<status-rider skill="0x01C" element="24" rate="15" key="p4pc.ailments:freeze-bufudyne"/>
+<status-rider skill="0x01D" element="24" rate="6" key="p4pc.ailments:freeze-mabufu"/>
+<status-rider skill="0x01E" element="24" rate="8" key="p4pc.ailments:freeze-mabufula"/>
+<status-rider skill="0x01F" element="24" rate="10" key="p4pc.ailments:freeze-mabufudyne"/>
+<status-rider skill="0x020" element="24" rate="10" key="p4pc.ailments:freeze-cocytus-pain"/>
+<status-rider skill="0x021" element="24" rate="60" key="p4pc.ailments:freeze-niflheim"/>
+<status-rider skill="0x022" element="24" rate="10" key="p4pc.ailments:freeze-bloody-rain"/>
+<status-rider skill="0x027" element="25" rate="10" key="p4pc.ailments:shock-zio"/>
+<status-rider skill="0x028" element="25" rate="12" key="p4pc.ailments:shock-zionga"/>
+<status-rider skill="0x029" element="25" rate="15" key="p4pc.ailments:shock-ziodyne"/>
+<status-rider skill="0x02A" element="25" rate="6" key="p4pc.ailments:shock-mazio"/>
+<status-rider skill="0x02B" element="25" rate="8" key="p4pc.ailments:shock-mazionga"/>
+<status-rider skill="0x02C" element="25" rate="10" key="p4pc.ailments:shock-maziodyne"/>
+<status-rider skill="0x02D" element="25" rate="10" key="p4pc.ailments:shock-narukami"/>
+<status-rider skill="0x02E" element="25" rate="60" key="p4pc.ailments:shock-thunder-reign"/>
+<status-rider skill="0x168" element="25" rate="10" key="p4pc.ailments:shock-fanatical-spark"/>
+</p4-tables>

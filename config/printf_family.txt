@@ -1,0 +1,5 @@
+# The retail entries of the game's formatter, as `<name> <family>` (family: sprintf snprintf printf fprintf; tools/port64/gptr_rewrite.py read_printf_family).
+# include/p4pc/libc_rename.h binds `sprintf` and `printf` to these retail functions, so the preprocessed text of a unit that calls them names the retail address; the 64-bit
+# rewriter still treats the call as the printf family (guest-address and soft-double masks for the variable arguments). The C library's own four names are always in the table.
+func_00442088 sprintf
+func_00440b68 printf

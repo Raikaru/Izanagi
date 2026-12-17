@@ -1,0 +1,16 @@
+# Bounds-based layout decisions in src/render/p4gl_im2d.c (tests/layout_heuristics_lint.py; docs/platform/video_presentation.md "Drawing groups").
+# `function <name> <n>`: tests of a draw's bounds, raster or vertex count inside that function; `row <first>:<last>:<kind> <n>`: a row of the per-draw element table.
+# The file only shrinks: a screen family that moves to the layout table (src/render/p4gl_layout_table.h) deletes its lines in the same change; nothing is added.
+function bust_side 2
+function im2d_canvas 15
+function p4gl_layout_element 51
+row 0x0012cd90:0x0012cd90:RULE_EDGE_ART 1
+row 0x0025ec10:0x0025ec10:RULE_BUST_SPRITE 1
+row 0x0025ec10:0x0025ec10:RULE_CHOICE_TEXT 1
+row 0x0025ec10:0x0025ec10:RULE_PROMPT 1
+row 0x0027b5a0:0x0027b5a0:RULE_BOX_TEXT 1
+row 0x00283490:0x00283490:RULE_NOISE_TILE 1
+row 0x00283490:0x00283490:RULE_TOP_LEFT_SPRITE 1
+row 0x0045e310:0x0045e310:RULE_BOX 1
+row 0x0045e310:0x0045e310:RULE_CHOICE_PANEL 1
+row 0x00796460:0x00796460:RULE_BUST 1

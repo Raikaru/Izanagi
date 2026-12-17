@@ -1,0 +1,87 @@
+# From the 04/17 evening checkpoint (story0417), loaded with P4PC_AUTOPRESS_LOAD=0: the route of save0417_to_school_0418.walk into the 04/18 after-school
+# classroom (field 6, class 2-2), then (public issue 42, the classroom clips: the main character vanished with the camera close and stayed invisible, two
+# classmates' heads twitched) Yu walks to the shelf where two girls stand (their heads turn to him) and the camera is turned against the window wall with R1
+# until it is close enough to hide him (the near-camera fade) and back with L1, three times. Ticks, not frames (P4PC_WALK_GAME=1): the same script at every
+# rate. `python tools/dt_trace_gate.py --walk save0417_classroom_camera.walk --save story0417 --only cam,camsub,npc,head` compares the fade state of the
+# player's model, the classmates' look-at state and the head's pose at every rate.
+timeout:6000
+wait:140
+press:cross
+wait:140
+press:cross
+wait:140
+press:cross
+skipmsg
+timeout:40000
+waitcontrol:on
+wait:30
+walk:314,-360,25
+face:100
+wait:20
+press:cross
+wait:40
+skipfield:6:6
+choose:1                  # The first morning question.
+choose:1                  # Yosuke's teasing question.
+choose:2                  # Chie's contact information: the investigation, not Courage.
+skipmsg
+# Class 2-2's save point (area 3402, script 111).
+timeout:6000
+walk:-360,600,70
+wait:30
+walk:-100,570,40
+wait:150
+press:r1:25
+wait:20
+press:r1:25
+wait:20
+press:r1:25
+wait:20
+press:r1:25
+wait:50
+press:l1:25
+wait:20
+press:l1:25
+wait:20
+press:l1:25
+wait:20
+press:l1:25
+wait:20
+press:l1:25
+wait:60
+press:r1:25
+wait:20
+press:r1:25
+wait:20
+press:r1:25
+wait:20
+press:r1:25
+wait:50
+press:l1:25
+wait:20
+press:l1:25
+wait:20
+press:l1:25
+wait:20
+press:l1:25
+wait:20
+press:l1:25
+wait:60
+press:r1:25
+wait:20
+press:r1:25
+wait:20
+press:r1:25
+wait:20
+press:r1:25
+wait:50
+press:l1:25
+wait:20
+press:l1:25
+wait:20
+press:l1:25
+wait:20
+press:l1:25
+wait:20
+press:l1:25
+wait:60

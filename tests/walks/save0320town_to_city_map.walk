@@ -1,0 +1,30 @@
+# From the port-made save playthrough0320town (Inaba, the Central Shopping District, South, field 8 room 2) to the town map: east along the street past the bus stop to the exit
+# (area 3400, `call_lmap`), through the exit's message and its Yes/No, then the map's list: the cursor down twice (Junes, Samegawa Flood Plain) and up once, which slide the
+# panel and the list and move the marker and the camera over the town. Ticks, not frames (P4PC_WALK_GAME=1): the same script at every rate. Checks of the city map's
+# conversion (docs/platform/delta_time.md, slice 21): tools/dt_trace_gate.py --walk save0320town_to_city_map.walk --save playthrough0320town.
+timeout:6000
+wait:140
+press:cross               # the slot
+wait:140
+press:cross               # Yes
+wait:140
+press:cross               # Load successful
+skipmsg                   # the load's Help window, until the player is free
+wait:30
+walk:148,-1200,60         # north along the street (the first leg stays on the road)
+walk:661,250,40           # the bus stop's end of the street
+push:1000,150,60          # east onto the exit
+wait:10
+press:cross               # the exit's message ("Leave the shopping district?")
+wait:200
+press:cross               # the message is read: Yes / No
+wait:100
+press:cross               # Yes: the field ends and the map's scene loads
+wait:400                  # the map is up, the cursor on the Central Shopping District
+press:down                # Junes
+wait:200
+press:down                # Samegawa Flood Plain
+wait:200
+press:up
+wait:200
+log

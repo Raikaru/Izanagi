@@ -1,0 +1,2 @@
+# Known-open violations of the drawing-group audit (tests/group_audit_log.py; docs/platform/video_presentation.md "Drawing groups"): one `<screen>/<component> <kind>` per line.
+# A violation of a named group that is not listed here fails the gate; a listed one whose group was drawn without it fails too (the fix landed: delete the line). The list only shrinks.

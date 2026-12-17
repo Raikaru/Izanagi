@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="us-ascii"?>
+<!-- p4pc.hardmode CHARACTER TRAITS, PS2 mode only (mode = ps2 in mod.ini: Golden's learnset already has this event).
+     Yosuke's Crosswind Rhythm alternates Wind and physical hits, but his Personas learn no physical skill between
+     Sonic Punch (14, power 45) and Brave Blade (69). Jiraiya and Susano-o learn Power Slash (0x90, balanced in
+     rebalance.xml) at 34, where Golden's table teaches it in place of Diarama; the PS2 rows keep Diarama. -->
+<p4-table-deltas schema="1">
+<learn-delta persona="0xC0" add="0x90" level="34"/>
+<learn-delta persona="0xC1" add="0x90" level="34"/>
+</p4-table-deltas>

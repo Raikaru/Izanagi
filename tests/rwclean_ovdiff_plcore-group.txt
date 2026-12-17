@@ -1,0 +1,4 @@
+# RenderWare clean chunk group module (src/rwclean/rwc_group.c, docs/rw_clean.md): the module's open and close (ctest rwclean_ovdiff_plcore-group). Its free list is created and destroyed through
+# the engine's free-list module and the allocator slots, so the open and close run on the started engine and from the program's own cold start-up.
+S:group:300:20
+S:coldboot-group:300:20

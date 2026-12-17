@@ -1,0 +1,267 @@
+{
+ "schema": "golden-effpack-ps2-map-1",
+ "evidence_class": "OBSERVED-owner-install (hashes only; no retail bytes are stored)",
+ "ps2": {
+  "file": "DATA.CVM EFFECT\\EFFPACK.BIN",
+  "size": 213376,
+  "sha256": "a4f16f5b9f5010f27504a744549ecf865f7164a7f4821d2842fda02f472850f4",
+  "entry_header_bytes": 256,
+  "name_field_bytes": 252,
+  "size_field_offset": 252,
+  "payload_alignment": 64
+ },
+ "golden": {
+  "member": "data.cpk::init_free.bin::system/effect/effpack.bin",
+  "size": 208540,
+  "sha256": "5d044b2b1060dd2caefdd1210fc093af274bd974d097f15732c865fcbd7c7b3b",
+  "container": "PAK v2: u32 count, then count x {char name[32], u32 size, payload}; no padding, no terminator",
+  "count": 22
+ },
+ "z0": {
+  "ps2": "DATA.CVM EFFECT\\Z0.TMX",
+  "golden": "data.cpk::init_free.bin::battle/effect/z0.tmx",
+  "size": 8320,
+  "sha256": "436c8f7ca1d4fa5205446a4d29cd6b317cff4be257851958eec1f5a23d65de35",
+  "identical": true
+ },
+ "members": [
+  {
+   "index": 0,
+   "ps2_name": "be_0001.tmx",
+   "golden_name": "GENERAL_00.tmx",
+   "size": 5184,
+   "ps2_size": 5184,
+   "golden_sha256": "3c6ca7722db26800ab4040b005f2a7d2532ae1f3774875dc95d024812d08cfe8",
+   "ps2_sha256": "3c6ca7722db26800ab4040b005f2a7d2532ae1f3774875dc95d024812d08cfe8",
+   "identical": true
+  },
+  {
+   "index": 1,
+   "ps2_name": "be_0002.tmx",
+   "golden_name": "GENERAL_01.tmx",
+   "size": 5184,
+   "ps2_size": 5184,
+   "golden_sha256": "2f60482fa9519351ef3c8f81156d649f06dcb84516c1ab8af60ba01e12a7754d",
+   "ps2_sha256": "2f60482fa9519351ef3c8f81156d649f06dcb84516c1ab8af60ba01e12a7754d",
+   "identical": true
+  },
+  {
+   "index": 2,
+   "ps2_name": "be_0003.tmx",
+   "golden_name": "GENERAL_02.tmx",
+   "size": 5184,
+   "ps2_size": 5184,
+   "golden_sha256": "543c5636552d9f4e815f7b0ef7caf98357023218dade79142959bbdf04e489e8",
+   "ps2_sha256": "543c5636552d9f4e815f7b0ef7caf98357023218dade79142959bbdf04e489e8",
+   "identical": true
+  },
+  {
+   "index": 3,
+   "ps2_name": "be_0004.tmx",
+   "golden_name": "GENERAL_03.tmx",
+   "size": 2112,
+   "ps2_size": 2112,
+   "golden_sha256": "20eeb83a561d9e0202d5a490353c7eecb4c087bbb95cc676274eac41a866f83f",
+   "ps2_sha256": "20eeb83a561d9e0202d5a490353c7eecb4c087bbb95cc676274eac41a866f83f",
+   "identical": true
+  },
+  {
+   "index": 4,
+   "ps2_name": "be_0005.tmx",
+   "golden_name": "GENERAL_04.tmx",
+   "size": 2112,
+   "ps2_size": 2112,
+   "golden_sha256": "bc8e1761b610bafdfed5a6de762b34ccc4fa8fe4cc8c860e49288972e5498262",
+   "ps2_sha256": "bc8e1761b610bafdfed5a6de762b34ccc4fa8fe4cc8c860e49288972e5498262",
+   "identical": true
+  },
+  {
+   "index": 5,
+   "ps2_name": "be_0006.tmx",
+   "golden_name": "GENERAL_05.tmx",
+   "size": 2112,
+   "ps2_size": 2112,
+   "golden_sha256": "6f2a73d860279a1a3ced3d8ac63d8d91422378d70c0da249bff753def53e606f",
+   "ps2_sha256": "6f2a73d860279a1a3ced3d8ac63d8d91422378d70c0da249bff753def53e606f",
+   "identical": true
+  },
+  {
+   "index": 6,
+   "ps2_name": "be_0007.tmx",
+   "golden_name": "GENERAL_06.tmx",
+   "size": 640,
+   "ps2_size": 640,
+   "golden_sha256": "47eda493e624aeff8c857f3915594f7b97c996cdcc71eba7eb201691d85358a6",
+   "ps2_sha256": "47eda493e624aeff8c857f3915594f7b97c996cdcc71eba7eb201691d85358a6",
+   "identical": true
+  },
+  {
+   "index": 7,
+   "ps2_name": "be_0008.tmx",
+   "golden_name": "GENERAL_07.tmx",
+   "size": 2112,
+   "ps2_size": 2112,
+   "golden_sha256": "f23de85a3c89a09f18262f250e32f9b791365e09a1adddf9b6f4cbfd42b510cd",
+   "ps2_sha256": "f23de85a3c89a09f18262f250e32f9b791365e09a1adddf9b6f4cbfd42b510cd",
+   "identical": true
+  },
+  {
+   "index": 8,
+   "ps2_name": "be_0009.tmx",
+   "golden_name": "GENERAL_08.tmx",
+   "size": 2112,
+   "ps2_size": 2112,
+   "golden_sha256": "594bfb0b195aa32b988404a6c0411946127445d70d238dd5b5662d4eaced33ff",
+   "ps2_sha256": "594bfb0b195aa32b988404a6c0411946127445d70d238dd5b5662d4eaced33ff",
+   "identical": true
+  },
+  {
+   "index": 9,
+   "ps2_name": "be_0010.tmx",
+   "golden_name": "GENERAL_09.tmx",
+   "size": 2112,
+   "ps2_size": 2112,
+   "golden_sha256": "71ce34250f8aa4e2a5329a4a812d076dfa086fe4ce12ef723187bd9887244f30",
+   "ps2_sha256": "71ce34250f8aa4e2a5329a4a812d076dfa086fe4ce12ef723187bd9887244f30",
+   "identical": true
+  },
+  {
+   "index": 10,
+   "ps2_name": "be_0011.tmx",
+   "golden_name": "GENERAL_10.tmx",
+   "size": 2112,
+   "ps2_size": 2112,
+   "golden_sha256": "90b014660d4b963df5ca695e9ff7c22d3c9fccdc89d68f1d16180a464d7ed87a",
+   "ps2_sha256": "90b014660d4b963df5ca695e9ff7c22d3c9fccdc89d68f1d16180a464d7ed87a",
+   "identical": true
+  },
+  {
+   "index": 11,
+   "ps2_name": "be_0012.tmx",
+   "golden_name": "GENERAL_11.tmx",
+   "size": 640,
+   "ps2_size": 640,
+   "golden_sha256": "b41f3910edfc6b179fdeceeea790fa0f08a36a7ce126585192d466bf28bbb3a1",
+   "ps2_sha256": "b41f3910edfc6b179fdeceeea790fa0f08a36a7ce126585192d466bf28bbb3a1",
+   "identical": true
+  },
+  {
+   "index": 12,
+   "ps2_name": "be_0013.tmx",
+   "golden_name": "GENERAL_12.tmx",
+   "size": 640,
+   "ps2_size": 640,
+   "golden_sha256": "30d426701a301421f64f411615ae93d738a501ae7331182a14d4285f38e17a2d",
+   "ps2_sha256": "30d426701a301421f64f411615ae93d738a501ae7331182a14d4285f38e17a2d",
+   "identical": true
+  },
+  {
+   "index": 13,
+   "ps2_name": "be_0014.tmx",
+   "golden_name": "GENERAL_13.tmx",
+   "size": 640,
+   "ps2_size": 640,
+   "golden_sha256": "6489982e17b7be5abd9211ed81d68da99d067b901bb8b8a0804ba646c1f344b9",
+   "ps2_sha256": "6489982e17b7be5abd9211ed81d68da99d067b901bb8b8a0804ba646c1f344b9",
+   "identical": true
+  },
+  {
+   "index": 14,
+   "ps2_name": "be_0015.tmx",
+   "golden_name": "GENERAL_14.tmx",
+   "size": 640,
+   "ps2_size": 640,
+   "golden_sha256": "6d0e6ec11de8c34a238c1506eee95088ec84614ffae18ae57a315775426a8a14",
+   "ps2_sha256": "6d0e6ec11de8c34a238c1506eee95088ec84614ffae18ae57a315775426a8a14",
+   "identical": true
+  },
+  {
+   "index": 15,
+   "ps2_name": "be_0016.tmx",
+   "golden_name": "GENERAL_15.tmx",
+   "size": 640,
+   "ps2_size": 640,
+   "golden_sha256": "e03c5b4b758169ad99169d3e081c195444a6a4bb948084fa2f840c144f39db12",
+   "ps2_sha256": "e03c5b4b758169ad99169d3e081c195444a6a4bb948084fa2f840c144f39db12",
+   "identical": true
+  },
+  {
+   "index": 16,
+   "ps2_name": "be_0017.tmx",
+   "golden_name": "GENERAL_16.tmx",
+   "size": 640,
+   "ps2_size": 640,
+   "golden_sha256": "6f4dfee1056d6d8a6257245f4d67c5356bf7987e8436e600df3c158e7e6ff989",
+   "ps2_sha256": "6f4dfee1056d6d8a6257245f4d67c5356bf7987e8436e600df3c158e7e6ff989",
+   "identical": true
+  },
+  {
+   "index": 17,
+   "ps2_name": "be_0018.tmx",
+   "golden_name": "GENERAL_17.tmx",
+   "size": 640,
+   "ps2_size": 640,
+   "golden_sha256": "dea303ed259056c297bf94a28abee8b5da2e549048e0aab6e7a78b8f32268905",
+   "ps2_sha256": "dea303ed259056c297bf94a28abee8b5da2e549048e0aab6e7a78b8f32268905",
+   "identical": true
+  },
+  {
+   "index": 18,
+   "ps2_name": "be_0019.tmx",
+   "golden_name": "GENERAL_18.tmx",
+   "size": 66624,
+   "ps2_size": 66624,
+   "golden_sha256": "5f15f30ab67b05b320d49644a7e5ac6747b0618944eb54365c5281400d7bb9f5",
+   "ps2_sha256": "5f15f30ab67b05b320d49644a7e5ac6747b0618944eb54365c5281400d7bb9f5",
+   "identical": true
+  },
+  {
+   "index": 19,
+   "ps2_name": "be_0020.tmx",
+   "golden_name": "GENERAL_19.tmx",
+   "size": 33856,
+   "ps2_size": 33856,
+   "golden_sha256": "00287d887d772d58ce9d83ef0271091013e1062938a9d743515b23fb099e438a",
+   "ps2_sha256": "00287d887d772d58ce9d83ef0271091013e1062938a9d743515b23fb099e438a",
+   "identical": true
+  },
+  {
+   "index": 20,
+   "ps2_name": "be_0021.tmx",
+   "golden_name": "GENERAL_20.tmx",
+   "size": 66624,
+   "ps2_size": 66624,
+   "golden_sha256": "4eace2b23cfab050360057b76c8d79c5ad3a125c465dc61b31417b247eb73ff1",
+   "ps2_sha256": "4eace2b23cfab050360057b76c8d79c5ad3a125c465dc61b31417b247eb73ff1",
+   "identical": true
+  },
+  {
+   "index": 21,
+   "ps2_name": "be_0022.tmx",
+   "golden_name": "GENERAL_21.tmx",
+   "size": 5184,
+   "ps2_size": 5184,
+   "golden_sha256": "c6cdd7df69b63c0b5f7c74fb07653ebe26d02e706595b89a91d9b4d1f9012b6c",
+   "ps2_sha256": "3a49e99ef0c7ac00fab4e7687e6fb721748eff7aca2fbf989e2a55c323ff2927",
+   "identical": false
+  }
+ ],
+ "member21": {
+  "format": "TMX0, palette count 1 (256 x RGBA32, PS2 alpha 0..0x80), 64 x 64, pixel format 0x13 (8-bit indexed): 0x40 header + 1024 palette bytes + 4096 index bytes",
+  "consumer": "TnSlotObject(0x15): DistortParticleProjectRecords 0x4B0CE0 (DrawSky), the texture bound with render-state 1",
+  "golden": {
+   "distinct_indices": 256,
+   "max_alpha": 203,
+   "opaque_ge_128_pixels": 477,
+   "mean_alpha": 45,
+   "mean_rgb": 155
+  },
+  "ps2": {
+   "distinct_indices": 122,
+   "max_alpha": 119,
+   "opaque_ge_128_pixels": 0,
+   "mean_alpha": 21,
+   "mean_rgb": 216
+  }
+ }
+}

@@ -1,0 +1,32 @@
+# The exclamation mark over a person (public issue 42: "the exclamation mark above characters negatively impacts frame rate", 90 fps on Classroom Building 2F with three of them).
+# From the exam-eve save (playthrough0718exameve, 07/18 evening): the day's dialogue is skipped to the living room of the Dojima house, where the "!" (the effect player's looping icon,
+# F_ICON, `epl(kosaka)`) floats over Dojima at his table, and Yu walks into the room and stops. The delta-time mode stayed off for as long as that icon lived (a 30 Hz stretch of 229
+# ticks in this walk); tools/dt_flicker_gate.py scenes `icon_mode` (the mode must stay on) and `icon` (the icon must be on every frame of a tick).
+timeout:20000
+wait:140
+press:cross
+wait:140
+press:cross
+wait:140
+press:cross
+skipmsg
+press:square
+wait:600
+choose:2
+wait:1200
+press:cross
+skipfield:7:1
+skipmsg
+walk:0,330,40
+push:0,-100,35
+press:cross
+choose:1
+skipfield:7:2
+skipmsg
+walk:314,-360,25
+face:100
+wait:20
+press:cross
+wait:40
+timeout:40000
+wait:200

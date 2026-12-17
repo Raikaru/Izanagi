@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="us-ascii"?>
+<!-- Freeze and Shock, the shared side ailments (leaves 24 and 25). Hard mode's rows, owned here so that hard mode and
+     the weapon mods use one definition: Freeze costs the target its turn, is broken by damage and lets physical hits
+     critical; Shock costs the turn, passes to an attacker on contact and lets physical hits critical. Enemy Freeze and
+     Shock chances roll half. The skill riders are hard mode's (Ice and Elec skills). -->
+<p4-tables schema="1">
+<element id="24" flags="4" family="24" order="24" key="p4pc.ailments:freeze" display-name="Freeze" short-name="Frz"/>
+<element id="25" flags="4" family="25" order="25" key="p4pc.ailments:shock" display-name="Shock" short-name="Shk"/>
+<status-ailment element="24" flags="15" cure-mask="0x16" default-from="2" crit-bonus="100" enemy-scale="50" key="p4pc.ailments:freeze-ailment"/>
+<status-ailment element="25" flags="7" cure-mask="0x16" default-from="3" crit-bonus="100" transfer="25" enemy-scale="50" key="p4pc.ailments:shock-ailment"/>
+</p4-tables>

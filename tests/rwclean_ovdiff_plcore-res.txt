@@ -1,0 +1,9 @@
+# RenderWare clean resource arena (src/rwclean/rwc_resmem.c and rwc_res.c, docs/rw_clean.md): the heap (_rwResHeapInit/Alloc/Free, the split helper) and the arena's entries (ctest rwclean_ovdiff_plcore-res).
+# Heaps in plain memory (at base addresses of every 4-byte alignment) initialised by the program, then allocations around the rounding and splitting boundaries and frees that merge with free
+# neighbours, compared on seeded call sequences (S:, docs/override_diff.md): every result and all of memory.
+S:resheap:600:60
+# The entries run on the started engine's arena (512 KiB): allocations up to over the arena, frees, purges, the usage query, EmptyArena, SetArenaSize (through the port's override
+# of 0x003E22C0) and the module closed and opened again; every result, every allocator call and all of memory must match.
+S:res:600:40
+# From a cold engine (docs/rw_clean.md, "Cold-start rule"), with RwResourcesSetArenaSize called before the engine's open, between its open and start, after its start, or not at all.
+S:coldboot-res:300:40

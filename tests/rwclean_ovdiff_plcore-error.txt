@@ -1,0 +1,10 @@
+# RenderWare clean error module (src/rwclean/rwc_error.c, docs/rw_clean.md): its retail-addressed functions (ctest rwclean_ovdiff_plcore-error).
+# The module's globals are the engine's real ones, so everything runs with the started engine (docs/override_diff.md).
+X:003df480  # _rwErrorOpen
+X:003df4b0  # _rwErrorClose
+X:003df4d0  # RwErrorSet
+X:003df550  # RwErrorGet
+# State-dependent behaviour (the first error stays until it is read): seeded report/read sequences on the started engine.
+S:error:1000:60
+# The same scenario from a cold engine (docs/rw_clean.md, "Cold-start rule"): nothing started, the program's own start-up first (RwEngineInit, RwEngineOpen, RwEngineStart), the words that start-up writes as loaded or partly random.
+S:coldboot-error:300:40

@@ -1,0 +1,26 @@
+# From story0418: the school's 2F corridor (field 6, room 2), then a 45-degree R1 turn and a walk into the corridor wall
+# (public issue 41, QoL WALL TURN). The wall turns the camera toward the wall's direction for about 40 updates in the game
+# (owed yaw 1.54 degrees, then a little less each update); with WALL TURN on Push in only it is held back.
+timeout:6000
+wait:140
+press:cross
+wait:140
+press:cross
+wait:140
+press:cross
+skipmsg
+timeout:40000
+waitcontrol:on
+wait:110
+press:up:70
+skipfield:6:2
+waitcontrol:on
+wait:200
+press:up:100
+wait:20
+press:r1:3
+wait:40
+press:up:50
+wait:10
+press:left:50
+wait:60

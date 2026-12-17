@@ -1,0 +1,3 @@
+--!capability manifest.mode-gate@1
+--!covers section:table-source.mode section:table-delta.mode section:table-derived.mode section:resource-image.mode section:element-ui.mode
+-- mod.ini boot-section gate on the game mode: `mode = ps2` or `mode = golden` in [table-source], [table-delta], [table-derived], [resource-image] and [element-ui] (docs/modding/files.md).

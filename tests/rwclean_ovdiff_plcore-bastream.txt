@@ -1,0 +1,5 @@
+# RenderWare clean stream core (src/rwclean/rwc_bastream.c, docs/rw_clean.md): the stream module's open and close, RwStreamOpen/Read/Write/Skip/Close and the memory, file and custom stream initialisers (ctest rwclean_ovdiff_plcore-bastream).
+# Streams of every type opened by the program on the started engine (fake file objects and callbacks that are the harness's logging host functions), then reads, writes, skips and closes, compared on seeded call sequences (S:, docs/override_diff.md): every result, every logged call and all of memory.
+S:bastream:600:40
+# From a cold engine (docs/rw_clean.md, "Cold-start rule").
+S:coldboot-bastream:300:40

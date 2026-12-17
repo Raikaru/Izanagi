@@ -1,0 +1,53 @@
+# The classroom's heads (public issue 42: two classmates' heads twitched above 30 fps). From the 04/17 evening checkpoint (story0417): the route of save0417_to_school_0418.walk into
+# the 04/18 after-school classroom, then Yu walks six times to the shelf where two girls stand and back, so that their heads turn to him and release again over and over
+# (the look-at controller's request bits are consumed by the pose update between the ticks: tools/dt_flicker_gate.py, scenes heads_l and heads_r).
+timeout:6000
+wait:140
+press:cross
+wait:140
+press:cross
+wait:140
+press:cross
+skipmsg
+timeout:40000
+waitcontrol:on
+wait:30
+walk:314,-360,25
+face:100
+wait:20
+press:cross
+wait:40
+skipfield:6:6
+choose:1                  # The first morning question.
+choose:1                  # Yosuke's teasing question.
+choose:2                  # Chie's contact information: the investigation, not Courage.
+skipmsg
+# Class 2-2's save point (area 3402, script 111).
+timeout:6000
+timeout:6000
+walk:-360,600,70
+wait:30
+walk:-100,570,40
+wait:25
+walk:-300,600,40
+wait:25
+walk:-100,570,40
+wait:25
+walk:-300,600,40
+wait:25
+walk:-100,570,40
+wait:25
+walk:-300,600,40
+wait:25
+walk:-100,570,40
+wait:25
+walk:-300,600,40
+wait:25
+walk:-100,570,40
+wait:25
+walk:-300,600,40
+wait:25
+walk:-100,570,40
+wait:25
+walk:-300,600,40
+wait:25

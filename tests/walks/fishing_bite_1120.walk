@@ -1,0 +1,25 @@
+# From playthrough1120evening (11/20 evening, Dojima living room), with the witness.fishing-bite mod
+# (tests/mod_fixtures/fishing_bite) warping to the Samegawa riverbank (field 10 room 2, entry 0): the walker goes toward
+# the fishing area in the west corner (area 3401, x -877..-566 z -615..-285); standing in it starts the game's own
+# fishing event (PROC_FISHING_INIT) and the walk waits there while the event plays. The test's P4PC_AUTOPRESS presses
+# Cross through the weather message; the minigame then runs to its first bite (public issue 50).
+timeout:6000
+wait:140
+press:cross
+wait:140
+press:cross
+wait:140
+press:cross
+skipmsg
+timeout:40000
+waitcontrol:on
+wait:200
+press:left:120
+log
+walk:-700,-450,60
+log
+push:-864,-463,40
+press:cross
+wait:200
+press:cross
+wait:200

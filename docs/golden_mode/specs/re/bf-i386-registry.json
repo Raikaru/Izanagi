@@ -1,0 +1,2599 @@
+{
+ "schema": "golden-bf-i386-registry-v1",
+ "evidence_class": "OBSERVED:static-reading-2020-i386",
+ "source": {
+  "executable": "original 32-bit Steam P4G.exe",
+  "pe_timestamp": "2020-06-29",
+  "sha256": "045df0f213fd65fd2477a7a394bbfb2e2e717b451adb5433995abf728019dfda",
+  "image_base": "0x400000",
+  "registry": "five groups of {function, argc} at 0xA5A790",
+  "tool": "RomWright (headless importer, decompiler) plus a linear disassembler"
+ },
+ "notes": "One row per census ID that the PS2 command tables lack (227). Addresses are virtual addresses of the 2020 image. shape is the structural class from bf-handler-catalogue-i386.md; task_names are the build's own strings. No code or data is reproduced.",
+ "commands": [
+  {
+   "id": 43,
+   "group": 0,
+   "index": 43,
+   "uses": 3,
+   "census_class": "null",
+   "i386": null
+  },
+  {
+   "id": 44,
+   "group": 0,
+   "index": 44,
+   "uses": 113,
+   "census_class": "null",
+   "i386": null
+  },
+  {
+   "id": 45,
+   "group": 0,
+   "index": 45,
+   "uses": 1,
+   "census_class": "null",
+   "i386": null
+  },
+  {
+   "id": 46,
+   "group": 0,
+   "index": 46,
+   "uses": 98,
+   "census_class": "null",
+   "i386": null
+  },
+  {
+   "id": 47,
+   "group": 0,
+   "index": 47,
+   "uses": 151,
+   "census_class": "null",
+   "i386": null
+  },
+  {
+   "id": 121,
+   "group": 0,
+   "index": 121,
+   "uses": 70,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x797E70",
+    "argc": 1
+   },
+   "steam_argc": 1,
+   "shape": "other"
+  },
+  {
+   "id": 122,
+   "group": 0,
+   "index": 122,
+   "uses": 234,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x7984B0",
+    "argc": 2
+   },
+   "steam_argc": 2,
+   "shape": "no-op"
+  },
+  {
+   "id": 123,
+   "group": 0,
+   "index": 123,
+   "uses": 17,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x7984C0",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "no-op"
+  },
+  {
+   "id": 124,
+   "group": 0,
+   "index": 124,
+   "uses": 60,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x798500",
+    "argc": 1
+   },
+   "steam_argc": 1,
+   "shape": "no-op"
+  },
+  {
+   "id": 125,
+   "group": 0,
+   "index": 125,
+   "uses": 36,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x500A20",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "task-spawn-or-wait",
+   "task_names": [
+    "cmp_calendar"
+   ]
+  },
+  {
+   "id": 126,
+   "group": 0,
+   "index": 126,
+   "uses": 133,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x5FF7E0",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "task-name-wait",
+   "task_names": [
+    "fcl_trade"
+   ]
+  },
+  {
+   "id": 127,
+   "group": 0,
+   "index": 127,
+   "uses": 320,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x5FF840",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "task-name-wait",
+   "task_names": [
+    "fcl_costume"
+   ]
+  },
+  {
+   "id": 128,
+   "group": 0,
+   "index": 128,
+   "uses": 496,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x5FF9B0",
+    "argc": 1
+   },
+   "steam_argc": 1,
+   "shape": "task-spawn-or-wait",
+   "task_names": [
+    "fcl_book_store"
+   ]
+  },
+  {
+   "id": 129,
+   "group": 0,
+   "index": 129,
+   "uses": 461,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x5FF910",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "task-spawn-or-wait",
+   "task_names": [
+    "fcl_market"
+   ]
+  },
+  {
+   "id": 130,
+   "group": 0,
+   "index": 130,
+   "uses": 60,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x4FE1C0",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "task-spawn-or-wait",
+   "task_names": [
+    "cmp_book"
+   ]
+  },
+  {
+   "id": 131,
+   "group": 0,
+   "index": 131,
+   "uses": 137,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x524060",
+    "argc": 2
+   },
+   "steam_argc": 2,
+   "shape": "task-name-wait",
+   "task_names": [
+    "cmp_skill_add_proc"
+   ]
+  },
+  {
+   "id": 132,
+   "group": 0,
+   "index": 132,
+   "uses": 512,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x5240D0",
+    "argc": 2
+   },
+   "steam_argc": 2,
+   "shape": "task-name-wait",
+   "task_names": [
+    "skip noise",
+    "itfBacklogDraw",
+    "cmp_skill_add_proc"
+   ]
+  },
+  {
+   "id": 133,
+   "group": 0,
+   "index": 133,
+   "uses": 168,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x5FFBE0",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "other"
+  },
+  {
+   "id": 134,
+   "group": 0,
+   "index": 134,
+   "uses": 84,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x7BD440",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "no-op"
+  },
+  {
+   "id": 136,
+   "group": 0,
+   "index": 136,
+   "uses": 81,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x5FFC90",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "other"
+  },
+  {
+   "id": 137,
+   "group": 0,
+   "index": 137,
+   "uses": 97,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x5FFCE0",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "task-name-query",
+   "task_names": [
+    "fcl_shop_base"
+   ]
+  },
+  {
+   "id": 138,
+   "group": 0,
+   "index": 138,
+   "uses": 533,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x5FFC60",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "other"
+  },
+  {
+   "id": 140,
+   "group": 0,
+   "index": 140,
+   "uses": 468,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x78E870",
+    "argc": 2
+   },
+   "steam_argc": 2,
+   "shape": "other"
+  },
+  {
+   "id": 141,
+   "group": 0,
+   "index": 141,
+   "uses": 127,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x689A30",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "task-name-query",
+   "task_names": [
+    "sdlScheduler"
+   ]
+  },
+  {
+   "id": 142,
+   "group": 0,
+   "index": 142,
+   "uses": 56,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x765990",
+    "argc": 1
+   },
+   "steam_argc": 1,
+   "shape": "other"
+  },
+  {
+   "id": 143,
+   "group": 0,
+   "index": 143,
+   "uses": 9,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x7282E0",
+    "argc": 1
+   },
+   "steam_argc": 1,
+   "shape": "other"
+  },
+  {
+   "id": 144,
+   "group": 0,
+   "index": 144,
+   "uses": 1,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x73A8D0",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "other"
+  },
+  {
+   "id": 145,
+   "group": 0,
+   "index": 145,
+   "uses": 1,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x73A8F0",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "other"
+  },
+  {
+   "id": 146,
+   "group": 0,
+   "index": 146,
+   "uses": 16,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x73AB70",
+    "argc": 1
+   },
+   "steam_argc": 1,
+   "shape": "other"
+  },
+  {
+   "id": 147,
+   "group": 0,
+   "index": 147,
+   "uses": 97,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x73ABE0",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "other"
+  },
+  {
+   "id": 148,
+   "group": 0,
+   "index": 148,
+   "uses": 1546,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x797D30",
+    "argc": 1
+   },
+   "steam_argc": 1,
+   "shape": "other"
+  },
+  {
+   "id": 149,
+   "group": 0,
+   "index": 149,
+   "uses": 27,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x764630",
+    "argc": 1
+   },
+   "steam_argc": 1,
+   "shape": "other"
+  },
+  {
+   "id": 150,
+   "group": 0,
+   "index": 150,
+   "uses": 4076,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x76B0E0",
+    "argc": 2
+   },
+   "steam_argc": 2,
+   "shape": "other"
+  },
+  {
+   "id": 151,
+   "group": 0,
+   "index": 151,
+   "uses": 1,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x71DEB0",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "task-spawn-or-wait",
+   "task_names": [
+    "mode_init"
+   ]
+  },
+  {
+   "id": 153,
+   "group": 0,
+   "index": 153,
+   "uses": 54,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x525E70",
+    "argc": 2
+   },
+   "steam_argc": 2,
+   "shape": "task-name-wait",
+   "task_names": [
+    "skip noise",
+    "itfBacklogDraw",
+    "cmp_skill_add_ex"
+   ]
+  },
+  {
+   "id": 154,
+   "group": 0,
+   "index": 154,
+   "uses": 360,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x764330",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "other"
+  },
+  {
+   "id": 155,
+   "group": 0,
+   "index": 155,
+   "uses": 387,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x7643C0",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "other"
+  },
+  {
+   "id": 156,
+   "group": 0,
+   "index": 156,
+   "uses": 360,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x7B5AA0",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "task-name-query",
+   "task_names": [
+    "ADN_SERVER_CASH"
+   ]
+  },
+  {
+   "id": 157,
+   "group": 0,
+   "index": 157,
+   "uses": 117,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x7648A0",
+    "argc": 8
+   },
+   "steam_argc": 8,
+   "shape": "other"
+  },
+  {
+   "id": 158,
+   "group": 0,
+   "index": 158,
+   "uses": 54,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x5260B0",
+    "argc": 2
+   },
+   "steam_argc": 2,
+   "shape": "other"
+  },
+  {
+   "id": 159,
+   "group": 0,
+   "index": 159,
+   "uses": 9,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x5261F0",
+    "argc": 1
+   },
+   "steam_argc": 1,
+   "shape": "task-name-wait",
+   "task_names": [
+    "cmp_skill_add_ex"
+   ]
+  },
+  {
+   "id": 160,
+   "group": 0,
+   "index": 160,
+   "uses": 9,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x526410",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "other"
+  },
+  {
+   "id": 161,
+   "group": 0,
+   "index": 161,
+   "uses": 96,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x707E30",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "other"
+  },
+  {
+   "id": 162,
+   "group": 0,
+   "index": 162,
+   "uses": 176,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x707F00",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "no-op"
+  },
+  {
+   "id": 163,
+   "group": 0,
+   "index": 163,
+   "uses": 1936,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x708030",
+    "argc": 3
+   },
+   "steam_argc": 3,
+   "shape": "other"
+  },
+  {
+   "id": 164,
+   "group": 0,
+   "index": 164,
+   "uses": 1,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x4F4630",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "task-name-wait",
+   "task_names": [
+    "CLD_TRUE_END_FADE"
+   ]
+  },
+  {
+   "id": 165,
+   "group": 0,
+   "index": 165,
+   "uses": 80,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x707E90",
+    "argc": 2
+   },
+   "steam_argc": 2,
+   "shape": "other"
+  },
+  {
+   "id": 166,
+   "group": 0,
+   "index": 166,
+   "uses": 25,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x5FFE20",
+    "argc": 2
+   },
+   "steam_argc": 2,
+   "shape": "task-spawn-or-wait",
+   "task_names": [
+    "skip noise",
+    "itfBacklogDraw",
+    "fcl_movie_pslvup"
+   ]
+  },
+  {
+   "id": 167,
+   "group": 0,
+   "index": 167,
+   "uses": 18,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x5FFFE0",
+    "argc": 2
+   },
+   "steam_argc": 2,
+   "shape": "other"
+  },
+  {
+   "id": 168,
+   "group": 0,
+   "index": 168,
+   "uses": 8,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x7151E0",
+    "argc": 1
+   },
+   "steam_argc": 1,
+   "shape": "task-spawn-or-wait",
+   "task_names": [
+    "evtEvent",
+    "evtEdit"
+   ]
+  },
+  {
+   "id": 169,
+   "group": 0,
+   "index": 169,
+   "uses": 8,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x715340",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "task-spawn-or-wait",
+   "task_names": [
+    "ch_quiz_qst"
+   ]
+  },
+  {
+   "id": 170,
+   "group": 0,
+   "index": 170,
+   "uses": 8,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x715420",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "task-spawn-or-wait",
+   "task_names": [
+    "ch_quiz_answer"
+   ]
+  },
+  {
+   "id": 171,
+   "group": 0,
+   "index": 171,
+   "uses": 200,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x6D8950",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "other"
+  },
+  {
+   "id": 172,
+   "group": 0,
+   "index": 172,
+   "uses": 200,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x6D8A20",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "no-op"
+  },
+  {
+   "id": 174,
+   "group": 0,
+   "index": 174,
+   "uses": 200,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x6D8890",
+    "argc": 2
+   },
+   "steam_argc": 2,
+   "shape": "other"
+  },
+  {
+   "id": 176,
+   "group": 0,
+   "index": 176,
+   "uses": 36,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x716950",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "no-op"
+  },
+  {
+   "id": 178,
+   "group": 0,
+   "index": 178,
+   "uses": 8,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x715560",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "task-spawn-or-wait",
+   "task_names": [
+    "ch_quiz_result"
+   ]
+  },
+  {
+   "id": 179,
+   "group": 0,
+   "index": 179,
+   "uses": 9,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x728530",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "task-spawn-or-wait",
+   "task_names": [
+    "evtEvent",
+    "evtEdit",
+    "insectCapture"
+   ]
+  },
+  {
+   "id": 181,
+   "group": 0,
+   "index": 181,
+   "uses": 8,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x715700",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "other"
+  },
+  {
+   "id": 182,
+   "group": 0,
+   "index": 182,
+   "uses": 149,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x715730",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "task-spawn-or-wait",
+   "task_names": [
+    "ch_quiz_mc_turn"
+   ]
+  },
+  {
+   "id": 183,
+   "group": 0,
+   "index": 183,
+   "uses": 124,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x715F20",
+    "argc": 1
+   },
+   "steam_argc": 1,
+   "shape": "other"
+  },
+  {
+   "id": 184,
+   "group": 0,
+   "index": 184,
+   "uses": 15,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x5FFD80",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "task-name-query",
+   "task_names": [
+    "fcl_shop_base"
+   ]
+  },
+  {
+   "id": 185,
+   "group": 0,
+   "index": 185,
+   "uses": 18,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x5FFDC0",
+    "argc": 1
+   },
+   "steam_argc": 1,
+   "shape": "task-name-query",
+   "task_names": [
+    "fcl_shop_base"
+   ]
+  },
+  {
+   "id": 186,
+   "group": 0,
+   "index": 186,
+   "uses": 144,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x699AB0",
+    "argc": 1
+   },
+   "steam_argc": 1,
+   "shape": "task-name-wait",
+   "task_names": [
+    "evtEvent",
+    "evtEdit",
+    "fnt_telop_res"
+   ]
+  },
+  {
+   "id": 187,
+   "group": 0,
+   "index": 187,
+   "uses": 120,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x7157F0",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "other"
+  },
+  {
+   "id": 188,
+   "group": 0,
+   "index": 188,
+   "uses": 1,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x4F90D0",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "task-name-wait",
+   "task_names": [
+    "CLD_BALENTAIN_TO_BYEBYE"
+   ]
+  },
+  {
+   "id": 189,
+   "group": 0,
+   "index": 189,
+   "uses": 36,
+   "census_class": "native",
+   "i386": null,
+   "steam_argc": 0
+  },
+  {
+   "id": 190,
+   "group": 0,
+   "index": 190,
+   "uses": 36,
+   "census_class": "native",
+   "i386": null,
+   "steam_argc": 0
+  },
+  {
+   "id": 191,
+   "group": 0,
+   "index": 191,
+   "uses": 36,
+   "census_class": "native",
+   "i386": null,
+   "steam_argc": 2
+  },
+  {
+   "id": 192,
+   "group": 0,
+   "index": 192,
+   "uses": 14,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 193,
+   "group": 0,
+   "index": 193,
+   "uses": 447,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 194,
+   "group": 0,
+   "index": 194,
+   "uses": 42,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 197,
+   "group": 0,
+   "index": 197,
+   "uses": 11,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 201,
+   "group": 0,
+   "index": 201,
+   "uses": 449,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 204,
+   "group": 0,
+   "index": 204,
+   "uses": 164,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 207,
+   "group": 0,
+   "index": 207,
+   "uses": 3,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 209,
+   "group": 0,
+   "index": 209,
+   "uses": 11,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 211,
+   "group": 0,
+   "index": 211,
+   "uses": 11,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 212,
+   "group": 0,
+   "index": 212,
+   "uses": 258,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 213,
+   "group": 0,
+   "index": 213,
+   "uses": 535,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 214,
+   "group": 0,
+   "index": 214,
+   "uses": 24,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 218,
+   "group": 0,
+   "index": 218,
+   "uses": 237,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 219,
+   "group": 0,
+   "index": 219,
+   "uses": 48,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 220,
+   "group": 0,
+   "index": 220,
+   "uses": 34,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 221,
+   "group": 0,
+   "index": 221,
+   "uses": 63,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 222,
+   "group": 0,
+   "index": 222,
+   "uses": 19,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 234,
+   "group": 0,
+   "index": 234,
+   "uses": 19,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 276,
+   "group": 0,
+   "index": 276,
+   "uses": 153,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 277,
+   "group": 0,
+   "index": 277,
+   "uses": 217,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 279,
+   "group": 0,
+   "index": 279,
+   "uses": 84,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 282,
+   "group": 0,
+   "index": 282,
+   "uses": 29,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 283,
+   "group": 0,
+   "index": 283,
+   "uses": 22,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 284,
+   "group": 0,
+   "index": 284,
+   "uses": 3,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 285,
+   "group": 0,
+   "index": 285,
+   "uses": 45,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 287,
+   "group": 0,
+   "index": 287,
+   "uses": 10,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 290,
+   "group": 0,
+   "index": 290,
+   "uses": 5,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 292,
+   "group": 0,
+   "index": 292,
+   "uses": 40,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 293,
+   "group": 0,
+   "index": 293,
+   "uses": 82,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 294,
+   "group": 0,
+   "index": 294,
+   "uses": 1,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 296,
+   "group": 0,
+   "index": 296,
+   "uses": 122,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 308,
+   "group": 0,
+   "index": 308,
+   "uses": 25,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 309,
+   "group": 0,
+   "index": 309,
+   "uses": 25,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 310,
+   "group": 0,
+   "index": 310,
+   "uses": 50,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 321,
+   "group": 0,
+   "index": 321,
+   "uses": 1,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 322,
+   "group": 0,
+   "index": 322,
+   "uses": 1,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 324,
+   "group": 0,
+   "index": 324,
+   "uses": 43,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 325,
+   "group": 0,
+   "index": 325,
+   "uses": 43,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 334,
+   "group": 0,
+   "index": 334,
+   "uses": 22,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 335,
+   "group": 0,
+   "index": 335,
+   "uses": 44,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 336,
+   "group": 0,
+   "index": 336,
+   "uses": 44,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 337,
+   "group": 0,
+   "index": 337,
+   "uses": 237,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 338,
+   "group": 0,
+   "index": 338,
+   "uses": 44,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 339,
+   "group": 0,
+   "index": 339,
+   "uses": 63,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 340,
+   "group": 0,
+   "index": 340,
+   "uses": 42,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 341,
+   "group": 0,
+   "index": 341,
+   "uses": 42,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 342,
+   "group": 0,
+   "index": 342,
+   "uses": 21,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 360,
+   "group": 0,
+   "index": 360,
+   "uses": 101,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 369,
+   "group": 0,
+   "index": 369,
+   "uses": 1,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 371,
+   "group": 0,
+   "index": 371,
+   "uses": 48,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 372,
+   "group": 0,
+   "index": 372,
+   "uses": 50,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 381,
+   "group": 0,
+   "index": 381,
+   "uses": 23,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 387,
+   "group": 0,
+   "index": 387,
+   "uses": 24,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 390,
+   "group": 0,
+   "index": 390,
+   "uses": 47,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 394,
+   "group": 0,
+   "index": 394,
+   "uses": 21,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 395,
+   "group": 0,
+   "index": 395,
+   "uses": 150,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 398,
+   "group": 0,
+   "index": 398,
+   "uses": 22,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 399,
+   "group": 0,
+   "index": 399,
+   "uses": 2,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 400,
+   "group": 0,
+   "index": 400,
+   "uses": 2,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 401,
+   "group": 0,
+   "index": 401,
+   "uses": 126,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 422,
+   "group": 0,
+   "index": 422,
+   "uses": 70,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 424,
+   "group": 0,
+   "index": 424,
+   "uses": 40,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 425,
+   "group": 0,
+   "index": 425,
+   "uses": 40,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 426,
+   "group": 0,
+   "index": 426,
+   "uses": 2,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 427,
+   "group": 0,
+   "index": 427,
+   "uses": 2,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 450,
+   "group": 0,
+   "index": 450,
+   "uses": 7,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 451,
+   "group": 0,
+   "index": 451,
+   "uses": 7,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 467,
+   "group": 0,
+   "index": 467,
+   "uses": 1,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 469,
+   "group": 0,
+   "index": 469,
+   "uses": 23,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 470,
+   "group": 0,
+   "index": 470,
+   "uses": 23,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 483,
+   "group": 0,
+   "index": 483,
+   "uses": 8,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 484,
+   "group": 0,
+   "index": 484,
+   "uses": 4,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 489,
+   "group": 0,
+   "index": 489,
+   "uses": 99,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 4147,
+   "group": 1,
+   "index": 51,
+   "uses": 171,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x68C0C0",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "no-op"
+  },
+  {
+   "id": 4149,
+   "group": 1,
+   "index": 53,
+   "uses": 9,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x68C1D0",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "other"
+  },
+  {
+   "id": 4150,
+   "group": 1,
+   "index": 54,
+   "uses": 90,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x68C200",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "other"
+  },
+  {
+   "id": 4151,
+   "group": 1,
+   "index": 55,
+   "uses": 18,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x68C300",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "other"
+  },
+  {
+   "id": 4152,
+   "group": 1,
+   "index": 56,
+   "uses": 63,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x68C400",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "other"
+  },
+  {
+   "id": 4153,
+   "group": 1,
+   "index": 57,
+   "uses": 63,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x68C5B0",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "other"
+  },
+  {
+   "id": 4154,
+   "group": 1,
+   "index": 58,
+   "uses": 99,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x68C720",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "other"
+  },
+  {
+   "id": 4155,
+   "group": 1,
+   "index": 59,
+   "uses": 36,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x68C9D0",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "no-op"
+  },
+  {
+   "id": 4156,
+   "group": 1,
+   "index": 60,
+   "uses": 36,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x68CCC0",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "other"
+  },
+  {
+   "id": 4158,
+   "group": 1,
+   "index": 62,
+   "uses": 36,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x68D150",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "other"
+  },
+  {
+   "id": 4159,
+   "group": 1,
+   "index": 63,
+   "uses": 36,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x68D170",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "task-name-query",
+   "task_names": [
+    "RoomRack Setting"
+   ]
+  },
+  {
+   "id": 4160,
+   "group": 1,
+   "index": 64,
+   "uses": 3614,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x68D190",
+    "argc": 2
+   },
+   "steam_argc": 2,
+   "shape": "other"
+  },
+  {
+   "id": 4161,
+   "group": 1,
+   "index": 65,
+   "uses": 3546,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x68D210",
+    "argc": 1
+   },
+   "steam_argc": 1,
+   "shape": "other"
+  },
+  {
+   "id": 4162,
+   "group": 1,
+   "index": 66,
+   "uses": 63,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x68C810",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "other"
+  },
+  {
+   "id": 4163,
+   "group": 1,
+   "index": 67,
+   "uses": 36,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x68B940",
+    "argc": 1
+   },
+   "steam_argc": 1,
+   "shape": "other"
+  },
+  {
+   "id": 4164,
+   "group": 1,
+   "index": 68,
+   "uses": 324,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x68D270",
+    "argc": 2
+   },
+   "steam_argc": 2,
+   "shape": "other"
+  },
+  {
+   "id": 4165,
+   "group": 1,
+   "index": 69,
+   "uses": 162,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x68D330",
+    "argc": 1
+   },
+   "steam_argc": 1,
+   "shape": "other"
+  },
+  {
+   "id": 4166,
+   "group": 1,
+   "index": 70,
+   "uses": 463,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x689730",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "no-op"
+  },
+  {
+   "id": 4167,
+   "group": 1,
+   "index": 71,
+   "uses": 77,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x68CA10",
+    "argc": 4
+   },
+   "steam_argc": 4,
+   "shape": "task-name-query",
+   "task_names": [
+    "party costume talk"
+   ]
+  },
+  {
+   "id": 4168,
+   "group": 1,
+   "index": 72,
+   "uses": 136,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x68CB30",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "task-name-query",
+   "task_names": [
+    "party costume talk"
+   ]
+  },
+  {
+   "id": 4169,
+   "group": 1,
+   "index": 73,
+   "uses": 181,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x68CB50",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "task-name-query",
+   "task_names": [
+    "party costume talk"
+   ]
+  },
+  {
+   "id": 4170,
+   "group": 1,
+   "index": 74,
+   "uses": 545,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x68CB90",
+    "argc": 1
+   },
+   "steam_argc": 1,
+   "shape": "task-name-query",
+   "task_names": [
+    "party costume talk"
+   ]
+  },
+  {
+   "id": 4171,
+   "group": 1,
+   "index": 75,
+   "uses": 86,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x68CBD0",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "task-name-query",
+   "task_names": [
+    "party costume talk"
+   ]
+  },
+  {
+   "id": 4172,
+   "group": 1,
+   "index": 76,
+   "uses": 45,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x68CC10",
+    "argc": 1
+   },
+   "steam_argc": 1,
+   "shape": "task-name-query",
+   "task_names": [
+    "party costume talk"
+   ]
+  },
+  {
+   "id": 4173,
+   "group": 1,
+   "index": 77,
+   "uses": 189,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x68CC50",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "task-name-query",
+   "task_names": [
+    "party costume talk"
+   ]
+  },
+  {
+   "id": 4174,
+   "group": 1,
+   "index": 78,
+   "uses": 36,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x68CC90",
+    "argc": 1
+   },
+   "steam_argc": 1,
+   "shape": "task-name-query",
+   "task_names": [
+    "party costume talk"
+   ]
+  },
+  {
+   "id": 4175,
+   "group": 1,
+   "index": 79,
+   "uses": 18,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x68D380",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "no-op"
+  },
+  {
+   "id": 4178,
+   "group": 1,
+   "index": 82,
+   "uses": 59,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 4179,
+   "group": 1,
+   "index": 83,
+   "uses": 28,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 4180,
+   "group": 1,
+   "index": 84,
+   "uses": 35,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 4181,
+   "group": 1,
+   "index": 85,
+   "uses": 12,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 4182,
+   "group": 1,
+   "index": 86,
+   "uses": 2,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 4187,
+   "group": 1,
+   "index": 91,
+   "uses": 82,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 4189,
+   "group": 1,
+   "index": 93,
+   "uses": 3,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 4190,
+   "group": 1,
+   "index": 94,
+   "uses": 12,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 4191,
+   "group": 1,
+   "index": 95,
+   "uses": 59,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 4192,
+   "group": 1,
+   "index": 96,
+   "uses": 86,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 4196,
+   "group": 1,
+   "index": 100,
+   "uses": 27,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 4199,
+   "group": 1,
+   "index": 103,
+   "uses": 16,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 4204,
+   "group": 1,
+   "index": 108,
+   "uses": 2,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 8468,
+   "group": 2,
+   "index": 276,
+   "uses": 72,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x438300",
+    "argc": 2
+   },
+   "steam_argc": 2,
+   "shape": "other"
+  },
+  {
+   "id": 8469,
+   "group": 2,
+   "index": 277,
+   "uses": 9,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x433430",
+    "argc": 1
+   },
+   "steam_argc": 1,
+   "shape": "other"
+  },
+  {
+   "id": 8470,
+   "group": 2,
+   "index": 278,
+   "uses": 27,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x438470",
+    "argc": 1
+   },
+   "steam_argc": 1,
+   "shape": "other"
+  },
+  {
+   "id": 8471,
+   "group": 2,
+   "index": 279,
+   "uses": 54,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x439BA0",
+    "argc": 2
+   },
+   "steam_argc": 2,
+   "shape": "other"
+  },
+  {
+   "id": 8472,
+   "group": 2,
+   "index": 280,
+   "uses": 9,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x43BCB0",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "no-op"
+  },
+  {
+   "id": 8473,
+   "group": 2,
+   "index": 281,
+   "uses": 27,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x435F90",
+    "argc": 1
+   },
+   "steam_argc": 1,
+   "shape": "other"
+  },
+  {
+   "id": 8474,
+   "group": 2,
+   "index": 282,
+   "uses": 63,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x43BD10",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "no-op"
+  },
+  {
+   "id": 8475,
+   "group": 2,
+   "index": 283,
+   "uses": 9,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x43BD40",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "no-op"
+  },
+  {
+   "id": 8477,
+   "group": 2,
+   "index": 285,
+   "uses": 9,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x43BDB0",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "no-op"
+  },
+  {
+   "id": 8478,
+   "group": 2,
+   "index": 286,
+   "uses": 27,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x43BDD0",
+    "argc": 6
+   },
+   "steam_argc": 6,
+   "shape": "other"
+  },
+  {
+   "id": 8479,
+   "group": 2,
+   "index": 287,
+   "uses": 18,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x43BE80",
+    "argc": 1
+   },
+   "steam_argc": 1,
+   "shape": "other"
+  },
+  {
+   "id": 8480,
+   "group": 2,
+   "index": 288,
+   "uses": 9,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x43B930",
+    "argc": 5
+   },
+   "steam_argc": 5,
+   "shape": "other"
+  },
+  {
+   "id": 8481,
+   "group": 2,
+   "index": 289,
+   "uses": 270,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x433300",
+    "argc": 1
+   },
+   "steam_argc": 1,
+   "shape": "other"
+  },
+  {
+   "id": 8482,
+   "group": 2,
+   "index": 290,
+   "uses": 18,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x43BEB0",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "other"
+  },
+  {
+   "id": 8483,
+   "group": 2,
+   "index": 291,
+   "uses": 18,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x43BF40",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "other"
+  },
+  {
+   "id": 8484,
+   "group": 2,
+   "index": 292,
+   "uses": 9,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x439110",
+    "argc": 1
+   },
+   "steam_argc": 1,
+   "shape": "other"
+  },
+  {
+   "id": 8485,
+   "group": 2,
+   "index": 293,
+   "uses": 9,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x439160",
+    "argc": 1
+   },
+   "steam_argc": 1,
+   "shape": "other"
+  },
+  {
+   "id": 12349,
+   "group": 3,
+   "index": 61,
+   "uses": 8,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x567CF0",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "other"
+  },
+  {
+   "id": 12352,
+   "group": 3,
+   "index": 64,
+   "uses": 8,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x59D570",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "task-name-query",
+   "task_names": [
+    "evtPoemRead",
+    "evtEvent",
+    "evtEdit",
+    "skip noise",
+    "itfBacklogDraw"
+   ]
+  },
+  {
+   "id": 12353,
+   "group": 3,
+   "index": 65,
+   "uses": 8,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x59D6F0",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "task-name-wait",
+   "task_names": [
+    "evtPoemRead",
+    "skip noise",
+    "itfBacklogDraw"
+   ]
+  },
+  {
+   "id": 12354,
+   "group": 3,
+   "index": 66,
+   "uses": 24,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x59D680",
+    "argc": 1
+   },
+   "steam_argc": 1,
+   "shape": "task-name-wait",
+   "task_names": [
+    "evtPoemRead"
+   ]
+  },
+  {
+   "id": 12355,
+   "group": 3,
+   "index": 67,
+   "uses": 617,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x59D780",
+    "argc": 2
+   },
+   "steam_argc": 2,
+   "shape": "other"
+  },
+  {
+   "id": 12356,
+   "group": 3,
+   "index": 68,
+   "uses": 18,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x56AA30",
+    "argc": 1
+   },
+   "steam_argc": 1,
+   "shape": "task-spawn-or-wait",
+   "task_names": [
+    "evtEvent",
+    "evtEdit"
+   ]
+  },
+  {
+   "id": 12357,
+   "group": 3,
+   "index": 69,
+   "uses": 18,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x56AB90",
+    "argc": 4
+   },
+   "steam_argc": 4,
+   "shape": "task-spawn-or-wait",
+   "task_names": [
+    "cmmShowSequence"
+   ]
+  },
+  {
+   "id": 12359,
+   "group": 3,
+   "index": 71,
+   "uses": 27,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x56A6F0",
+    "argc": 1
+   },
+   "steam_argc": 1,
+   "shape": "task-spawn-or-wait",
+   "task_names": [
+    "evtEvent",
+    "evtEdit",
+    "cmmFishingDATA",
+    "cmmFishingBaitSelect"
+   ]
+  },
+  {
+   "id": 12360,
+   "group": 3,
+   "index": 72,
+   "uses": 144,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x59D7C0",
+    "argc": 1
+   },
+   "steam_argc": 1,
+   "shape": "other"
+  },
+  {
+   "id": 12361,
+   "group": 3,
+   "index": 73,
+   "uses": 108,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x59B9B0",
+    "argc": 2
+   },
+   "steam_argc": 2,
+   "shape": "other"
+  },
+  {
+   "id": 12362,
+   "group": 3,
+   "index": 74,
+   "uses": 108,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x59BA80",
+    "argc": 2
+   },
+   "steam_argc": 2,
+   "shape": "other"
+  },
+  {
+   "id": 12363,
+   "group": 3,
+   "index": 75,
+   "uses": 333,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x54C830",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "other"
+  },
+  {
+   "id": 12364,
+   "group": 3,
+   "index": 76,
+   "uses": 72,
+   "census_class": "native",
+   "i386": null,
+   "steam_argc": 3
+  },
+  {
+   "id": 12365,
+   "group": 3,
+   "index": 77,
+   "uses": 27,
+   "census_class": "native",
+   "i386": null,
+   "steam_argc": 2
+  },
+  {
+   "id": 16384,
+   "group": 4,
+   "index": 0,
+   "uses": 351,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x797C00",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "no-op"
+  },
+  {
+   "id": 16385,
+   "group": 4,
+   "index": 1,
+   "uses": 742,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x765BE0",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "other"
+  },
+  {
+   "id": 16386,
+   "group": 4,
+   "index": 2,
+   "uses": 669,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x765C50",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "task-name-query",
+   "task_names": [
+    "cldAnotherWorld"
+   ]
+  },
+  {
+   "id": 16387,
+   "group": 4,
+   "index": 3,
+   "uses": 588,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x765C70",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "task-spawn-or-wait",
+   "task_names": [
+    "cldAnotherWorldEnd"
+   ]
+  },
+  {
+   "id": 16389,
+   "group": 4,
+   "index": 5,
+   "uses": 326,
+   "census_class": "native",
+   "i386": {
+    "handler": "0x765D50",
+    "argc": 0
+   },
+   "steam_argc": 0,
+   "shape": "task-name-query",
+   "task_names": [
+    "cldAnotherWorld2"
+   ]
+  },
+  {
+   "id": 16406,
+   "group": 4,
+   "index": 22,
+   "uses": 27,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 16407,
+   "group": 4,
+   "index": 23,
+   "uses": 27,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 16408,
+   "group": 4,
+   "index": 24,
+   "uses": 27,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 20483,
+   "group": 5,
+   "index": 3,
+   "uses": 59,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 20486,
+   "group": 5,
+   "index": 6,
+   "uses": 50,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 20489,
+   "group": 5,
+   "index": 9,
+   "uses": 545,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 20490,
+   "group": 5,
+   "index": 10,
+   "uses": 54,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 20491,
+   "group": 5,
+   "index": 11,
+   "uses": 108,
+   "census_class": "outside",
+   "i386": null
+  },
+  {
+   "id": 20501,
+   "group": 5,
+   "index": 21,
+   "uses": 325,
+   "census_class": "outside",
+   "i386": null
+  }
+ ]
+}

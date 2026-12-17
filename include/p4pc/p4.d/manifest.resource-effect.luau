@@ -1,0 +1,3 @@
+--!capability manifest.resource-effect@1
+--!covers section:resource-effect
+-- mod.ini [resource-effect]: an effect block (an EPL) from a retail model of the player's disc, or a contained file, attached to a disc model at an attach id, with optional colour, texture and lifetime retuning (docs/modding/models.md "Model effects").

@@ -1,0 +1,21 @@
+# Stage 1 of the SDL 3.4 generation: SDL3 at the release ci/win32/build_deps.sh pins, in every prefix of the HCA/VP9 image that has SDL
+# (/opt/p4win32, /opt/p4win64 for Windows; /usr for the Linux x86_64 and i386 builds and the macOS census headers).
+# Context: this directory (ci/sdl34). Pass the accepted immutable sha256:<id> of the HCA/VP9 generation as P4PC_BASE_IMAGE.
+#   podman build --no-cache --identity-label=false --build-arg P4PC_BASE_IMAGE=sha256:<id> -f Dockerfile.build -t p4pc-sdl34-build .
+#   sh export_delta.sh p4pc-sdl34-build sdl34-delta.tar        (the delta: SDL's files, and libxtst-dev which SDL 3.4's X11 driver builds against)
+# Dockerfile.apply then adds the delta to every host's base image without compiling. FFmpeg is not rebuilt: build_deps.sh only recompiles it when
+# ffmpeg.opts or the patch changed.
+ARG P4PC_BASE_IMAGE
+FROM ${P4PC_BASE_IMAGE}
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libxtst-dev libxtst-dev:i386 \
+ && rm -rf /var/lib/apt/lists/*
+COPY build_deps.sh /usr/local/share/p4pc/ci/win32/build_deps.sh
+COPY ffmpeg-7.1.1-hca-window-alignment.patch /usr/local/share/p4pc/ci/
+COPY install_linux_sdl.sh /usr/local/share/p4pc/ci/win32/install_linux_sdl.sh
+RUN sh /usr/local/share/p4pc/ci/win32/build_deps.sh /opt/p4win32 /opt/llvm-mingw i686-w64-mingw32 \
+ && sh /usr/local/share/p4pc/ci/win32/build_deps.sh /opt/p4win64 /opt/llvm-mingw x86_64-w64-mingw32 \
+ && rm -rf /opt/deps-build-i686-w64-mingw32 /opt/deps-build-x86_64-w64-mingw32 /opt/dl-cache
+RUN sh /usr/local/share/p4pc/ci/win32/install_linux_sdl.sh x86_64-linux-gnu \
+ && sh /usr/local/share/p4pc/ci/win32/install_linux_sdl.sh i386-linux-gnu \
+ && rm -rf /tmp/p4pc-sdl-dl

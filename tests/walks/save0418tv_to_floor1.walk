@@ -1,0 +1,22 @@
+# From the port-made save story0418tv (04/18, Yukiko story, the TV hub) through the TV to the first floor of Yukiko's Castle: the scene loads (Junes, the TV hub, the castle gate, the floor)
+# and the first floor's generation (its random draws). The walk of tools/dt_trace_gate.py: every trace of the game's timeline must be the same at every rate.
+timeout:6000
+wait:140
+press:cross
+wait:140
+press:cross
+wait:140
+press:cross
+skipmsg
+walk:93,470,50
+push:93,580,8
+wait:20
+press:cross
+choose:1
+skipmsg
+walk:0,200,40
+press:cross
+timeout:12000
+skipfield:40:0
+skipmsg
+wait:60

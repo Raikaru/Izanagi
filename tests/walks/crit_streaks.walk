@@ -1,0 +1,21 @@
+# Heaven, Margaret: the March 20 save (collection fixture of collection0320_cbs18506_margaret_victory.walk); Yu attacks with plain Attacks (skill 0's critical rate is forced to 100 by P4PC_POKE / the retail state patch), the rest of the party acts freely
+timeout:30000
+wait:140
+press:cross
+wait:140
+press:cross
+wait:140
+press:cross
+skipmsg
+waitfield:28:2
+waitstep:110
+waitstate16:0x00797b7a==353
+push:0,-10000,300
+press:cross
+skiptask:battle
+waitbtl:menu
+battle:first4=cross,cross,cross,cross;plan=cross,cross,cross,cross;delay=40
+waittask:battle:off
+wait:60
+log
+exit

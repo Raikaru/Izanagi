@@ -1,0 +1,290 @@
+{
+ "schema": "golden-bf-trophy-events-v1",
+ "evidence_class": "OBSERVED:static-reading-2020-i386",
+ "source": {
+  "executable": "original 32-bit Steam P4G.exe",
+  "sha256": "045df0f213fd65fd2477a7a394bbfb2e2e717b451adb5433995abf728019dfda",
+  "updater": "0x76AA30",
+  "enqueue": "0x748E20",
+  "jump_table": "0x76B028"
+ },
+ "notes": "BF common command 150 (event kind = i0, value = i1). Counters are saturating bytes in the trophy counter block (pointer at 0x4E0A838); unlock ids are queued once each. Kinds 0 and above 46 are no-ops. No code or data is reproduced.",
+ "kinds": [
+  {
+   "kind": 1,
+   "mode": "direct",
+   "unlock": 1
+  },
+  {
+   "kind": 2,
+   "mode": "direct",
+   "unlock": 2
+  },
+  {
+   "kind": 3,
+   "mode": "direct",
+   "unlock": 3
+  },
+  {
+   "kind": 4,
+   "mode": "direct",
+   "unlock": 4
+  },
+  {
+   "kind": 5,
+   "mode": "direct",
+   "unlock": 5
+  },
+  {
+   "kind": 6,
+   "mode": "direct",
+   "unlock": 6
+  },
+  {
+   "kind": 7,
+   "mode": "direct",
+   "unlock": 7
+  },
+  {
+   "kind": 8,
+   "mode": "direct",
+   "unlock": 8
+  },
+  {
+   "kind": 9,
+   "mode": "direct",
+   "unlock": 9
+  },
+  {
+   "kind": 10,
+   "mode": "counter",
+   "counter_offset": 0,
+   "threshold": 50,
+   "unlock": 10
+  },
+  {
+   "kind": 11,
+   "mode": "direct",
+   "unlock": 11
+  },
+  {
+   "kind": 12,
+   "mode": "direct",
+   "unlock": 12
+  },
+  {
+   "kind": 13,
+   "mode": "direct",
+   "unlock": 13
+  },
+  {
+   "kind": 14,
+   "mode": "value",
+   "rule": "i1 < 100 -> 14 else 15",
+   "unlock_below": 14,
+   "unlock_at_or_above": 15,
+   "limit": 100
+  },
+  {
+   "kind": 15,
+   "mode": "direct",
+   "unlock": 35
+  },
+  {
+   "kind": 16,
+   "mode": "value",
+   "rule": "i1 >= 100 -> 37; i1 >= 50 -> 36; else none",
+   "tiers": [
+    [
+     100,
+     37
+    ],
+    [
+     50,
+     36
+    ]
+   ]
+  },
+  {
+   "kind": 17,
+   "mode": "direct",
+   "unlock": 16
+  },
+  {
+   "kind": 18,
+   "mode": "set",
+   "distinct_offset": 6,
+   "bitset_offset": 8,
+   "words": 60,
+   "threshold": 250,
+   "unlock": 17
+  },
+  {
+   "kind": 19,
+   "mode": "direct",
+   "unlock": 18
+  },
+  {
+   "kind": 20,
+   "mode": "counter",
+   "counter_offset": 4,
+   "threshold": 50,
+   "unlock": 19
+  },
+  {
+   "kind": 21,
+   "mode": "counter",
+   "counter_offset": 5,
+   "threshold": 100,
+   "unlock": 20
+  },
+  {
+   "kind": 22,
+   "mode": "direct",
+   "unlock": 38
+  },
+  {
+   "kind": 23,
+   "mode": "direct",
+   "unlock": 47
+  },
+  {
+   "kind": 24,
+   "mode": "counter",
+   "counter_offset": 248,
+   "threshold": 50,
+   "unlock": 21
+  },
+  {
+   "kind": 25,
+   "mode": "direct",
+   "unlock": 22
+  },
+  {
+   "kind": 26,
+   "mode": "direct",
+   "unlock": 23
+  },
+  {
+   "kind": 27,
+   "mode": "direct",
+   "unlock": 24
+  },
+  {
+   "kind": 28,
+   "mode": "direct",
+   "unlock": 25
+  },
+  {
+   "kind": 29,
+   "mode": "direct",
+   "unlock": 26
+  },
+  {
+   "kind": 30,
+   "mode": "direct",
+   "unlock": 27
+  },
+  {
+   "kind": 31,
+   "mode": "direct",
+   "unlock": 28
+  },
+  {
+   "kind": 32,
+   "mode": "counter",
+   "counter_offset": 249,
+   "threshold": 5,
+   "unlock": 29
+  },
+  {
+   "kind": 33,
+   "mode": "direct",
+   "unlock": 30
+  },
+  {
+   "kind": 34,
+   "mode": "counter",
+   "counter_offset": 250,
+   "threshold": 5,
+   "unlock": 31
+  },
+  {
+   "kind": 35,
+   "mode": "direct",
+   "unlock": 40
+  },
+  {
+   "kind": 36,
+   "mode": "direct",
+   "unlock": 44
+  },
+  {
+   "kind": 37,
+   "mode": "counter",
+   "counter_offset": 251,
+   "threshold": 3,
+   "unlock": 45
+  },
+  {
+   "kind": 38,
+   "mode": "direct",
+   "unlock": 46
+  },
+  {
+   "kind": 39,
+   "mode": "direct",
+   "unlock": 32
+  },
+  {
+   "kind": 40,
+   "mode": "direct",
+   "unlock": 33
+  },
+  {
+   "kind": 41,
+   "mode": "direct",
+   "unlock": 39
+  },
+  {
+   "kind": 42,
+   "mode": "counter-tiers",
+   "counter_offset": 252,
+   "tiers": [
+    [
+     23,
+     43
+    ],
+    [
+     10,
+     42
+    ],
+    [
+     0,
+     41
+    ]
+   ]
+  },
+  {
+   "kind": 43,
+   "mode": "direct",
+   "unlock": 34
+  },
+  {
+   "kind": 44,
+   "mode": "counter",
+   "counter_offset": 253,
+   "threshold": 3,
+   "unlock": 48
+  },
+  {
+   "kind": 45,
+   "mode": "none"
+  },
+  {
+   "kind": 46,
+   "mode": "direct",
+   "unlock": 49
+  }
+ ]
+}

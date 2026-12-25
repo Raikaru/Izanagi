@@ -3,6 +3,13 @@ add_executable(vag_test vag_test.c "${CMAKE_SOURCE_DIR}/src/platform/sound/vag.c
 target_include_directories(vag_test PRIVATE "${CMAKE_SOURCE_DIR}/include" "${CMAKE_SOURCE_DIR}/src/platform/sound")
 add_test(NAME vag COMMAND vag_test)
 
+# The movies' ADX decoder against the PS2 decoder's arithmetic, in both rounding modes (no disc).
+add_executable(adx_dec_test adx_dec_test.c "${CMAKE_SOURCE_DIR}/src/movie/adx_dec.c")
+target_include_directories(adx_dec_test PRIVATE "${CMAKE_SOURCE_DIR}/include" "${CMAKE_SOURCE_DIR}/src/movie"
+  "${CMAKE_SOURCE_DIR}/engine/src/movie") # adx_dec.h, once the shared engine is in
+target_link_libraries(adx_dec_test m)
+add_test(NAME adx_dec COMMAND adx_dec_test)
+
 # The IOP sound driver commands on the mixer, through the EE wrappers in the order the game
 # issues them: a synthetic bank always, the disc's spu/test bank when P4PC_ISO is set.
 add_executable(sdr_test sdr_test.c "${CMAKE_SOURCE_DIR}/src/platform/sound/ps2_sndcom.c"

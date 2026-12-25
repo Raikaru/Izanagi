@@ -933,7 +933,7 @@ static void ptank_frame(P4RwRaster *tex, const P4TmxImage *img)
     /* A billboard's corners are the picture's top-left, top-right, bottom-right and bottom-left ON THE SCREEN, as the texture coordinates and
      * the four vertex colours name them. The camera's +x is the screen's left, so corners built in camera space were the mirror image: the
      * notes over a character's head had their stems on the left and the sweat drops leaned in instead of spreading out (public issue #11).
-     * A positive rotation turns the sprite counter-clockwise on the screen: a quarter turn takes the top-left colour to the bottom-left. */
+     * A positive rotation turns the sprite clockwise on the screen: a quarter turn takes the top-left colour to the top-right. */
     {
         uint8_t (*corners)[4] = p4t_galloc(4 * sizeof *corners, 16);
         static const uint8_t kCorner[4][4] = {{255, 0, 0, 255}, {0, 255, 0, 255}, {0, 0, 255, 255}, {255, 255, 255, 255}};
@@ -946,14 +946,14 @@ static void ptank_frame(P4RwRaster *tex, const P4TmxImage *img)
         put_u32(record, pd + 0x08 + 8 * 5, 4 * 4);
         sizes[0][0] = sizes[0][1] = 4.0f;
         for (int turn = 0; turn < 2; turn++) {
-            /* turn 0: upright. turn 1: +pi/2, where the colour of corner k appears at screen corner (k + 3) % 4 of the list above:
-             * red (top-left) at the bottom-left, green (top-right) at the top-left, blue at the top-right, white at the bottom-right. */
+            /* turn 0: upright. turn 1: +pi/2, where the colour of corner k appears at screen corner (k + 1) % 4 of the list above:
+             * red (top-left) at the top-right, green (top-right) at the bottom-right, blue at the bottom-left, white at the top-left. */
             put_f32(record, pd + 0x78, turn ? 1.5707963f : 0.0f);
             p4gl_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
             expect_int(func_003a8840(NULL, nodeParam), 1, "PTank vertex-colour draw");
             if (p4gl_readback_rgba(FRAME, FRAME, rgba) == 0) {
                 for (int c = 0; c < 4; c++) {
-                    const int index = turn ? (c + 1) % 4 : c;
+                    const int index = turn ? (c + 3) % 4 : c;
                     const uint8_t *got = rgba + ((size_t)kProbe[c][1] * FRAME + kProbe[c][0]) * 4u;
                     const uint8_t *want = kCorner[index];
                     int ok = 1;

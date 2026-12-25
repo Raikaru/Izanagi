@@ -352,7 +352,7 @@ pub fn build(b: *std.Build) void {
         .flags = &.{"-std=c11"},
     });
     script_runner.root_module.addIncludePath(b.path("../include"));
-    script_runner.root_module.addIncludePath(b.path("../engine/include"));
+    addEngineIncludes(b, script_runner.root_module);
     script_runner.root_module.addIncludePath(b.path("../third_party/luau/VM/include"));
     script_runner.root_module.linkLibrary(host);
     const install_runner = b.addInstallArtifact(script_runner, .{});
@@ -372,7 +372,7 @@ pub fn build(b: *std.Build) void {
         .flags = &.{"-std=c11"},
     });
     sandbox_host.root_module.addIncludePath(b.path("../include"));
-    sandbox_host.root_module.addIncludePath(b.path("../engine/include"));
+    addEngineIncludes(b, sandbox_host.root_module);
     sandbox_host.root_module.addIncludePath(b.path("../third_party/luau/VM/include"));
     sandbox_host.root_module.linkLibrary(host);
     const install_sandbox_host = b.addInstallArtifact(sandbox_host, .{});
@@ -403,7 +403,7 @@ pub fn build(b: *std.Build) void {
         });
         witness.root_module.addIncludePath(b.path("sandbox-witness"));
         witness.root_module.addIncludePath(b.path("../include"));
-        witness.root_module.addIncludePath(b.path("../engine/include"));
+        addEngineIncludes(b, witness.root_module);
         witness.root_module.addIncludePath(b.path("../third_party/luau/VM/include"));
         witness.root_module.linkLibrary(host);
         if (target.result.os.tag == .linux) witness.root_module.linkSystemLibrary("m", .{});
@@ -560,11 +560,17 @@ fn modLuauModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.
     module.addCMacro("P4_GUEST64", "1");
     module.addCMacro("P4_GUEST_CHECK", "1");
     module.addIncludePath(b.path("../include"));
-    module.addIncludePath(b.path("../engine/include"));
+    addEngineIncludes(b, module);
     if (luau) {
         module.addCMacro("P4_MOD_LUAU", "1");
         module.addIncludePath(b.path("../third_party/luau/VM/include"));
     }
     if (target.result.os.tag == .linux) module.linkSystemLibrary("m", .{});
     return module;
+}
+
+/// The shared engine's headers (docs/engine.md): the public ones, Persona 4's address table, and the private directories the port's mod sources use.
+fn addEngineIncludes(b: *std.Build, module: *std.Build.Module) void {
+    for ([_][]const u8{ "include", "games/p4", "src/platform", "src/platform/files", "src/platform/memcard", "src/platform/os" }) |dir|
+        module.addIncludePath(b.path(b.fmt("../engine/{s}", .{dir})));
 }

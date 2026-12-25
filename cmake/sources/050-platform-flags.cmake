@@ -128,6 +128,7 @@ include_directories("${P4_ENGINE_DIR}/include" "${P4_ENGINE_DIR}/games/p4")
 foreach(_p4_ed platform platform/files platform/memcard platform/os platform/sound platform/diag movie render cri viewer)
   include_directories("${P4_ENGINE_DIR}/src/${_p4_ed}" "${CMAKE_SOURCE_DIR}/src/${_p4_ed}")
 endforeach()
+include_directories("${CMAKE_SOURCE_DIR}/third_party")   # the engine includes miniz as "miniz/miniz.h"
 # The forced include is C-only: the Windows build also assembles win32_ps2ram.S.
 add_compile_options("$<$<COMPILE_LANGUAGE:C>:SHELL:-include p4pc/compat.h>")
 if(NOT P4_ANDROID)

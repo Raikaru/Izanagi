@@ -804,6 +804,7 @@ fn engineIncludes(c: *Ctx) []const []const u8 {
     out.appendSlice(c.a, &.{ c.src("engine/include"), c.src("engine/games/p4") }) catch @panic("OOM");
     for ([_][]const u8{ "platform", "platform/files", "platform/memcard", "platform/os", "platform/sound", "platform/diag", "movie", "render", "cri", "viewer" }) |dir|
         out.appendSlice(c.a, &.{ c.src(c.fmt("engine/src/{s}", .{dir})), c.src(c.fmt("src/{s}", .{dir})) }) catch @panic("OOM");
+    out.append(c.a, c.src("third_party")) catch @panic("OOM"); // the engine includes miniz as "miniz/miniz.h"
     return out.items;
 }
 

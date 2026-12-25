@@ -19,6 +19,8 @@ is for a player run (no test, capture or headless switch); a test or a gate sees
   `p4pc.unclean.log`, which the next clean run does not replace. A crash followed by a restart therefore does not lose the crash's log.
 - A native crash report is in `p4pc-crash.log` on Linux, macOS and Android; on Windows the report is in `p4pc.log` (the last lines before the end).
   Every report starts with the `p4pc: context:` line: the build, the area and the time of the run it is from.
+- On Windows a crash or an abort first finishes the queued GPU work (`p4gl: finishing the queued GPU work before the process ends`), at most 5 seconds: a
+  process that ends with work queued leaks kernel memory until the next reboot. `P4PC_TEST_CRASH=segv:N` or `abort:N` crashes at the Nth frame to test it.
 - The logs never include a path of yours in the lines the game adds for diagnostics (the profile folder and the user name are replaced). Lines
   from before (such as the one naming the settings file) can still hold your user name: look before you post a log in public.
 

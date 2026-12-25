@@ -380,7 +380,7 @@ def cmake_port_sources(manifest):
             elif name == "set" and words and words[0] in ("P4_BATTLE_SIM_ZIG", "P4_PNG_SOURCES", "P4_PORT_RW_SRCS", "P4_PORTEE_SRCS"):
                 variables[words[0]] = [w.replace("${CMAKE_SOURCE_DIR}/", "") for w in words[1:]]
             elif name == "file" and words[:2] == ["GLOB", "P4_CRI_SRC"]:
-                cri = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "src/cri").glob("*.c"))
+                cri = sorted(p.relative_to(ROOT).as_posix() for top in ("engine/src/cri", "src/cri") for p in (ROOT / top).glob("*.c"))
                 variables["P4_CRI_SRC"] = [p for p in cri if not re.search(r"/(aixp|acs|cri_glue)\.c$", p)]
             elif name == "list" and words[:1] == ["REMOVE_ITEM"]:
                 check(len(words) == 3 and words[1] in variables and words[2] == "${P4_RW_CLEAN_PORT_DROP}",

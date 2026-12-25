@@ -316,7 +316,7 @@
         ]
       }
     },
-    "src/movie/mpeg2_dec.c": {
+    "engine/src/movie/mpeg2_dec.c": {
       "reason": "Native FFmpeg contexts, frame queues and MPEG/IPU scratch storage only. Addresses remain native decoder state; guest frame data is copied bytewise through the separate guest-buffer seam.",
       "calls": {
         "av_frame_alloc": [
@@ -430,7 +430,7 @@
         ]
       }
     },
-    "src/movie/sfd_demux.c": {
+    "engine/src/movie/sfd_demux.c": {
       "reason": "Native demultiplexer object and byte queue; addresses remain native VFS/decoder bookkeeping, never guest heap words.",
       "calls": {
         "calloc": [
@@ -540,7 +540,7 @@
         ]
       }
     },
-    "src/movie/sfmpvp.c": {
+    "engine/src/movie/sfmpvp.c": {
       "reason": "Native MPEG unit assembly scratch only; Work objects and guest video buffers use the guest heap, and P4_H2G stores only those guest allocations. Host realloc addresses remain in unit/unit_cap.",
       "calls": {
         "__moddi3": [
@@ -919,7 +919,7 @@
         ]
       }
     },
-    "src/render/p4gl_device.c": {
+    "engine/src/render/p4gl_device.c": {
       "reason": "Native GL-device fatal diagnostics only; stream counts do not return to game state.",
       "calls": {
         "__stderrp": ["p4gl_std_unassigned"],
@@ -1347,7 +1347,7 @@
         ]
       }
     },
-    "src/render/p4gl_nativetex.c": {
+    "engine/src/render/p4gl_nativetex.c": {
       "reason": "Native swizzle inversion/padding scratch; allocation addresses are local temporaries and are freed before return.",
       "calls": {
         "free": [
@@ -1368,7 +1368,7 @@
         ]
       }
     },
-    "src/render/p4gl_profile.c": {
+    "engine/src/render/p4gl_profile.c": {
       "reason": "Opt-in native GPU timestamp-query diagnostics only. calloc/free own the host GpuTrace/query-bank bookkeeping, never guest allocation slots; strcmp compares a driver extension name with a fixed native literal. SDL counters, native uint64 counter division (__udivdi3 on i386) and resolved GL entry points are observer inputs only. atexit registers a host-only CSV tail receipt which makes no GL calls. stdio accesses an operator-selected native CSV file or ignored stderr diagnostics; no pointer, clock, formatted text or return value is written into guest state. Entries name actual optimized ELF32/ELF64/COFF64 object callers, including inlined clock/status helpers; fopen64 in p4gl_profile_init is observed in5913dc4a Linux ELF64.",
       "calls": {
         "__stderrp": ["p4gl_profile_init"],
@@ -1721,7 +1721,7 @@
         ]
       }
     },
-    "src/render/p4gl_yuv.c": {
+    "engine/src/render/p4gl_yuv.c": {
       "reason": "Ignored native YUV-renderer diagnostics only.",
       "calls": {
         "__stderrp": ["p4gl_raster_set_yuv420"],
@@ -1741,7 +1741,7 @@
         ]
       }
     },
-    "src/render/p4tmx.c": {
+    "engine/src/render/p4tmx.c": {
       "reason": "Native TMX decode/upload scratch; allocation addresses are not guest object fields. Pattern-init memset in p4tmx_decode fills only native pal[256*4] with 0xff; retained ELF32 disassembly proves the 1024-byte stack span used by subsequent indexed palette writes.",
       "calls": {
         "free": [
@@ -1755,7 +1755,7 @@
         ]
       }
     },
-    "src/viewer/p4png.c": {
+    "engine/src/viewer/p4png.c": {
       "reason": "Native PNG output scratch and host output FILE operations; pixel bytes are read from capture storage and no CRT result is a game value.",
       "calls": {
         "fopen": [
@@ -1828,7 +1828,7 @@
         "strtol": ["drawWindow"]
       }
     },
-    "src/movie/p4pc_sfdview.c": {
+    "engine/src/movie/p4pc_sfdview.c": {
       "reason": "Standalone movie-inspection frontend, never called by the game: host CLI parsing, directory listing, captures and diagnostics only. Win32 main's atoi parses only external argv frame-count/step controls (clamped before use), never a guest numeric field. __acrt_iob_func supplies native diagnostic FILE streams; compiler-emitted __main initializes native process constructors before that standalone frontend, not game CRT state.",
       "calls": {
         "__acrt_iob_func": ["main"],

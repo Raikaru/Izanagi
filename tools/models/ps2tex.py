@@ -1,6 +1,6 @@
 """Decode P4's PS2 native textures (rwID_TEXTURENATIVE "PS2\\0" rasters) to straight RGBA8.
 
-This is the port's reader (src/render/p4gl_nativetex.c, retail 003fd940 readTEXFromStream) in Python:
+This is the port's reader (engine/src/render/p4gl_nativetex.c, retail 003fd940 readTEXFromStream) in Python:
 
 * Header word 3: low 16 bits are the RwRasterCreate flags (0x2504 PAL8 | 8888 | texture, 0x4504 PAL4,
   0x0504 32-bit, 0x8000 mipmaps), high 16 bits the data kind. Every P4 model texture is kind 2: the data

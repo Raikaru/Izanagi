@@ -12,7 +12,7 @@ add_custom_command(OUTPUT "${P4_SFD_CONDITIONS_UNIT}"
 set_source_files_properties(cri_sfd_condition_bounds_test.c PROPERTIES
   OBJECT_DEPENDS "${P4_SFD_CONDITIONS_UNIT}")
 add_executable(cri_sfd_condition_bounds_test cri_sfd_condition_bounds_test.c
-  "${P4_SFD_CONDITIONS_UNIT}" "${CMAKE_SOURCE_DIR}/src/platform/sfd_condition_guard.c")
+  "${P4_SFD_CONDITIONS_UNIT}" "${CMAKE_SOURCE_DIR}/engine/src/platform/sfd_condition_guard.c")
 target_sources(cri_sfd_condition_bounds_test PRIVATE "${CMAKE_SOURCE_DIR}/src/platform/golden/c03_guard.c")
 target_include_directories(cri_sfd_condition_bounds_test PRIVATE
   "${P4_DECOMP}/src/cri/re4" "${CMAKE_SOURCE_DIR}/include")
@@ -120,7 +120,7 @@ set_tests_properties(cri_adxi_rpc PROPERTIES SKIP_RETURN_CODE 77)
 
 # The mixer on a headless output path in real time: SDL's dummy driver, and a driver name SDL
 # lacks (the device fails to open and the pacing thread takes over).
-add_executable(mixer_device_test mixer_device_test.c "${CMAKE_SOURCE_DIR}/src/platform/sound/p4snd_reverb.c" "${P4_OS_SRC}")
+add_executable(mixer_device_test mixer_device_test.c "${CMAKE_SOURCE_DIR}/engine/src/platform/sound/p4snd_reverb.c" "${P4_OS_SRC}")
 target_include_directories(mixer_device_test PRIVATE "${CMAKE_SOURCE_DIR}/include" "${CMAKE_SOURCE_DIR}/src/platform/sound")
 target_link_libraries(mixer_device_test m ${P4_SDL3_LIB})
 add_test(NAME mixer_device_dummy COMMAND mixer_device_test dummy)
@@ -136,23 +136,23 @@ target_include_directories(aaudio_output_test PRIVATE "${CMAKE_SOURCE_DIR}/src/p
 add_test(NAME aaudio_output COMMAND aaudio_output_test)
 
 # The SPU2 4-point Gaussian on sample voices: the table, a model of the hardware voice and the old linear path.
-add_executable(spu_gauss_test spu_gauss_test.c "${CMAKE_SOURCE_DIR}/src/platform/sound/p4snd_reverb.c" "${P4_OS_SRC}")
+add_executable(spu_gauss_test spu_gauss_test.c "${CMAKE_SOURCE_DIR}/engine/src/platform/sound/p4snd_reverb.c" "${P4_OS_SRC}")
 target_include_directories(spu_gauss_test PRIVATE "${CMAKE_SOURCE_DIR}/include" "${CMAKE_SOURCE_DIR}/src/platform/sound")
 target_link_libraries(spu_gauss_test m ${P4_SDL3_LIB})
 add_test(NAME spu_gauss COMMAND spu_gauss_test)
 add_test(NAME spu_gauss_table COMMAND "${P4_PYTHON}" "${CMAKE_SOURCE_DIR}/tools/spu_gauss_table.py"
-  --out "${CMAKE_SOURCE_DIR}/src/platform/sound/spu_gauss_table.h" --check)
+  --out "${CMAKE_SOURCE_DIR}/engine/src/platform/sound/spu_gauss_table.h" --check)
 add_test(NAME mixer_gap COMMAND mixer_device_test dummy gap)
 add_test(NAME mixer_diag COMMAND mixer_device_test dummy diag)
 add_test(NAME mixer_limiter COMMAND mixer_device_test dummy limiter)
 # The stream ring (a capacity that is no power of two, a position crossing 2^32) and the reverb behind the wet send: the PCM of p4snd_render pinned by hash.
-add_executable(mixer_ring_test mixer_ring_test.c "${CMAKE_SOURCE_DIR}/src/platform/sound/p4snd_reverb.c" "${P4_OS_SRC}")
+add_executable(mixer_ring_test mixer_ring_test.c "${CMAKE_SOURCE_DIR}/engine/src/platform/sound/p4snd_reverb.c" "${P4_OS_SRC}")
 target_include_directories(mixer_ring_test PRIVATE "${CMAKE_SOURCE_DIR}/include" "${CMAKE_SOURCE_DIR}/src/platform/sound")
 target_link_libraries(mixer_ring_test m ${P4_SDL3_LIB})
 add_test(NAME mixer_ring COMMAND mixer_ring_test)
 # The shipping reverb against the unfolded reference: the same floats, bit for bit.
 add_executable(p4snd_reverb_equiv_test p4snd_reverb_equiv_test.c p4snd_reverb_reference.c
-  "${CMAKE_SOURCE_DIR}/src/platform/sound/p4snd_reverb.c")
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/sound/p4snd_reverb.c")
 target_include_directories(p4snd_reverb_equiv_test PRIVATE "${CMAKE_SOURCE_DIR}/src/platform/sound")
 add_test(NAME reverb_equiv COMMAND p4snd_reverb_equiv_test)
 add_test(NAME mixer_blocks COMMAND mixer_device_test dummy blocks)
@@ -161,7 +161,7 @@ set_tests_properties(mixer_virtual_silent mixer_virtual_live mixer_virtual_live_
 # Every sound effect bank on the disc through the .hd/.bd/.sq readers (tests/sebank_test.c).
 # Skipped (exit 77) unless P4PC_ISO names the image.
 add_executable(sebank_test sebank_test.c "${CMAKE_SOURCE_DIR}/src/platform/sound/hd_bank.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/sound/vag.c" "${CMAKE_SOURCE_DIR}/src/platform/files/vfs.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/sound/vag.c" "${CMAKE_SOURCE_DIR}/src/platform/files/vfs.c"
   "${CMAKE_SOURCE_DIR}/src/platform/files/iso9660.c" "${P4_OS_SRC}")
 target_include_directories(sebank_test PRIVATE "${CMAKE_SOURCE_DIR}/include"
   "${CMAKE_SOURCE_DIR}/src/platform/sound" "${CMAKE_SOURCE_DIR}/src/platform/files")
@@ -171,8 +171,8 @@ add_test(NAME sebank COMMAND sebank_test)
 set_tests_properties(sebank PROPERTIES SKIP_RETURN_CODE 77)
 # The SE voice (units, ramp, pitch and volume registers) against the registers of the retail synthesizer module:
 # synthetic tones always, the disc's bse and comse tones when P4PC_ISO names the image (tests/hsyn_se_test.c).
-add_executable(hsyn_se_test hsyn_se_test.c "${CMAKE_SOURCE_DIR}/src/platform/sound/hsyn_se.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/sound/spu_pitch.c" "${CMAKE_SOURCE_DIR}/src/platform/sound/hd_bank.c"
+add_executable(hsyn_se_test hsyn_se_test.c "${CMAKE_SOURCE_DIR}/engine/src/platform/sound/hsyn_se.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/sound/spu_pitch.c" "${CMAKE_SOURCE_DIR}/src/platform/sound/hd_bank.c"
   "${CMAKE_SOURCE_DIR}/src/platform/files/vfs.c" "${CMAKE_SOURCE_DIR}/src/platform/files/iso9660.c" "${P4_OS_SRC}")
 target_include_directories(hsyn_se_test PRIVATE "${CMAKE_SOURCE_DIR}/include"
   "${CMAKE_SOURCE_DIR}/src/platform/sound" "${CMAKE_SOURCE_DIR}/src/platform/files" "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -184,8 +184,8 @@ add_test(NAME hsyn_se COMMAND hsyn_se_test)
 # against recording stubs for the retail callees.
 add_executable(cri_acs_test cri_acs_test.c ${P4_GUEST_TEST_SRC}
   "${CMAKE_SOURCE_DIR}/src/platform/ee_dfloat.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/ee_dlibm.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/ps2_fpbit.c")
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/ee_dlibm.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/ps2_fpbit.c")
 target_link_libraries(cri_acs_test m)
 p4_ps2_exe(cri_acs_test)
 add_test(NAME cri_acs COMMAND cri_acs_test)

@@ -35,7 +35,7 @@ def cls(s):
 
 def natives(root):
     found = collections.defaultdict(list)
-    for sub in ("src", "overrides"):
+    for sub in ("src", "engine/src", "overrides"):
         for dp, _dn, fs in os.walk(os.path.join(root, sub)):
             for f in fs:
                 if f.endswith(".c"):
@@ -66,13 +66,13 @@ def declarations(root, decomp, names):
 def port_declarations(root, names):
     """Prototypes of the natives in the port's own sources, headers and tests (not the decomp's): name -> {(file, ret, args)}."""
     decl = collections.defaultdict(set)
-    for sub in ("include", "src", "tests", "overrides"):
+    for sub in ("include", "src", "engine/include", "engine/src", "tests", "overrides"):
         for dp, _dn, fs in os.walk(os.path.join(root, sub)):
             for f in fs:
                 if not f.endswith((".h", ".c")):
                     continue
                 path = os.path.join(dp, f)
-                text = sigs.strip_comments(open(path, encoding="utf-8", errors="replace").read())
+                text = sigs.strip_comments(sigs.engine.read(path, root, errors="replace"))
                 for m in DECL.finditer(text):
                     if m.group(2) not in names:
                         continue
@@ -111,12 +111,12 @@ def check(root):
                     continue   # an override's own declaration: the rewriter reads the definition
                 if not same_args(cls(args), cls(dargs)) or not (cls(ret) == cls(dret) or "v" in (cls(ret), cls(dret))):
                     problems.append(f"{df}: {name} is declared `{dret} {dargs}` but defined `{ret} {args}` in {f}")
-    for dp, _dn, fs in os.walk(os.path.join(root, "src")):
+    for dp, _dn, fs in [*os.walk(os.path.join(root, "src")), *os.walk(os.path.join(root, "engine/src"))]:
         for fn in fs:
             if not fn.endswith(".c"):
                 continue
             path = os.path.join(dp, fn)
-            text = sigs.strip_comments(open(path, encoding="utf-8", errors="replace").read())
+            text = sigs.strip_comments(sigs.engine.read(path, root, errors="replace"))
             for m in sigs.DEF.finditer(text):
                 if m.group(2) in ("if", "while", "for", "switch", "return", "sizeof") or re.search(r"\bstatic\b", m.group(1)):
                     continue

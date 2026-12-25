@@ -6,6 +6,6 @@ target_sources(p4port PRIVATE
   src/platform/newgame_gate.c
   src/platform/title_driver.c
   src/platform/battle_driver.c
-  src/platform/profile.c
+  engine/src/platform/profile.c
   src/platform/state_dump.c
 )

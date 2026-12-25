@@ -10,7 +10,7 @@
 #include "guest_test.h"
 #include "p4pc/ee_dlibm.h"
 #include "p4pc/hostmath.h"
-#include "../src/platform/ps2_fpbit.h"
+#include "../engine/src/platform/ps2_fpbit.h"
 #include "../tools/mipsdiff/r5900.h"
 
 static unsigned comparisons, failures;

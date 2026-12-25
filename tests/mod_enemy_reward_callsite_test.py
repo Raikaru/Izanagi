@@ -76,7 +76,7 @@ extern u16 datCalcEnemyMoney(u8 *);
 ''' + roll, encoding="utf-8")
     binary = out / "reward-callsite"
     command = [clang, "-m32", "-malign-double", "-fno-strict-aliasing", "-ffp-contract=off", "-O2", "-no-pie",
-               f"-I{ROOT / 'include'}", f"-I{mirror / 'include'}", f"-I{mirror / 'src'}", f"-I{mirror}",
+               f"-I{ROOT / 'include'}", f"-I{ROOT / 'engine/include'}", f"-I{ROOT / 'engine/games/p4'}", f"-I{mirror / 'include'}", f"-I{mirror / 'src'}", f"-I{mirror}",
                str(out / "defeat.c"), str(out / "skill.c"), str(ROOT / "tests/mod_enemy_reward_callsite_test.c"),
                str(gen / "mod_hook_fixture/game.c"), str(gen / "mod_hook_fixture/mod_bridges.c"),
                str(ROOT / "src/platform/mods/hooks.c"), str(ROOT / "src/platform/mods/numbers.c"), "-lm", "-o", str(binary)]

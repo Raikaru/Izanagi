@@ -1,4 +1,4 @@
-/* hsyn_se_test: the SE voice (src/platform/sound/hsyn_se.c) against the registers MODHSYN.IRX writes.
+/* hsyn_se_test: the SE voice (engine/src/platform/sound/hsyn_se.c) against the registers MODHSYN.IRX writes.
  *
  * tests/hsyn_se_expected.h holds hashes of the SPU2 pitch and left/right volume registers per 240 Hz tick of the retail
  * module (run offline on an IOP interpreter, with a model of the SPU's voice envelope level for the module's end-of-release

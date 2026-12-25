@@ -29,7 +29,7 @@ Player runs log frame-time statistics per area, game-thread CPU time and audio u
 
 ## Profiling
 
-- `P4PC_PROFILE=<hz>` samples the game thread (`src/platform/profile.c`): Linux SIGPROF
+- `P4PC_PROFILE=<hz>` samples the game thread (`engine/src/platform/profile.c`): Linux SIGPROF
   CPU time; Windows suspends it from a sampler thread and observes wall time, including waits.
   Unset and `P4PC_PROFILE=0` both leave the sampler off; ordinary players enable
   neither the sampler nor its report writer.
@@ -142,7 +142,7 @@ thread needs for them. Each saving below has an environment switch (`=0` restore
   as two draws: fragments that pass the test, then fragments that fail it. The fragment alpha is the product of the vertex, material and texture alpha, and each factor is
   interpolated or filtered, so the product stays inside the product of the ranges (the port keeps the smallest and largest alpha of each material's triangles, of each
   skinned mesh per upload, and of each plain texture it uploads). With a margin above the fragment shader's float error, a draw whose fragments cannot all pass skips the
-  first pass and one whose fragments cannot fail skips the second (`src/render/p4gl_passcull.h`, tested against the shader's comparison by `alpha_pass_cull`). Textures
+  first pass and one whose fragments cannot fail skips the second (`engine/src/render/p4gl_passcull.h`, tested against the shader's comparison by `alpha_pass_cull`). Textures
   with padding, border addressing, frame and camera textures and authored or movie uploads are treated as unknown, so they keep both passes. In a crowded street (North
   Shopping District, a phone with an Adreno 650) 394 of the 790 model draws per frame were such second passes: 313 of them were dropped, draws per frame fell from 992 to
   679 and the records sent to the driver from 6481 to 5075, with identical captures at three frames.
@@ -255,7 +255,7 @@ thread needs for them. Each saving below has an environment switch (`=0` restore
   at the phone's default 2x (1280x896, 4.6 MB each) a battle frame copied ~88 Mpixels, 7 of the 11.5 to 12.1 ms a flip cost on an Adreno 650 flat out (the GPU 98% busy at 587 MHz; skipping the copies
   left 4.6 ms, 64x64 copies 5.5 ms: the cost was the bandwidth, not the render-pass break each copy makes on a tiler). (An older note that the copies are 256x256 holds for the field's shadow target
   only; a battle copies the scene target.) The copy is now the rectangle the draw's triangles can cover: the screen bounds of the eight corners of the mesh's object-space bounds (a static mesh's bounds
-  from its build, a skinned mesh's world-space bounds from its upload, found only for a draw that has the test), clamped to the target with two pixels of margin (`src/render/p4gl_date_rect.h`,
+  from its build, a skinned mesh's world-space bounds from its upload, found only for a draw that has the test), clamped to the target with two pixels of margin (`engine/src/render/p4gl_date_rect.h`,
   `tests/date_rect_test.c` projects random points of random boxes through random cameras, viewports and targets and checks each pixel lies inside). The projection is a projective map, so with every
   corner in front of the camera the mesh lies inside the hull of the projected corners; a bound that reaches the camera plane, the copy of a near-plane-clipped draw or a viewport the state filter
   does not know keeps the whole copy. Nothing the shader reads changes: 19 of 19 frames of a battle (the command menu, the targeting, the mass skill, the All-Out Attack prompt, its cut-in and the

@@ -99,22 +99,22 @@ const M = struct {
 
     /// ${P4_GUEST_TEST_SRC} (000-registration.cmake)
     fn guestTestSrc(m: *const M) []const []const u8 {
-        return m.strs(&.{ m.t("guest_test.c"), m.s("src/platform/gport.c"), m.s("src/platform/guest.c"), m.v.os_src });
+        return m.strs(&.{ m.t("guest_test.c"), m.s("engine/src/platform/gport.c"), m.s("src/platform/guest.c"), m.v.os_src });
     }
 
     /// ${P4_EE_STDIO_GUEST_SOURCES} (010-platform.cmake): ${P4_GUEST_TEST_SRC} without guest_test.c
     fn eeStdioGuestSources(m: *const M) []const []const u8 {
-        return m.strs(&.{ m.s("src/platform/gport.c"), m.s("src/platform/guest.c"), m.v.os_src });
+        return m.strs(&.{ m.s("engine/src/platform/gport.c"), m.s("src/platform/guest.c"), m.v.os_src });
     }
 
     /// ${P4_EE_CRT_SOURCES} (010-platform.cmake, with ${P4_EE_DECIMAL_SOURCES})
     fn eeCrtSources(m: *const M) []const []const u8 {
         return m.strs(&.{
-            m.s("src/platform/ee_bytes.c"),    m.s("src/platform/ps2_libc.c"),  m.s("src/platform/ee_printf.c"),
-            m.s("src/platform/ee_scanf.c"),    m.s("src/platform/ee_strtod.c"), m.s("src/platform/ee_libm.c"),
+            m.s("engine/src/platform/ee_bytes.c"),    m.s("src/platform/ps2_libc.c"),  m.s("src/platform/ee_printf.c"),
+            m.s("engine/src/platform/ee_scanf.c"),    m.s("engine/src/platform/ee_strtod.c"), m.s("engine/src/platform/ee_libm.c"),
             m.s("src/platform/ee_float.c"),    m.s("overrides/00440bb8.c"),
             // ${P4_EE_DECIMAL_SOURCES}
-            m.s("src/platform/ee_decimal.c"),  m.s("src/platform/ee_dtoa.c"),   m.s("src/platform/ps2_fpbit.c"),
+            m.s("engine/src/platform/ee_decimal.c"),  m.s("engine/src/platform/ee_dtoa.c"),   m.s("engine/src/platform/ps2_fpbit.c"),
             m.s("src/platform/kernel_heap.c"), m.s("src/platform/ee_heap.c"),   m.t("ee_heap_kernel.c"),
         });
     }
@@ -319,7 +319,7 @@ fn domainExecutables(m: *const M) []const Domain {
     add(&out, m.a, .{ .spec = .{
         .name = "sfmpvp_test",
         .sources = m.cat(&.{
-            &.{ m.t("sfmpvp_test.c"), m.t("guest_test.c"), m.s("src/platform/gport.c"), m.s("src/platform/guest.c"), m.s("src/movie/sfmpvp.c"), m.s("src/movie/movie_upload.c") },
+            &.{ m.t("sfmpvp_test.c"), m.t("guest_test.c"), m.s("engine/src/platform/gport.c"), m.s("src/platform/guest.c"), m.s("engine/src/movie/sfmpvp.c"), m.s("src/movie/movie_upload.c") },
             v.png_sources,
             &.{ m.s("src/platform/files/vfs.c"), m.s("src/platform/files/iso9660.c"), v.os_src },
         }),
@@ -333,7 +333,7 @@ fn domainExecutables(m: *const M) []const Domain {
     add(&out, m.a, .{ .spec = .{
         .name = "mwply_test",
         .sources = m.cat(&.{
-            &.{ m.t("mwply_test.c"), m.t("guest_test.c"), m.s("src/platform/gport.c"), m.s("src/platform/guest.c"), m.s("src/movie/mwply.c") },
+            &.{ m.t("mwply_test.c"), m.t("guest_test.c"), m.s("engine/src/platform/gport.c"), m.s("src/platform/guest.c"), m.s("src/movie/mwply.c") },
             v.png_sources,
             &.{ m.s("src/platform/files/vfs.c"), m.s("src/platform/files/iso9660.c"), v.os_src },
         }),
@@ -348,7 +348,7 @@ fn domainExecutables(m: *const M) []const Domain {
     // 111-import-max.cmake
     add(&out, m.a, .{ .spec = .{
         .name = "import_max_test",
-        .sources = m.strs(&.{ m.t("import_max_test.c"), m.s("src/platform/memcard/import_max.c"), v.os_src }),
+        .sources = m.strs(&.{ m.t("import_max_test.c"), m.s("engine/src/platform/memcard/import_max.c"), v.os_src }),
         .includes = m.strs(&.{inc}),
     } });
     // 112-import-save.cmake
@@ -359,13 +359,13 @@ fn domainExecutables(m: *const M) []const Domain {
             m.s("src/platform/memcard/save_import.c"),
             m.s("src/platform/memcard/save_image.c"),
             m.s("src/platform/memcard/save_transaction.c"),
-            m.s("src/platform/memcard/mod_save_custody.c"),
-            m.s("src/platform/memcard/mod_save_hash.c"),
-            m.s("src/platform/memcard/mod_save_format.c"),
-            m.s("src/platform/memcard/import_parse.c"),
+            m.s("engine/src/platform/memcard/mod_save_custody.c"),
+            m.s("engine/src/platform/memcard/mod_save_hash.c"),
+            m.s("engine/src/platform/memcard/mod_save_format.c"),
+            m.s("engine/src/platform/memcard/import_parse.c"),
             m.s("src/platform/memcard/import_card.c"),
-            m.s("src/platform/memcard/import_max.c"),
-            m.s("src/platform/memcard/import_cbs.c"),
+            m.s("engine/src/platform/memcard/import_max.c"),
+            m.s("engine/src/platform/memcard/import_cbs.c"),
             m.s("third_party/miniz/miniz_tinfl.c"),
             v.os_src,
         }),
@@ -379,7 +379,7 @@ fn domainExecutables(m: *const M) []const Domain {
     } });
     add(&out, m.a, .{ .spec = .{
         .name = "import_cbs_test",
-        .sources = m.strs(&.{ m.t("import_cbs_test.c"), m.s("src/platform/memcard/import_cbs.c"), m.s("third_party/miniz/miniz_tinfl.c") }),
+        .sources = m.strs(&.{ m.t("import_cbs_test.c"), m.s("engine/src/platform/memcard/import_cbs.c"), m.s("third_party/miniz/miniz_tinfl.c") }),
     } });
 
     // 140-movie-audio.cmake
@@ -391,7 +391,7 @@ fn domainExecutables(m: *const M) []const Domain {
     } });
     add(&out, m.a, .{ .spec = .{
         .name = "movie_audio_test",
-        .sources = m.strs(&.{ m.t("movie_audio_test.c"), m.s("src/platform/sound/movie_audio.c"), m.s("src/platform/sound/p4snd_mixer.c"), m.s("src/platform/sound/p4snd_reverb.c"), v.os_src }),
+        .sources = m.strs(&.{ m.t("movie_audio_test.c"), m.s("engine/src/platform/sound/movie_audio.c"), m.s("src/platform/sound/p4snd_mixer.c"), m.s("engine/src/platform/sound/p4snd_reverb.c"), v.os_src }),
         .includes = m.strs(&.{ inc, sound, m.s("src/movie") }),
         .libs = m.a.dupe(core.Lib, &.{ .m, .sdl3 }) catch @panic("OOM"),
     } });
@@ -417,27 +417,27 @@ fn domainExecutables(m: *const M) []const Domain {
     add(&out, m.a, .{ .spec = imageExe(m, "cri_adxi_rpc_test", m.strs(&.{m.t("cri_adxi_rpc_test.c")}), m.strs(&.{ inc, m.s("src/cri"), sound }), &.{}) });
     add(&out, m.a, .{ .spec = .{
         .name = "mixer_device_test",
-        .sources = m.strs(&.{ m.t("mixer_device_test.c"), m.s("src/platform/sound/p4snd_reverb.c"), v.os_src }),
+        .sources = m.strs(&.{ m.t("mixer_device_test.c"), m.s("engine/src/platform/sound/p4snd_reverb.c"), v.os_src }),
         .includes = m.strs(&.{ inc, sound }),
         .libs = m.a.dupe(core.Lib, &.{ .m, .sdl3 }) catch @panic("OOM"),
     } });
     add(&out, m.a, .{ .spec = .{
         .name = "sebank_test",
-        .sources = m.strs(&.{ m.t("sebank_test.c"), m.s("src/platform/sound/hd_bank.c"), m.s("src/platform/sound/vag.c"), m.s("src/platform/files/vfs.c"), m.s("src/platform/files/iso9660.c"), v.os_src }),
+        .sources = m.strs(&.{ m.t("sebank_test.c"), m.s("src/platform/sound/hd_bank.c"), m.s("engine/src/platform/sound/vag.c"), m.s("src/platform/files/vfs.c"), m.s("src/platform/files/iso9660.c"), v.os_src }),
         .includes = m.strs(&.{ inc, sound, files }),
         .defines = port_defs,
         .libs = m.a.dupe(core.Lib, &.{.m}) catch @panic("OOM"),
     } });
     add(&out, m.a, .{ .spec = .{
         .name = "hsyn_se_test",
-        .sources = m.strs(&.{ m.t("hsyn_se_test.c"), m.s("src/platform/sound/hsyn_se.c"), m.s("src/platform/sound/spu_pitch.c"), m.s("src/platform/sound/hd_bank.c"), m.s("src/platform/files/vfs.c"), m.s("src/platform/files/iso9660.c"), v.os_src }),
+        .sources = m.strs(&.{ m.t("hsyn_se_test.c"), m.s("engine/src/platform/sound/hsyn_se.c"), m.s("engine/src/platform/sound/spu_pitch.c"), m.s("src/platform/sound/hd_bank.c"), m.s("src/platform/files/vfs.c"), m.s("src/platform/files/iso9660.c"), v.os_src }),
         .includes = m.strs(&.{ inc, sound, files }),
         .defines = port_defs,
         .libs = m.a.dupe(core.Lib, &.{.m}) catch @panic("OOM"),
     } });
     add(&out, m.a, .{ .spec = .{
         .name = "cri_acs_test",
-        .sources = m.cat(&.{ &.{m.t("cri_acs_test.c")}, guest, &.{ m.s("src/platform/ee_dfloat.c"), m.s("src/platform/ee_dlibm.c"), m.s("src/platform/ps2_fpbit.c") } }),
+        .sources = m.cat(&.{ &.{m.t("cri_acs_test.c")}, guest, &.{ m.s("src/platform/ee_dfloat.c"), m.s("engine/src/platform/ee_dlibm.c"), m.s("engine/src/platform/ps2_fpbit.c") } }),
         .libs = m.a.dupe(core.Lib, &.{.m}) catch @panic("OOM"),
         .ps2_exe = true,
     } });
@@ -498,7 +498,7 @@ fn domainExecutables(m: *const M) []const Domain {
         }
         add(&out, m.a, .{ .no_twin = true, .spec = .{
             .name = "port64_task_test",
-            .sources = m.strs(&.{ m.t("port64_task_test.c"), unit, v.os_src, m.s("src/platform/ee_bytes.c") }),
+            .sources = m.strs(&.{ m.t("port64_task_test.c"), unit, v.os_src, m.s("engine/src/platform/ee_bytes.c") }),
             .source_props = m.a.dupe(core.SourceProps, &.{.{
                 .path = unit,
                 .compile_options = &.{ "-malign-double", "-mno-implicit-float", "-DP4_DECOMP_UNIT=1", "-std=gnu89", "-fno-builtin", "-DINCLUDE_ASM(FOLDER,NAME)=", "-DINCLUDE_RODATA(FOLDER,NAME)=", "-Wno-int-conversion", "-Wno-incompatible-function-pointer-types", "-Wno-return-mismatch", "-Wno-incompatible-pointer-types" },
@@ -529,14 +529,14 @@ fn domainExecutables(m: *const M) []const Domain {
 /// 220: p4_ovr_test64(<exe> <test source> OVERRIDES ... [FLAGS ...] [SOURCES ...]) calls, in order.
 fn overrideTests(m: *const M) []const core.OverrideTestSpec {
     return m.a.dupe(core.OverrideTestSpec, &.{
-        .{ .exe = "qsort_test", .test_source = "tests/qsort_test.c", .overrides = &.{"00440bb8"}, .sources = m.strs(&.{m.s("src/platform/ee_bytes.c")}) },
+        .{ .exe = "qsort_test", .test_source = "tests/qsort_test.c", .overrides = &.{"00440bb8"}, .sources = m.strs(&.{m.s("engine/src/platform/ee_bytes.c")}) },
         .{ .exe = "spline_test", .test_source = "tests/spline_test.c", .overrides = &.{"003b9a40"} },
         .{
             .exe = "lockstep_restore_witness_test",
             .test_source = "tests/lockstep_restore_witness_test.c",
             .overrides = &.{"0010e710"},
             .flags = m.strs(&.{ "-include", m.t("lockstep_restore_witness_prelude.h") }),
-            .sources = m.strs(&.{ m.t("lockstep_align_guest_header_test.c"), m.s("src/platform/ee_bytes.c") }),
+            .sources = m.strs(&.{ m.t("lockstep_align_guest_header_test.c"), m.s("engine/src/platform/ee_bytes.c") }),
         },
         .{ .exe = "bmp_test", .test_source = "tests/bmp_test.c", .overrides = &.{"003d8c00"} },
         .{ .exe = "promoted_leaf_test", .test_source = "tests/promoted_leaf_test.c", .overrides = &.{
@@ -556,7 +556,7 @@ fn overrideTests(m: *const M) []const core.OverrideTestSpec {
             .exe = "rtanim_test",
             .test_source = "tests/rtanim_test.c",
             .overrides = &.{ "00415ad0", "004165a0", "00415bc0", "00417310", "00416e10", "003d5840", "003d59d0", "003d5bc0", "003dcc70" },
-            .sources = m.strs(&.{ m.s("src/platform/rw_rtanim_record.c"), m.s("src/platform/ee_bytes.c"), m.s("src/platform/ee_libm.c"), m.s("src/platform/ee_float.c") }),
+            .sources = m.strs(&.{ m.s("engine/src/platform/rw_rtanim_record.c"), m.s("engine/src/platform/ee_bytes.c"), m.s("engine/src/platform/ee_libm.c"), m.s("src/platform/ee_float.c") }),
         },
         .{
             .exe = "matrix_override_test",
@@ -568,7 +568,7 @@ fn overrideTests(m: *const M) []const core.OverrideTestSpec {
             .exe = "rxheap_test",
             .test_source = "tests/rxheap_test.c",
             .overrides = &.{ "00415070", "00414ef0", "00414930", "00414820", "00414e10", "00414a30", "00414b50", "00414c10" },
-            .sources = m.strs(&.{m.s("src/platform/rx_heap_realloc.c")}),
+            .sources = m.strs(&.{m.s("engine/src/platform/rx_heap_realloc.c")}),
         },
     }) catch @panic("OOM");
 }
@@ -613,8 +613,8 @@ fn taskPrototypes(m: *const M, extra: *std.ArrayList(rg.Artifact)) *Step {
     const g = m.g;
     // P4_X64_PROBE: CMake skips the targets when the compiler cannot target x86_64; here the build fails instead.
     const probe = b.addSystemCommand(&.{ g.cc, "--target=x86_64-linux-gnu", "-fsyntax-only", "-x", "c" });
-    probe.setName("P4_X64_PROBE (clang --target=x86_64-linux-gnu include/p4pc/guest.h)");
-    probe.addFileArg(b.path("include/p4pc/guest.h"));
+    probe.setName("P4_X64_PROBE (clang --target=x86_64-linux-gnu engine/include/p4pc/guest.h)");
+    probe.addFileArg(b.path("engine/include/p4pc/guest.h"));
     probe.has_side_effects = true;
     m.useCompiler(probe);
     probe.expectExitCode(0);
@@ -655,7 +655,7 @@ fn taskPrototypes(m: *const M, extra: *std.ArrayList(rg.Artifact)) *Step {
     // P4_TASK64: DEPENDS p4_mirror (the rewritten unit and mirror headers): ordered after the mirror and re-run every build,
     // since the mirror tree it reads is not a declared file set.
     const task = build64(m, "port64_task_test64", "port64", m.cat(&.{
-        &.{ "--unit", "src/Kernel/sdkTask.c", "--src", "tests/port64_task_test.c", "--src", "src/platform/ee_bytes.c" },
+        &.{ "--unit", "src/Kernel/sdkTask.c", "--src", "tests/port64_task_test.c", "--src", "engine/src/platform/ee_bytes.c" },
         bridge.items,
         &.{ "--src", "src/platform/guest.c", "--src", "src/platform/os/os_posix.c" },
     }), &probe.step);
@@ -666,7 +666,7 @@ fn taskPrototypes(m: *const M, extra: *std.ArrayList(rg.Artifact)) *Step {
         task.run.step.dependOn(lib.ready);
         task.run.addFileInput(lib.lazy);
     }
-    m.inputs(task.run, &.{ "tools/port64/gptr_rewrite.py", "tests/port64_task_test.c", "src/platform/guest.c", "src/platform/ee_bytes.c", "include/p4pc/guest.h", "include/p4pc/compat.h" });
+    m.inputs(task.run, &.{ "tools/port64/gptr_rewrite.py", "tests/port64_task_test.c", "src/platform/guest.c", "engine/src/platform/ee_bytes.c", "engine/include/p4pc/guest.h", "include/p4pc/compat.h" });
 
     const taskr = build64(m, "port64_task_retail64", "port64r", &.{
         "--src", "tests/port64_task_test.c", "--src", "tools/mipsdiff/r5900.c", "--src", "src/platform/guest.c", "--src", "src/platform/os/os_posix.c",
@@ -674,20 +674,20 @@ fn taskPrototypes(m: *const M, extra: *std.ArrayList(rg.Artifact)) *Step {
     }, &probe.step);
     taskr.run.step.dependOn(v.mirror);
     taskr.run.has_side_effects = true;
-    m.inputs(taskr.run, &.{ "tests/port64_task_test.c", "src/platform/guest.c", "tools/mipsdiff/r5900.c", "include/p4pc/guest.h" });
+    m.inputs(taskr.run, &.{ "tests/port64_task_test.c", "src/platform/guest.c", "tools/mipsdiff/r5900.c", "engine/include/p4pc/guest.h" });
 
     const coro = build64(m, "port64_coro_test64", "port64c", &.{ "--src", "tests/port64_coro_test.c", "--src", "src/platform/guest.c", "--src", "src/platform/os/os_posix.c" }, &probe.step);
-    m.inputs(coro.run, &.{ "tests/port64_coro_test.c", "src/platform/guest.c", "src/platform/os/os_posix.c", "include/p4pc/guest.h", "include/p4pc/os.h" });
+    m.inputs(coro.run, &.{ "tests/port64_coro_test.c", "src/platform/guest.c", "src/platform/os/os_posix.c", "engine/include/p4pc/guest.h", "engine/include/p4pc/os.h" });
 
     // P4_CRASH64: a direct compile and link with ${CMAKE_C_COMPILER}
-    const crash = b.addSystemCommand(&.{ g.cc, "--target=x86_64-linux-gnu", "-m64", "-O2", "-g", "-DP4_GUEST_CHECK", "-ffunction-sections", "-fdata-sections", m.fmt("-I{s}", .{m.s("include")}), "-include", "p4pc/compat.h" });
+    const crash = b.addSystemCommand(&.{ g.cc, "--target=x86_64-linux-gnu", "-m64", "-O2", "-g", "-DP4_GUEST_CHECK", "-ffunction-sections", "-fdata-sections", m.fmt("-I{s}", .{m.s("include")}), m.fmt("-I{s}", .{m.s("engine/include")}), "-include", "p4pc/compat.h" });
     crash.setName("crash_log_test64");
     crash.addFileArg(b.path("tests/crash_log_test.c"));
     crash.addFileArg(b.path("src/platform/guest.c"));
     crash.addFileArg(b.path("src/platform/os/os_posix.c"));
     crash.addArgs(&.{ "-Wl,--gc-sections", "-ldl", "-o" });
     const crash_exe = crash.addOutputFileArg("crash_log_test64");
-    m.inputs(crash, &.{ "include/p4pc/os.h", "include/p4pc/guest.h", "include/p4pc/compat.h" });
+    m.inputs(crash, &.{ "engine/include/p4pc/os.h", "engine/include/p4pc/guest.h", "include/p4pc/compat.h" });
     m.useCompiler(crash);
     crash.step.dependOn(&probe.step);
 

@@ -1,4 +1,4 @@
-/* The sky driver's VU0 matrix and vector multiplies (src/platform/rw_skytran.c: 00402390, 00402410, 00402470, 00402510, 00402570)
+/* The sky driver's VU0 matrix and vector multiplies (engine/src/platform/rw_skytran.c: 00402390, 00402410, 00402470, 00402510, 00402570)
  * against the unchanged retail instructions in the R5900 interpreter (tools/mipsdiff/r5900.c). Both sides start from the same VU0
  * registers and guest bytes; every byte of the matrices, points and results and every VU0 register the routine leaves (vf1..vf31,
  * ACC) must be equal. The cases are deterministic: rotation-like and translation entries, points, zeros, negative zeros and

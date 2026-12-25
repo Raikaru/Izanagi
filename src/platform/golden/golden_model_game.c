@@ -11,7 +11,7 @@
 #include "p4pc/frame_alarm_seam.h"
 #include "p4pc/platform.h"
 #include "p4pc/guest.h"
-#include "../files/vfs.h"
+#include "vfs.h"
 #include "golden_field_objects.h"
 #include "golden_model_rw.h"
 #include "p4pc/gmem.h"

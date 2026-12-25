@@ -39,7 +39,7 @@ MODES = ("pattern", "zero")
 # audited. Earlier names win when a source is compiled by several.
 TARGET_ORDER = ("p4port64", "p4portee64", "p4pc64", "p4pc_viewer64")
 # like the audits (cmake/sources/350-port64-player.cmake, 020-crt.cmake), host platform code and third-party code are not game objects
-EXCLUDED_PREFIXES = ("src/platform/", "third_party/")
+EXCLUDED_PREFIXES = ("src/platform/", "engine/src/platform/", "third_party/")
 OBJECT_RE = re.compile(r"(?:^|/)CMakeFiles/([^/]+)\.dir/(.+)\.(?:o|obj)$")
 DEPENDENCY_OPTIONS = {"-MD", "-MMD", "-MP", "-MG"}
 DEPENDENCY_WITH_VALUE = {"-MT", "-MF", "-MQ"}

@@ -208,13 +208,13 @@ if [ "$variant" = release ]; then
   cp "$src/android/app/build/outputs/apk/migration/app-migration-unsigned.apk" "/lane/out/p4pc-$abi-migration.apk"
   if [ "$abi" = arm64-v8a ]; then
     "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang" \
-      -O2 -g -DP4_GUEST_CHECK -ffunction-sections -fdata-sections -I"$src/include" \
+      -O2 -g -DP4_GUEST_CHECK -ffunction-sections -fdata-sections -I"$src/include" -I"$src/engine/include" -I"$src/engine/games/p4" \
       "$src/tests/crash_log_test.c" "$src/src/platform/os/os_posix.c" "$src/src/platform/guest.c" \
       -Wl,--gc-sections -ldl -llog -o "/lane/out/crash-log-test-$abi"
   fi
 fi
 
-# iOS EGL-on-CAMetalLayer plumbing (src/render/p4gl_egl.c, P4PC_GL_VIA_EGL): no iOS SDK is available in CI (Apple's licence forbids shipping it and osxcross needs
+# iOS EGL-on-CAMetalLayer plumbing (engine/src/render/p4gl_egl.c, P4PC_GL_VIA_EGL): no iOS SDK is available in CI (Apple's licence forbids shipping it and osxcross needs
 # one), so tools/ios_check.sh (given the SDL3 headers of the ABI built here: they are the same on every ABI, and only this ABI is in a fresh cache) compiles it for arm64-apple-ios with clang's own headers, SDL3's public headers and stub libc declarations. Not a link or a run.
 sh "$src/tools/ios_check.sh" "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" "$cache/deps/$abi/include" "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include" "$src" > "$build/ios-check.log" 2>&1 \
   && echo "P4PC ios-plumbing compile check rc=0 (arm64-apple-ios13.0, no SDK, syntax only)" \

@@ -5,7 +5,7 @@
  * Test-only private fixture mode: import_max_test --encode FOLDER OUT.max.
  * It encodes ordinary files from one save directory (no subdirectories),
  * retaining that directory's basename; compressed output is capped at 256KiB. */
-#include "../src/platform/memcard/import_max.h"
+#include "../engine/src/platform/memcard/import_max.h"
 #include "p4pc/os.h"
 
 #include <stdint.h>

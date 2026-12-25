@@ -3,7 +3,7 @@
 [Platform index](../platform.md) · [64-bit default and Windows x64](../port64.md)
 
 This page covers the **i386 reference build** (`p4pc.exe`), not the x64 player package.
-The shared host API is `include/p4pc/os.h`, implemented by `os_posix.c` and `os_win32.c`.
+The shared host API is `engine/include/p4pc/os.h`, implemented by `os_posix.c` and `os_win32.c`.
 Port code/tests use that seam rather than direct platform calls.
 
 ## Host services and fixed addresses
@@ -19,7 +19,7 @@ Fibers share [guest float state](numeric_determinism.md), not default per-fiber 
 
 Reference guest RAM must occupy `[0x00100000, 0x02000000)`. Reserving it at runtime is
 unsafe because startup heaps/stacks/NLS mappings can already occupy it. Instead,
-`src/platform/os/win32_ps2ram.S` supplies a zero-filled writable/executable `0x1f00000`
+`engine/src/platform/os/win32_ps2ram.S` supplies a zero-filled writable/executable `0x1f00000`
 section. The image links at `0xf0000`, section alignment `0x10000`, without ASLR/base
 relocations. lld `/sectionlayout` places `.ps2ram` first at `0x00100000`.
 `p4_os_map_fixed` verifies placement with VirtualQuery and executable permissions.
@@ -31,7 +31,7 @@ need not carry 31 MiB. The EE register page uses VirtualAlloc.
 Every host path the port builds is UTF-8 (`SDL_GetPrefPath`, the ISO the player picked, saves, mods, caches, the log). The Windows C
 library's `fopen`/`stat`/`remove`/`mkdir`/`opendir`/`getenv` use the ANSI codepage, so a player whose profile folder has a non-ASCII
 name would silently get no settings file, no mods and no saves. Port code therefore opens, stats, removes and creates through
-`include/p4pc/hostpath.h` (`p4_host_fopen`, `p4_host_freopen`, `p4_host_stat`, `p4_host_remove`, `p4_host_mkdir`, `p4_host_getenv`;
+`engine/include/p4pc/hostpath.h` (`p4_host_fopen`, `p4_host_freopen`, `p4_host_stat`, `p4_host_remove`, `p4_host_mkdir`, `p4_host_getenv`;
 header-only, wide CRT calls on Windows, the plain POSIX calls elsewhere) and the UTF-8 `p4_os_*` calls in `os.h` (`p4_os_rename`,
 `p4_os_list_dir`, `p4_os_fopen_rb`, `p4_os_rmdir`, `p4_os_replace_file`, `p4_os_setenv`). `tests/os_path_audit_test.py` fails the build on a
 raw call in `src/` (developer harnesses that read paths from `P4PC_*` test variables are listed there), and `utf8_path_test` and

@@ -6,7 +6,7 @@
 #include "p4latency.h"
 
 #include "../pad/pad_sdl.h"
-#include "../../render/p4gl_rt.h"
+#include "p4gl_rt.h"
 
 static void rt_stage(int stage, uint64_t a, uint64_t b)
 {

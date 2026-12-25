@@ -8,7 +8,7 @@
 #include "p4pc/gmem.h"
 #include "p4pc/image.h"
 #include "p4pc/package_boot.h"
-#include "../files/vfs.h"
+#include "vfs.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

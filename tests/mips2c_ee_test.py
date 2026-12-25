@@ -421,7 +421,7 @@ class RunTest(unittest.TestCase):
                 exe = self.dir / f"run-{name}"
                 sources = sorted(str(p) for p in self.out.glob("*.c")) + [str(ROOT / "tests" / "mips2c_ee_run.c")]
                 cmd = [CLANG, *flags, "-O1", "-g0", "-std=gnu11", "-Wall", "-Wno-unused-label", "-DP4_PC=1", "-DEE_GP=g_gp", "-include", str(self.dir / "run.h"),
-                       "-I", str(ROOT / "include"), "-I", str(self.dir), *sources, "-o", str(exe), "-lpthread"]
+                       "-I", str(ROOT / "include"), "-I", str(ROOT / "engine/include"), "-I", str(ROOT / "engine/games/p4"), "-I", str(self.dir), *sources, "-o", str(exe), "-lpthread"]
                 r = run(cmd)
                 self.assertEqual(r.returncode, 0, "\n" + " ".join(cmd) + "\n" + r.stderr)
                 self.assertEqual(r.stderr.count("warning:"), 0, r.stderr)
@@ -450,7 +450,7 @@ class ExampleSpecTest(unittest.TestCase):
             spec = mips2c_ee.read_spec(ROOT / "tools" / "mips2c" / "p4_example.spec")
             self.assertEqual(sorted(p.name for p in out.glob("*.c")), sorted("%08x.c" % a for a, _ in spec["func"]))
             for flags in (["--target=x86_64-linux-gnu"], ["--target=i386-linux-gnu", "-m32"]):
-                r = run([CLANG, *flags, "-fsyntax-only", "-std=gnu11", "-Wall", "-Wno-unused-label", "-DP4_PC=1", "-I", str(ROOT / "include"), *map(str, sorted(out.glob("*.c")))])
+                r = run([CLANG, *flags, "-fsyntax-only", "-std=gnu11", "-Wall", "-Wno-unused-label", "-DP4_PC=1", "-I", str(ROOT / "include"), "-I", str(ROOT / "engine/include"), "-I", str(ROOT / "engine/games/p4"), *map(str, sorted(out.glob("*.c")))])
                 if r.returncode and "file not found" in r.stderr:
                     continue    # no 32-bit headers in this clang
                 self.assertEqual(r.returncode, 0, r.stderr)

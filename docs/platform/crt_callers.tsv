@@ -74,7 +74,7 @@ Win32,Win64	__acrt_iob_func	__acrt_iob_func	reviewed host adapter	src/image.c	p4
 Win32,Win64	__acrt_iob_func	__acrt_iob_func	reviewed host adapter	src/image.c	p4pc_trap_args	config/crt_host_adapters.json:src/image.c
 Win32,Win64	__acrt_iob_func	__acrt_iob_func	reviewed host adapter	src/image.c	report_traps	config/crt_host_adapters.json:src/image.c
 Win32,Win64	__acrt_iob_func	__acrt_iob_func	reviewed host adapter	src/loader.c	main	config/crt_host_adapters.json:src/loader.c
-Win32	__acrt_iob_func	__acrt_iob_func	reviewed host adapter	src/movie/p4pc_sfdview.c	main	config/crt_host_adapters.json:src/movie/p4pc_sfdview.c
+Win32	__acrt_iob_func	__acrt_iob_func	reviewed host adapter	engine/src/movie/p4pc_sfdview.c	main	config/crt_host_adapters.json:engine/src/movie/p4pc_sfdview.c
 Win32,Win64	__acrt_iob_func	__acrt_iob_func	reviewed host adapter	src/render/p4gl_atomic.c	p4gl_atomic_draw	config/crt_host_adapters.json:src/render/p4gl_atomic.c
 Win32,Win64	__acrt_iob_func	__acrt_iob_func	reviewed host adapter	src/render/p4gl_camera.c	p4gl_aspect_camera_begin	config/crt_host_adapters.json:src/render/p4gl_camera.c
 Win32,Win64	__acrt_iob_func	__acrt_iob_func	reviewed host adapter	src/render/p4gl_camera.c	p4gl_aspect_camera_end	config/crt_host_adapters.json:src/render/p4gl_camera.c
@@ -86,7 +86,7 @@ Win32,Win64	__acrt_iob_func	__acrt_iob_func	reviewed host adapter	src/render/p4g
 Win32,Win64	__acrt_iob_func	__acrt_iob_func	reviewed host adapter	src/render/p4gl_context.c	p4gl_context_open	config/crt_host_adapters.json:src/render/p4gl_context.c
 Win32,Win64	__acrt_iob_func	__acrt_iob_func	reviewed host adapter	src/render/p4gl_context.c	p4gl_context_present	config/crt_host_adapters.json:src/render/p4gl_context.c
 Win32,Win64	__acrt_iob_func	__acrt_iob_func	reviewed host adapter	src/render/p4gl_context.c	setSwapInterval	config/crt_host_adapters.json:src/render/p4gl_context.c
-Win32,Win64	__acrt_iob_func	__acrt_iob_func	reviewed host adapter	src/render/p4gl_device.c	p4gl_std_unassigned	config/crt_host_adapters.json:src/render/p4gl_device.c
+Win32,Win64	__acrt_iob_func	__acrt_iob_func	reviewed host adapter	engine/src/render/p4gl_device.c	p4gl_std_unassigned	config/crt_host_adapters.json:engine/src/render/p4gl_device.c
 Win32,Win64	__acrt_iob_func	__acrt_iob_func	reviewed host adapter	src/render/p4gl_gl.c	p4gl_gate_limit	config/crt_host_adapters.json:src/render/p4gl_gl.c
 Win32,Win64	__acrt_iob_func	__acrt_iob_func	reviewed host adapter	src/render/p4gl_gl.c	p4gl_gl_compile_shader	config/crt_host_adapters.json:src/render/p4gl_gl.c
 Win32,Win64	__acrt_iob_func	__acrt_iob_func	reviewed host adapter	src/render/p4gl_gl.c	p4gl_gl_load	config/crt_host_adapters.json:src/render/p4gl_gl.c
@@ -130,7 +130,7 @@ Win32,Win64	__acrt_iob_func	__acrt_iob_func	reviewed host adapter	src/render/p4g
 Win32,Win64	__acrt_iob_func	__acrt_iob_func	reviewed host adapter	src/render/p4gl_state.c	p4gl_drawlog	config/crt_host_adapters.json:src/render/p4gl_state.c
 Win32,Win64	__acrt_iob_func	__acrt_iob_func	reviewed host adapter	src/render/p4gl_state.c	p4gl_gs_alpha_apply	config/crt_host_adapters.json:src/render/p4gl_state.c
 Win32,Win64	__acrt_iob_func	__acrt_iob_func	reviewed host adapter	src/render/p4gl_state.c	p4gl_gs_log_draw	config/crt_host_adapters.json:src/render/p4gl_state.c
-Win32,Win64	__acrt_iob_func	__acrt_iob_func	reviewed host adapter	src/render/p4gl_yuv.c	p4gl_raster_set_yuv420	config/crt_host_adapters.json:src/render/p4gl_yuv.c
+Win32,Win64	__acrt_iob_func	__acrt_iob_func	reviewed host adapter	engine/src/render/p4gl_yuv.c	p4gl_raster_set_yuv420	config/crt_host_adapters.json:engine/src/render/p4gl_yuv.c
 Win32,Win64	__acrt_iob_func	__acrt_iob_func	reviewed host adapter	src/viewer/p4pc_viewer.c	main	config/crt_host_adapters.json:src/viewer/p4pc_viewer.c
 Win32,Win64	__acrt_iob_func	__acrt_iob_func	reviewed host adapter	src/viewer/p4pc_viewer.c	make_ptank	config/crt_host_adapters.json:src/viewer/p4pc_viewer.c
 Win64	__acrt_iob_func	__acrt_iob_func	reviewed host adapter	src/viewer/p4pc_viewer.c	viewer_main	config/crt_host_adapters.json:src/viewer/p4pc_viewer.c
@@ -196,7 +196,7 @@ AArch64,i386,x64	__isoc99_sscanf	__isoc99_sscanf	reviewed host adapter	src/rende
 AArch64,i386,x64	__isoc99_sscanf	__isoc99_sscanf	reviewed host adapter	src/render/p4gl_gl.c	p4gl_gate_limit	config/crt_host_adapters.json:src/render/p4gl_gl.c
 AArch64,i386,x64	__isoc99_sscanf	__isoc99_sscanf	reviewed host adapter	src/render/p4gl_gl.c	p4gl_gl_load	config/crt_host_adapters.json:src/render/p4gl_gl.c
 Win32,Win64	__main	__main	reviewed host adapter	src/loader.c	main	config/crt_host_adapters.json:src/loader.c
-Win32	__main	__main	reviewed host adapter	src/movie/p4pc_sfdview.c	main	config/crt_host_adapters.json:src/movie/p4pc_sfdview.c
+Win32	__main	__main	reviewed host adapter	engine/src/movie/p4pc_sfdview.c	main	config/crt_host_adapters.json:engine/src/movie/p4pc_sfdview.c
 Win32,Win64	__main	__main	reviewed host adapter	src/viewer/p4pc_viewer.c	main	config/crt_host_adapters.json:src/viewer/p4pc_viewer.c
 Win32,i386	__make_dp	func_0044e7a8	retail binding	gen/p4pc_tables.c	<data/address relocation>	docs/platform/crt_boundary.md#binding-inventory
 AArch64,Android-arm64,x64	__make_dp	func_0044e7a8	retail binding	gen/p4pc_tables64.c	<data/address relocation>	docs/platform/crt_boundary.md#binding-inventory
@@ -205,9 +205,9 @@ Win32,i386	__make_fp	func_0044dca8	retail binding	gen/p4pc_tables.c	<data/addres
 AArch64,Android-arm64,x64	__make_fp	func_0044dca8	retail binding	gen/p4pc_tables64.c	<data/address relocation>	docs/platform/crt_boundary.md#binding-inventory
 Win64	__make_fp	func_0044dca8	retail binding	gen/p4pc_tables64w.c	<data/address relocation>	docs/platform/crt_boundary.md#binding-inventory
 Android-arm64	__memcpy_chk	__memcpy_chk	reviewed host	src/cri/adxi_rpc.c	func_004258b0	config/host_symbols_allow.txt:__memcpy_chk
-Win32,i386	__moddi3	__moddi3	reviewed host	src/movie/sfmpvp.c	SFMPVP_DecodeFrmSj	config/host_symbols_allow.txt:__moddi3
-Win32,i386	__moddi3	__moddi3	reviewed host	src/movie/sfmpvp.c	viBufAddDMA	config/host_symbols_allow.txt:__moddi3
-Win32,i386	__moddi3	__moddi3	reviewed host	src/movie/sfmpvp.c	viBufRestartDMA	config/host_symbols_allow.txt:__moddi3
+Win32,i386	__moddi3	__moddi3	reviewed host	engine/src/movie/sfmpvp.c	SFMPVP_DecodeFrmSj	config/host_symbols_allow.txt:__moddi3
+Win32,i386	__moddi3	__moddi3	reviewed host	engine/src/movie/sfmpvp.c	viBufAddDMA	config/host_symbols_allow.txt:__moddi3
+Win32,i386	__moddi3	__moddi3	reviewed host	engine/src/movie/sfmpvp.c	viBufRestartDMA	config/host_symbols_allow.txt:__moddi3
 Win32,i386	__pack_d	func_0044dd18	retail binding	gen/p4pc_tables.c	<data/address relocation>	docs/platform/crt_boundary.md#binding-inventory
 AArch64,Android-arm64,x64	__pack_d	func_0044dd18	retail binding	gen/p4pc_tables64.c	<data/address relocation>	docs/platform/crt_boundary.md#binding-inventory
 Win64	__pack_d	func_0044dd18	retail binding	gen/p4pc_tables64w.c	<data/address relocation>	docs/platform/crt_boundary.md#binding-inventory
@@ -538,19 +538,19 @@ Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/cri/sj_uni.c	s
 Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/image.c	p4pc_load_image	config/host_symbols_allow.txt:__stack_chk_fail
 Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/loader.c	p4pc_main	config/host_symbols_allow.txt:__stack_chk_fail
 Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/movie/movie_upload.c	gpu_convert	config/host_symbols_allow.txt:__stack_chk_fail
-Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/movie/mpeg2_dec.c	p4mpeg2_build_yuv_table	config/host_symbols_allow.txt:__stack_chk_fail
-Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/movie/mpeg2_dec.c	p4mpeg2_feed	config/host_symbols_allow.txt:__stack_chk_fail
-Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/movie/mpeg2_dec.c	p4mpeg2_flush	config/host_symbols_allow.txt:__stack_chk_fail
-Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/movie/mpeg2_dec.c	p4mpeg2_frame_release	config/host_symbols_allow.txt:__stack_chk_fail
-Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/movie/mpeg2_dec.c	p4mpeg2_frame_to_rgba_ipu	config/host_symbols_allow.txt:__stack_chk_fail
-Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/movie/mpeg2_dec.c	p4mpeg2_to_ipu_rgb32	config/host_symbols_allow.txt:__stack_chk_fail
-Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/movie/mpeg2_dec.c	p4mpeg2_to_rgba	config/host_symbols_allow.txt:__stack_chk_fail
+Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	engine/src/movie/mpeg2_dec.c	p4mpeg2_build_yuv_table	config/host_symbols_allow.txt:__stack_chk_fail
+Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	engine/src/movie/mpeg2_dec.c	p4mpeg2_feed	config/host_symbols_allow.txt:__stack_chk_fail
+Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	engine/src/movie/mpeg2_dec.c	p4mpeg2_flush	config/host_symbols_allow.txt:__stack_chk_fail
+Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	engine/src/movie/mpeg2_dec.c	p4mpeg2_frame_release	config/host_symbols_allow.txt:__stack_chk_fail
+Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	engine/src/movie/mpeg2_dec.c	p4mpeg2_frame_to_rgba_ipu	config/host_symbols_allow.txt:__stack_chk_fail
+Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	engine/src/movie/mpeg2_dec.c	p4mpeg2_to_ipu_rgb32	config/host_symbols_allow.txt:__stack_chk_fail
+Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	engine/src/movie/mpeg2_dec.c	p4mpeg2_to_rgba	config/host_symbols_allow.txt:__stack_chk_fail
 Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/movie/mwply.c	_ZL8snprintfPcU17pass_object_size1mPKcz	config/host_symbols_allow.txt:__stack_chk_fail
 Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/movie/mwply.c	p4pc_mwply_get_cur_frm	config/host_symbols_allow.txt:__stack_chk_fail
 Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/movie/mwply.c	ply_open_stream	config/host_symbols_allow.txt:__stack_chk_fail
 Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/movie/mwply.c	ply_pump	config/host_symbols_allow.txt:__stack_chk_fail
-Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/movie/sfmpvp.c	SFMPVP_DecodeFrmSj	config/host_symbols_allow.txt:__stack_chk_fail
-Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/movie/sfmpvp.c	SFMPVP_SearchPsc	config/host_symbols_allow.txt:__stack_chk_fail
+Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	engine/src/movie/sfmpvp.c	SFMPVP_DecodeFrmSj	config/host_symbols_allow.txt:__stack_chk_fail
+Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	engine/src/movie/sfmpvp.c	SFMPVP_SearchPsc	config/host_symbols_allow.txt:__stack_chk_fail
 Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/render/p4gl_atomic.c	_ZL8snprintfPcU17pass_object_size1mPKcz	config/host_symbols_allow.txt:__stack_chk_fail
 Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/render/p4gl_atomic.c	p4gl_atomic_draw	config/host_symbols_allow.txt:__stack_chk_fail
 Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/render/p4gl_camera.c	func_003f6a10	config/host_symbols_allow.txt:__stack_chk_fail
@@ -602,8 +602,8 @@ Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/render/p4gl_na
 Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/render/p4gl_native.c	func_003fdf20	config/host_symbols_allow.txt:__stack_chk_fail
 Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/render/p4gl_native.c	raiseStreamError	config/host_symbols_allow.txt:__stack_chk_fail
 Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/render/p4gl_native.c	rasterFail	config/host_symbols_allow.txt:__stack_chk_fail
-Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/render/p4gl_nativetex.c	p4gl_nativetex_decode	config/host_symbols_allow.txt:__stack_chk_fail
-Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/render/p4gl_nativetex.c	p4gl_nativetex_decode_ct32	config/host_symbols_allow.txt:__stack_chk_fail
+Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	engine/src/render/p4gl_nativetex.c	p4gl_nativetex_decode	config/host_symbols_allow.txt:__stack_chk_fail
+Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	engine/src/render/p4gl_nativetex.c	p4gl_nativetex_decode_ct32	config/host_symbols_allow.txt:__stack_chk_fail
 Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/render/p4gl_ptank.c	p4gl_ptank_draw	config/host_symbols_allow.txt:__stack_chk_fail
 Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/render/p4gl_raster.c	frameCopy	config/host_symbols_allow.txt:__stack_chk_fail
 Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/render/p4gl_raster.c	p4gl_raster_target_clear	config/host_symbols_allow.txt:__stack_chk_fail
@@ -614,9 +614,9 @@ Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/render/p4gl_st
 Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/render/p4gl_state.c	p4gl_drawlog	config/host_symbols_allow.txt:__stack_chk_fail
 Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/render/p4gl_state.c	p4gl_gs_log_on	config/host_symbols_allow.txt:__stack_chk_fail
 Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/render/p4gl_state.c	p4gl_gs_skip	config/host_symbols_allow.txt:__stack_chk_fail
-Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/render/p4gl_yuv.c	p4gl_raster_set_yuv420	config/host_symbols_allow.txt:__stack_chk_fail
-Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/render/p4gl_yuv.c	p4gl_yuv_table_rows	config/host_symbols_allow.txt:__stack_chk_fail
-Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/render/p4tmx.c	p4tmx_decode	config/host_symbols_allow.txt:__stack_chk_fail
+Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	engine/src/render/p4gl_yuv.c	p4gl_raster_set_yuv420	config/host_symbols_allow.txt:__stack_chk_fail
+Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	engine/src/render/p4gl_yuv.c	p4gl_yuv_table_rows	config/host_symbols_allow.txt:__stack_chk_fail
+Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	engine/src/render/p4tmx.c	p4tmx_decode	config/host_symbols_allow.txt:__stack_chk_fail
 Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/viewer/p4pc_viewer.c	_ZL8snprintfPcU17pass_object_size1mPKcz	config/host_symbols_allow.txt:__stack_chk_fail
 Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/viewer/p4pc_viewer.c	bounds_atomic	config/host_symbols_allow.txt:__stack_chk_fail
 Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/viewer/p4pc_viewer.c	frame_camera	config/host_symbols_allow.txt:__stack_chk_fail
@@ -624,10 +624,10 @@ Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/viewer/p4pc_vi
 Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/viewer/p4pc_viewer.c	ptr_at	config/host_symbols_allow.txt:__stack_chk_fail
 Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/viewer/p4pc_viewer.c	viewer_main	config/host_symbols_allow.txt:__stack_chk_fail
 Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/viewer/p4pc_viewer.c	write_frame	config/host_symbols_allow.txt:__stack_chk_fail
-Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/viewer/p4png.c	p4png_chunk_begin	config/host_symbols_allow.txt:__stack_chk_fail
-Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/viewer/p4png.c	p4png_chunk_end	config/host_symbols_allow.txt:__stack_chk_fail
-Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/viewer/p4png.c	p4png_deflate_put	config/host_symbols_allow.txt:__stack_chk_fail
-Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	src/viewer/p4png.c	p4png_write_rgba	config/host_symbols_allow.txt:__stack_chk_fail
+Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	engine/src/viewer/p4png.c	p4png_chunk_begin	config/host_symbols_allow.txt:__stack_chk_fail
+Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	engine/src/viewer/p4png.c	p4png_chunk_end	config/host_symbols_allow.txt:__stack_chk_fail
+Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	engine/src/viewer/p4png.c	p4png_deflate_put	config/host_symbols_allow.txt:__stack_chk_fail
+Android-arm64	__stack_chk_fail	__stack_chk_fail	reviewed host	engine/src/viewer/p4png.c	p4png_write_rgba	config/host_symbols_allow.txt:__stack_chk_fail
 Android-arm64	__strcat_chk	__strcat_chk	reviewed host	src/cri/sj_uni.c	sjuni_err	config/host_symbols_allow.txt:__strcat_chk
 Android-arm64	__strchr_chk	__strchr_chk	reviewed host adapter	src/render/p4gl_gl.c	p4gl_gate_limit	config/crt_host_adapters.json:src/render/p4gl_gl.c
 Android-arm64	__strcpy_chk	__strcpy_chk	reviewed host	src/cri/sj_uni.c	sjuni_err	config/host_symbols_allow.txt:__strcpy_chk
@@ -656,7 +656,7 @@ Win32	_alloca	_alloca	reviewed host	src/Battle/btlShuffleSeqShuffle5.c	btlShuffl
 Win32	_alloca	_alloca	reviewed host	src/Yajima/y_list.c	yListRebuild	config/host_symbols_allow.txt:_alloca
 Win32	_alloca	_alloca	reviewed host	src/Yajima/y_list.c	yListRebuildFor	config/host_symbols_allow.txt:_alloca
 Win32	_alloca	_alloca	reviewed host	src/cldDayChange.c	cldDayChangeDrawMonthOutline	config/host_symbols_allow.txt:_alloca
-Win32	_alloca	_alloca	reviewed host	src/movie/p4pc_sfdview.c	main	config/host_symbols_allow.txt:_alloca
+Win32	_alloca	_alloca	reviewed host	engine/src/movie/p4pc_sfdview.c	main	config/host_symbols_allow.txt:_alloca
 Win32	_alloca	_alloca	reviewed host	src/nLine.c	nLineDrawSet	config/host_symbols_allow.txt:_alloca
 Win32	_alloca	_alloca	reviewed host	src/renderware/core/batextur.c	PalettizeImage	config/host_symbols_allow.txt:_alloca
 Win32	_alloca	_alloca	reviewed host	src/renderware/core/batextur.c	PalettizeMipmaps	config/host_symbols_allow.txt:_alloca
@@ -673,7 +673,7 @@ Win64	_strtoull_r,retail-runtime@00444240	func_00444240	retail binding	gen/p4pc_
 AArch64,Android-arm64,Win32,Win64,i386,x64	abort	abort	reviewed host adapter	src/image.c	p4pc_trap_args	config/crt_host_adapters.json:src/image.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	abort	abort	reviewed host adapter	src/render/p4gl_camera.c	p4gl_aspect_camera_begin	config/crt_host_adapters.json:src/render/p4gl_camera.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	abort	abort	reviewed host adapter	src/render/p4gl_camera.c	p4gl_aspect_camera_end	config/crt_host_adapters.json:src/render/p4gl_camera.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	abort	abort	reviewed host adapter	src/render/p4gl_device.c	p4gl_std_unassigned	config/crt_host_adapters.json:src/render/p4gl_device.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	abort	abort	reviewed host adapter	engine/src/render/p4gl_device.c	p4gl_std_unassigned	config/crt_host_adapters.json:engine/src/render/p4gl_device.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	abort	abort	reviewed host adapter	src/render/p4gl_im2d.c	p4gl_layout_begin	config/crt_host_adapters.json:src/render/p4gl_im2d.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	abort	abort	reviewed host adapter	src/render/p4gl_im2d.c	p4gl_layout_end	config/crt_host_adapters.json:src/render/p4gl_im2d.c
 AArch64,Android-arm64,Win64,x64	abort	abort	reviewed host adapter	src/render/p4gl_im2d.c	p4gl_layout_push	config/crt_host_adapters.json:src/render/p4gl_im2d.c
@@ -694,7 +694,7 @@ AArch64,Android-arm64,Win32,Win64,i386,x64	atanf	func_0044b340	retail binding	sr
 AArch64,Android-arm64,Win32,Win64,i386,x64	atexit	atexit	reviewed host adapter	src/image.c	p4pc_trap_configure	config/crt_host_adapters.json:src/image.c
 Android-arm64,Win32,Win64	atof	atof	reviewed host adapter	src/render/p4gl_context.c	p4gl_context_present	config/crt_host_adapters.json:src/render/p4gl_context.c
 Android-arm64,Win32,Win64	atof	atof	reviewed host adapter	src/viewer/p4pc_viewer.c	write_frame	config/crt_host_adapters.json:src/viewer/p4pc_viewer.c
-Win32	atoi	atoi	reviewed host adapter	src/movie/p4pc_sfdview.c	main	config/crt_host_adapters.json:src/movie/p4pc_sfdview.c
+Win32	atoi	atoi	reviewed host adapter	engine/src/movie/p4pc_sfdview.c	main	config/crt_host_adapters.json:engine/src/movie/p4pc_sfdview.c
 Android-arm64,Win32,Win64	atoi	atoi	reviewed host adapter	src/render/p4gl_context.c	p4gl_context_open	config/crt_host_adapters.json:src/render/p4gl_context.c
 Android-arm64,Win32,Win64	atoi	atoi	reviewed host adapter	src/render/p4gl_context.c	p4gl_context_present	config/crt_host_adapters.json:src/render/p4gl_context.c
 Android-arm64,Win32,Win64	atoi	atoi	reviewed host adapter	src/render/p4gl_state.c	p4gl_drawlog	config/crt_host_adapters.json:src/render/p4gl_state.c
@@ -708,58 +708,58 @@ Win32,i386	atoi	func_0043c6b0	retail binding	src/viewer/p4pc_viewer.c	main	docs/
 Android-arm64,Win64,x64	atoi	func_0043c6b0	retail binding	src/viewer/p4pc_viewer.c	viewer_main	docs/platform/crt_boundary.md#binding-inventory
 AArch64,Android-arm64,Win32,Win64,i386,x64	av_channel_layout_default	av_channel_layout_default	reviewed host adapter	src/movie/adx_dec.c	open_decoder	config/crt_host_adapters.json:src/movie/adx_dec.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	av_frame_alloc	av_frame_alloc	reviewed host adapter	src/movie/adx_dec.c	open_decoder	config/crt_host_adapters.json:src/movie/adx_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	av_frame_alloc	av_frame_alloc	reviewed host adapter	src/movie/mpeg2_dec.c	drain	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	av_frame_alloc	av_frame_alloc	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_open	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	av_frame_clone	av_frame_clone	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_frame_hold	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	av_frame_alloc	av_frame_alloc	reviewed host adapter	engine/src/movie/mpeg2_dec.c	drain	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	av_frame_alloc	av_frame_alloc	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_open	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	av_frame_clone	av_frame_clone	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_frame_hold	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	av_frame_free	av_frame_free	reviewed host adapter	src/movie/adx_dec.c	p4adx_close	config/crt_host_adapters.json:src/movie/adx_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	av_frame_free	av_frame_free	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_close	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	av_frame_free	av_frame_free	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_frame_release	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	av_frame_free	av_frame_free	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_receive	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	av_frame_free	av_frame_free	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_reset	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	av_frame_move_ref	av_frame_move_ref	reviewed host adapter	src/movie/mpeg2_dec.c	drain	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	av_frame_free	av_frame_free	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_close	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	av_frame_free	av_frame_free	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_frame_release	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	av_frame_free	av_frame_free	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_receive	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	av_frame_free	av_frame_free	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_reset	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	av_frame_move_ref	av_frame_move_ref	reviewed host adapter	engine/src/movie/mpeg2_dec.c	drain	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	av_frame_unref	av_frame_unref	reviewed host adapter	src/movie/adx_dec.c	p4adx_feed	config/crt_host_adapters.json:src/movie/adx_dec.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	av_mallocz	av_mallocz	reviewed host adapter	src/movie/adx_dec.c	open_decoder	config/crt_host_adapters.json:src/movie/adx_dec.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	av_new_packet	av_new_packet	reviewed host adapter	src/movie/adx_dec.c	p4adx_feed	config/crt_host_adapters.json:src/movie/adx_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	av_new_packet	av_new_packet	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_send_unit	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	av_new_packet	av_new_packet	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_send_unit	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	av_packet_alloc	av_packet_alloc	reviewed host adapter	src/movie/adx_dec.c	open_decoder	config/crt_host_adapters.json:src/movie/adx_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	av_packet_alloc	av_packet_alloc	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_open	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	av_packet_alloc	av_packet_alloc	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_open	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	av_packet_free	av_packet_free	reviewed host adapter	src/movie/adx_dec.c	p4adx_close	config/crt_host_adapters.json:src/movie/adx_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	av_packet_free	av_packet_free	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_close	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	av_packet_free	av_packet_free	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_close	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	av_packet_unref	av_packet_unref	reviewed host adapter	src/movie/adx_dec.c	p4adx_feed	config/crt_host_adapters.json:src/movie/adx_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	av_packet_unref	av_packet_unref	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_send_unit	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	av_parser_close	av_parser_close	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_close	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	av_parser_init	av_parser_init	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_open	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	av_parser_parse2	av_parser_parse2	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_feed	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	av_parser_parse2	av_parser_parse2	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_flush	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	av_packet_unref	av_packet_unref	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_send_unit	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	av_parser_close	av_parser_close	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_close	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	av_parser_init	av_parser_init	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_open	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	av_parser_parse2	av_parser_parse2	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_feed	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	av_parser_parse2	av_parser_parse2	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_flush	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	avcodec_alloc_context3	avcodec_alloc_context3	reviewed host adapter	src/movie/adx_dec.c	open_decoder	config/crt_host_adapters.json:src/movie/adx_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	avcodec_alloc_context3	avcodec_alloc_context3	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_open	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	avcodec_alloc_context3	avcodec_alloc_context3	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_open	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	avcodec_find_decoder	avcodec_find_decoder	reviewed host adapter	src/movie/adx_dec.c	open_decoder	config/crt_host_adapters.json:src/movie/adx_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	avcodec_find_decoder	avcodec_find_decoder	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_open	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	avcodec_flush_buffers	avcodec_flush_buffers	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_end_sequence	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	avcodec_flush_buffers	avcodec_flush_buffers	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_reset	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	avcodec_find_decoder	avcodec_find_decoder	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_open	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	avcodec_flush_buffers	avcodec_flush_buffers	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_end_sequence	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	avcodec_flush_buffers	avcodec_flush_buffers	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_reset	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	avcodec_free_context	avcodec_free_context	reviewed host adapter	src/movie/adx_dec.c	p4adx_close	config/crt_host_adapters.json:src/movie/adx_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	avcodec_free_context	avcodec_free_context	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_close	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	avcodec_free_context	avcodec_free_context	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_close	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	avcodec_open2	avcodec_open2	reviewed host adapter	src/movie/adx_dec.c	open_decoder	config/crt_host_adapters.json:src/movie/adx_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	avcodec_open2	avcodec_open2	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_open	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	avcodec_open2	avcodec_open2	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_open	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	avcodec_receive_frame	avcodec_receive_frame	reviewed host adapter	src/movie/adx_dec.c	p4adx_feed	config/crt_host_adapters.json:src/movie/adx_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	avcodec_receive_frame	avcodec_receive_frame	reviewed host adapter	src/movie/mpeg2_dec.c	drain	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	avcodec_receive_frame	avcodec_receive_frame	reviewed host adapter	engine/src/movie/mpeg2_dec.c	drain	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	avcodec_send_packet	avcodec_send_packet	reviewed host adapter	src/movie/adx_dec.c	p4adx_feed	config/crt_host_adapters.json:src/movie/adx_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	avcodec_send_packet	avcodec_send_packet	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_end_sequence	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	avcodec_send_packet	avcodec_send_packet	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_feed	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	avcodec_send_packet	avcodec_send_packet	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_flush	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	avcodec_send_packet	avcodec_send_packet	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_send_unit	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	avcodec_send_packet	avcodec_send_packet	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_end_sequence	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	avcodec_send_packet	avcodec_send_packet	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_feed	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	avcodec_send_packet	avcodec_send_packet	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_flush	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	avcodec_send_packet	avcodec_send_packet	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_send_unit	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
 i386	bcmp	bcmp	reviewed host adapter	src/render/p4gl_context.c	resolutionAdjust	config/crt_host_adapters.json:src/render/p4gl_context.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	calloc	calloc	reviewed host adapter	src/movie/adx_dec.c	p4adx_open	config/crt_host_adapters.json:src/movie/adx_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	calloc	calloc	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_open	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	calloc	calloc	reviewed host adapter	src/movie/sfd_demux.c	sfd_demux_open	config/crt_host_adapters.json:src/movie/sfd_demux.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	calloc	calloc	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_open	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	calloc	calloc	reviewed host adapter	engine/src/movie/sfd_demux.c	sfd_demux_open	config/crt_host_adapters.json:engine/src/movie/sfd_demux.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	calloc	calloc	reviewed host adapter	src/render/p4gl_atomic.c	p4gl_atomic_draw	config/crt_host_adapters.json:src/render/p4gl_atomic.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	calloc	calloc	reviewed host adapter	src/render/p4gl_raster.c	p4gl_raster_image_texture	config/crt_host_adapters.json:src/render/p4gl_raster.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	calloc	calloc	reviewed host adapter	src/render/p4gl_raster.c	uploadRgba8	config/crt_host_adapters.json:src/render/p4gl_raster.c
 AArch64,Android-arm64,x64	calloc	p4pc_heap_calloc	retail binding	gen/p4pc_tables64.c	<data/address relocation>	docs/platform/crt_boundary.md#binding-inventory
 Win64	calloc	p4pc_heap_calloc	retail binding	gen/p4pc_tables64w.c	<data/address relocation>	docs/platform/crt_boundary.md#binding-inventory
-Win32,i386	calloc	p4pc_heap_calloc	retail binding	src/movie/sfmpvp.c	SFMPVP_DecodeFrmSj	docs/platform/crt_boundary.md#binding-inventory
-Win32,i386	calloc	p4pc_heap_calloc	retail binding	src/movie/sfmpvp.c	func_005208c8	docs/platform/crt_boundary.md#binding-inventory
-AArch64,Android-arm64,Win64,x64	calloc	p4pc_heap_calloc	retail binding	src/movie/sfmpvp.c	work_of	docs/platform/crt_boundary.md#binding-inventory
+Win32,i386	calloc	p4pc_heap_calloc	retail binding	engine/src/movie/sfmpvp.c	SFMPVP_DecodeFrmSj	docs/platform/crt_boundary.md#binding-inventory
+Win32,i386	calloc	p4pc_heap_calloc	retail binding	engine/src/movie/sfmpvp.c	func_005208c8	docs/platform/crt_boundary.md#binding-inventory
+AArch64,Android-arm64,Win64,x64	calloc	p4pc_heap_calloc	retail binding	engine/src/movie/sfmpvp.c	work_of	docs/platform/crt_boundary.md#binding-inventory
 AArch64,Android-arm64,Win32,Win64,i386,x64	calloc	p4pc_heap_calloc	retail binding	src/render/p4gl_raster.c	func_003f98a0	docs/platform/crt_boundary.md#binding-inventory
 AArch64,Android-arm64,Win32,Win64,i386,x64	calloc	p4pc_heap_calloc	retail binding	src/render/p4gl_raster.c	func_003fb3f0	docs/platform/crt_boundary.md#binding-inventory
 Win32,i386	calloc	p4pc_heap_calloc	retail binding	src/viewer/p4pc_viewer.c	main	docs/platform/crt_boundary.md#binding-inventory
@@ -1450,7 +1450,7 @@ AArch64,Android-arm64,Win32,Win64,i386,x64	fclose	fclose	reviewed host adapter	s
 AArch64,Android-arm64,Win32,Win64,i386,x64	fclose	fclose	reviewed host adapter	src/render/p4gl_readback.c	p4gl_reference_mad	config/crt_host_adapters.json:src/render/p4gl_readback.c
 Win32,i386	fclose	fclose	reviewed host adapter	src/viewer/p4pc_viewer.c	main	config/crt_host_adapters.json:src/viewer/p4pc_viewer.c
 Android-arm64,Win64,x64	fclose	fclose	reviewed host adapter	src/viewer/p4pc_viewer.c	viewer_main	config/crt_host_adapters.json:src/viewer/p4pc_viewer.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	fclose	fclose	reviewed host adapter	src/viewer/p4png.c	p4png_write_rgba	config/crt_host_adapters.json:src/viewer/p4png.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	fclose	fclose	reviewed host adapter	engine/src/viewer/p4png.c	p4png_write_rgba	config/crt_host_adapters.json:engine/src/viewer/p4png.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	fflush	fflush	reviewed host adapter	src/movie/mwply.c	p4pc_mwply_get_cur_frm	config/crt_host_adapters.json:src/movie/mwply.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	fflush	fflush	reviewed host adapter	src/render/p4gl_context.c	p4gl_context_present	config/crt_host_adapters.json:src/render/p4gl_context.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	fgets	fgets	reviewed host adapter	src/render/p4gl_gl.c	p4gl_gate_limit	config/crt_host_adapters.json:src/render/p4gl_gl.c
@@ -1464,14 +1464,14 @@ Android-arm64,Win32,Win64	fopen	fopen	reviewed host adapter	src/render/p4gl_gl.c
 Android-arm64,Win32,Win64	fopen	fopen	reviewed host adapter	src/render/p4gl_readback.c	p4gl_reference_mad	config/crt_host_adapters.json:src/render/p4gl_readback.c
 Win32	fopen	fopen	reviewed host adapter	src/viewer/p4pc_viewer.c	main	config/crt_host_adapters.json:src/viewer/p4pc_viewer.c
 Android-arm64,Win64	fopen	fopen	reviewed host adapter	src/viewer/p4pc_viewer.c	viewer_main	config/crt_host_adapters.json:src/viewer/p4pc_viewer.c
-Android-arm64,Win32,Win64	fopen	fopen	reviewed host adapter	src/viewer/p4png.c	p4png_write_rgba	config/crt_host_adapters.json:src/viewer/p4png.c
+Android-arm64,Win32,Win64	fopen	fopen	reviewed host adapter	engine/src/viewer/p4png.c	p4png_write_rgba	config/crt_host_adapters.json:engine/src/viewer/p4png.c
 AArch64,i386,x64	fopen64	fopen64	reviewed host adapter	src/movie/mwply.c	p4pc_mwply_get_cur_frm	config/crt_host_adapters.json:src/movie/mwply.c
 AArch64,i386,x64	fopen64	fopen64	reviewed host adapter	src/render/p4gl_context.c	p4gl_context_present	config/crt_host_adapters.json:src/render/p4gl_context.c
 AArch64,i386,x64	fopen64	fopen64	reviewed host adapter	src/render/p4gl_gl.c	p4gl_gate_limit	config/crt_host_adapters.json:src/render/p4gl_gl.c
 AArch64,i386,x64	fopen64	fopen64	reviewed host adapter	src/render/p4gl_readback.c	p4gl_reference_mad	config/crt_host_adapters.json:src/render/p4gl_readback.c
 i386	fopen64	fopen64	reviewed host adapter	src/viewer/p4pc_viewer.c	main	config/crt_host_adapters.json:src/viewer/p4pc_viewer.c
 x64	fopen64	fopen64	reviewed host adapter	src/viewer/p4pc_viewer.c	viewer_main	config/crt_host_adapters.json:src/viewer/p4pc_viewer.c
-AArch64,i386,x64	fopen64	fopen64	reviewed host adapter	src/viewer/p4png.c	p4png_write_rgba	config/crt_host_adapters.json:src/viewer/p4png.c
+AArch64,i386,x64	fopen64	fopen64	reviewed host adapter	engine/src/viewer/p4png.c	p4png_write_rgba	config/crt_host_adapters.json:engine/src/viewer/p4png.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	fprintf	fprintf	reviewed host adapter	src/cri/adxi_rpc.c	func_004258b0	config/crt_host_adapters.json:src/cri/adxi_rpc.c
 Win32,Win64	fprintf	fprintf	reviewed host adapter	src/cri/adxi_rpc.c	log_bad	config/crt_host_adapters.json:src/cri/adxi_rpc.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	fprintf	fprintf	reviewed host adapter	src/cri/adxi_rpc.c	rna_cmd	config/crt_host_adapters.json:src/cri/adxi_rpc.c
@@ -1490,7 +1490,7 @@ AArch64,Win32,Win64,i386,x64	fprintf	fprintf	reviewed host adapter	src/loader.c	
 Android-arm64	fprintf	fprintf	reviewed host adapter	src/loader.c	p4pc_main	config/crt_host_adapters.json:src/loader.c
 Android-arm64	fprintf	fprintf	reviewed host adapter	src/movie/movie_upload.c	gpu_convert	config/crt_host_adapters.json:src/movie/movie_upload.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	fprintf	fprintf	reviewed host adapter	src/movie/mwply.c	p4pc_mwply_get_cur_frm	config/crt_host_adapters.json:src/movie/mwply.c
-Win32,i386	fprintf	fprintf	reviewed host adapter	src/movie/p4pc_sfdview.c	main	config/crt_host_adapters.json:src/movie/p4pc_sfdview.c
+Win32,i386	fprintf	fprintf	reviewed host adapter	engine/src/movie/p4pc_sfdview.c	main	config/crt_host_adapters.json:engine/src/movie/p4pc_sfdview.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	fprintf	fprintf	reviewed host adapter	src/render/p4gl_atomic.c	p4gl_atomic_draw	config/crt_host_adapters.json:src/render/p4gl_atomic.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	fprintf	fprintf	reviewed host adapter	src/render/p4gl_camera.c	p4gl_camera_object_matrix	config/crt_host_adapters.json:src/render/p4gl_camera.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	fprintf	fprintf	reviewed host adapter	src/render/p4gl_camera.c	p4gl_camera_projection	config/crt_host_adapters.json:src/render/p4gl_camera.c
@@ -1534,7 +1534,7 @@ AArch64,Android-arm64,Win32,Win64,i386,x64	fprintf	fprintf	reviewed host adapter
 AArch64,Android-arm64,Win32,Win64,i386,x64	fprintf	fprintf	reviewed host adapter	src/render/p4gl_state.c	p4gl_drawlog	config/crt_host_adapters.json:src/render/p4gl_state.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	fprintf	fprintf	reviewed host adapter	src/render/p4gl_state.c	p4gl_gs_alpha_apply	config/crt_host_adapters.json:src/render/p4gl_state.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	fprintf	fprintf	reviewed host adapter	src/render/p4gl_state.c	p4gl_gs_log_draw	config/crt_host_adapters.json:src/render/p4gl_state.c
-Android-arm64	fprintf	fprintf	reviewed host adapter	src/render/p4gl_yuv.c	p4gl_yuv_table_rows	config/crt_host_adapters.json:src/render/p4gl_yuv.c
+Android-arm64	fprintf	fprintf	reviewed host adapter	engine/src/render/p4gl_yuv.c	p4gl_yuv_table_rows	config/crt_host_adapters.json:engine/src/render/p4gl_yuv.c
 Android-arm64	fprintf	fprintf	reviewed host adapter	src/viewer/p4pc_viewer.c	frame_camera	config/crt_host_adapters.json:src/viewer/p4pc_viewer.c
 Win32,Win64,i386,x64	fprintf	fprintf	reviewed host adapter	src/viewer/p4pc_viewer.c	main	config/crt_host_adapters.json:src/viewer/p4pc_viewer.c
 Android-arm64,Win32,Win64,i386,x64	fprintf	fprintf	reviewed host adapter	src/viewer/p4pc_viewer.c	make_ptank	config/crt_host_adapters.json:src/viewer/p4pc_viewer.c
@@ -1561,14 +1561,14 @@ AArch64,Android-arm64,Win32,Win64,i386,x64	fputs	fputs	reviewed host adapter	src
 AArch64,Android-arm64,Win32,Win64,i386,x64	fread	fread	reviewed host adapter	src/image.c	p4pc_load_image	config/crt_host_adapters.json:src/image.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	fread	fread	reviewed host adapter	src/render/p4gl_readback.c	p4gl_reference_mad	config/crt_host_adapters.json:src/render/p4gl_readback.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	free	free	reviewed host adapter	src/movie/adx_dec.c	p4adx_close	config/crt_host_adapters.json:src/movie/adx_dec.c
-Android-arm64	free	free	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_build_yuv_table	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	free	free	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_close	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
+Android-arm64	free	free	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_build_yuv_table	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	free	free	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_close	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	free	free	reviewed host adapter	src/movie/mwply.c	p4pc_mwply_fill_tiled	config/crt_host_adapters.json:src/movie/mwply.c
-Win32,i386	free	free	reviewed host adapter	src/movie/p4pc_sfdview.c	list_dir	config/crt_host_adapters.json:src/movie/p4pc_sfdview.c
-Win32,i386	free	free	reviewed host adapter	src/movie/p4pc_sfdview.c	main	config/crt_host_adapters.json:src/movie/p4pc_sfdview.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	free	free	reviewed host adapter	src/movie/sfd_demux.c	sfd_demux_close	config/crt_host_adapters.json:src/movie/sfd_demux.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	free	free	reviewed host adapter	src/movie/sfd_demux.c	sfd_demux_open	config/crt_host_adapters.json:src/movie/sfd_demux.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	free	free	reviewed host adapter	src/movie/sfmpvp.c	SFMPVP_DecodeFrmSj	config/crt_host_adapters.json:src/movie/sfmpvp.c
+Win32,i386	free	free	reviewed host adapter	engine/src/movie/p4pc_sfdview.c	list_dir	config/crt_host_adapters.json:engine/src/movie/p4pc_sfdview.c
+Win32,i386	free	free	reviewed host adapter	engine/src/movie/p4pc_sfdview.c	main	config/crt_host_adapters.json:engine/src/movie/p4pc_sfdview.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	free	free	reviewed host adapter	engine/src/movie/sfd_demux.c	sfd_demux_close	config/crt_host_adapters.json:engine/src/movie/sfd_demux.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	free	free	reviewed host adapter	engine/src/movie/sfd_demux.c	sfd_demux_open	config/crt_host_adapters.json:engine/src/movie/sfd_demux.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	free	free	reviewed host adapter	engine/src/movie/sfmpvp.c	SFMPVP_DecodeFrmSj	config/crt_host_adapters.json:engine/src/movie/sfmpvp.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	free	free	reviewed host adapter	src/render/p4gl_atomic.c	p4gl_atomic_context_lost	config/crt_host_adapters.json:src/render/p4gl_atomic.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	free	free	reviewed host adapter	src/render/p4gl_atomic.c	p4gl_atomic_draw	config/crt_host_adapters.json:src/render/p4gl_atomic.c
 Win32,Win64	free	free	reviewed host adapter	src/render/p4gl_atomic.c	skin_upload	config/crt_host_adapters.json:src/render/p4gl_atomic.c
@@ -1579,17 +1579,17 @@ AArch64,Android-arm64,Win32,Win64,i386,x64	free	free	reviewed host adapter	src/r
 AArch64,Android-arm64,Win32,Win64,i386,x64	free	free	reviewed host adapter	src/render/p4gl_im2d.c	p4gl_im2d_context_lost	config/crt_host_adapters.json:src/render/p4gl_im2d.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	free	free	reviewed host adapter	src/render/p4gl_im2d.c	select_program	config/crt_host_adapters.json:src/render/p4gl_im2d.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	free	free	reviewed host adapter	src/render/p4gl_native.c	func_003fd940	config/crt_host_adapters.json:src/render/p4gl_native.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	free	free	reviewed host adapter	src/render/p4gl_nativetex.c	p4gl_nativetex_decode	config/crt_host_adapters.json:src/render/p4gl_nativetex.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	free	free	reviewed host adapter	engine/src/render/p4gl_nativetex.c	p4gl_nativetex_decode	config/crt_host_adapters.json:engine/src/render/p4gl_nativetex.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	free	free	reviewed host adapter	src/render/p4gl_raster.c	p4gl_raster_image_texture	config/crt_host_adapters.json:src/render/p4gl_raster.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	free	free	reviewed host adapter	src/render/p4gl_raster.c	uploadRaster	config/crt_host_adapters.json:src/render/p4gl_raster.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	free	free	reviewed host adapter	src/render/p4gl_raster.c	uploadRgba8	config/crt_host_adapters.json:src/render/p4gl_raster.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	free	free	reviewed host adapter	src/render/p4gl_readback.c	p4gl_readback_rgba	config/crt_host_adapters.json:src/render/p4gl_readback.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	free	free	reviewed host adapter	src/render/p4gl_readback.c	p4gl_reference_mad	config/crt_host_adapters.json:src/render/p4gl_readback.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	free	free	reviewed host adapter	src/render/p4tmx.c	p4tmx_free	config/crt_host_adapters.json:src/render/p4tmx.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	free	free	reviewed host adapter	engine/src/render/p4tmx.c	p4tmx_free	config/crt_host_adapters.json:engine/src/render/p4tmx.c
 Win32,i386	free	free	reviewed host adapter	src/viewer/p4pc_viewer.c	main	config/crt_host_adapters.json:src/viewer/p4pc_viewer.c
 Android-arm64,Win64,x64	free	free	reviewed host adapter	src/viewer/p4pc_viewer.c	viewer_main	config/crt_host_adapters.json:src/viewer/p4pc_viewer.c
 Android-arm64,Win32,Win64,i386,x64	free	free	reviewed host adapter	src/viewer/p4pc_viewer.c	write_frame	config/crt_host_adapters.json:src/viewer/p4pc_viewer.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	free	free	reviewed host adapter	src/viewer/p4png.c	p4png_write_rgba	config/crt_host_adapters.json:src/viewer/p4png.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	free	free	reviewed host adapter	engine/src/viewer/p4png.c	p4png_write_rgba	config/crt_host_adapters.json:engine/src/viewer/p4png.c
 Win32,i386	free	func_0043ed08	retail binding	gen/p4pc_tables.c	<data/address relocation>	docs/platform/crt_boundary.md#binding-inventory
 AArch64,Android-arm64,x64	free	func_0043ed08	retail binding	gen/p4pc_tables64.c	<data/address relocation>	docs/platform/crt_boundary.md#binding-inventory
 Win64	free	func_0043ed08	retail binding	gen/p4pc_tables64w.c	<data/address relocation>	docs/platform/crt_boundary.md#binding-inventory
@@ -1601,10 +1601,10 @@ AArch64,Android-arm64,Win32,Win64,i386,x64	free	func_0043ed08	retail binding	src
 AArch64,Android-arm64,x64	free	p4pc_heap_free	retail binding	gen/p4pc_tables64.c	<data/address relocation>	docs/platform/crt_boundary.md#binding-inventory
 Win64	free	p4pc_heap_free	retail binding	gen/p4pc_tables64w.c	<data/address relocation>	docs/platform/crt_boundary.md#binding-inventory
 AArch64,Android-arm64,Win32,Win64,i386,x64	free	p4pc_heap_free	retail binding	src/movie/mwply.c	func_005097e8	docs/platform/crt_boundary.md#binding-inventory
-Win32,i386	free	p4pc_heap_free	retail binding	src/movie/sfmpvp.c	SFMPVP_DecodeFrmSj	docs/platform/crt_boundary.md#binding-inventory
-AArch64,Android-arm64,Win32,Win64,i386,x64	free	p4pc_heap_free	retail binding	src/movie/sfmpvp.c	SFMPVP_Destroy	docs/platform/crt_boundary.md#binding-inventory
-Win32,i386	free	p4pc_heap_free	retail binding	src/movie/sfmpvp.c	func_005208c8	docs/platform/crt_boundary.md#binding-inventory
-AArch64,Android-arm64,Win64,x64	free	p4pc_heap_free	retail binding	src/movie/sfmpvp.c	work_of	docs/platform/crt_boundary.md#binding-inventory
+Win32,i386	free	p4pc_heap_free	retail binding	engine/src/movie/sfmpvp.c	SFMPVP_DecodeFrmSj	docs/platform/crt_boundary.md#binding-inventory
+AArch64,Android-arm64,Win32,Win64,i386,x64	free	p4pc_heap_free	retail binding	engine/src/movie/sfmpvp.c	SFMPVP_Destroy	docs/platform/crt_boundary.md#binding-inventory
+Win32,i386	free	p4pc_heap_free	retail binding	engine/src/movie/sfmpvp.c	func_005208c8	docs/platform/crt_boundary.md#binding-inventory
+AArch64,Android-arm64,Win64,x64	free	p4pc_heap_free	retail binding	engine/src/movie/sfmpvp.c	work_of	docs/platform/crt_boundary.md#binding-inventory
 AArch64,Android-arm64,Win32,Win64,i386,x64	free	p4pc_heap_free	retail binding	src/render/p4gl_raster.c	func_003fb3f0	docs/platform/crt_boundary.md#binding-inventory
 AArch64,Android-arm64,Win32,Win64,i386,x64	free	p4pc_heap_free	retail binding	src/render/p4gl_raster.c	func_003fb830	docs/platform/crt_boundary.md#binding-inventory
 Win32,i386	free	p4pc_heap_free	retail binding	src/viewer/p4pc_viewer.c	main	docs/platform/crt_boundary.md#binding-inventory
@@ -1621,14 +1621,14 @@ i386	fwrite	fwrite	reviewed host adapter	src/image.c	map_ee_regs	config/crt_host
 Win32	fwrite	fwrite	reviewed host adapter	src/image.c	p4pc_load_image	config/crt_host_adapters.json:src/image.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	fwrite	fwrite	reviewed host adapter	src/image.c	p4pc_trap_args	config/crt_host_adapters.json:src/image.c
 Android-arm64	fwrite	fwrite	reviewed host adapter	src/movie/movie_upload.c	gpu_convert	config/crt_host_adapters.json:src/movie/movie_upload.c
-Win32,i386	fwrite	fwrite	reviewed host adapter	src/movie/p4pc_sfdview.c	main	config/crt_host_adapters.json:src/movie/p4pc_sfdview.c
+Win32,i386	fwrite	fwrite	reviewed host adapter	engine/src/movie/p4pc_sfdview.c	main	config/crt_host_adapters.json:engine/src/movie/p4pc_sfdview.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	fwrite	fwrite	reviewed host adapter	src/render/p4gl_atomic.c	p4gl_atomic_draw	config/crt_host_adapters.json:src/render/p4gl_atomic.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	fwrite	fwrite	reviewed host adapter	src/render/p4gl_camera.c	p4gl_aspect_camera_begin	config/crt_host_adapters.json:src/render/p4gl_camera.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	fwrite	fwrite	reviewed host adapter	src/render/p4gl_camera.c	p4gl_aspect_camera_end	config/crt_host_adapters.json:src/render/p4gl_camera.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	fwrite	fwrite	reviewed host adapter	src/render/p4gl_context.c	context_recover	config/crt_host_adapters.json:src/render/p4gl_context.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	fwrite	fwrite	reviewed host adapter	src/render/p4gl_context.c	p4gl_context_open	config/crt_host_adapters.json:src/render/p4gl_context.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	fwrite	fwrite	reviewed host adapter	src/render/p4gl_context.c	p4gl_context_present	config/crt_host_adapters.json:src/render/p4gl_context.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	fwrite	fwrite	reviewed host adapter	src/render/p4gl_device.c	p4gl_std_unassigned	config/crt_host_adapters.json:src/render/p4gl_device.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	fwrite	fwrite	reviewed host adapter	engine/src/render/p4gl_device.c	p4gl_std_unassigned	config/crt_host_adapters.json:engine/src/render/p4gl_device.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	fwrite	fwrite	reviewed host adapter	src/render/p4gl_gl.c	p4gl_gl_load	config/crt_host_adapters.json:src/render/p4gl_gl.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	fwrite	fwrite	reviewed host adapter	src/render/p4gl_im2d.c	cell_build	config/crt_host_adapters.json:src/render/p4gl_im2d.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	fwrite	fwrite	reviewed host adapter	src/render/p4gl_im2d.c	im2d_draw	config/crt_host_adapters.json:src/render/p4gl_im2d.c
@@ -1643,21 +1643,21 @@ AArch64,Android-arm64,Win32,Win64,i386,x64	fwrite	fwrite	reviewed host adapter	s
 AArch64,Android-arm64,Win32,Win64,i386,x64	fwrite	fwrite	reviewed host adapter	src/render/p4gl_im3d.c	p4gl_im3d_transform	config/crt_host_adapters.json:src/render/p4gl_im3d.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	fwrite	fwrite	reviewed host adapter	src/render/p4gl_native.c	func_003fd940	config/crt_host_adapters.json:src/render/p4gl_native.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	fwrite	fwrite	reviewed host adapter	src/render/p4gl_ptank.c	p4gl_ptank_draw	config/crt_host_adapters.json:src/render/p4gl_ptank.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	fwrite	fwrite	reviewed host adapter	src/render/p4gl_yuv.c	p4gl_raster_set_yuv420	config/crt_host_adapters.json:src/render/p4gl_yuv.c
-Android-arm64	fwrite	fwrite	reviewed host adapter	src/render/p4gl_yuv.c	p4gl_yuv_table_rows	config/crt_host_adapters.json:src/render/p4gl_yuv.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	fwrite	fwrite	reviewed host adapter	engine/src/render/p4gl_yuv.c	p4gl_raster_set_yuv420	config/crt_host_adapters.json:engine/src/render/p4gl_yuv.c
+Android-arm64	fwrite	fwrite	reviewed host adapter	engine/src/render/p4gl_yuv.c	p4gl_yuv_table_rows	config/crt_host_adapters.json:engine/src/render/p4gl_yuv.c
 Win32,i386	fwrite	fwrite	reviewed host adapter	src/viewer/p4pc_viewer.c	main	config/crt_host_adapters.json:src/viewer/p4pc_viewer.c
 Android-arm64,Win64,x64	fwrite	fwrite	reviewed host adapter	src/viewer/p4pc_viewer.c	viewer_main	config/crt_host_adapters.json:src/viewer/p4pc_viewer.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	fwrite	fwrite	reviewed host adapter	src/viewer/p4png.c	p4png_chunk_begin	config/crt_host_adapters.json:src/viewer/p4png.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	fwrite	fwrite	reviewed host adapter	src/viewer/p4png.c	p4png_chunk_end	config/crt_host_adapters.json:src/viewer/p4png.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	fwrite	fwrite	reviewed host adapter	src/viewer/p4png.c	p4png_deflate_put	config/crt_host_adapters.json:src/viewer/p4png.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	fwrite	fwrite	reviewed host adapter	src/viewer/p4png.c	p4png_put	config/crt_host_adapters.json:src/viewer/p4png.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	fwrite	fwrite	reviewed host adapter	src/viewer/p4png.c	p4png_write_rgba	config/crt_host_adapters.json:src/viewer/p4png.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	fwrite	fwrite	reviewed host adapter	engine/src/viewer/p4png.c	p4png_chunk_begin	config/crt_host_adapters.json:engine/src/viewer/p4png.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	fwrite	fwrite	reviewed host adapter	engine/src/viewer/p4png.c	p4png_chunk_end	config/crt_host_adapters.json:engine/src/viewer/p4png.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	fwrite	fwrite	reviewed host adapter	engine/src/viewer/p4png.c	p4png_deflate_put	config/crt_host_adapters.json:engine/src/viewer/p4png.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	fwrite	fwrite	reviewed host adapter	engine/src/viewer/p4png.c	p4png_put	config/crt_host_adapters.json:engine/src/viewer/p4png.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	fwrite	fwrite	reviewed host adapter	engine/src/viewer/p4png.c	p4png_write_rgba	config/crt_host_adapters.json:engine/src/viewer/p4png.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	getenv	getenv	reviewed host adapter	src/crt.c	p4pc_kernel_pre_init	config/crt_host_adapters.json:src/crt.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	getenv	getenv	reviewed host adapter	src/image.c	p4pc_trap_configure	config/crt_host_adapters.json:src/image.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	getenv	getenv	reviewed host adapter	src/movie/movie_upload.c	gpu_convert	config/crt_host_adapters.json:src/movie/movie_upload.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	getenv	getenv	reviewed host adapter	src/movie/mwply.c	p4pc_movie_start	config/crt_host_adapters.json:src/movie/mwply.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	getenv	getenv	reviewed host adapter	src/movie/mwply.c	p4pc_mwply_get_cur_frm	config/crt_host_adapters.json:src/movie/mwply.c
-Win32,i386	getenv	getenv	reviewed host adapter	src/movie/p4pc_sfdview.c	main	config/crt_host_adapters.json:src/movie/p4pc_sfdview.c
+Win32,i386	getenv	getenv	reviewed host adapter	engine/src/movie/p4pc_sfdview.c	main	config/crt_host_adapters.json:engine/src/movie/p4pc_sfdview.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	getenv	getenv	reviewed host adapter	src/render/p4gl_context.c	applySettings	config/crt_host_adapters.json:src/render/p4gl_context.c
 AArch64,Android-arm64,i386,x64	getenv	getenv	reviewed host adapter	src/render/p4gl_context.c	p4gl_api_wants_es	config/crt_host_adapters.json:src/render/p4gl_context.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	getenv	getenv	reviewed host adapter	src/render/p4gl_context.c	p4gl_context_open	config/crt_host_adapters.json:src/render/p4gl_context.c
@@ -1690,9 +1690,9 @@ Win32,i386	log10,retail-runtime@00447b88	func_00447b88	retail binding	gen/p4pc_t
 AArch64,Android-arm64,x64	log10,retail-runtime@00447b88	func_00447b88	retail binding	gen/p4pc_tables64.c	<data/address relocation>	docs/platform/crt_boundary.md#binding-inventory
 Win64	log10,retail-runtime@00447b88	func_00447b88	retail binding	gen/p4pc_tables64w.c	<data/address relocation>	docs/platform/crt_boundary.md#binding-inventory
 AArch64,Android-arm64,Win32,Win64,i386,x64	log10,retail-runtime@00447b88	func_00447b88	retail binding	src/middleware/gcc_ee_wrappers.c	func_0044b8f0	docs/platform/crt_boundary.md#binding-inventory
-Android-arm64	malloc	malloc	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_build_yuv_table	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
+Android-arm64	malloc	malloc	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_build_yuv_table	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	malloc	malloc	reviewed host adapter	src/movie/mwply.c	p4pc_mwply_fill_tiled	config/crt_host_adapters.json:src/movie/mwply.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	malloc	malloc	reviewed host adapter	src/movie/sfd_demux.c	sfd_demux_open	config/crt_host_adapters.json:src/movie/sfd_demux.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	malloc	malloc	reviewed host adapter	engine/src/movie/sfd_demux.c	sfd_demux_open	config/crt_host_adapters.json:engine/src/movie/sfd_demux.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	malloc	malloc	reviewed host adapter	src/render/p4gl_atomic.c	p4gl_atomic_draw	config/crt_host_adapters.json:src/render/p4gl_atomic.c
 Win32,Win64	malloc	malloc	reviewed host adapter	src/render/p4gl_atomic.c	skin_upload	config/crt_host_adapters.json:src/render/p4gl_atomic.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	malloc	malloc	reviewed host adapter	src/render/p4gl_context.c	capturePixels	config/crt_host_adapters.json:src/render/p4gl_context.c
@@ -1700,15 +1700,15 @@ AArch64,Android-arm64,Win32,Win64,i386,x64	malloc	malloc	reviewed host adapter	s
 AArch64,Android-arm64,Win32,Win64,i386,x64	malloc	malloc	reviewed host adapter	src/render/p4gl_im2d.c	im2d_draw	config/crt_host_adapters.json:src/render/p4gl_im2d.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	malloc	malloc	reviewed host adapter	src/render/p4gl_im2d.c	select_program	config/crt_host_adapters.json:src/render/p4gl_im2d.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	malloc	malloc	reviewed host adapter	src/render/p4gl_native.c	func_003fd940	config/crt_host_adapters.json:src/render/p4gl_native.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	malloc	malloc	reviewed host adapter	src/render/p4gl_nativetex.c	p4gl_nativetex_decode	config/crt_host_adapters.json:src/render/p4gl_nativetex.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	malloc	malloc	reviewed host adapter	engine/src/render/p4gl_nativetex.c	p4gl_nativetex_decode	config/crt_host_adapters.json:engine/src/render/p4gl_nativetex.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	malloc	malloc	reviewed host adapter	src/render/p4gl_raster.c	uploadRaster	config/crt_host_adapters.json:src/render/p4gl_raster.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	malloc	malloc	reviewed host adapter	src/render/p4gl_readback.c	p4gl_readback_rgba	config/crt_host_adapters.json:src/render/p4gl_readback.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	malloc	malloc	reviewed host adapter	src/render/p4gl_readback.c	p4gl_reference_mad	config/crt_host_adapters.json:src/render/p4gl_readback.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	malloc	malloc	reviewed host adapter	src/render/p4tmx.c	p4tmx_decode	config/crt_host_adapters.json:src/render/p4tmx.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	malloc	malloc	reviewed host adapter	engine/src/render/p4tmx.c	p4tmx_decode	config/crt_host_adapters.json:engine/src/render/p4tmx.c
 Win32,i386	malloc	malloc	reviewed host adapter	src/viewer/p4pc_viewer.c	main	config/crt_host_adapters.json:src/viewer/p4pc_viewer.c
 Android-arm64,Win64,x64	malloc	malloc	reviewed host adapter	src/viewer/p4pc_viewer.c	viewer_main	config/crt_host_adapters.json:src/viewer/p4pc_viewer.c
 Android-arm64,Win32,Win64,i386,x64	malloc	malloc	reviewed host adapter	src/viewer/p4pc_viewer.c	write_frame	config/crt_host_adapters.json:src/viewer/p4pc_viewer.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	malloc	malloc	reviewed host adapter	src/viewer/p4png.c	p4png_write_rgba	config/crt_host_adapters.json:src/viewer/p4png.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	malloc	malloc	reviewed host adapter	engine/src/viewer/p4png.c	p4png_write_rgba	config/crt_host_adapters.json:engine/src/viewer/p4png.c
 AArch64,Android-arm64,x64	malloc	p4pc_heap_malloc	retail binding	gen/p4pc_tables64.c	<data/address relocation>	docs/platform/crt_boundary.md#binding-inventory
 Win64	malloc	p4pc_heap_malloc	retail binding	gen/p4pc_tables64w.c	<data/address relocation>	docs/platform/crt_boundary.md#binding-inventory
 Win32,i386	malloc	p4pc_heap_malloc	retail binding	src/viewer/p4pc_viewer.c	main	docs/platform/crt_boundary.md#binding-inventory
@@ -2080,11 +2080,11 @@ Android-arm64,Win64	memcpy	memcpy	reviewed host	src/itfMsgProcedure_Window.c	msg
 AArch64,Android-arm64,Win32,Win64,i386,x64	memcpy	memcpy	reviewed host	src/movie/adx_dec.c	open_decoder	config/host_symbols_allow.txt:memcpy
 AArch64,Android-arm64,Win32,Win64,i386,x64	memcpy	memcpy	reviewed host	src/movie/adx_dec.c	p4adx_feed	config/host_symbols_allow.txt:memcpy
 AArch64,Android-arm64,Win32,Win64,i386,x64	memcpy	memcpy	reviewed host	src/movie/adx_dec.c	p4adx_pull	config/host_symbols_allow.txt:memcpy
-AArch64,Android-arm64,Win32,Win64,i386,x64	memcpy	memcpy	reviewed host	src/movie/mpeg2_dec.c	p4mpeg2_send_unit	config/host_symbols_allow.txt:memcpy
+AArch64,Android-arm64,Win32,Win64,i386,x64	memcpy	memcpy	reviewed host	engine/src/movie/mpeg2_dec.c	p4mpeg2_send_unit	config/host_symbols_allow.txt:memcpy
 AArch64,Android-arm64,Win32,Win64,i386,x64	memcpy	memcpy	reviewed host	src/movie/mwply.c	p4pc_mwply_fill_tiled	config/host_symbols_allow.txt:memcpy
-AArch64,Android-arm64,Win32,Win64,i386,x64	memcpy	memcpy	reviewed host	src/movie/sfmpvp.c	SFMPVP_DecodeFrmSj	config/host_symbols_allow.txt:memcpy
-AArch64,Android-arm64,Win32,Win64,i386,x64	memcpy	memcpy	reviewed host	src/movie/sfmpvp.c	copy2area	config/host_symbols_allow.txt:memcpy
-Win32,i386	memcpy	memcpy	reviewed host	src/movie/sfmpvp.c	sfmpvp_PutVibuf	config/host_symbols_allow.txt:memcpy
+AArch64,Android-arm64,Win32,Win64,i386,x64	memcpy	memcpy	reviewed host	engine/src/movie/sfmpvp.c	SFMPVP_DecodeFrmSj	config/host_symbols_allow.txt:memcpy
+AArch64,Android-arm64,Win32,Win64,i386,x64	memcpy	memcpy	reviewed host	engine/src/movie/sfmpvp.c	copy2area	config/host_symbols_allow.txt:memcpy
+Win32,i386	memcpy	memcpy	reviewed host	engine/src/movie/sfmpvp.c	sfmpvp_PutVibuf	config/host_symbols_allow.txt:memcpy
 AArch64,Win32,Win64,i386,x64	memcpy	memcpy	reviewed host	src/render/p4gl_atomic.c	p4gl_atomic_draw	config/host_symbols_allow.txt:memcpy
 AArch64,Android-arm64,Win32,Win64,i386,x64	memcpy	memcpy	reviewed host	src/render/p4gl_context.c	capturePixels	config/host_symbols_allow.txt:memcpy
 AArch64,Android-arm64,Win32,Win64,i386,x64	memcpy	memcpy	reviewed host	src/render/p4gl_im2d.c	compile_stage	config/host_symbols_allow.txt:memcpy
@@ -2092,8 +2092,8 @@ AArch64,Win32,Win64,i386,x64	memcpy	memcpy	reviewed host	src/render/p4gl_im2d.c	
 AArch64,Android-arm64,Win32,Win64,i386,x64	memcpy	memcpy	reviewed host	src/render/p4gl_image.c	_rwSkyRasterSetImage	config/host_symbols_allow.txt:memcpy
 AArch64,Android-arm64,Win32,Win64,i386,x64	memcpy	memcpy	reviewed host	src/render/p4gl_image.c	func_00407ff0	config/host_symbols_allow.txt:memcpy
 AArch64,Android-arm64,Win32,Win64,i386,x64	memcpy	memcpy	reviewed host	src/render/p4gl_native.c	func_003fd940	config/host_symbols_allow.txt:memcpy
-AArch64,Android-arm64,Win32,Win64,i386,x64	memcpy	memcpy	reviewed host	src/render/p4gl_nativetex.c	p4gl_nativetex_decode	config/host_symbols_allow.txt:memcpy
-AArch64,Android-arm64,Win32,Win64,i386,x64	memcpy	memcpy	reviewed host	src/render/p4gl_nativetex.c	p4gl_nativetex_decode_ct32	config/host_symbols_allow.txt:memcpy
+AArch64,Android-arm64,Win32,Win64,i386,x64	memcpy	memcpy	reviewed host	engine/src/render/p4gl_nativetex.c	p4gl_nativetex_decode	config/host_symbols_allow.txt:memcpy
+AArch64,Android-arm64,Win32,Win64,i386,x64	memcpy	memcpy	reviewed host	engine/src/render/p4gl_nativetex.c	p4gl_nativetex_decode_ct32	config/host_symbols_allow.txt:memcpy
 AArch64,Android-arm64,Win32,Win64,i386,x64	memcpy	memcpy	reviewed host	src/render/p4gl_readback.c	p4gl_readback_rgba	config/host_symbols_allow.txt:memcpy
 Win32,i386	memcpy	memcpy	reviewed host	src/renderware/p2/p2renderstate.c	RxRenderStateVectorCreate	config/host_symbols_allow.txt:memcpy
 Win32,i386	memcpy	memcpy	reviewed host	src/renderware/p2/p2renderstate.c	RxRenderStateVectorSetDefaultRenderStateVector	config/host_symbols_allow.txt:memcpy
@@ -2112,8 +2112,8 @@ AArch64,Android-arm64,Win32,Win64,i386,x64	memmove	func_0043f8c0	retail binding	
 AArch64,Win32,i386,x64	memmove	func_0043f8c0	retail binding	src/Kernel/sdkUttmx.c	tmxUploadStream	docs/platform/crt_boundary.md#binding-inventory
 AArch64,Android-arm64,Win32,Win64,i386,x64	memmove	memmove	reviewed host	src/movie/adx_dec.c	p4adx_feed	config/host_symbols_allow.txt:memmove
 AArch64,Android-arm64,Win32,Win64,i386,x64	memmove	memmove	reviewed host	src/movie/adx_dec.c	p4adx_pull	config/host_symbols_allow.txt:memmove
-AArch64,Android-arm64,Win32,Win64,i386,x64	memmove	memmove	reviewed host	src/movie/mpeg2_dec.c	p4mpeg2_receive	config/host_symbols_allow.txt:memmove
-AArch64,Android-arm64,Win32,Win64,i386,x64	memmove	memmove	reviewed host	src/movie/sfd_demux.c	ensure	config/host_symbols_allow.txt:memmove
+AArch64,Android-arm64,Win32,Win64,i386,x64	memmove	memmove	reviewed host	engine/src/movie/mpeg2_dec.c	p4mpeg2_receive	config/host_symbols_allow.txt:memmove
+AArch64,Android-arm64,Win32,Win64,i386,x64	memmove	memmove	reviewed host	engine/src/movie/sfd_demux.c	ensure	config/host_symbols_allow.txt:memmove
 AArch64,Android-arm64,Win32,Win64,i386,x64	memset	FUN_0043f9c8	retail binding	src/Battle/btlCamera.c	btlCameraResetWork	docs/platform/crt_boundary.md#binding-inventory
 AArch64,Android-arm64,Win32,Win64,i386,x64	memset	FUN_0043f9c8	retail binding	src/comuData.c	comuDataClearList	docs/platform/crt_boundary.md#binding-inventory
 AArch64,Android-arm64,Win32,Win64,i386,x64	memset	FUN_0043f9c8	retail binding	src/comuData.c	comuDataRemoveAndReleaseNode	docs/platform/crt_boundary.md#binding-inventory
@@ -2737,7 +2737,7 @@ AArch64,Android-arm64,Win32,Win64,i386,x64	memset	memset	reviewed host	src/movie
 AArch64,Android-arm64,Win32,Win64,i386,x64	memset	memset	reviewed host	src/movie/mwply.c	func_00509268	config/host_symbols_allow.txt:memset
 AArch64,Android-arm64,Win32,Win64,i386,x64	memset	memset	reviewed host	src/movie/mwply.c	func_005097e8	config/host_symbols_allow.txt:memset
 AArch64,Android-arm64,Win32,Win64,i386,x64	memset	memset	reviewed host	src/movie/mwply.c	p4pc_mwply_get_cur_frm	config/host_symbols_allow.txt:memset
-Win32,i386	memset	memset	reviewed host	src/movie/p4pc_sfdview.c	main	config/host_symbols_allow.txt:memset
+Win32,i386	memset	memset	reviewed host	engine/src/movie/p4pc_sfdview.c	main	config/host_symbols_allow.txt:memset
 AArch64,Android-arm64,Win32,Win64,i386,x64	memset	memset	reviewed host	src/promoted/code1_003a.c	func_003a3670	config/host_symbols_allow.txt:memset
 AArch64,Android-arm64,Win32,Win64,i386,x64	memset	memset	reviewed host	src/promoted/code1_003b.c	func_003b90b0	config/host_symbols_allow.txt:memset
 Win64	memset	memset	reviewed host	src/promoted/code1_003c.c	func_003cfa80	config/host_symbols_allow.txt:memset
@@ -2746,7 +2746,7 @@ AArch64,Android-arm64,Win32,Win64,i386,x64	memset	memset	reviewed host	src/rende
 AArch64,Android-arm64,Win32,Win64,i386,x64	memset	memset	reviewed host	src/render/p4gl_gl.c	p4gl_gl_load	config/host_symbols_allow.txt:memset
 AArch64,Android-arm64,Win32,Win64,i386,x64	memset	memset	reviewed host	src/render/p4gl_gl.c	wLinkProgram	config/host_symbols_allow.txt:memset
 AArch64,Android-arm64,Win32,Win64,i386,x64	memset	memset	reviewed host	src/render/p4gl_im2d.c	p4gl_im2d_context_lost	config/host_symbols_allow.txt:memset
-AArch64,Android-arm64,Win32,Win64,i386,x64	memset	memset	reviewed host	src/render/p4gl_nativetex.c	p4gl_nativetex_decode	config/host_symbols_allow.txt:memset
+AArch64,Android-arm64,Win32,Win64,i386,x64	memset	memset	reviewed host	engine/src/render/p4gl_nativetex.c	p4gl_nativetex_decode	config/host_symbols_allow.txt:memset
 Win64	memset	memset	reviewed host	src/rw/palquant.c	func_003f1030	config/host_symbols_allow.txt:memset
 Win64	memset	memset	reviewed host	src/rw/palquant.c	func_003f17e0	config/host_symbols_allow.txt:memset
 Win32,i386	memset	memset	reviewed host	src/viewer/p4pc_viewer.c	main	config/host_symbols_allow.txt:memset
@@ -2944,8 +2944,8 @@ AArch64,Android-arm64,Win32,Win64,i386,x64	printf	p4pf_printf	retail binding	src
 Win32,i386	printf	p4pf_printf	retail binding	src/shdPersona.c	shdPersonaModelDestroy	docs/platform/crt_boundary.md#binding-inventory
 AArch64,Android-arm64,Win32,Win64,i386,x64	printf	p4pf_printf	retail binding	src/unplaced/unplaced_inferred_00285cc0.c	evtCheckCondition	docs/platform/crt_boundary.md#binding-inventory
 AArch64,Android-arm64,Win32,Win64,i386,x64	printf	p4pf_printf	retail binding	src/unplaced/unplaced_inferred_00285cc0.c	evtRequestFieldRoom	docs/platform/crt_boundary.md#binding-inventory
-Win32,i386	printf	printf	reviewed host adapter	src/movie/p4pc_sfdview.c	list_dir	config/crt_host_adapters.json:src/movie/p4pc_sfdview.c
-Win32,i386	printf	printf	reviewed host adapter	src/movie/p4pc_sfdview.c	main	config/crt_host_adapters.json:src/movie/p4pc_sfdview.c
+Win32,i386	printf	printf	reviewed host adapter	engine/src/movie/p4pc_sfdview.c	list_dir	config/crt_host_adapters.json:engine/src/movie/p4pc_sfdview.c
+Win32,i386	printf	printf	reviewed host adapter	engine/src/movie/p4pc_sfdview.c	main	config/crt_host_adapters.json:engine/src/movie/p4pc_sfdview.c
 Win32,i386	printf,retail-runtime@00440b68	func_00440b68	retail binding	gen/p4pc_tables.c	<data/address relocation>	docs/platform/crt_boundary.md#binding-inventory
 AArch64,Android-arm64,x64	printf,retail-runtime@00440b68	func_00440b68	retail binding	gen/p4pc_tables64.c	<data/address relocation>	docs/platform/crt_boundary.md#binding-inventory
 Win64	printf,retail-runtime@00440b68	func_00440b68	retail binding	gen/p4pc_tables64w.c	<data/address relocation>	docs/platform/crt_boundary.md#binding-inventory
@@ -3031,7 +3031,7 @@ AArch64,Android-arm64,Win32,Win64,i386,x64	pthread_mutex_unlock	pthread_mutex_un
 AArch64,Android-arm64,Win32,Win64,i386,x64	pthread_mutex_unlock	pthread_mutex_unlock	reviewed host adapter	src/movie/adx_dec.c	p4adx_feed	config/crt_host_adapters.json:src/movie/adx_dec.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	pthread_mutex_unlock	pthread_mutex_unlock	reviewed host adapter	src/movie/adx_dec.c	p4adx_pull	config/crt_host_adapters.json:src/movie/adx_dec.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	pthread_mutex_unlock	pthread_mutex_unlock	reviewed host adapter	src/movie/adx_dec.c	p4adx_total	config/crt_host_adapters.json:src/movie/adx_dec.c
-Win32,i386	putchar	putchar	reviewed host adapter	src/movie/p4pc_sfdview.c	main	config/crt_host_adapters.json:src/movie/p4pc_sfdview.c
+Win32,i386	putchar	putchar	reviewed host adapter	engine/src/movie/p4pc_sfdview.c	main	config/crt_host_adapters.json:engine/src/movie/p4pc_sfdview.c
 Win32,i386	qsort	func_00440bb8	retail binding	gen/p4pc_tables.c	<data/address relocation>	docs/platform/crt_boundary.md#binding-inventory
 AArch64,Android-arm64,x64	qsort	func_00440bb8	retail binding	gen/p4pc_tables64.c	<data/address relocation>	docs/platform/crt_boundary.md#binding-inventory
 Win64	qsort	func_00440bb8	retail binding	gen/p4pc_tables64w.c	<data/address relocation>	docs/platform/crt_boundary.md#binding-inventory
@@ -3053,11 +3053,11 @@ Win64	realloc	p4pc_heap_realloc	retail binding	gen/p4pc_tables64w.c	<data/addres
 AArch64,Android-arm64,Win32,Win64,i386,x64	realloc	p4pc_heap_realloc	retail binding	src/movie/mwply.c	p4pc_mwply_get_cur_frm	docs/platform/crt_boundary.md#binding-inventory
 AArch64,Android-arm64,Win32,Win64,i386,x64	realloc	realloc	reviewed host adapter	src/movie/adx_dec.c	p4adx_feed	config/crt_host_adapters.json:src/movie/adx_dec.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	realloc	realloc	reviewed host adapter	src/movie/movie_upload.c	p4pc_movie_upload	config/crt_host_adapters.json:src/movie/movie_upload.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	realloc	realloc	reviewed host adapter	src/movie/mpeg2_dec.c	drain	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	realloc	realloc	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_to_ipu_rgb32	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
-Win32,i386	realloc	realloc	reviewed host adapter	src/movie/p4pc_sfdview.c	list_dir	config/crt_host_adapters.json:src/movie/p4pc_sfdview.c
-Win32,i386	realloc	realloc	reviewed host adapter	src/movie/p4pc_sfdview.c	main	config/crt_host_adapters.json:src/movie/p4pc_sfdview.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	realloc	realloc	reviewed host adapter	src/movie/sfmpvp.c	SFMPVP_DecodeFrmSj	config/crt_host_adapters.json:src/movie/sfmpvp.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	realloc	realloc	reviewed host adapter	engine/src/movie/mpeg2_dec.c	drain	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	realloc	realloc	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_to_ipu_rgb32	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
+Win32,i386	realloc	realloc	reviewed host adapter	engine/src/movie/p4pc_sfdview.c	list_dir	config/crt_host_adapters.json:engine/src/movie/p4pc_sfdview.c
+Win32,i386	realloc	realloc	reviewed host adapter	engine/src/movie/p4pc_sfdview.c	main	config/crt_host_adapters.json:engine/src/movie/p4pc_sfdview.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	realloc	realloc	reviewed host adapter	engine/src/movie/sfmpvp.c	SFMPVP_DecodeFrmSj	config/crt_host_adapters.json:engine/src/movie/sfmpvp.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	realloc	realloc	reviewed host adapter	src/render/p4gl_im2d.c	cell_append_rect	config/crt_host_adapters.json:src/render/p4gl_im2d.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	realloc	realloc	reviewed host adapter	src/render/p4gl_im2d.c	cell_append_triangle	config/crt_host_adapters.json:src/render/p4gl_im2d.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	realloc	realloc	reviewed host adapter	src/render/p4gl_im2d.c	im2d_draw	config/crt_host_adapters.json:src/render/p4gl_im2d.c
@@ -3454,8 +3454,8 @@ AArch64,Android-arm64,Win32,Win64,i386,x64	sinf	func_0044b7b0	retail binding	src
 AArch64,Android-arm64,Win32,Win64,i386,x64	snprintf	p4pc_ee_snprintf	retail binding	src/render/p4gl_context.c	resolutionAdjust	docs/platform/crt_boundary.md#binding-inventory
 AArch64,Android-arm64,Win32,Win64,i386,x64	snprintf	p4pc_ee_snprintf	retail binding	src/render/p4gl_context.c	resolutionFormat	docs/platform/crt_boundary.md#binding-inventory
 AArch64,Win32,Win64,i386,x64	snprintf	snprintf	reviewed host adapter	src/movie/mwply.c	ply_open_stream	config/crt_host_adapters.json:src/movie/mwply.c
-Win32,i386	snprintf	snprintf	reviewed host adapter	src/movie/p4pc_sfdview.c	list_dir	config/crt_host_adapters.json:src/movie/p4pc_sfdview.c
-Win32,i386	snprintf	snprintf	reviewed host adapter	src/movie/p4pc_sfdview.c	main	config/crt_host_adapters.json:src/movie/p4pc_sfdview.c
+Win32,i386	snprintf	snprintf	reviewed host adapter	engine/src/movie/p4pc_sfdview.c	list_dir	config/crt_host_adapters.json:engine/src/movie/p4pc_sfdview.c
+Win32,i386	snprintf	snprintf	reviewed host adapter	engine/src/movie/p4pc_sfdview.c	main	config/crt_host_adapters.json:engine/src/movie/p4pc_sfdview.c
 AArch64,Win32,Win64,i386,x64	snprintf	snprintf	reviewed host adapter	src/render/p4gl_atomic.c	p4gl_atomic_draw	config/crt_host_adapters.json:src/render/p4gl_atomic.c
 AArch64,Win32,Win64,i386,x64	snprintf	snprintf	reviewed host adapter	src/render/p4gl_context.c	aspectFormat	config/crt_host_adapters.json:src/render/p4gl_context.c
 AArch64,Win32,Win64,i386,x64	snprintf	snprintf	reviewed host adapter	src/render/p4gl_context.c	movieFitFormat	config/crt_host_adapters.json:src/render/p4gl_context.c
@@ -3649,7 +3649,7 @@ AArch64,Android-arm64,i386,x64	stderr	stderr	reviewed host adapter	src/image.c	r
 AArch64,i386,x64	stderr	stderr	reviewed host adapter	src/loader.c	main	config/crt_host_adapters.json:src/loader.c
 Android-arm64	stderr	stderr	reviewed host adapter	src/loader.c	p4pc_main	config/crt_host_adapters.json:src/loader.c
 Android-arm64	stderr	stderr	reviewed host adapter	src/movie/movie_upload.c	gpu_convert	config/crt_host_adapters.json:src/movie/movie_upload.c
-i386	stderr	stderr	reviewed host adapter	src/movie/p4pc_sfdview.c	main	config/crt_host_adapters.json:src/movie/p4pc_sfdview.c
+i386	stderr	stderr	reviewed host adapter	engine/src/movie/p4pc_sfdview.c	main	config/crt_host_adapters.json:engine/src/movie/p4pc_sfdview.c
 AArch64,Android-arm64,i386,x64	stderr	stderr	reviewed host adapter	src/render/p4gl_atomic.c	p4gl_atomic_draw	config/crt_host_adapters.json:src/render/p4gl_atomic.c
 AArch64,Android-arm64,i386,x64	stderr	stderr	reviewed host adapter	src/render/p4gl_camera.c	p4gl_aspect_camera_begin	config/crt_host_adapters.json:src/render/p4gl_camera.c
 AArch64,Android-arm64,i386,x64	stderr	stderr	reviewed host adapter	src/render/p4gl_camera.c	p4gl_aspect_camera_end	config/crt_host_adapters.json:src/render/p4gl_camera.c
@@ -3662,7 +3662,7 @@ AArch64,Android-arm64,i386,x64	stderr	stderr	reviewed host adapter	src/render/p4
 AArch64,Android-arm64,i386,x64	stderr	stderr	reviewed host adapter	src/render/p4gl_context.c	p4gl_context_present	config/crt_host_adapters.json:src/render/p4gl_context.c
 AArch64,Android-arm64,i386,x64	stderr	stderr	reviewed host adapter	src/render/p4gl_context.c	setSwapInterval	config/crt_host_adapters.json:src/render/p4gl_context.c
 Android-arm64	stderr	stderr	reviewed host adapter	src/render/p4gl_context.c	writeCapturePng	config/crt_host_adapters.json:src/render/p4gl_context.c
-AArch64,Android-arm64,i386,x64	stderr	stderr	reviewed host adapter	src/render/p4gl_device.c	p4gl_std_unassigned	config/crt_host_adapters.json:src/render/p4gl_device.c
+AArch64,Android-arm64,i386,x64	stderr	stderr	reviewed host adapter	engine/src/render/p4gl_device.c	p4gl_std_unassigned	config/crt_host_adapters.json:engine/src/render/p4gl_device.c
 AArch64,Android-arm64,i386,x64	stderr	stderr	reviewed host adapter	src/render/p4gl_gl.c	p4gl_gate_limit	config/crt_host_adapters.json:src/render/p4gl_gl.c
 AArch64,Android-arm64,i386,x64	stderr	stderr	reviewed host adapter	src/render/p4gl_gl.c	p4gl_gl_compile_shader	config/crt_host_adapters.json:src/render/p4gl_gl.c
 AArch64,Android-arm64,i386,x64	stderr	stderr	reviewed host adapter	src/render/p4gl_gl.c	p4gl_gl_load	config/crt_host_adapters.json:src/render/p4gl_gl.c
@@ -3706,8 +3706,8 @@ AArch64,Android-arm64,i386,x64	stderr	stderr	reviewed host adapter	src/render/p4
 AArch64,Android-arm64,i386,x64	stderr	stderr	reviewed host adapter	src/render/p4gl_state.c	p4gl_drawlog	config/crt_host_adapters.json:src/render/p4gl_state.c
 AArch64,Android-arm64,i386,x64	stderr	stderr	reviewed host adapter	src/render/p4gl_state.c	p4gl_gs_alpha_apply	config/crt_host_adapters.json:src/render/p4gl_state.c
 AArch64,Android-arm64,i386,x64	stderr	stderr	reviewed host adapter	src/render/p4gl_state.c	p4gl_gs_log_draw	config/crt_host_adapters.json:src/render/p4gl_state.c
-AArch64,Android-arm64,i386,x64	stderr	stderr	reviewed host adapter	src/render/p4gl_yuv.c	p4gl_raster_set_yuv420	config/crt_host_adapters.json:src/render/p4gl_yuv.c
-Android-arm64	stderr	stderr	reviewed host adapter	src/render/p4gl_yuv.c	p4gl_yuv_table_rows	config/crt_host_adapters.json:src/render/p4gl_yuv.c
+AArch64,Android-arm64,i386,x64	stderr	stderr	reviewed host adapter	engine/src/render/p4gl_yuv.c	p4gl_raster_set_yuv420	config/crt_host_adapters.json:engine/src/render/p4gl_yuv.c
+Android-arm64	stderr	stderr	reviewed host adapter	engine/src/render/p4gl_yuv.c	p4gl_yuv_table_rows	config/crt_host_adapters.json:engine/src/render/p4gl_yuv.c
 Android-arm64	stderr	stderr	reviewed host adapter	src/viewer/p4pc_viewer.c	frame_camera	config/crt_host_adapters.json:src/viewer/p4pc_viewer.c
 i386,x64	stderr	stderr	reviewed host adapter	src/viewer/p4pc_viewer.c	main	config/crt_host_adapters.json:src/viewer/p4pc_viewer.c
 Android-arm64,i386,x64	stderr	stderr	reviewed host adapter	src/viewer/p4pc_viewer.c	make_ptank	config/crt_host_adapters.json:src/viewer/p4pc_viewer.c
@@ -3717,7 +3717,7 @@ Android-arm64,i386,x64	stderr	stderr	reviewed host adapter	src/viewer/p4pc_viewe
 Win32,i386	stdioScanStringStreamNoop	stdioScanStringStreamNoop	retail binding	gen/p4pc_tables.c	<data/address relocation>	docs/platform/crt_boundary.md#binding-inventory
 AArch64,Android-arm64,x64	stdioScanStringStreamNoop	stdioScanStringStreamNoop	retail binding	gen/p4pc_tables64.c	<data/address relocation>	docs/platform/crt_boundary.md#binding-inventory
 Win64	stdioScanStringStreamNoop	stdioScanStringStreamNoop	retail binding	gen/p4pc_tables64w.c	<data/address relocation>	docs/platform/crt_boundary.md#binding-inventory
-Win32,i386	strcasecmp	strcasecmp	reviewed host adapter	src/movie/p4pc_sfdview.c	list_dir	config/crt_host_adapters.json:src/movie/p4pc_sfdview.c
+Win32,i386	strcasecmp	strcasecmp	reviewed host adapter	engine/src/movie/p4pc_sfdview.c	list_dir	config/crt_host_adapters.json:engine/src/movie/p4pc_sfdview.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	strcat	strcat	reviewed host	src/Event/Fcl/y_fclCombineDraw.c	fclCombineDrawDetailPanel	config/host_symbols_allow.txt:strcat
 AArch64,Android-arm64,Win32,Win64,i386,x64	strcat	strcat	reviewed host	src/Kernel/h_malloc_inferred_001441e0.c	fieldRoomFileExists	config/host_symbols_allow.txt:strcat
 AArch64,Android-arm64,Win32,Win64,i386,x64	strcat	strcat	reviewed host	src/Kernel/h_memcard_inferred_004647c0.c	H_Memcard_PrepareSaveFileStep	config/host_symbols_allow.txt:strcat
@@ -3790,7 +3790,7 @@ AArch64,Android-arm64,Win32,Win64,i386,x64	strcmp	strcmp	reviewed host adapter	s
 AArch64,Android-arm64,Win32,Win64,i386,x64	strcmp	strcmp	reviewed host adapter	src/image.c	p4pc_trap_args	config/crt_host_adapters.json:src/image.c
 Android-arm64	strcmp	strcmp	reviewed host adapter	src/image.c	p4pc_trap_configure	config/crt_host_adapters.json:src/image.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	strcmp	strcmp	reviewed host adapter	src/movie/mwply.c	p4pc_movie_start	config/crt_host_adapters.json:src/movie/mwply.c
-Win32,i386	strcmp	strcmp	reviewed host adapter	src/movie/p4pc_sfdview.c	main	config/crt_host_adapters.json:src/movie/p4pc_sfdview.c
+Win32,i386	strcmp	strcmp	reviewed host adapter	engine/src/movie/p4pc_sfdview.c	main	config/crt_host_adapters.json:engine/src/movie/p4pc_sfdview.c
 AArch64,Android-arm64,i386,x64	strcmp	strcmp	reviewed host adapter	src/render/p4gl_context.c	p4gl_api_wants_es	config/crt_host_adapters.json:src/render/p4gl_context.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	strcmp	strcmp	reviewed host adapter	src/render/p4gl_context.c	p4gl_context_open	config/crt_host_adapters.json:src/render/p4gl_context.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	strcmp	strcmp	reviewed host adapter	src/render/p4gl_gl.c	p4gl_gate_limit	config/crt_host_adapters.json:src/render/p4gl_gl.c
@@ -3972,7 +3972,7 @@ AArch64,Android-arm64,Win32,Win64,i386,x64	strlen	strlen	reviewed host	src/cri/c
 Win32,i386	strlen	strlen	reviewed host	src/cri/ci_ht.c	htCiGetFileSize	config/host_symbols_allow.txt:strlen
 Win32,i386	strlen	strlen	reviewed host	src/cri/ci_ht.c	htCiOpen	config/host_symbols_allow.txt:strlen
 AArch64,Android-arm64,Win32,Win64,i386,x64	strlen	strlen	reviewed host	src/cri/ci_mf.c	func_004e9eb0	config/host_symbols_allow.txt:strlen
-AArch64,Android-arm64,Win32,Win64,i386,x64	strlen	strlen	reviewed host	src/cri/cvfs_port.c	func_004e1a00	config/host_symbols_allow.txt:strlen
+AArch64,Android-arm64,Win32,Win64,i386,x64	strlen	strlen	reviewed host	engine/src/cri/cvfs_port.c	func_004e1a00	config/host_symbols_allow.txt:strlen
 AArch64,Win32,Win64,i386,x64	strlen	strlen	reviewed host	src/cri/sj_uni.c	func_004eed60	config/host_symbols_allow.txt:strlen
 AArch64,Win32,Win64,i386,x64	strlen	strlen	reviewed host	src/cri/sj_uni.c	func_004eee18	config/host_symbols_allow.txt:strlen
 AArch64,Win32,Win64,i386,x64	strlen	strlen	reviewed host	src/cri/sj_uni.c	func_004eeea8	config/host_symbols_allow.txt:strlen
@@ -3982,7 +3982,7 @@ AArch64,Win32,Win64,i386,x64	strlen	strlen	reviewed host	src/cri/sj_uni.c	func_0
 AArch64,Win32,Win64,i386,x64	strlen	strlen	reviewed host	src/cri/sj_uni.c	func_004ef488	config/host_symbols_allow.txt:strlen
 AArch64,Win32,Win64,i386,x64	strlen	strlen	reviewed host	src/cri/sj_uni.c	func_004ef5f8	config/host_symbols_allow.txt:strlen
 AArch64,Win32,Win64,i386,x64	strlen	strlen	reviewed host	src/cri/sj_uni.c	sjuni_reset	config/host_symbols_allow.txt:strlen
-Win32,i386	strlen	strlen	reviewed host	src/movie/p4pc_sfdview.c	list_dir	config/host_symbols_allow.txt:strlen
+Win32,i386	strlen	strlen	reviewed host	engine/src/movie/p4pc_sfdview.c	list_dir	config/host_symbols_allow.txt:strlen
 AArch64,Win32,Win64,i386,x64	strlen	strlen	reviewed host	src/render/p4gl_atomic.c	p4gl_atomic_draw	config/host_symbols_allow.txt:strlen
 AArch64,Win32,Win64,i386,x64	strlen	strlen	reviewed host	src/render/p4gl_gl.c	p4gl_gate_limit	config/host_symbols_allow.txt:strlen
 AArch64,Android-arm64,Win32,Win64,i386,x64	strlen	strlen	reviewed host	src/render/p4gl_im2d.c	compile_stage	config/host_symbols_allow.txt:strlen
@@ -4002,7 +4002,7 @@ AArch64,Android-arm64,Win32,Win64,i386,x64	strncmp	func_00442c30	retail binding	
 AArch64,Android-arm64,Win32,Win64,i386,x64	strncmp	func_00442c30	retail binding	src/Graphics/Model/mdlManager.c	mdlSetupNamedFrameAnims	docs/platform/crt_boundary.md#binding-inventory
 AArch64,Android-arm64,Win32,Win64,i386,x64	strncmp	func_00442c30	retail binding	src/Graphics/Model/mdlManager.c	mdlStartAnimation	docs/platform/crt_boundary.md#binding-inventory
 AArch64,Android-arm64,Win32,Win64,i386,x64	strncmp	func_00442c30	retail binding	src/Yajima/y_timeLimit_inferred_002a1f20.c	yTimeLimitDraw	docs/platform/crt_boundary.md#binding-inventory
-AArch64,Android-arm64,Win32,Win64,i386,x64	strncmp	func_00442c30	retail binding	src/cri/cvfs_port.c	func_004e1a00	docs/platform/crt_boundary.md#binding-inventory
+AArch64,Android-arm64,Win32,Win64,i386,x64	strncmp	func_00442c30	retail binding	engine/src/cri/cvfs_port.c	func_004e1a00	docs/platform/crt_boundary.md#binding-inventory
 AArch64,Android-arm64,Win32,Win64,i386,x64	strncmp	func_00442c30	retail binding	src/cri/re4/adx_fs.c	ADXF_GetPtStat	docs/platform/crt_boundary.md#binding-inventory
 AArch64,Win32,i386,x64	strncmp	func_00442c30	retail binding	src/cri/re4/cri_cvfs.c	cvFsAddDev	docs/platform/crt_boundary.md#binding-inventory
 AArch64,Win32,i386,x64	strncmp	func_00442c30	retail binding	src/cri/re4/cri_cvfs.c	cvFsAddVolumeEx	docs/platform/crt_boundary.md#binding-inventory
@@ -4055,7 +4055,7 @@ AArch64,Android-arm64,Win32,Win64,i386,x64	strncpy	func_00442de8	retail binding	
 AArch64,Android-arm64,Win32,Win64,i386,x64	strncpy	func_00442de8	retail binding	src/renderware/plcore/rwstring.c	_rwStringOpen	docs/platform/crt_boundary.md#binding-inventory
 AArch64,Android-arm64,Win32,Win64,i386,x64	strncpy	func_00442de8	retail binding	src/unplaced/unplaced_inferred_0029e9b0.c	yTimeLimitRecordInput	docs/platform/crt_boundary.md#binding-inventory
 AArch64,Android-arm64,Win32,Win64,i386,x64	strncpy	func_00442de8	retail binding	src/unplaced/unplaced_inferred_0029e9b0.c	yTimeLimitUpdateInput	docs/platform/crt_boundary.md#binding-inventory
-Win32,i386	strrchr	strrchr	reviewed host adapter	src/movie/p4pc_sfdview.c	list_dir	config/crt_host_adapters.json:src/movie/p4pc_sfdview.c
+Win32,i386	strrchr	strrchr	reviewed host adapter	engine/src/movie/p4pc_sfdview.c	list_dir	config/crt_host_adapters.json:engine/src/movie/p4pc_sfdview.c
 Win32,i386	strstr	func_00443010	retail binding	gen/p4pc_tables.c	<data/address relocation>	docs/platform/crt_boundary.md#binding-inventory
 AArch64,Android-arm64,x64	strstr	func_00443010	retail binding	gen/p4pc_tables64.c	<data/address relocation>	docs/platform/crt_boundary.md#binding-inventory
 Win64	strstr	func_00443010	retail binding	gen/p4pc_tables64w.c	<data/address relocation>	docs/platform/crt_boundary.md#binding-inventory
@@ -4071,7 +4071,7 @@ Win32,i386	strtok	func_00443f18	retail binding	gen/p4pc_tables.c	<data/address r
 AArch64,Android-arm64,x64	strtok	func_00443f18	retail binding	gen/p4pc_tables64.c	<data/address relocation>	docs/platform/crt_boundary.md#binding-inventory
 Win64	strtok	func_00443f18	retail binding	gen/p4pc_tables64w.c	<data/address relocation>	docs/platform/crt_boundary.md#binding-inventory
 AArch64,Android-arm64,Win32,Win64,i386,x64	strtok	func_00443f18	retail binding	src/renderware/plcore/rwstring.c	_rwStringOpen	docs/platform/crt_boundary.md#binding-inventory
-i386	strtol	strtol	reviewed host adapter	src/movie/p4pc_sfdview.c	main	config/crt_host_adapters.json:src/movie/p4pc_sfdview.c
+i386	strtol	strtol	reviewed host adapter	engine/src/movie/p4pc_sfdview.c	main	config/crt_host_adapters.json:engine/src/movie/p4pc_sfdview.c
 AArch64,i386,x64	strtol	strtol	reviewed host adapter	src/render/p4gl_context.c	p4gl_context_open	config/crt_host_adapters.json:src/render/p4gl_context.c
 AArch64,i386,x64	strtol	strtol	reviewed host adapter	src/render/p4gl_context.c	p4gl_context_present	config/crt_host_adapters.json:src/render/p4gl_context.c
 AArch64,i386,x64	strtol	strtol	reviewed host adapter	src/render/p4gl_state.c	p4gl_drawlog	config/crt_host_adapters.json:src/render/p4gl_state.c
@@ -4079,20 +4079,20 @@ AArch64,Android-arm64,Win32,Win64,i386,x64	strtol	strtol	reviewed host adapter	s
 i386,x64	strtol	strtol	reviewed host adapter	src/viewer/p4pc_viewer.c	drawWindow	config/crt_host_adapters.json:src/viewer/p4pc_viewer.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	strtoul	strtoul	reviewed host adapter	src/render/p4gl_context.c	p4gl_context_present	config/crt_host_adapters.json:src/render/p4gl_context.c
 AArch64,Android-arm64,Win32,Win64,i386,x64	strtoul	strtoul	reviewed host adapter	src/render/p4gl_state.c	p4gl_gs_log_on	config/crt_host_adapters.json:src/render/p4gl_state.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	sws_freeContext	sws_freeContext	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_close	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	sws_freeContext	sws_freeContext	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_to_rgba	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	sws_getCachedContext	sws_getCachedContext	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_frame_to_rgba_ipu	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	sws_getCachedContext	sws_getCachedContext	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_to_ipu_rgb32	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	sws_getCoefficients	sws_getCoefficients	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_frame_to_rgba_ipu	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	sws_getCoefficients	sws_getCoefficients	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_to_ipu_rgb32	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	sws_getCoefficients	sws_getCoefficients	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_to_rgba	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	sws_getContext	sws_getContext	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_to_rgba	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	sws_scale	sws_scale	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_frame_to_rgba_ipu	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	sws_scale	sws_scale	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_to_ipu_rgb32	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	sws_scale	sws_scale	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_to_rgba	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	sws_setColorspaceDetails	sws_setColorspaceDetails	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_frame_to_rgba_ipu	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	sws_setColorspaceDetails	sws_setColorspaceDetails	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_to_ipu_rgb32	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
-AArch64,Android-arm64,Win32,Win64,i386,x64	sws_setColorspaceDetails	sws_setColorspaceDetails	reviewed host adapter	src/movie/mpeg2_dec.c	p4mpeg2_to_rgba	config/crt_host_adapters.json:src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	sws_freeContext	sws_freeContext	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_close	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	sws_freeContext	sws_freeContext	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_to_rgba	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	sws_getCachedContext	sws_getCachedContext	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_frame_to_rgba_ipu	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	sws_getCachedContext	sws_getCachedContext	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_to_ipu_rgb32	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	sws_getCoefficients	sws_getCoefficients	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_frame_to_rgba_ipu	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	sws_getCoefficients	sws_getCoefficients	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_to_ipu_rgb32	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	sws_getCoefficients	sws_getCoefficients	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_to_rgba	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	sws_getContext	sws_getContext	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_to_rgba	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	sws_scale	sws_scale	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_frame_to_rgba_ipu	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	sws_scale	sws_scale	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_to_ipu_rgb32	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	sws_scale	sws_scale	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_to_rgba	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	sws_setColorspaceDetails	sws_setColorspaceDetails	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_frame_to_rgba_ipu	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	sws_setColorspaceDetails	sws_setColorspaceDetails	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_to_ipu_rgb32	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
+AArch64,Android-arm64,Win32,Win64,i386,x64	sws_setColorspaceDetails	sws_setColorspaceDetails	reviewed host adapter	engine/src/movie/mpeg2_dec.c	p4mpeg2_to_rgba	config/crt_host_adapters.json:engine/src/movie/mpeg2_dec.c
 Win32,i386	tanf	func_0044b868	retail binding	gen/p4pc_tables.c	<data/address relocation>	docs/platform/crt_boundary.md#binding-inventory
 AArch64,Android-arm64,x64	tanf	func_0044b868	retail binding	gen/p4pc_tables64.c	<data/address relocation>	docs/platform/crt_boundary.md#binding-inventory
 Win64	tanf	func_0044b868	retail binding	gen/p4pc_tables64w.c	<data/address relocation>	docs/platform/crt_boundary.md#binding-inventory

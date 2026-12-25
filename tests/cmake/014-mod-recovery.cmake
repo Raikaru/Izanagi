@@ -30,7 +30,7 @@ if(P4PC_MOD_WITNESS_TESTS)
       "${CMAKE_SOURCE_DIR}/src/platform/mods/package_boot.c"
       "${CMAKE_SOURCE_DIR}/src/crt.c"
       "${CMAKE_SOURCE_DIR}/src/platform/config/p4cfg.c"
-      "${CMAKE_SOURCE_DIR}/src/platform/os/restart.c")
+      "${CMAKE_SOURCE_DIR}/engine/src/platform/os/restart.c")
     target_compile_definitions(mod_luau_test${_p4_recovery_suffix} PRIVATE P4_MOD_NATIVE_RECOVERY=1)
     target_link_libraries(mod_luau_test${_p4_recovery_suffix} PRIVATE ${_p4_recovery_sdl})
     # Actual CRT/boot modules supply the observer and public recovery bridge.

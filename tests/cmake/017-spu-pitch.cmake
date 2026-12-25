@@ -1,7 +1,7 @@
 # Pitch vectors always run. The optional unchanged LIBSD.IRX oracle runs its
 # low linked addresses in the real guest block, without code/data relocation.
 add_executable(spu_pitch_test spu_pitch_test.c
-  "${CMAKE_SOURCE_DIR}/src/platform/sound/spu_pitch.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/sound/spu_pitch.c"
   "${CMAKE_SOURCE_DIR}/src/platform/ee_float.c"
   "${CMAKE_SOURCE_DIR}/src/platform/guest.c"
   "${CMAKE_SOURCE_DIR}/tools/mipsdiff/r5900.c"
@@ -14,4 +14,4 @@ add_test(NAME spu_pitch COMMAND spu_pitch_test)
 add_test(NAME spu_pitch_retail COMMAND spu_pitch_test --require-retail)
 set_tests_properties(spu_pitch_retail PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 add_test(NAME spu_pitch_coefficients COMMAND "${P4_PYTHON}" "${CMAKE_SOURCE_DIR}/tools/spu_pitch_table.py"
-  --out "${CMAKE_SOURCE_DIR}/src/platform/sound/spu_pitch_table.h" --check)
+  --out "${CMAKE_SOURCE_DIR}/engine/src/platform/sound/spu_pitch_table.h" --check)

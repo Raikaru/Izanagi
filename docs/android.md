@@ -7,7 +7,7 @@ need your own USA game disc image to play. No game data is included in the APK.
 ## Build
 
 The Android image contains the SDK, NDK and Gradle. From the repository root,
-with Docker installed and the `decomp` submodule initialized:
+with Docker installed and the submodules initialized:
 
 ```sh
 docker build -t p4pc-android ci/android

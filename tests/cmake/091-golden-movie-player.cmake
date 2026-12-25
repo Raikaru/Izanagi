@@ -1,5 +1,5 @@
 add_executable(golden_movie_player_test golden_movie_player_test.c guest_test.c
-  "${CMAKE_SOURCE_DIR}/src/platform/gport.c" "${CMAKE_SOURCE_DIR}/src/platform/guest.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/gport.c" "${CMAKE_SOURCE_DIR}/src/platform/guest.c"
   "${CMAKE_SOURCE_DIR}/src/movie/mwply.c"
   "${CMAKE_SOURCE_DIR}/src/platform/files/vfs.c"
   "${CMAKE_SOURCE_DIR}/src/platform/files/iso9660.c"

@@ -40,8 +40,8 @@ Build and test the project with [BUILDING.md](../BUILDING.md).
 
 ## Shared native digests
 
-`include/p4pc/content_digest.h` exposes the allocation-free SHA-256 core in
-`src/platform/content_digest.c`. Native consumers call `p4_content_digest` with
+`engine/include/p4pc/content_digest.h` exposes the allocation-free SHA-256 core in
+`engine/src/platform/content_digest.c`. Native consumers call `p4_content_digest` with
 their actual bytes and receive 64 lowercase hexadecimal characters plus NUL;
 an empty input may use `NULL`. Caller-owned begin/update/end state supports
 bounded streaming without a second implementation or a whole-input copy.

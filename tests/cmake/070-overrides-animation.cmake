@@ -5,9 +5,9 @@ set(RTANIM_SRCS rtanim_test.c)
 foreach(addr IN LISTS RTANIM_OVERRIDES)
   list(APPEND RTANIM_SRCS "${CMAKE_SOURCE_DIR}/overrides/${addr}.c")
 endforeach()
-list(APPEND RTANIM_SRCS "${CMAKE_SOURCE_DIR}/src/platform/rw_rtanim_record.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/ee_bytes.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/ee_libm.c" "${CMAKE_SOURCE_DIR}/src/platform/ee_float.c")
+list(APPEND RTANIM_SRCS "${CMAKE_SOURCE_DIR}/engine/src/platform/rw_rtanim_record.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/ee_bytes.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/ee_libm.c" "${CMAKE_SOURCE_DIR}/src/platform/ee_float.c")
 add_executable(rtanim_test ${RTANIM_SRCS})
 target_include_directories(rtanim_test PRIVATE "${CMAKE_SOURCE_DIR}/include")
 target_link_libraries(rtanim_test m)

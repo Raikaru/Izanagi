@@ -143,7 +143,7 @@ set_tests_properties(models_export PROPERTIES LABELS port64)
 # the cooked model with the RMD it came from; it also checks the refusals and the content-hash cache.
 add_executable(model_cook_cli model_cook_cli.c "${CMAKE_SOURCE_DIR}/src/platform/models/p4model_cook.c"
   "${CMAKE_SOURCE_DIR}/src/platform/models/p4model_cache.c" "${CMAKE_SOURCE_DIR}/src/platform/models/p4model_stream.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/content_digest.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/content_digest.c"
   "${CMAKE_SOURCE_DIR}/third_party/lodepng/lodepng.c" "${P4_OS_SRC}")
 target_include_directories(model_cook_cli PRIVATE "${CMAKE_SOURCE_DIR}/include")
 target_compile_definitions(model_cook_cli PRIVATE ${P4_PORT_DEFINES} LODEPNG_NO_COMPILE_DISK LODEPNG_NO_COMPILE_ENCODER

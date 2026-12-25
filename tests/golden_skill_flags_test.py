@@ -48,7 +48,7 @@ def main():
         path.write_text(source, encoding="utf-8")
         subprocess.run([sys.argv[1] if len(sys.argv) > 1 else "clang", "-m32", "-std=c11",
                         "-malign-double", "-mfpmath=sse", "-msse2",
-                        "-I", str(ROOT / "include"), "-I", str(ROOT / "tests"),
+                        "-I", str(ROOT / "include"), "-I", str(ROOT / "engine/include"), "-I", str(ROOT / "engine/games/p4"), "-I", str(ROOT / "tests"),
                         "-I", str(ROOT / "decomp/include"), str(path), "-o", str(executable)], check=True)
         subprocess.run([str(executable)], check=True)
 

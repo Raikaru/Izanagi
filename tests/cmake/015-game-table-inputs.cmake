@@ -3,7 +3,7 @@ get_target_property(_p4_input_sources mod_files_test SOURCES)
 list(REMOVE_ITEM _p4_input_sources mod_files_test.c "${CMAKE_SOURCE_DIR}/src/platform/files/iso9660.c")
 add_executable(game_table_inputs_test game_table_inputs_test.c vfs_source_iso.c
   "${CMAKE_SOURCE_DIR}/src/platform/mods/game_table_inputs.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/content_digest.c" ${_p4_input_sources})
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/content_digest.c" ${_p4_input_sources})
 target_include_directories(game_table_inputs_test PRIVATE "${CMAKE_SOURCE_DIR}/src/platform/files"
   "${CMAKE_SOURCE_DIR}/src/platform/mods")
 target_compile_definitions(game_table_inputs_test PRIVATE ${P4_PORT_DEFINES})

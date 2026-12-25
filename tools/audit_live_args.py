@@ -383,8 +383,8 @@ def load_symbols():
 
 def source_abi_metadata(files, symbols, headers=()):
     """Find ellipses and hidden aggregate-result pointers, neither of which is an omitted C argument."""
-    texts = {Path(path): Path(path).read_text(encoding="utf-8", errors="replace") for path, _addr, _is_src in files}
-    texts.update({Path(path): Path(path).read_text(encoding="utf-8", errors="replace") for path in headers})
+    texts = {Path(path): gen_port.engine.read(path, ROOT, errors="replace") for path, _addr, _is_src in files}
+    texts.update({Path(path): gen_port.engine.read(path, ROOT, errors="replace") for path in headers})
     typedefs = gen_port._typedef_classes(texts.values())
     variadic = set(VARARGS)
     aggregate_returns = set()
@@ -603,10 +603,7 @@ def main():
             if m:
                 files.append((os.path.join(odir, fn), int(m.group(1), 16), None))
     if a.src:
-        for dp, _, fns in os.walk(os.path.join(ROOT, "src")):
-            for fn in fns:
-                if fn.endswith(".c"):
-                    files.append((os.path.join(dp, fn), None, True))
+        files.extend((str(p), None, True) for p in gen_port.engine.files(gen_port.engine.source_roots(ROOT), "*.c"))
     mirrors = mirror_files(a.mirror) if a.mirror else []
     files.extend(mirrors)
     compiled = None
@@ -614,7 +611,7 @@ def main():
         compiled = compiled_call_inventory(json.loads(Path(a.compiled_calls).read_text()), mirrors)
     mirror_paths = {Path(path).resolve() for path, _addr, _src in mirrors}
     semantic_needs = {}
-    headers = list((Path(ROOT) / "include").rglob("*.h"))
+    headers = gen_port.engine.files(gen_port.engine.include_roots(ROOT), "*.h")
     if a.mirror:
         headers.extend((Path(a.mirror) / "decomp").rglob("*.h"))
     variadic, aggregate_returns = source_abi_metadata(files, sym, headers)
@@ -642,7 +639,7 @@ def main():
                 scoped[fa] = (cc, {}, 0)
             targets = scoped
         else:
-            text = open(path, encoding="utf8", errors="replace").read()
+            text = gen_port.engine.read(path, ROOT, errors="replace")
             if addr is not None:
                 targets = {addr: None}
                 calls, alias = c_calls(text)

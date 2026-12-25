@@ -1,4 +1,4 @@
-/* p4_os_pread (positioned reads that leave the stream alone) and the disc I/O thread (src/platform/files/io_worker.c): the bytes are the ones fseek+fread give,
+/* p4_os_pread (positioned reads that leave the stream alone) and the disc I/O thread (engine/src/platform/files/io_worker.c): the bytes are the ones fseek+fread give,
  * a read past the end fails, jobs complete in order, and a job that is freed unwaited is waited for. */
 #include <assert.h>
 #include <stdint.h>

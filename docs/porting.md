@@ -509,7 +509,7 @@ metadata queries nor status polling may bypass the next-frame read fence.
 
 Build pitfalls, fixed here and worth knowing for any new file-layer or decomp code:
 - `_FILE_OFFSET_BITS=64` is set globally in `CMakeLists.txt`, not per file. The forced `-include p4pc/compat.h` pulls in `stdint.h`, which fixes `off_t` at 32 bits, so a per-file define arrives too late. Without it, CD offsets above 2 GiB (`ZZZZZ.BIN` sits at 3607136256) truncate in `fseeko`.
-- Port code is built without `-malign-double`, so glibc's `struct stat` matches the port's layout, and `host_size` reads `st_size` directly. The flag is set only on the decomp mirror (`p4decomp`), which reproduces MWCC's layout. A port struct that mirrors a game struct with a 64-bit member uses `P4_PS2_ALIGN64` (`include/p4pc/align.h`, force-included by `compat.h`) and asserts its offsets with `_Static_assert`, as `src/platform/ps2_fpbit.h` does.
+- Port code is built without `-malign-double`, so glibc's `struct stat` matches the port's layout, and `host_size` reads `st_size` directly. The flag is set only on the decomp mirror (`p4decomp`), which reproduces MWCC's layout. A port struct that mirrors a game struct with a 64-bit member uses `P4_PS2_ALIGN64` (`engine/include/p4pc/align.h`, force-included by `compat.h`) and asserts its offsets with `_Static_assert`, as `engine/src/platform/ps2_fpbit.h` does.
 - Game-facing libc names use the canonical retail/guest-heap boundary (`include/p4pc/libc_rename.h` for generated units; explicit canonical calls in native CRI/game-facing code). Host libc is restricted to reviewed byte operations and per-source host-symbol/calling-function adapter contracts, with targeted guest-result flow checks. CMake's fail-closed object guard covers the generated mirror, native callers and executable alias tables; see the [CRT binding and caller-inventory contract](platform/crt_boundary.md). A metadata name or unrelated header edit is not an approval.
 - `qsort` also binds to retail `00440bb8`, not the host CRT. Equal-key permutations are observable: `resrcMngRenderTask` sorts resources before their effects consume the shared RNG. In `castle_training_042164`, identical six-resource inputs first produced different Windows/glibc orders at frame 10705, followed by different particle counts, then a battle-camera RNG draw at 11893. `qsort_retail_order` checks retail's fixed eight-record equal-key permutation on aligned and unaligned storage, including its Linux/Windows host-test twins.
 - The separate keyed registry sort (`004156e0`) has a different input contract from general `qsort`. Retail has exactly one direct caller (`00414348`, in `004142b0`); its cell identifiers are unique because `00413350` finds/reuses an existing ID rather than appending another. Its unsigned-key comparator therefore has one possible final order on the game's inputs. The native helper uses the retail `00440bb8` binding as well, leaving no host CRT sort in this path; this does not claim the registry's radix implementation has retail qsort's equal-key permutation on arbitrary records.
@@ -536,7 +536,7 @@ No selected game-source call to host `bsearch`, `rand`/`srand`, `strtod`/`strtof
 
 ### Retail decimal conversion
 
-`src/platform/ee_dtoa.c` translates `_dtoa_r` at `0043ca70`; `ee_decimal.c`
+`engine/src/platform/ee_dtoa.c` translates `_dtoa_r` at `0043ca70`; `ee_decimal.c`
 contains its bigint closure. The source reference is Gay's implementation in
 [newlib-1_9_0](https://github.com/mirror/newlib-cygwin/tree/newlib-1_9_0/newlib/libc/stdlib),
 with the IEEE little-endian, packed-32-bit-limb branches compared against the
@@ -638,7 +638,7 @@ These algorithm witnesses do not replace normal integrated port qualification.
 
 The EE's float unit (and VU0) rounds toward zero (PCSX2 "Chop") and flushes denormals; it has no Inf/NaN (results clamp to +-Fmax). The PC build compiles
 all game code with `-mfpmath=sse -msse2 -ffp-contract=off`, so single-precision operations are SSE operations and obey MXCSR. `p4pc_kernel_pre_init`
-(`src/crt.c`) calls `p4pc_fpu_ee_mode` (`include/p4pc/hostmath.h`): MXCSR round-toward-zero, flush-to-zero, denormals-are-zero on the game thread
+(`src/crt.c`) calls `p4pc_fpu_ee_mode` (`engine/include/p4pc/hostmath.h`): MXCSR round-toward-zero, flush-to-zero, denormals-are-zero on the game thread
 (`P4PC_EE_ROUNDING=near` turns MXCSR off for A/B runs only: the VU0 helpers and the boss fight's 180-degree quaternion depend on the truncation, so the Yosuke battle gate goes from 15.5% to 28.7% with it). The coroutine kernel threads share the OS thread and are created after the call, so every context holds the mode. Threads created later (SDL audio, Mesa's llvmpipe workers) inherit it.
 
 - **Do not hand-truncate.** A plain `a * b` truncates already (the old per-function emulations of RtQuatRotate's half angle and the ACS fader dB multiply
@@ -724,14 +724,14 @@ all game code with `-mfpmath=sse -msse2 -ffp-contract=off`, so single-precision 
   24 events; the functions that do clamp (random cases in ovdiff) stay in the "special" class.
 - **The libm cores are the retail code.** sinf, cosf, tanf, atanf, acosf, asinf, atan2f, logf, powf, their kernels (`__kernel_sin/cos/tanf`,
   `__ieee754_rem_pio2f`, `__kernel_rem_pio2f`), sqrtf (a bitwise integer routine, not `sqrt.s`), floorf, fabsf, scalbnf and copysignf are
-  translated from the retail asm by `tools/mips2c.py` into `src/platform/ee_libm.c` (spec: `tools/mips2c/libm.spec`; the output is generated, do not edit): one C
+  translated from the retail asm by `tools/mips2c.py` into `engine/src/platform/ee_libm.c` (spec: `tools/mips2c/libm.spec`; the output is generated, do not edit): one C
   function per retail function, instruction for instruction, registers as locals, branches as gotos with their delay slots, the constants and tables copied from the
   image as static arrays, float operations as plain C that the launcher gives the EE's arithmetic. They are exact against the interpreter in every random case
   (the only exception, `__kernel_rem_pio2f`, differs on garbage `nx` values that overrun the local frame) and against the golden calls (sinf, cosf, acosf, atan2f,
   atanf 12 of 12 each; the host-libm bindings they replace matched 12, 9, 3, 12 and 8).
   **Double libm is retail too.** `acos` (`004470f0`), `log` (`004476b0`),
   `log10` (`00447b88`), `pow` (`00447d00`) and `sqrt` (`00448a00`) live in
-  `src/platform/ee_dlibm.c`. `tools/mips2c_double.py` translates all 1,924
+  `engine/src/platform/ee_dlibm.c`. `tools/mips2c_double.py` translates all 1,924
   instructions of these routines and their sign/scaling callees, preserving
   branches, delay slots, word sign extension and exact coefficient bits.
   Every floating operation calls the integer fp-bit software-double helpers in

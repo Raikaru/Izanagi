@@ -1,7 +1,7 @@
 /* Host paths that are not ASCII. The port's paths are UTF-8 (the settings folder from SDL_GetPrefPath, the ISO the player picked, saves, mods, caches);
  * the Windows C library takes the ANSI codepage, so a player whose profile folder is named C:\Users\Zoe-with-an-accent used to get no settings file, no
  * mods and no save folder, and every launch ran on defaults. This runs the real code paths in a directory named with 2-, 3- and 4-byte UTF-8:
- * the host-path layer (include/p4pc/hostpath.h and the p4_os_* file calls), the settings file (p4cfg_load / p4cfg_set_str through P4PC_CONFIG) and the
+ * the host-path layer (engine/include/p4pc/hostpath.h and the p4_os_* file calls), the settings file (p4cfg_load / p4cfg_set_str through P4PC_CONFIG) and the
  * loose-file layer of the virtual file system (P4PC_OVERRIDE_DIR). The memory-card shim has its own run (memcard_test --utf8). On Windows every
  * result is also checked through the wide API, independent of the helper under test, so ANSI mojibake cannot pass; on POSIX the same names pass through
  * unchanged. Usage: utf8_path_test <scratch-root> (ASCII). */
@@ -19,7 +19,7 @@
 #endif
 
 #include "../src/platform/config/p4cfg.h"
-#include "../src/platform/files/vfs.h"
+#include "../engine/src/platform/files/vfs.h"
 #include "p4pc/hostpath.h"
 #include "p4pc/os.h"
 #include "p4pc/vfs_source.h"

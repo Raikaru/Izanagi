@@ -2,7 +2,7 @@
 
 Every path the port builds is UTF-8 (SDL_GetPrefPath, the ISO the player picked, saves, mods, caches). The Windows C library's fopen, stat,
 remove, mkdir, opendir and getenv take the ANSI codepage, so a raw call silently reads and writes nothing for a player whose profile folder has a
-non-ASCII name. Code uses include/p4pc/hostpath.h (p4_host_fopen, p4_host_stat, p4_host_remove, p4_host_mkdir, p4_host_getenv) and include/p4pc/os.h
+non-ASCII name. Code uses engine/include/p4pc/hostpath.h (p4_host_fopen, p4_host_stat, p4_host_remove, p4_host_mkdir, p4_host_getenv) and engine/include/p4pc/os.h
 (p4_os_rename, p4_os_list_dir, p4_os_fopen_rb, ...). This scan fails on a raw call in src/ unless the file is a developer harness (paths come from
 P4PC_* test variables, never from a player's profile) or the line carries a `path-audit-ok` comment saying why it is safe (POSIX-only code).
 
@@ -29,6 +29,10 @@ PATH_VARIABLES = {
 EXEMPT = {
     "src/platform/os/": "the OS shim itself (and the restart test marker)",
     "src/platform/android/": "Android: the native filesystem is UTF-8",
+    "engine/src/platform/os/": "the OS shim itself",
+    "engine/src/viewer/": "developer viewer tool",
+    "engine/src/movie/": "developer movie tools (P4PC_* variables)",
+    "engine/src/render/": "developer render dumps and gate limits (P4PC_* paths)",
     "src/viewer/": "developer viewer tool",
     "src/movie/": "developer movie tools (P4PC_* variables)",
     "src/platform/lockstep": "lockstep developer harness (P4PC_LOCKSTEP_* paths)",
@@ -42,11 +46,11 @@ EXEMPT = {
     "src/platform/shuffle_harness.c": "developer harness",
     "src/platform/kernel_": "developer tracing (P4PC_* paths)",
     "src/platform/guest.c": "developer tracing",
-    "src/platform/profile.c": "developer profile output (P4PC_PROFILE)",
+    "engine/src/platform/profile.c": "developer profile output (P4PC_PROFILE)",
     "src/platform/pad/walk_script.c": "developer harness",
     "src/platform/pad/pad_sdl.c": "developer pad trace and walk script (P4PC_PAD_TRACE, P4PC_WALK_SCRIPT)",
     "src/render/": "developer render dumps and gate limits (P4PC_* paths)",
-    "src/platform/p4content.c": "developer texture dump",
+    "engine/src/platform/p4content.c": "developer texture dump",
 }
 
 
@@ -96,7 +100,7 @@ def main(argv) -> int:
     root = pathlib.Path(argv[1] if len(argv) > 1 else ".").resolve()
     problems = []
     scanned = 0
-    for path in sorted((root / "src").rglob("*")):
+    for path in sorted([*(root / "src").rglob("*"), *(root / "engine/src").rglob("*")]):
         if path.suffix not in (".c", ".h", ".cpp", ".cc", ".m", ".mm"):
             continue
         rel = path.relative_to(root).as_posix()
@@ -108,7 +112,7 @@ def main(argv) -> int:
         for match in CALL.finditer(code):
             line = code.count("\n", 0, match.start()) + 1
             if line not in ok_lines:
-                problems.append(f"{rel}:{line}: raw {match.group(1)}() on a host path; use include/p4pc/hostpath.h or include/p4pc/os.h")
+                problems.append(f"{rel}:{line}: raw {match.group(1)}() on a host path; use engine/include/p4pc/hostpath.h or engine/include/p4pc/os.h")
         for match in GETENV.finditer(raw):
             line = raw.count("\n", 0, match.start()) + 1
             # a getenv inside a comment is not a call

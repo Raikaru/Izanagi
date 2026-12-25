@@ -3,7 +3,7 @@
 #include "p4pc/image.h"
 #include "p4pc/vfs_source.h"
 #include "p4pc/tables.h"
-#include "../src/platform/files/vfs.h"
+#include "../engine/src/platform/files/vfs.h"
 #include <assert.h>
 #include <errno.h>
 #include <stdio.h>

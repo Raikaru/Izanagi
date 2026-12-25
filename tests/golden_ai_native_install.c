@@ -5,7 +5,7 @@
 #include "../src/platform/golden/golden_mode_identity.h"
 #include "../src/platform/golden/golden_mode_boot.h"
 #include "../src/platform/golden/golden_mode_sources.h"
-#include "../src/platform/files/iso9660.h"
+#include "../engine/src/platform/files/iso9660.h"
 #include "p4pc/golden_extra_source.h"
 #include "p4pc/gmem.h"
 #include "p4pc/image.h"

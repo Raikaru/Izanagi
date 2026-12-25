@@ -21,9 +21,9 @@
 #include "p4pc/gmem.h"
 #include "p4pc/os.h"
 #include "p4pc/settings_native.h"
-#include "../files/vfs.h"
+#include "vfs.h"
 #include "../../render/p4gl.h"
-#include "../../movie/mwply.h"
+#include "mwply.h"
 #include "p4pc/pace.h"
 #include <math.h>
 #include <stdio.h>

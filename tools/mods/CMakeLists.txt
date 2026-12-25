@@ -119,15 +119,15 @@ function(p4_mod_profile suffix)
     ${core_sources} "${P4_MOD_ROOT}/third_party/yxml/yxml.c"
     "${P4_MOD_ROOT}/src/platform/mods/lua_battle_substitute.c"
     "${P4_MOD_ROOT}/src/platform/memcard/mod_save.c"
-    "${P4_MOD_ROOT}/src/platform/memcard/mod_save_hash.c"
-    "${P4_MOD_ROOT}/src/platform/memcard/mod_save_format.c"
+    "${P4_MOD_ROOT}/engine/src/platform/memcard/mod_save_hash.c"
+    "${P4_MOD_ROOT}/engine/src/platform/memcard/mod_save_format.c"
     "${P4_MOD_ROOT}/src/platform/memcard/save_image.c"
     "${P4_MOD_ROOT}/src/platform/files/vfs.c" "${P4_MOD_ROOT}/src/platform/files/iso9660.c"
-    "${P4_MOD_ROOT}/tests/guest_test.c" "${P4_MOD_ROOT}/src/platform/gport.c"
+    "${P4_MOD_ROOT}/tests/guest_test.c" "${P4_MOD_ROOT}/engine/src/platform/gport.c"
     "${P4_MOD_ROOT}/src/platform/guest.c" "${os_source}"
-    "${P4_MOD_ROOT}/src/platform/ee_bytes.c" "${P4_MOD_ROOT}/src/platform/content_digest.c"
+    "${P4_MOD_ROOT}/engine/src/platform/ee_bytes.c" "${P4_MOD_ROOT}/engine/src/platform/content_digest.c"
     "${P4_MOD_ROOT}/src/platform/kernel_thread.c" "${P4_MOD_ROOT}/src/platform/state_dump.c"
-    "${P4_MOD_ROOT}/src/platform/ps2_kernel.c" "${P4_MOD_ROOT}/tests/state_dump_test_stubs.c"
+    "${P4_MOD_ROOT}/engine/src/platform/ps2_kernel.c" "${P4_MOD_ROOT}/tests/state_dump_test_stubs.c"
     "${P4_MOD_ROOT}/src/platform/mods/lua_stages.c" "${P4_MOD_ROOT}/src/platform/mods/game_stage.c"
     "${P4_MOD_ROOT}/src/platform/mods/game_damage_stage.c" "${P4_MOD_ROOT}/src/platform/mods/game_recovery_stage.c"
     "${P4_MOD_ROOT}/src/platform/mods/game_cost_stage.c" "${P4_MOD_ROOT}/src/platform/mods/game_chance_stage.c"
@@ -233,7 +233,7 @@ function(p4_mod_profile suffix)
     "${P4_MOD_ROOT}/src/platform/mods/lua_battle_substitute.c")
   add_executable(mod_luau_save_test${suffix} "${P4_MOD_ROOT}/tests/mod_luau_save_test.c" ${save_sources}
     "${P4_MOD_ROOT}/src/platform/memcard/save_transaction.c"
-    "${P4_MOD_ROOT}/src/platform/memcard/mod_save_custody.c"
+    "${P4_MOD_ROOT}/engine/src/platform/memcard/mod_save_custody.c"
     "${P4_MOD_ROOT}/src/platform/memcard/mod_save_transport.c")
   add_dependencies(mod_luau_save_test${suffix} p4_mod_hook_fixture)
   target_include_directories(mod_luau_save_test${suffix} PRIVATE "${P4_MOD_ROOT}/tests"

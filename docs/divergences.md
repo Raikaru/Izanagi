@@ -71,7 +71,7 @@ Defaults differ between a player run and a test or harness run: gates and tests 
 - **Game state:** no, presentation only
 - **How it shows:** Sharper 3D and UI edges; sampler rules are kept, so textures stay as the game filters them.
 - **Status:** accepted
-- **Code:** [`src/platform/config/p4cfg.c`](../src/platform/config/p4cfg.c), [`src/render/p4gl_context.c`](../src/render/p4gl_context.c), [`src/render/p4gl_readback.h`](../src/render/p4gl_readback.h)
+- **Code:** [`src/platform/config/p4cfg.c`](../src/platform/config/p4cfg.c), [`src/render/p4gl_context.c`](../src/render/p4gl_context.c), [`engine/src/render/p4gl_readback.h`](../engine/src/render/p4gl_readback.h)
 - **Docs:** [`docs/platform/video_presentation.md`](platform/video_presentation.md)
 
 ### DIV-VIDEO-HUD-FILTER
@@ -327,7 +327,7 @@ Defaults differ between a player run and a test or harness run: gates and tests 
 - **Game state:** no, presentation only
 - **How it shows:** A frame that would drop a retail console to 15-20 fps on a slow host stays at 30 fps; audio and movie clocks stay real.
 - **Status:** accepted
-- **Code:** [`src/platform/kernel_thread.c`](../src/platform/kernel_thread.c), [`include/p4pc/pace.h`](../include/p4pc/pace.h)
+- **Code:** [`src/platform/kernel_thread.c`](../src/platform/kernel_thread.c), [`engine/include/p4pc/pace.h`](../engine/include/p4pc/pace.h)
 - **Docs:** [`docs/platform/video_presentation.md#p4pc_pacing`](platform/video_presentation.md#p4pc_pacing)
 
 ### DIV-PACING-PRACTICE
@@ -341,7 +341,7 @@ Defaults differ between a player run and a test or harness run: gates and tests 
 - **Game state:** can change
 - **How it shows:** The game runs faster or slower than normal.
 - **Status:** accepted
-- **Code:** [`include/p4pc/pace.h`](../include/p4pc/pace.h), [`src/platform/mods/lua_services.c`](../src/platform/mods/lua_services.c)
+- **Code:** [`engine/include/p4pc/pace.h`](../engine/include/p4pc/pace.h), [`src/platform/mods/lua_services.c`](../src/platform/mods/lua_services.c)
 - **Docs:** [`docs/modding/lua.md`](modding/lua.md)
 
 ## Audio
@@ -357,7 +357,7 @@ Defaults differ between a player run and a test or harness run: gates and tests 
 - **Game state:** no, presentation only
 - **How it shows:** Slightly different high-frequency content on pitched samples.
 - **Status:** to-check (open: Linear sample resampling against the SPU's 4-point Gaussian (PS2PortAudit R2): small and low risk, not yet decided.)
-- **Code:** [`src/platform/sound/p4snd_mixer.c`](../src/platform/sound/p4snd_mixer.c), [`src/platform/sound/p4snd_reverb.c`](../src/platform/sound/p4snd_reverb.c)
+- **Code:** [`src/platform/sound/p4snd_mixer.c`](../src/platform/sound/p4snd_mixer.c), [`engine/src/platform/sound/p4snd_reverb.c`](../engine/src/platform/sound/p4snd_reverb.c)
 - **Docs:** [`docs/audio.md`](audio.md)
 
 ### DIV-AUDIO-LIMITER
@@ -461,7 +461,7 @@ Defaults differ between a player run and a test or harness run: gates and tests 
 - **Game state:** no, presentation only
 - **How it shows:** Decoder-specific pixel and timing differences; the game sees the same MWPLY results.
 - **Status:** accepted
-- **Code:** [`src/movie/mwply.c`](../src/movie/mwply.c), [`src/movie/mpeg2_dec.c`](../src/movie/mpeg2_dec.c), [`src/movie/sfd_demux.c`](../src/movie/sfd_demux.c)
+- **Code:** [`src/movie/mwply.c`](../src/movie/mwply.c), [`engine/src/movie/mpeg2_dec.c`](../engine/src/movie/mpeg2_dec.c), [`engine/src/movie/sfd_demux.c`](../engine/src/movie/sfd_demux.c)
 - **Docs:** [`docs/platform/movies.md`](platform/movies.md), [`docs/audio.md`](audio.md)
 
 ## Saves and disc
@@ -521,7 +521,7 @@ Defaults differ between a player run and a test or harness run: gates and tests 
 - **Game state:** no, presentation only
 - **How it shows:** Replacement artwork.
 - **Status:** accepted
-- **Code:** [`src/platform/p4content.c`](../src/platform/p4content.c)
+- **Code:** [`engine/src/platform/p4content.c`](../engine/src/platform/p4content.c)
 - **Docs:** [`docs/platform/content_packs.md`](platform/content_packs.md)
 
 ### DIV-MOD-CHALLENGE
@@ -693,7 +693,7 @@ Defaults differ between a player run and a test or harness run: gates and tests 
 - **Game state:** no, presentation only
 - **How it shows:** Only for undefined inputs the retail game never produces; the first refusal is logged.
 - **Status:** accepted
-- **Code:** [`src/platform/sfd_condition_guard.c`](../src/platform/sfd_condition_guard.c)
+- **Code:** [`engine/src/platform/sfd_condition_guard.c`](../engine/src/platform/sfd_condition_guard.c)
 - **Docs:** [`docs/porting.md`](porting.md)
 
 ## Developer switches
@@ -709,7 +709,7 @@ Defaults differ between a player run and a test or harness run: gates and tests 
 - **Game state:** can change
 - **How it shows:** Different arithmetic, layout or timing from a normal run.
 - **Status:** diagnostic
-- **Code:** [`include/p4pc/hostmath.h`](../include/p4pc/hostmath.h), [`src/platform/config/p4cfg.c`](../src/platform/config/p4cfg.c)
+- **Code:** [`engine/include/p4pc/hostmath.h`](../engine/include/p4pc/hostmath.h), [`src/platform/config/p4cfg.c`](../src/platform/config/p4cfg.c)
 - **Docs:** [`docs/platform/numeric_determinism.md`](platform/numeric_determinism.md), [`docs/platform/threads_kernel.md`](platform/threads_kernel.md)
 
 ## Adding an entry

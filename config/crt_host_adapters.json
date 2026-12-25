@@ -213,7 +213,7 @@
       }
     },
     "src/movie/adx_dec.c": {
-      "reason": "Native FFmpeg decoder object, PCM/input queues and mutex storage; allocation addresses remain in native P4Adx fields and are never guest addresses. Guest-facing audio consumes decoded sample bytes, not CRT pointer ordering. Opt-in PROF span clocks/thread IDs/environment bounds feed only ignored host stderr records, never decoded PCM, guest state or decoder decisions; native errno and Windows LastError are restored on all initialized/active helper exits. Diagnostic caller pairs include actual Win64, Linux ELF64 and Linux i386 time64 clock boundaries observed in batch24210, not inferred permissions for other ABIs.",
+      "reason": "Native decoder object, PCM/input queues and mutex storage; allocation addresses remain in native P4Adx fields and are never guest addresses. The double cos and sqrt of the predictor coefficients are cut to singles in integers, so the host libm and the thread rounding mode do not reach the samples. Guest-facing audio consumes decoded sample bytes, not CRT pointer ordering. Opt-in PROF span clocks/thread IDs/environment bounds feed only ignored host stderr records, never decoded PCM, guest state or decoder decisions; native errno and Windows LastError are restored on all initialized/active helper exits. Diagnostic caller pairs include actual Win64, Linux ELF64 and Linux i386 time64 clock boundaries observed in batch24210, not inferred permissions for other ABIs.",
       "calls": {
         "__error": ["p4pc_prof_span_begin", "p4pc_prof_span_end"],
         "__stderrp": ["p4pc_prof_span_end"],
@@ -231,59 +231,17 @@
         "pthread_self": ["p4adx_feed", "p4adx_pull", "p4pc_prof_span_end"],
         "stderr": ["p4adx_feed", "p4adx_pull", "p4pc_prof_span_end"],
         "fprintf": ["p4adx_feed", "p4adx_pull", "p4pc_prof_span_end"],
+        "cos": ["coefficients", "p4adx_feed"],
+        "sqrt": ["coefficients", "p4adx_feed"],
         "getenv": ["p4pc_prof_span_begin"],
         "strtoull": ["p4pc_prof_span_begin"],
-        "av_channel_layout_default": [
-          "open_decoder"
-        ],
-        "av_frame_alloc": [
-          "open_decoder"
-        ],
-        "av_frame_free": [
-          "p4adx_close"
-        ],
-        "av_frame_unref": [
-          "p4adx_feed"
-        ],
-        "av_mallocz": [
-          "open_decoder"
-        ],
-        "av_new_packet": [
-          "p4adx_feed"
-        ],
-        "av_packet_alloc": [
-          "open_decoder"
-        ],
-        "av_packet_free": [
-          "p4adx_close"
-        ],
-        "av_packet_unref": [
-          "p4adx_feed"
-        ],
-        "avcodec_alloc_context3": [
-          "open_decoder"
-        ],
-        "avcodec_find_decoder": [
-          "open_decoder"
-        ],
-        "avcodec_free_context": [
-          "p4adx_close"
-        ],
-        "avcodec_open2": [
-          "open_decoder"
-        ],
-        "avcodec_receive_frame": [
-          "p4adx_feed"
-        ],
-        "avcodec_send_packet": [
-          "p4adx_feed"
-        ],
         "calloc": [
           "p4adx_open"
         ],
         "free": [
           "p4adx_close"
         ],
+        "memcmp": ["p4adx_feed"],
         "memcpy": [
           "open_decoder",
           "p4adx_feed",
@@ -664,6 +622,8 @@
     "src/render/p4gl_context.c": {
       "reason": "p4gl_comparison_evidence (from p4gl_comparison_evidence.h) writes the scene-comparison evidence observation to a host file named by P4PC_COMPARISON_EVIDENCE: host getenv/atof/strtod, FILE access and formatting of the native MAD result only; no guest value is read or written. Native SDL/context, presentation, capture paths and host-only renderer settings. Parsers affect presentation controls, not guest numeric fields. resolutionAdjust uses strcmp and compiler-emitted bcmp/memcmp only for equality against fixed resolution strings, so comparison magnitude is never observed. Capture storage and formatter results remain native; guest RAM is read only for requested dumps. Android internal-storage lookup selects only the host PNG capture directory, and its error path prints/exits on the host. Bionic's pass_object_size formatter retains those same native destinations. Retained ELF32 pattern-init memset sites in p4gl_context_present fill only inlined captureFrame path[512]/dpath[512] and captureWindow path[600] native stack buffers with 0xff before bounded formatting and host file/PNG output. The no-device early return also causes O2 to outline captureWindow, swapWindow and p4gl_api_explicit: captureWindow frees only capturePixels' host malloc storage and formats a native path; PNG failure diagnostics/exit, SDL swap/error queries and API environment selection remain the same host boundaries. p4gl_context_open_device, the RenderWare device's OPEN, only prints the failure, shows it in a message box on a player's run and exits on the host when no GL context opens. dynresConfigure and dynresFrame (video.dynamic, off by default) read P4PC_DYNRES_MS with getenv/atof and only print the render-scale changes; the scale they select sizes the host render target and no guest value.",
       "calls": {
+        "abort": ["p4gl_context_present"],
+        "atexit": ["installGpuFinish", "p4gl_context_open"],
         "dlsym": ["swapWindow"],
         "dlopen": ["swapWindow"],
         "SDL_EGL_GetProcAddress": ["swapWindow"],
@@ -678,7 +638,8 @@
           "p4gl_context_open",
           "p4gl_context_open_device",
           "p4gl_context_present",
-          "setSwapInterval"
+          "setSwapInterval",
+          "contextCrashFinish"
         ],
         "atof": [
           "p4gl_context_present",
@@ -709,20 +670,26 @@
         "SDL_GL_DestroyContext": [
           "context_recover",
           "p4gl_context_close",
-          "p4gl_context_open"
+          "p4gl_context_open",
+          "contextAtExit"
         ],
         "SDL_GL_GetCurrentContext": [
           "context_recover",
           "p4gl_context_is_current",
-          "p4gl_device_ready"
+          "p4gl_device_ready",
+          "contextAtExit",
+          "contextCrashFinish"
         ],
         "SDL_GL_GetProcAddress": [
-          "p4gl_context_present"
+          "p4gl_context_present",
+          "installGpuFinish",
+          "p4gl_context_open"
         ],
         "SDL_GL_MakeCurrent": [
           "context_recover",
           "p4gl_context_open",
-          "swapWindow"
+          "swapWindow",
+          "contextAtExit"
         ],
         "SDL_GL_ResetAttributes": [
           "p4gl_context_open"
@@ -815,7 +782,8 @@
           "p4gl_comparison_evidence"
         ],
         "fflush": [
-          "p4gl_context_present"
+          "p4gl_context_present",
+          "contextCrashFinish"
         ],
         "fopen64": [
           "p4gl_context_present",
@@ -831,7 +799,8 @@
           "p4gl_context_present",
           "setSwapInterval",
           "writeCapturePng",
-          "p4gl_comparison_evidence"
+          "p4gl_comparison_evidence",
+          "contextCrashFinish"
         ],
         "free": [
           "capturePixels",
@@ -848,7 +817,8 @@
           "p4gl_context_open_device",
           "p4gl_context_present",
           "settingsPresent",
-          "p4gl_comparison_evidence"
+          "p4gl_comparison_evidence",
+          "contextCrashFinish"
         ],
         "getenv": [
           "applySettings",
@@ -892,14 +862,16 @@
           "writeCapturePng"
         ],
         "strchr": [
-          "p4gl_context_present"
+          "p4gl_context_present",
+          "p4gl_context_open"
         ],
         "strcmp": [
           "p4gl_api_wants_es",
           "p4gl_context_open"
         ],
         "strncmp": [
-          "p4gl_context_present"
+          "p4gl_context_present",
+          "p4gl_context_open"
         ],
         "strstr": [
           "p4gl_context_present",
@@ -1505,6 +1477,8 @@
     "src/render/p4gl_rt.c": {
       "reason": "Render thread command stream (docs/platform/render_thread.md): host-only GL driver call replay. SDL thread, mutex, condition and GL window calls own the thread and context; calloc/malloc/free own native command chunks and the call records storage, never guest allocation slots; memset/memmove clear and compact those native buffers; strstr reads the window system error text; getenv reads the P4PC_RENDER_THREAD* switches; atexit/exit end the thread with the process or on out-of-memory; stderr/fprintf/fwrite are ignored diagnostics; the optional GPU frame timer (ft_*, off unless video.dynamic asks) resolves its query entry points with SDL_GL_GetProcAddress and hands the last frame time to the game thread through SDL atomic integers, a host-only measurement. Nothing read here, returned or written into guest state; the thread only replays GL calls the game thread already made.",
       "calls": {
+        "SDL_Delay": ["p4gl_rt_stop_nowait"],
+        "SDL_TryLockMutex": ["p4gl_rt_stop_nowait"],
         "dlsym": ["surface_bind"],
         "dlopen": ["surface_bind"],
         "SDL_EGL_GetProcAddress": ["surface_bind"],
@@ -1513,7 +1487,8 @@
           "p4gl_rt_stop",
           "p4gl_rt_stop_at_exit",
           "render_main",
-          "rpc_exec"
+          "rpc_exec",
+          "p4gl_rt_stop_nowait"
         ],
         "SDL_CreateCondition": ["start_common", "sync_init"],
         "SDL_CreateMutex": ["start_common", "sync_init"],
@@ -1575,7 +1550,8 @@
           "rpc",
           "rpc_exec",
           "start_thread",
-          "submit_cur"
+          "submit_cur",
+          "p4gl_rt_stop_nowait"
         ],
         "SDL_WaitCondition": ["render_main", "start_thread"],
         "SDL_WaitConditionTimeout": ["chunk_acquire", "p4gl_rt_frame_end", "rpc"],

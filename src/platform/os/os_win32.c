@@ -65,7 +65,34 @@ static int readable(uintptr_t addr, size_t len) {
 
 void (*p4_os_fault_note)(uintptr_t addr);
 
+/* Set by the renderer (src/render/p4gl_context.c): finishes the queued GPU work. A process that dies with GPU work pending leaks kernel memory until the next reboot. */
+void (*p4_os_crash_cleanup)(void);
+
 static volatile LONG crashing;
+
+/* The end of a crash or abort: p4_os_crash_cleanup under a watchdog that ends the process after 5 s whatever happens there, then the process ends with `code`. A fault
+ * inside the cleanup comes back to crash_handler with `crashing` set, which ends the process at once. */
+static DWORD WINAPI crash_watchdog(LPVOID code)
+{
+    Sleep(5000);
+    TerminateProcess(GetCurrentProcess(), (UINT)(uintptr_t)code);
+    return 0;
+}
+
+static void crash_end(UINT code)
+{
+    InterlockedExchange(&crashing, 1);
+    if (p4_os_crash_cleanup != NULL) {
+        HANDLE watchdog = CreateThread(NULL, 64 * 1024, crash_watchdog, (LPVOID)(uintptr_t)code, 0, NULL);
+
+        if (watchdog != NULL) { /* never without it: the cleanup may wait for a thread that will not answer */
+            p4_os_crash_cleanup();
+            CloseHandle(watchdog);
+        }
+    }
+    TerminateProcess(GetCurrentProcess(), code);
+}
+
 static char crash_build[96];
 void p4_os_crash_build_set(const char *id)
 {
@@ -254,7 +281,7 @@ static LONG WINAPI crash_handler(EXCEPTION_POINTERS *ep) {
         }
     }
     fflush(stderr);
-    TerminateProcess(GetCurrentProcess(), 139);
+    crash_end(139);
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
@@ -269,7 +296,7 @@ static void abort_handler(int sig)
     for (USHORT i = 0; i < n; i++)
         fprintf(stderr, "p4pc:   abort frame %u: exe+0x%llx\n", (unsigned)i, (unsigned long long)((uintptr_t)frames[i] - (uintptr_t)exe));
     fflush(stderr);
-    TerminateProcess(GetCurrentProcess(), 3);
+    crash_end(3);
 }
 
 void p4_os_init(void) {

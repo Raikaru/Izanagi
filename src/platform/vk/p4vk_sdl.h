@@ -23,6 +23,8 @@ int p4vk_sdl_zf_sub(void);
 void *p4vk_sdl_create_context(SDL_Window *window);
 void p4vk_sdl_destroy_context(void *context);
 void *p4vk_sdl_current(void);
+/* Waits until the device has run everything submitted, from any thread and without destroying anything (a crash). */
+void p4vk_sdl_emergency_idle(void);
 /* The render thread's swap: submits the frame, presents, follows a window resize. */
 int p4vk_sdl_swap(SDL_Window *window);
 void p4vk_sdl_set_swap_interval(int interval);

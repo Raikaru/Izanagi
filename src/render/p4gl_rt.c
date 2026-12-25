@@ -19,6 +19,7 @@
 #include "p4pc/os.h"
 #include "p4gl_gl.h"
 #include "p4gl_rt.h"
+#include "p4gl_rt_exit.h"
 #include "p4gl_surface.h"
 #include "p4gl_win.h"
 
@@ -203,6 +204,8 @@ static struct {
     SDL_Thread *thread;
     Chunk *qHead, *qTail, *freeList, *cur;
     volatile int quit, started, startOk, lost;
+    volatile int exited; /* 1 once the thread has finished its work and let the context go (p4gl_rt_stop_nowait waits for it) */
+    void (P4GL_APIENTRY *finish)(void);
     P4GlSurfaceHealth surface; /* the render thread's: whether the context is bound to the window's current surface (p4gl_surface.h) */
     uint64_t framesSubmitted, framesDone;
     unsigned depth;
@@ -1522,8 +1525,12 @@ static RT_NOINLINE int SDLCALL render_main(void *unused)
         SDL_UnlockMutex(S.mu);
     }
     if (!S.headless) {
+        if (!S.lost && S.finish != NULL) {
+            S.finish();
+        }
         p4gl_win_make_current(S.window, NULL);
     }
+    __atomic_store_n(&S.exited, 1, __ATOMIC_RELEASE);
     return 0;
 }
 
@@ -1592,7 +1599,7 @@ static RT_NOINLINE int start_common(void)
             d++;
         }
     }
-    S.quit = S.lost = S.started = S.startOk = 0;
+    S.quit = S.lost = S.started = S.startOk = S.exited = 0;
     {
         const unsigned rebuilds = S.surface.rebuilds; /* the back-off of the rebuilds outlives the restart of the thread that a rebuild is */
 
@@ -1709,6 +1716,30 @@ RT_NOINLINE void p4gl_rt_stop(int reacquire)
         p4gl_win_make_current(S.window, S.context);
     }
 }
+
+RT_NOINLINE int p4gl_rt_stop_nowait(unsigned timeoutMs)
+{
+    unsigned waited;
+
+    if (!S.on || S.mu == NULL) {
+        return 1;
+    }
+    for (waited = 0; !SDL_TryLockMutex(S.mu); waited++) {
+        if (waited >= 200) {
+            return 0; /* the crash happened inside the queue's critical section */
+        }
+        SDL_Delay(1);
+    }
+    S.quit = 1;
+    SDL_BroadcastCondition(S.cv);
+    SDL_UnlockMutex(S.mu);
+    for (waited = 0; waited < timeoutMs && !__atomic_load_n(&S.exited, __ATOMIC_ACQUIRE); waited++) {
+        SDL_Delay(1);
+    }
+    return __atomic_load_n(&S.exited, __ATOMIC_ACQUIRE);
+}
+
+void p4gl_rt_set_finish(void (P4GL_APIENTRY *finish)(void)) { S.finish = finish; }
 
 RT_NOINLINE void p4gl_rt_stop_at_exit(void)
 {

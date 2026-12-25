@@ -18,10 +18,10 @@ if(NOT ANDROID)
 endif()
 foreach(colour_target IN LISTS movie_colour_targets)
   add_executable(${colour_target} movie_colour_test.c
-    "${CMAKE_SOURCE_DIR}/src/movie/mpeg2_dec.c"
+    "${CMAKE_SOURCE_DIR}/engine/src/movie/mpeg2_dec.c"
     "${CMAKE_SOURCE_DIR}/src/render/p4gl_gl.c"
     "${CMAKE_SOURCE_DIR}/src/render/p4gl_rt.c"
-    "${CMAKE_SOURCE_DIR}/src/render/p4gl_profile.c" "${P4_OS_SRC}")
+    "${CMAKE_SOURCE_DIR}/engine/src/render/p4gl_profile.c" "${P4_OS_SRC}")
   target_include_directories(${colour_target} PRIVATE "${CMAKE_SOURCE_DIR}/src/movie"
     "${CMAKE_SOURCE_DIR}/src/render" "${P4_FFMPEG_INC}")
   target_link_libraries(${colour_target} ${P4_SDL3_LIB} ${P4_AVCODEC_LIB} ${P4_SWSCALE_LIB} ${P4_AVUTIL_LIB} m)
@@ -33,7 +33,7 @@ endforeach()
 add_test(NAME movie_colour_cpu COMMAND movie_colour_test --cpu)
 add_test(NAME movie_colour_gles COMMAND movie_colour_test)
 add_test(NAME movie_colour_gl COMMAND movie_colour_test --gl)
-# Golden's GPU scaler/converter (src/render/p4gl_yuv_scale.h) against libswscale: a bound, not equality.
+# Golden's GPU scaler/converter (engine/src/render/p4gl_yuv_scale.h) against libswscale: a bound, not equality.
 add_test(NAME movie_scale_gles COMMAND movie_colour_test --scale)
 add_test(NAME movie_scale_gl COMMAND movie_colour_test --scale --gl)
 set_tests_properties(movie_colour_cpu PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)

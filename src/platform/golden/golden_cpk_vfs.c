@@ -12,7 +12,7 @@
 #include "p4pc/golden_source.h"
 #include "p4pc/content_digest.h"
 #include "p4pc/os.h"
-#include "../files/vfs.h"
+#include "vfs.h"
 #include "../config/p4cfg.h"
 #include <limits.h>
 #include <stdio.h>

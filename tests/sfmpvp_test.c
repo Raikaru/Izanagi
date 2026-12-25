@@ -1,4 +1,4 @@
-/* sfmpvp_test: the Sofdec IPU seam (src/movie/sfmpvp.c) driven the way retail Sofdec drives it.
+/* sfmpvp_test: the Sofdec IPU seam (engine/src/movie/sfmpvp.c) driven the way retail Sofdec drives it.
  *
  * A retail SFD from the disc goes through the program-stream demuxer; each video PES payload is put
  * into the viBuf with SFMPVP_Put and SFMPVP_SearchPsc, and SFMPVP_DecodeFrmSj runs whenever

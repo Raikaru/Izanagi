@@ -1,12 +1,12 @@
 # Two targets: the Linux i386 build (clang -m32) and the 32-bit Windows build (llvm-mingw
 # i686-w64-mingw32, selected by -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-win32.cmake). Everything
-# that differs between them is in this block and src/platform/os (include/p4pc/os.h).
+# that differs between them is in this block and src/platform/os (engine/include/p4pc/os.h).
 #
 # _FILE_OFFSET_BITS must be set before any header (the -include below pulls in stdint.h,
 # which fixes off_t), or CD offsets above 2 GiB truncate. Set it for every unit.
 # Port-owned code is built without -malign-double. The decomp mirror gets it on p4decomp
 # (below), since that is how the game lays out its structs. A port struct that mirrors a game
-# struct with a 64-bit member uses P4_PS2_ALIGN64 (include/p4pc/align.h) and asserts offsets.
+# struct with a 64-bit member uses P4_PS2_ALIGN64 (engine/include/p4pc/align.h) and asserts offsets.
 include("${CMAKE_CURRENT_LIST_DIR}/../reproducible.cmake")
 p4_pe_reproducible_link_flags(P4_PE_REPRO_LINK_FLAGS)
 
@@ -19,7 +19,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
   set(P4_TARGET_LINK_FLAGS)
   set(P4_PORT_DEFINES _FILE_OFFSET_BITS=64)
   set(P4_OS_SRC "${CMAKE_SOURCE_DIR}/src/platform/os/os_win32.c")
-  # The exe image owns the PS2 RAM range (src/platform/os/win32_ps2ram.S): image base 0xF0000 with
+  # The exe image owns the PS2 RAM range (engine/src/platform/os/win32_ps2ram.S): image base 0xF0000 with
   # 64 KiB sections puts `.ps2ram`, forced to be the first section, at 0x00100000. No ASLR and no
   # base relocations, so the loader maps the exe exactly there or not at all. 8 MiB of stack, as
   # the Linux build has.
@@ -27,7 +27,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
   set(P4_PS2RAM_LINK_FLAGS -Wl,--image-base=0xF0000 -Wl,--section-alignment=0x10000
     -Wl,--disable-dynamicbase -Wl,--disable-reloc-section -Wl,--stack=8388608
     "-Wl,--Xlink=/sectionlayout:${CMAKE_BINARY_DIR}/ps2ram_layout.txt")
-  set(P4_PS2RAM_SRC "${CMAKE_SOURCE_DIR}/src/platform/os/win32_ps2ram.S")
+  set(P4_PS2RAM_SRC "${CMAKE_SOURCE_DIR}/engine/src/platform/os/win32_ps2ram.S")
   # pthread_mutex_* (src/movie/adx_dec.c): llvm-mingw's winpthreads linked statically (-Bstatic),
   # because the default would import libwinpthread-1.dll, which is one more DLL to ship.
   link_libraries(-Wl,-Bstatic winpthread -Wl,-Bdynamic)
@@ -95,7 +95,7 @@ option(P4PC_GLES "Default to the OpenGL ES 3.0 renderer path instead of desktop 
 if(P4PC_GLES)
   list(APPEND P4_PORT_DEFINES P4PC_GL_API_ES_DEFAULT=1)
 endif()
-# The renderer's context through the port's own EGL on a CAMetalLayer (src/render/p4gl_egl.c, ANGLE's Metal back end): what iOS needs, because SDL's
+# The renderer's context through the port's own EGL on a CAMetalLayer (engine/src/render/p4gl_egl.c, ANGLE's Metal back end): what iOS needs, because SDL's
 # UIKit video driver has no EGL. Off elsewhere; tools/ios_check.sh syntax-checks it for arm64 against the NDK's headers (no iOS SDK in CI).
 option(P4PC_EGL_NATIVE "Create the GL ES context with the port's EGL on a CAMetalLayer (iOS)" OFF)
 if(P4PC_EGL_NATIVE OR CMAKE_SYSTEM_NAME STREQUAL "iOS")
@@ -118,6 +118,16 @@ if(P4_DEBUG_INFO)
   add_compile_options(-${P4_DEBUG_INFO})
 endif()
 include_directories("${CMAKE_SOURCE_DIR}/include")
+# The platform code shared with Orpheus (the `engine` submodule, docs/engine.md): its headers, Persona 4's retail addresses for it, and the private
+# header directories of both trees, because an engine source includes some of the port's headers and the reverse. No two of them hold the same name.
+set(P4_ENGINE_DIR "${CMAKE_SOURCE_DIR}/engine")
+if(NOT EXISTS "${P4_ENGINE_DIR}/games/p4/ps2e/game_addrs.h")
+  message(FATAL_ERROR "the engine submodule is missing: git submodule update --init engine")
+endif()
+include_directories("${P4_ENGINE_DIR}/include" "${P4_ENGINE_DIR}/games/p4")
+foreach(_p4_ed platform platform/files platform/memcard platform/os platform/sound platform/diag movie render cri viewer)
+  include_directories("${P4_ENGINE_DIR}/src/${_p4_ed}" "${CMAKE_SOURCE_DIR}/src/${_p4_ed}")
+endforeach()
 # The forced include is C-only: the Windows build also assembles win32_ps2ram.S.
 add_compile_options("$<$<COMPILE_LANGUAGE:C>:SHELL:-include p4pc/compat.h>")
 if(NOT P4_ANDROID)

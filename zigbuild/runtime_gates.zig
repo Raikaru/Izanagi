@@ -45,7 +45,7 @@ pub const Profile = struct {
     port64_link: bool,
     /// P4_PORT64_OBJS is non-empty (the rewritten 64-bit mirror is built).
     port64_objs: bool,
-    /// P4_X64_PROBE == 0: `clang --target=x86_64-linux-gnu -fsyntax-only include/p4pc/guest.h` succeeded (210).
+    /// P4_X64_PROBE == 0: `clang --target=x86_64-linux-gnu -fsyntax-only engine/include/p4pc/guest.h` succeeded (210).
     x64_probe: bool,
     /// P4_RELEASE.
     release: bool,

@@ -10,8 +10,8 @@ if(P4_RELEASE)
 endif()
 
 # The movie audio hook on the mixer against a stand-in for the movie player's audio interface.
-add_executable(movie_audio_test movie_audio_test.c "${CMAKE_SOURCE_DIR}/src/platform/sound/movie_audio.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/sound/p4snd_mixer.c" "${CMAKE_SOURCE_DIR}/src/platform/sound/p4snd_reverb.c" "${P4_OS_SRC}")
+add_executable(movie_audio_test movie_audio_test.c "${CMAKE_SOURCE_DIR}/engine/src/platform/sound/movie_audio.c"
+  "${CMAKE_SOURCE_DIR}/src/platform/sound/p4snd_mixer.c" "${CMAKE_SOURCE_DIR}/engine/src/platform/sound/p4snd_reverb.c" "${P4_OS_SRC}")
 target_include_directories(movie_audio_test PRIVATE "${CMAKE_SOURCE_DIR}/include"
   "${CMAKE_SOURCE_DIR}/src/platform/sound" "${CMAKE_SOURCE_DIR}/src/movie")
 target_link_libraries(movie_audio_test m ${P4_SDL3_LIB})

@@ -4,12 +4,12 @@
 # pointers are u32 guest addresses into one allocated block (tools/port64/gptr_rewrite.py), and tests/port64_task.sh
 # compares the two traces. Linux only; skipped when this host cannot build or run x86_64.
 if(NOT P4_WIN32 AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64" AND P4_PORT64_ARCH STREQUAL "x86_64")
-  execute_process(COMMAND "${CMAKE_C_COMPILER}" --target=x86_64-linux-gnu -fsyntax-only -x c "${CMAKE_SOURCE_DIR}/include/p4pc/guest.h"
+  execute_process(COMMAND "${CMAKE_C_COMPILER}" --target=x86_64-linux-gnu -fsyntax-only -x c "${CMAKE_SOURCE_DIR}/engine/include/p4pc/guest.h"
     RESULT_VARIABLE P4_X64_PROBE OUTPUT_QUIET ERROR_QUIET)
   set(P4_TASK_UNIT "${P4_GEN}/decomp/src/Kernel/sdkTask.c")
   set_source_files_properties("${P4_TASK_UNIT}" PROPERTIES GENERATED TRUE COMPILE_OPTIONS
     "-malign-double;-mno-implicit-float;-DP4_DECOMP_UNIT=1;-std=gnu89;-fno-builtin;-DINCLUDE_ASM(FOLDER,NAME)=;-DINCLUDE_RODATA(FOLDER,NAME)=;-Wno-int-conversion;-Wno-incompatible-function-pointer-types;-Wno-return-mismatch;-Wno-incompatible-pointer-types")
-  add_executable(port64_task_test port64_task_test.c "${P4_TASK_UNIT}" "${P4_OS_SRC}" "${CMAKE_SOURCE_DIR}/src/platform/ee_bytes.c")
+  add_executable(port64_task_test port64_task_test.c "${P4_TASK_UNIT}" "${P4_OS_SRC}" "${CMAKE_SOURCE_DIR}/engine/src/platform/ee_bytes.c")
   add_dependencies(port64_task_test p4_mirror)
   target_include_directories(port64_task_test PRIVATE "${P4_GEN}/decomp" "${P4_GEN}/decomp/include" "${P4_GEN}/decomp/src")
   target_compile_definitions(port64_task_test PRIVATE ${P4_PORT_DEFINES})
@@ -46,7 +46,7 @@ if(NOT P4_WIN32 AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_HOST_SYSTEM_PRO
     add_custom_command(OUTPUT "${P4_TASK64}"
       COMMAND "${P4_PYTHON}" "${CMAKE_SOURCE_DIR}/tools/port64/build64.py" --gen "${P4_GEN}" --root "${CMAKE_SOURCE_DIR}"
               --out "${CMAKE_CURRENT_BINARY_DIR}/port64" --unit src/Kernel/sdkTask.c --src tests/port64_task_test.c
-              --src src/platform/ee_bytes.c
+              --src engine/src/platform/ee_bytes.c
               ${P4_TASK_BRIDGE64_ARGS}
               --src src/platform/guest.c --src src/platform/os/os_posix.c --exe "${P4_TASK64}" --python "${P4_PYTHON}" --clang "${CMAKE_C_COMPILER}"
       DEPENDS p4_mirror ${P4_TASK_BRIDGE64_DEP} "${CMAKE_SOURCE_DIR}/tools/port64/build64.py" "${CMAKE_SOURCE_DIR}/tools/port64/gptr_rewrite.py"
@@ -55,8 +55,8 @@ if(NOT P4_WIN32 AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_HOST_SYSTEM_PRO
               "${P4_MOD_BRIDGES}" "${CMAKE_SOURCE_DIR}/src/platform/os/os_posix.c"
               "${CMAKE_SOURCE_DIR}/src/platform/mods/hooks.c" "${CMAKE_SOURCE_DIR}/src/platform/mods/numbers.c" "${CMAKE_SOURCE_DIR}/src/platform/mods/failure.c"
               "${CMAKE_CURRENT_SOURCE_DIR}/port64_task_test.c" "${CMAKE_SOURCE_DIR}/src/platform/guest.c"
-              "${CMAKE_SOURCE_DIR}/src/platform/ee_bytes.c"
-              "${CMAKE_SOURCE_DIR}/include/p4pc/guest.h" "${CMAKE_SOURCE_DIR}/include/p4pc/compat.h"
+              "${CMAKE_SOURCE_DIR}/engine/src/platform/ee_bytes.c"
+              "${CMAKE_SOURCE_DIR}/engine/include/p4pc/guest.h" "${CMAKE_SOURCE_DIR}/include/p4pc/compat.h"
       VERBATIM COMMENT "Building the x86_64 task prototype")
     # the same scenario with the retail instructions of the task unit run by the R5900 interpreter over the
     # x86_64 guest block (tools/mipsdiff/r5900.c is guest-block aware): the retail code is the reference
@@ -83,7 +83,7 @@ if(NOT P4_WIN32 AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_HOST_SYSTEM_PRO
     set(P4_CRASH64 "${CMAKE_CURRENT_BINARY_DIR}/crash_log_test64")
     add_custom_command(OUTPUT "${P4_CRASH64}"
       COMMAND "${CMAKE_C_COMPILER}" --target=x86_64-linux-gnu -m64 -O2 -g -DP4_GUEST_CHECK
-              -ffunction-sections -fdata-sections "-I${CMAKE_SOURCE_DIR}/include"
+              -ffunction-sections -fdata-sections "-I${CMAKE_SOURCE_DIR}/include" "-I${CMAKE_SOURCE_DIR}/engine/include"
               -include p4pc/compat.h
               "${CMAKE_CURRENT_SOURCE_DIR}/crash_log_test.c" "${CMAKE_SOURCE_DIR}/src/platform/guest.c"
               "${CMAKE_SOURCE_DIR}/src/platform/os/os_posix.c" -Wl,--gc-sections -ldl -o "${P4_CRASH64}"

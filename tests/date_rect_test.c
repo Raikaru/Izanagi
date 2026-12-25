@@ -1,4 +1,4 @@
-/* The rectangle a destination-alpha-test model draw copies (src/render/p4gl_date_rect.h) against the pixels its triangles can cover. For random cameras, viewports, target
+/* The rectangle a destination-alpha-test model draw copies (engine/src/render/p4gl_date_rect.h) against the pixels its triangles can cover. For random cameras, viewports, target
  * sizes and boxes in front of the camera, every point of the box (the corners, the edges' interior, random interior points) is projected the way the vertex stage and the
  * rasteriser do (clip, divide by w, viewport transform; the pixel containing the point is floor of the window position) and its pixel must lie inside the rectangle, clamped to the
  * target: a rectangle that is too small would make the shader read a texel the copy did not write, so this fails first. A box that reaches the camera plane, an invalid box or

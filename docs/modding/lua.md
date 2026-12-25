@@ -1300,7 +1300,7 @@ returns `true` or `false` and a reason; `p4.pace.state()` returns the requested
 rate, the rate in force and, when they differ, why. One mod at a time owns the
 speed; `set(1)`, the mod's shutdown or recovery and a return to the title
 release it. It changes how fast wall time passes for the game's own scheduler
-clock (`src/platform/kernel_thread.c`, `include/p4pc/pace.h`): every VBLANK,
+clock (`src/platform/kernel_thread.c`, `engine/include/p4pc/pace.h`): every VBLANK,
 alarm and timed wait keeps its spacing in game time, so each frame runs the
 same updates, random draws and counters as at normal speed and only the host
 waits less or more between frames. The new rate is taken at a VBLANK from the

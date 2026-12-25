@@ -25,7 +25,7 @@ sends them: [diagnostics](diagnostics.md). On the desktop, **F12** in the game w
 tells you when a newer release exists ([crash reports](diagnostics.md#crash-reports), [update check](diagnostics.md#update-check), [privacy](diagnostics.md#privacy)).
 The log's first line, and the first lines of every native crash report, name the build: `p4pc: build 49eee0d109ab` (12 hex digits of the
 git commit; `-dirty` when the tree had uncommitted changes, `unknown` when no commit was known). The id comes from the source tree alone
-(tools/build_id.py, include/p4pc/build_id.h), never the time, so building one commit twice gives identical binaries. A build made outside git
+(tools/build_id.py, engine/include/p4pc/build_id.h), never the time, so building one commit twice gives identical binaries. A build made outside git
 (the land check's container) takes the commit from `P4PC_CHECK_SHA`; a packaging script can set `P4PC_BUILD_ID=<40 hex>[-dirty]`.
 
 A nonplayer run (test/harness/capture/headless switches, dummy audio, offscreen video)

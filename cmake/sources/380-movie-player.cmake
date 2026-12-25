@@ -1,9 +1,9 @@
 # Standalone movie viewer: SFD from the disc through the VFS, demux, libavcodec decode, PNGs.
-# Needs no game boot. See src/movie/p4pc_sfdview.c.
-add_library(p4movie OBJECT src/movie/sfd_demux.c src/movie/mpeg2_dec.c src/movie/adx_dec.c src/movie/movie_content.c)
+# Needs no game boot. See engine/src/movie/p4pc_sfdview.c.
+add_library(p4movie OBJECT engine/src/movie/sfd_demux.c engine/src/movie/mpeg2_dec.c src/movie/adx_dec.c src/movie/movie_content.c)
 target_include_directories(p4movie PRIVATE src/platform/files "${P4_FFMPEG_INC}")
 target_compile_definitions(p4movie PRIVATE ${P4_PORT_DEFINES})
-add_executable(p4pc_sfdview src/movie/p4pc_sfdview.c ${P4_PNG_SOURCES} src/platform/files/vfs.c
+add_executable(p4pc_sfdview engine/src/movie/p4pc_sfdview.c ${P4_PNG_SOURCES} src/platform/files/vfs.c
   src/platform/files/iso9660.c "${P4_OS_SRC}" $<TARGET_OBJECTS:p4movie>)
 add_dependencies(p4pc_sfdview p4_mirror)
 target_include_directories(p4pc_sfdview PRIVATE src/movie src/viewer src/platform/files)

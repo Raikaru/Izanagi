@@ -7,7 +7,7 @@ add_test(NAME golden_message COMMAND golden_message_test)
 set_tests_properties(golden_message PROPERTIES TIMEOUT 30)
 add_executable(golden_message_cli golden_message_cli.c ${P4_GOLDEN_MESSAGE_SOURCES}
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_formats.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/content_digest.c")
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/content_digest.c")
 target_include_directories(golden_message_cli PRIVATE "${CMAKE_SOURCE_DIR}/include")
 p4_target_command(_p4_golden_message_driver golden_message_cli)
 add_test(NAME golden_message_steam COMMAND "${P4_PYTHON}"

@@ -27,7 +27,7 @@ def main():
         exe = work / ("consumer.exe" if os.name == "nt" else "consumer")
         path.write_text(source, encoding="utf-8")
         subprocess.run([sys.argv[1] if len(sys.argv)>1 else "clang", "-m32", "-std=c11",
-                        "-I", str(ROOT / "include"), str(path),
+                        "-I", str(ROOT / "include"), "-I", str(ROOT / "engine/include"), "-I", str(ROOT / "engine/games/p4"), str(path),
                         str(ROOT / "src/platform/golden/golden_encounter_rates.c"), "-o", str(exe)], check=True)
         subprocess.run([str(exe)], check=True)
 

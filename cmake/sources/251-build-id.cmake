@@ -1,4 +1,4 @@
-# The build id (include/p4pc/build_id.h): which git commit, and whether the tree was dirty, this binary was built from. tools/build_id.py reads the
+# The build id (engine/include/p4pc/build_id.h): which git commit, and whether the tree was dirty, this binary was built from. tools/build_id.py reads the
 # source tree at configure time and writes gen/p4_build_id.c, rewriting it only when its content changes, so only that translation unit rebuilds
 # when the commit does. The text depends on the source tree alone (no time, host or build directory), keeping builds reproducible.
 # A new commit or a changed index reconfigures the build, so the id follows the tree.

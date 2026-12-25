@@ -1,7 +1,7 @@
 /* Synthetic archives only; driver owns and cleans up the fixture directory. */
 #include "../src/platform/golden/golden_cpk_vfs.h"
 #include "../src/platform/golden/golden_bgm.h"
-#include "../src/platform/files/vfs.h"
+#include "../engine/src/platform/files/vfs.h"
 #include "p4pc/content_digest.h"
 #include <stdio.h>
 #include <stdlib.h>

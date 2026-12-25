@@ -1,8 +1,8 @@
 # Hand-written natives that translate retail functions with float arithmetic (no decomp C): compiled through tools/ee_float_cc.py like the decomp mirror, so their
-# add/sub/div/sqrt are the EE's (include/p4pc/eefloat.h). The libm cores are the retail fdlibm code translated from the asm (src/platform/ee_libm.c). Host seams and
+# add/sub/div/sqrt are the EE's (include/p4pc/eefloat.h). The libm cores are the retail fdlibm code translated from the asm (engine/src/platform/ee_libm.c). Host seams and
 # the helpers themselves (ee_float.c) stay in p4port: a rewritten helper would call itself.
-set(P4_PORTEE_SRCS src/cri/aixp.c src/cri/acs.c src/cri/cri_glue.c src/platform/rw_skin_callees.c src/platform/rw_rtanim.c src/platform/rw_rtanim_record.c
-  src/platform/rw_normalize2.c src/platform/rw_normalize3.c src/platform/rw_skytran.c src/platform/ee_libm.c)
+set(P4_PORTEE_SRCS src/cri/aixp.c src/cri/acs.c src/cri/cri_glue.c engine/src/platform/rw_skin_callees.c engine/src/platform/rw_rtanim.c engine/src/platform/rw_rtanim_record.c
+  engine/src/platform/rw_normalize2.c engine/src/platform/rw_normalize3.c engine/src/platform/rw_skytran.c engine/src/platform/ee_libm.c)
 # A selected RenderWare clean subsystem retires its port transcriptions (030-generation-setup.cmake, config/rw_clean.json).
 if(P4_RW_CLEAN_PORT_DROP)
   list(REMOVE_ITEM P4_PORTEE_SRCS ${P4_RW_CLEAN_PORT_DROP})

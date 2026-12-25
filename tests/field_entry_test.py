@@ -21,7 +21,7 @@ class FieldEntryTest(unittest.TestCase):
         cls.directory = Path(cls.work.name)
         binary = cls.directory / "field_entry_test"
         subprocess.run([compiler, "-std=c11", "-D_POSIX_C_SOURCE=200809L", "-include", str(ROOT / "include/p4pc/compat.h"),
-                        "-I", str(ROOT / "include"), str(ROOT / "tests/field_entry_test.c"),
+                        "-I", str(ROOT / "include"), "-I", str(ROOT / "engine/include"), "-I", str(ROOT / "engine/games/p4"), str(ROOT / "tests/field_entry_test.c"),
                         str(ROOT / "src/platform/state_dump.c"), "-o", str(binary)], check=True)
         entries = cls.directory / "entries.jsonl"
         subprocess.run([str(binary), str(entries)], check=True)
@@ -71,7 +71,7 @@ class RamDumpCapTest(unittest.TestCase):
         self.directory = Path(work.name)
         self.binary = self.directory / "ram_dump_cap_test"
         subprocess.run([compiler, "-std=c11", "-D_POSIX_C_SOURCE=200809L", "-include", str(ROOT / "include/p4pc/compat.h"),
-                        "-I", str(ROOT / "include"), str(ROOT / "tests/ram_dump_cap_test.c"),
+                        "-I", str(ROOT / "include"), "-I", str(ROOT / "engine/include"), "-I", str(ROOT / "engine/games/p4"), str(ROOT / "tests/ram_dump_cap_test.c"),
                         str(ROOT / "src/platform/state_dump.c"), "-o", str(self.binary)], check=True)
 
     def run_dumps(self, cap):

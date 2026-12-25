@@ -7,7 +7,7 @@ owner = root / "src/platform/golden/c03_guard.c"
 name = "write" + "_view"
 text = owner.read_text(encoding="utf-8")
 assert "static unsigned char *" + name + ";" in text
-for directory in ("src", "include", "tests", "tools", "config"):
+for directory in ("src", "include", "engine/src", "engine/include", "tests", "tools", "config"):
     for path in (root / directory).rglob("*"):
         if not path.is_file() or path == owner or path.suffix not in {".c", ".h", ".py", ".txt"}:
             continue

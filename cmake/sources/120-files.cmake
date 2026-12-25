@@ -1,8 +1,8 @@
 target_sources(p4port PRIVATE
   src/platform/files/vfs.c
   src/platform/files/iso9660.c
-  src/platform/files/io_worker.c
-  src/platform/files/sce_file.c
+  engine/src/platform/files/io_worker.c
+  engine/src/platform/files/sce_file.c
   src/platform/files/sce_cdvd.c
   src/platform/files/sce_adxf.c
   src/platform/files/adxf_partition.c

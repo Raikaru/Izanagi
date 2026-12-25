@@ -127,7 +127,7 @@ endif()
 # (CMake's if() combines AND and OR left to right: the AArch64-host conjunct needs its own parentheses.)
 if(P4_PORT64 AND NOT P4_WIN32 AND ((CMAKE_SYSTEM_NAME STREQUAL "Linux" AND (CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64"
     OR (CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$" AND P4_PORT64_ARCH STREQUAL "aarch64"))) OR P4_ANDROID64 OR P4_APPLE))
-  execute_process(COMMAND "${CMAKE_C_COMPILER}" ${P4_X64_TARGET_FLAGS} -fsyntax-only -x c "${CMAKE_SOURCE_DIR}/include/p4pc/guest.h"
+  execute_process(COMMAND "${CMAKE_C_COMPILER}" ${P4_X64_TARGET_FLAGS} -fsyntax-only -x c "${CMAKE_SOURCE_DIR}/engine/include/p4pc/guest.h"
     RESULT_VARIABLE P4_X64_PROBE OUTPUT_QUIET ERROR_QUIET)
   if(P4_X64_PROBE EQUAL 0)
     set(P4_G64 "${P4_GEN}/obj64")
@@ -201,7 +201,7 @@ if(P4_PORT64 AND NOT P4_WIN32 AND ((CMAKE_SYSTEM_NAME STREQUAL "Linux" AND (CMAK
       set(P4_PORT64W_LAUNCHER "--launcher=${P4_PYTHON}|${CMAKE_SOURCE_DIR}/tools/ee_float_cc.py|--modes=${P4_EE_FLOAT_OPS}")
     endif()
     if(P4_PORT64_WIN)
-      execute_process(COMMAND "${CMAKE_C_COMPILER}" --target=x86_64-w64-mingw32 -fsyntax-only -x c "${CMAKE_SOURCE_DIR}/include/p4pc/guest.h"
+      execute_process(COMMAND "${CMAKE_C_COMPILER}" --target=x86_64-w64-mingw32 -fsyntax-only -x c "${CMAKE_SOURCE_DIR}/engine/include/p4pc/guest.h"
         RESULT_VARIABLE P4_WIN64_PROBE OUTPUT_QUIET ERROR_QUIET)
       if(P4_WIN64_PROBE EQUAL 0)
         set(P4_G64W "${P4_GEN}/obj64w")

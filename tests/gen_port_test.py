@@ -1535,7 +1535,7 @@ class GPAddressTest(unittest.TestCase):
                 if match:
                     symbols.setdefault(match[1], (int(match[2], 16), match[3]))
         names = {name for name in symbols if gen_port.GP_NAME_RE.fullmatch(name)}
-        for base in ("decomp/src", "decomp/include", "overrides", "src", "include"):
+        for base in ("decomp/src", "decomp/include", "overrides", "src", "include", "engine/src", "engine/include"):
             for path in (root / base).rglob("*"):
                 if path.suffix in (".c", ".h"):
                     plain = gen_port._strip_literals(path.read_text(encoding="latin-1"))

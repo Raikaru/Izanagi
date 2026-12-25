@@ -1,4 +1,4 @@
-/* The surface health state (src/render/p4gl_surface.h): the resume event and the new window surface arrive in either order, and the context must end up bound
+/* The surface health state (engine/src/render/p4gl_surface.h): the resume event and the new window surface arrive in either order, and the context must end up bound
  * to the new surface in both, and when the surface comes much later, and when a swap fails with no event at all.
  *
  * The second half models SDL's make-current as it is (SDL_GL_MakeCurrent returns at once when the thread already has that window and context current, whatever surface the

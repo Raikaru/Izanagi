@@ -2,7 +2,7 @@
 set(P4_GOLDEN_TEXTURE_SOURCES
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_texture.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_atlas.c"
-  "${CMAKE_SOURCE_DIR}/src/render/p4tmx.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/render/p4tmx.c"
   "${CMAKE_SOURCE_DIR}/src/platform/mods/p4content_image.c"
   "${CMAKE_CURRENT_SOURCE_DIR}/golden_texture_alloc.c"
   "${CMAKE_SOURCE_DIR}/third_party/lodepng/lodepng.c"

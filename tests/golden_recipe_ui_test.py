@@ -26,6 +26,6 @@ with tempfile.TemporaryDirectory(prefix="p4-golden-recipe-ui-") as directory:
     source = work / "ui.c"
     executable = work / ("ui.exe" if os.name == "nt" else "ui")
     source.write_text(template.replace("/*@@RECIPE_CYCLE@@*/", replacement), encoding="utf-8")
-    subprocess.run([sys.argv[1] if len(sys.argv) > 1 else "clang", "-std=c11", "-I", str(root / "include"),
+    subprocess.run([sys.argv[1] if len(sys.argv) > 1 else "clang", "-std=c11", "-I", str(root / "include"), "-I", str(root / "engine/include"), "-I", str(root / "engine/games/p4"),
                     str(source), str(root / "src/platform/golden/golden_recipe_runtime.c"), "-o", str(executable)], check=True)
     subprocess.run([str(executable)], check=True)

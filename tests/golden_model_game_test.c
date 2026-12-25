@@ -5,7 +5,7 @@
 #include "p4pc/game_mode.h"
 #include "p4pc/guest.h"
 #include "p4pc/frame_alarm_seam.h"
-#include "../src/platform/files/vfs.h"
+#include "../engine/src/platform/files/vfs.h"
 #include "guest_test.h"
 #include <assert.h>
 #include <math.h>

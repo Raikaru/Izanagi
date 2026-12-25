@@ -3,7 +3,7 @@
 #include "p4pc/packages.h"
 #include "p4pc/capabilities.h"
 #include "p4pc/os.h"
-#include "../files/vfs.h"
+#include "vfs.h"
 #include "compendium.h"
 #include "file_index.h"
 #include "package_memory_internal.h"

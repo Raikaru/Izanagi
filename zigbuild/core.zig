@@ -520,6 +520,12 @@ fn compile(c: *Ctx, set: *Set, source: []const u8, spec: CompileSpec) Obj {
     for (spec.defines) |d| defs.append(c.a, c.fmt("-D{s}", .{d})) catch @panic("OOM");
     var incs: std.ArrayList([]const u8) = .empty;
     for (spec.includes) |i| incs.append(c.a, c.fmt("-I{s}", .{i})) catch @panic("OOM");
+    // 050 gives every target the engine's directories; a target that lists its own includes gets them here
+    for (engineIncludes(c)) |dir| {
+        for (spec.includes) |i| {
+            if (std.mem.eql(u8, i, dir)) break;
+        } else incs.append(c.a, c.fmt("-I{s}", .{dir})) catch @panic("OOM");
+    }
     for (spec.system_includes) |i| incs.appendSlice(c.a, &.{ "-isystem", i }) catch @panic("OOM");
     var cached: LazyPath = undefined;
     switch (lang) {
@@ -787,9 +793,18 @@ fn platformFlags(c: *Ctx) void {
     // the Zig language takes the add_compile_options too, but not the C-only include nor the toolchain's CMAKE_C_FLAGS
     const zig_base: []const []const u8 = if (c.base_c.len > 0) c.base_c[0..1] else &.{};
     c.global_zig = c.list(&.{ zig_base, c.target_flags, opt.items, nopic, auto_init });
-    // 050's include/ then 052-capabilities.cmake's generated registry directory
-    c.global_includes = c.strs(&.{ c.src("include"), c.join(&.{ c.gen, "capabilities" }) });
+    // 050's include/ and engine directories, then 052-capabilities.cmake's generated registry directory
+    c.global_includes = c.list(&.{ &.{c.src("include")}, engineIncludes(c), &.{c.join(&.{ c.gen, "capabilities" })} });
     c.crt_flags = if (c.win32) &.{"--coff32"} else &.{};
+}
+
+/// 050-platform-flags.cmake: the shared engine's headers (docs/engine.md) and the private header directories of both trees.
+fn engineIncludes(c: *Ctx) []const []const u8 {
+    var out: std.ArrayList([]const u8) = .empty;
+    out.appendSlice(c.a, &.{ c.src("engine/include"), c.src("engine/games/p4") }) catch @panic("OOM");
+    for ([_][]const u8{ "platform", "platform/files", "platform/memcard", "platform/os", "platform/sound", "platform/diag", "movie", "render", "cri", "viewer" }) |dir|
+        out.appendSlice(c.a, &.{ c.src(c.fmt("engine/src/{s}", .{dir})), c.src(c.fmt("src/{s}", .{dir})) }) catch @panic("OOM");
+    return out.items;
 }
 
 /// 060-platform-libraries.cmake: the i386/native libraries and the names the host provides for the tables and CRT audits.
@@ -899,46 +914,46 @@ fn platformLibraries(c: *Ctx) void {
 const p4port_sources_head = [_][]const u8{
     // 100-native-core
     "src/crt.c",                                   "src/image.c",                                "src/vu0.c",
-    "src/platform/guest.c",                        "src/platform/ee_float.c",                    "src/platform/ps2_kernel.c",
+    "src/platform/guest.c",                        "src/platform/ee_float.c",                    "engine/src/platform/ps2_kernel.c",
     "src/platform/kernel_init.c",                  "src/platform/kernel_heap.c",                 "src/platform/kernel_thread.c",
-    "src/platform/cri_asm_callees.c",              "src/platform/rx_heap_realloc.c",             "src/platform/ps2_libc.c",
-    "src/platform/ee_bytes.c",                     "src/platform/ps2_dma.c",
+    "engine/src/platform/cri_asm_callees.c",              "engine/src/platform/rx_heap_realloc.c",             "src/platform/ps2_libc.c",
+    "engine/src/platform/ee_bytes.c",                     "engine/src/platform/ps2_dma.c",
     // 110-platform-shell
     "src/platform/config/p4cfg.c",                 "src/platform/config/game_mode.c",
     "src/platform/config/p4iso.c",                "src/platform/dt.c",                          "src/platform/dt_core.c",
     "src/platform/pad/ps2_pad.c",
     "src/platform/pad/pad_sdl.c",                  "src/platform/pad/walk_script.c",             "src/platform/nav_probe.c",
-    "src/platform/gport.c",                        "src/platform/diag/p4diag.c",
-    "src/platform/diag/p4latency.c",               "src/platform/diag/p4latency_install.c",
+    "engine/src/platform/gport.c",                        "src/platform/diag/p4diag.c",
+    "engine/src/platform/diag/p4latency.c",               "src/platform/diag/p4latency_install.c",
     "src/platform/diag/p4report.c",                "src/platform/diag/p4f12_glue.c",             "src/platform/diag/p4update.c",               "src/platform/diag/p4update_net.c",
     // 120-files
-    "src/platform/files/vfs.c",                    "src/platform/files/iso9660.c",               "src/platform/files/sce_file.c",
+    "src/platform/files/vfs.c",                    "src/platform/files/iso9660.c",               "engine/src/platform/files/sce_file.c",
     "src/platform/files/sce_cdvd.c",               "src/platform/files/sce_adxf.c",              "src/platform/files/adxf_partition.c",
     "src/platform/files/adxf_fsvr.c",              "src/platform/files/rofs_host.c",
     // 130-memcard
     "src/platform/memcard/ps2_memcard.c",
     // 140-sound
-    "src/platform/sound/ps2_sndcom.c",             "src/platform/sound/p4snd_mixer.c",           "src/platform/sound/p4snd_reverb.c",
-    "src/platform/sound/axrna.c",                  "src/platform/sound/sdr.c",                   "src/platform/sound/sdr_mem.c",
-    "src/platform/sound/spu_pitch.c",              "src/platform/sound/hsyn_se.c",               "src/platform/sound/hd_bank.c",               "src/platform/sound/vag.c",
-    "src/platform/sound/movie_audio.c",
+    "engine/src/platform/sound/ps2_sndcom.c",             "src/platform/sound/p4snd_mixer.c",           "engine/src/platform/sound/p4snd_reverb.c",
+    "src/platform/sound/axrna.c",                  "engine/src/platform/sound/sdr.c",                   "engine/src/platform/sound/sdr_mem.c",
+    "engine/src/platform/sound/spu_pitch.c",              "engine/src/platform/sound/hsyn_se.c",               "src/platform/sound/hd_bank.c",               "engine/src/platform/sound/vag.c",
+    "engine/src/platform/sound/movie_audio.c",
 };
 /// 150-renderware (P4_PORT_RW_SRCS): a selected RenderWare clean subsystem retires the ones its port_sources name.
 const port_rw_sources = [_][]const u8{
-    "src/platform/ps2_fpbit.c",                    "src/platform/rw_device_handle.c",            "src/platform/rw_frame_register.c",
-    "src/platform/rw_plugin_constructors.c",       "src/platform/rw_freelist_thunks.c",          "src/platform/rw_device_register.c",
-    "src/platform/gc_compat.c",                    "src/platform/rw_p2_stalac.c",                "src/platform/cdvd_device.c",
-    "src/platform/rw_image_stream.c",
+    "engine/src/platform/ps2_fpbit.c",                    "engine/src/platform/rw_device_handle.c",            "engine/src/platform/rw_frame_register.c",
+    "src/platform/rw_plugin_constructors.c",       "engine/src/platform/rw_freelist_thunks.c",          "src/platform/rw_device_register.c",
+    "engine/src/platform/gc_compat.c",                    "engine/src/platform/rw_p2_stalac.c",                "src/platform/cdvd_device.c",
+    "engine/src/platform/rw_image_stream.c",
 };
 const p4port_sources_tail = [_][]const u8{
     // 160-rofs
-    "src/platform/files/sce_rofs.c",
+    "engine/src/platform/files/sce_rofs.c",
     // 170-game-driver
     "src/platform/battle_harness.c",               "src/platform/battle_trace.c",                "src/platform/shuffle_harness.c",
     "src/platform/menu_harness.c",                 "src/platform/newgame_gate.c",                "src/platform/title_driver.c",
-    "src/platform/battle_driver.c",                "src/platform/profile.c",                     "src/platform/state_dump.c",
+    "src/platform/battle_driver.c",                "engine/src/platform/profile.c",                     "src/platform/state_dump.c",
     // 185, 186
-    "src/platform/capture_state.c",                "src/platform/content_digest.c",
+    "src/platform/capture_state.c",                "engine/src/platform/content_digest.c",
     // 187-battle-sim (Zig)
     "src/platform/battle_sim/session.zig",         "src/platform/battle_sim/entry.zig",          "src/platform/battle_sim/graphics.zig",
     "src/platform/battle_sim/result_prompt.zig",   "src/platform/battle_sim/events.zig",         "src/platform/battle_sim/events_native.zig",
@@ -968,9 +983,9 @@ const p4port_sources_tail = [_][]const u8{
     "third_party/rcheevos/src/util/rc_util.c", "third_party/rcheevos/src/util/rc_version.c",
     "third_party/rl_achievements/src/rl_achievements.c", "third_party/rl_achievements/src/rl_ra.c", "third_party/rl_achievements/cjson/cJSON.c",
     // 200-soft-double
-    "src/platform/ee_heap.c",                      "src/platform/ee_dfloat.c",                   "src/platform/ee_dlibm.c",
-    "src/platform/ee_decimal.c",                   "src/platform/ee_dtoa.c",                     "src/platform/ee_printf.c",
-    "src/platform/ee_strtod.c",                    "src/platform/ee_scanf.c",
+    "src/platform/ee_heap.c",                      "src/platform/ee_dfloat.c",                   "engine/src/platform/ee_dlibm.c",
+    "engine/src/platform/ee_decimal.c",                   "engine/src/platform/ee_dtoa.c",                     "src/platform/ee_printf.c",
+    "engine/src/platform/ee_strtod.c",                    "engine/src/platform/ee_scanf.c",
     // 210-mods
     "src/platform/mods/mods.c",                    "src/platform/mods/mods_config.c",            "src/platform/mods/packs.c",
     "src/platform/mods/packs_config.c",            "src/platform/mods/package_registry.c",       "src/platform/mods/package_memory.c",
@@ -983,8 +998,8 @@ const p4port_sources_tail = [_][]const u8{
     // 212-mod-services
     "src/platform/mods/services_native.c",
     // 215-mod-save
-    "src/platform/memcard/mod_save.c",             "src/platform/memcard/mod_save_hash.c",       "src/platform/memcard/mod_save_format.c",
-    "src/platform/memcard/save_transaction.c",     "src/platform/memcard/mod_save_custody.c",    "src/platform/memcard/mod_save_transport.c",
+    "src/platform/memcard/mod_save.c",             "engine/src/platform/memcard/mod_save_hash.c",       "engine/src/platform/memcard/mod_save_format.c",
+    "src/platform/memcard/save_transaction.c",     "engine/src/platform/memcard/mod_save_custody.c",    "src/platform/memcard/mod_save_transport.c",
     "src/platform/memcard/mod_save_native.c",
     // 220-tables
     "src/platform/mods/game_tables.c",             "src/platform/mods/game_tables_prepare.c",    "src/platform/mods/game_table_inputs.c",
@@ -1041,22 +1056,22 @@ const p4port_sources_tail = [_][]const u8{
     "src/platform/lockstep_disc.c",                "src/platform/lockstep_filer.c",              "src/platform/lockstep_online.c",
     "src/platform/lockstep_uninit.c",
     // 240-save-import
-    "src/platform/memcard/save_import.c",          "src/platform/memcard/import_parse.c",        "src/platform/memcard/save_image.c",
-    "src/platform/memcard/import_card.c",          "src/platform/memcard/import_entry.c",        "src/platform/memcard/import_max.c",
+    "src/platform/memcard/save_import.c",          "engine/src/platform/memcard/import_parse.c",        "src/platform/memcard/save_image.c",
+    "src/platform/memcard/import_card.c",          "src/platform/memcard/import_entry.c",        "engine/src/platform/memcard/import_max.c",
     "src/platform/memcard/import_settings.c",      "src/platform/memcard/save_cards.c",          "src/platform/memcard/save_cards_cli.c",
-    "src/platform/memcard/import_cbs.c",           "third_party/miniz/miniz_tinfl.c",
+    "engine/src/platform/memcard/import_cbs.c",           "third_party/miniz/miniz_tinfl.c",
 };
 
-const movie_sources = [_][]const u8{ "src/movie/sfmpvp.c", "src/movie/mpeg2_dec.c", "src/movie/movie_upload.c", "src/movie/mwply.c", "src/movie/sfd_demux.c", "src/movie/adx_dec.c", "src/platform/sfd_condition_guard.c" };
-const png_sources = [_][]const u8{ "src/viewer/p4png.c", "third_party/miniz/miniz.c", "third_party/miniz/miniz_tdef.c" };
+const movie_sources = [_][]const u8{ "engine/src/movie/sfmpvp.c", "engine/src/movie/mpeg2_dec.c", "src/movie/movie_upload.c", "src/movie/mwply.c", "engine/src/movie/sfd_demux.c", "src/movie/adx_dec.c", "engine/src/platform/sfd_condition_guard.c" };
+const png_sources = [_][]const u8{ "engine/src/viewer/p4png.c", "third_party/miniz/miniz.c", "third_party/miniz/miniz_tdef.c" };
 const render_sources = [_][]const u8{
-    "src/render/p4gl_atomic.c", "src/render/p4gl_camera.c", "src/render/p4gl_context.c", "src/render/p4gl_device.c",   "src/render/p4gl_gl.c", "src/render/p4gl_rt.c",
-    "src/render/p4gl_profile.c", "src/render/p4gl_im2d.c",  "src/render/p4gl_image.c",   "src/render/p4gl_im3d.c",     "src/render/p4gl_mdleffect.c",
-    "src/render/p4gl_native.c", "src/render/p4gl_nativetex.c", "src/render/p4gl_ptank.c", "src/render/p4gl_raster.c",  "src/render/p4gl_yuv.c",
-    "src/render/p4gl_readback.c", "src/render/p4gl_state.c", "src/render/p4tmx.c",
+    "src/render/p4gl_atomic.c", "src/render/p4gl_camera.c", "src/render/p4gl_context.c", "engine/src/render/p4gl_device.c",   "src/render/p4gl_gl.c", "src/render/p4gl_rt.c",
+    "engine/src/render/p4gl_profile.c", "src/render/p4gl_im2d.c",  "src/render/p4gl_image.c",   "src/render/p4gl_im3d.c",     "src/render/p4gl_mdleffect.c",
+    "src/render/p4gl_native.c", "engine/src/render/p4gl_nativetex.c", "src/render/p4gl_ptank.c", "src/render/p4gl_raster.c",  "engine/src/render/p4gl_yuv.c",
+    "src/render/p4gl_readback.c", "src/render/p4gl_state.c", "engine/src/render/p4tmx.c",
 };
 const content_sources = [_][]const u8{
-    "src/render/p4texture_key.c",           "src/platform/p4texture_dump.c",  "src/platform/p4content_source.c", "src/platform/p4content.c",
+    "engine/src/render/p4texture_key.c",           "src/platform/p4texture_dump.c",  "engine/src/platform/p4content_source.c", "engine/src/platform/p4content.c",
     "src/platform/mods/p4content_image.c", "src/platform/mods/resource_png.c", "src/platform/mods/mod_resources_boot.c", "third_party/lodepng/lodepng.c",
 };
 const model_sources = [_][]const u8{
@@ -1072,8 +1087,8 @@ const rcheevos_defines = [_][]const u8{ "RC_NO_THREADS=1", "RC_CLIENT_SUPPORTS_H
 const lodepng_defines = [_][]const u8{ "LODEPNG_NO_COMPILE_DISK", "LODEPNG_NO_COMPILE_ENCODER", "LODEPNG_NO_COMPILE_ANCILLARY_CHUNKS", "LODEPNG_NO_COMPILE_ALLOCATORS" };
 /// 290-cri-ee: the hand-written natives with EE float arithmetic.
 const p4portee_sources = [_][]const u8{
-    "src/cri/aixp.c",            "src/cri/acs.c",         "src/cri/cri_glue.c",            "src/platform/rw_skin_callees.c", "src/platform/rw_rtanim.c",
-    "src/platform/rw_rtanim_record.c", "src/platform/rw_normalize2.c", "src/platform/rw_normalize3.c", "src/platform/rw_skytran.c", "src/platform/ee_libm.c",
+    "src/cri/aixp.c",            "src/cri/acs.c",         "src/cri/cri_glue.c",            "engine/src/platform/rw_skin_callees.c", "engine/src/platform/rw_rtanim.c",
+    "engine/src/platform/rw_rtanim_record.c", "engine/src/platform/rw_normalize2.c", "engine/src/platform/rw_normalize3.c", "engine/src/platform/rw_skytran.c", "engine/src/platform/ee_libm.c",
 };
 /// Registration order of p4_register_package_boot_provider across the owner fragments (210, 220, 221, 285, 286, 305).
 const package_boot_providers = [_][]const u8{
@@ -1124,13 +1139,13 @@ fn p4portSources(c: *Ctx, os_src: []const u8) []const []const u8 {
     for (p4port_sources_head) |s| out.append(c.a, c.src(s)) catch @panic("OOM");
     for (port_rw_sources) |s| if (!rwCleanDropped(c, s)) out.append(c.a, c.src(s)) catch @panic("OOM");
     for (p4port_sources_tail) |s| out.append(c.a, c.src(s)) catch @panic("OOM");
-    out.appendSlice(c.a, &.{ os_src, c.src("src/platform/os/restart.c") }) catch @panic("OOM");
-    if (c.android) out.append(c.a, c.src("src/platform/os/coro_asm.c")) catch @panic("OOM");
+    out.appendSlice(c.a, &.{ os_src, c.src("engine/src/platform/os/restart.c") }) catch @panic("OOM");
+    if (c.android) out.append(c.a, c.src("engine/src/platform/os/coro_asm.c")) catch @panic("OOM");
     out.append(c.a, c.join(&.{ c.gen, "p4_build_id.c" })) catch @panic("OOM"); // 251-build-id
-    for (c.listDir(c.src("src/cri"), ".c")) |name| {
+    for ([_][]const u8{ "engine/src/cri", "src/cri" }) |dir| for (c.listDir(c.src(dir), ".c")) |name| {
         if (std.mem.eql(u8, name, "aixp.c") or std.mem.eql(u8, name, "acs.c") or std.mem.eql(u8, name, "cri_glue.c")) continue;
-        out.append(c.a, c.src(c.fmt("src/cri/{s}", .{name}))) catch @panic("OOM");
-    }
+        out.append(c.a, c.src(c.fmt("{s}/{s}", .{ dir, name }))) catch @panic("OOM");
+    };
     for (movie_sources) |s| out.append(c.a, c.src(s)) catch @panic("OOM");
     for (png_sources) |s| out.append(c.a, c.src(s)) catch @panic("OOM");
     for (render_sources) |s| out.append(c.a, c.src(s)) catch @panic("OOM");
@@ -1747,7 +1762,7 @@ fn luauTools(c: *Ctx, model: Model, set: *Set, flags: []const []const u8, runtim
     const tools = [_]Tool{
         .{ .name = c.fmt("p4_luau_check{s}", .{sfx}), .srcs = &.{c.src("tools/luau_check.cpp")}, .cxx_src = true, .chain = &check_chain, .defs = &.{ "LUA_USE_LONGJMP=1", "LUA_API=extern \"C\"", "LUACODE_API=extern \"C\"" }, .all = true },
         .{ .name = c.fmt("luau_sandbox_test{s}", .{sfx}), .srcs = &.{c.src("tests/luau_sandbox_test.c")}, .cxx_src = false, .chain = &provider_chain, .defs = &.{"LUA_USE_LONGJMP=1"}, .all = true },
-        .{ .name = c.fmt("luau_script_runner{s}", .{sfx}), .srcs = &.{ c.src("tests/luau_script_runner.c"), c.src("src/platform/content_digest.c") }, .cxx_src = false, .chain = &provider_chain, .defs = &.{"LUA_USE_LONGJMP=1"}, .all = true },
+        .{ .name = c.fmt("luau_script_runner{s}", .{sfx}), .srcs = &.{ c.src("tests/luau_script_runner.c"), c.src("engine/src/platform/content_digest.c") }, .cxx_src = false, .chain = &provider_chain, .defs = &.{"LUA_USE_LONGJMP=1"}, .all = true },
         .{ .name = c.fmt("p4_luau_size_probe{s}", .{sfx}), .srcs = &.{c.src("tools/luau_size_probe.c")}, .cxx_src = false, .chain = &provider_chain, .defs = &.{"LUA_USE_LONGJMP=1"}, .all = false },
         .{ .name = c.fmt("p4_luau_size_baseline{s}", .{sfx}), .srcs = &.{c.src("tools/luau_size_probe.c")}, .cxx_src = false, .chain = &provider_chain, .defs = &.{ "LUA_USE_LONGJMP=1", "P4_LUAU_SIZE_BASELINE=1" }, .all = false },
     };
@@ -2181,7 +2196,7 @@ fn i386Graph(c: *Ctx, m: PortModel, ad: ?Adapters) void {
         var own_objs: std.ArrayList(Obj) = .empty;
         var srcs: std.ArrayList([]const u8) = .empty;
         srcs.appendSlice(c.a, f.srcs) catch @panic("OOM");
-        if (c.win32) srcs.append(c.a, c.src("src/platform/os/win32_ps2ram.S")) catch @panic("OOM");
+        if (c.win32) srcs.append(c.a, c.src("engine/src/platform/os/win32_ps2ram.S")) catch @panic("OOM");
         for (srcs.items) |s| {
             const is_asm = std.mem.endsWith(u8, s, ".S");
             var defs: std.ArrayList([]const u8) = .empty;
@@ -2256,7 +2271,7 @@ fn i386Graph(c: *Ctx, m: PortModel, ad: ?Adapters) void {
     // 380-movie-player: p4movie + p4pc_sfdview
     const movie = c.newSet("p4movie", &.{});
     var movie_objs: std.ArrayList(Obj) = .empty;
-    for ([_][]const u8{ "src/movie/sfd_demux.c", "src/movie/mpeg2_dec.c", "src/movie/adx_dec.c" }) |s| movie_objs.append(c.a, compile(c, movie, c.src(s), .{
+    for ([_][]const u8{ "engine/src/movie/sfd_demux.c", "engine/src/movie/mpeg2_dec.c", "src/movie/adx_dec.c" }) |s| movie_objs.append(c.a, compile(c, movie, c.src(s), .{
         .target = "p4movie",
         .defines = c.port_defines,
         .includes = c.list(&.{ c.global_includes, &.{ c.src("src/platform/files"), c.ffmpeg_inc } }),
@@ -2268,7 +2283,7 @@ fn i386Graph(c: *Ctx, m: PortModel, ad: ?Adapters) void {
     const sfd = c.newSet("p4pc_sfdview", &.{});
     var sfd_objs: std.ArrayList(Obj) = .empty;
     var sfd_srcs: std.ArrayList([]const u8) = .empty;
-    sfd_srcs.append(c.a, c.src("src/movie/p4pc_sfdview.c")) catch @panic("OOM");
+    sfd_srcs.append(c.a, c.src("engine/src/movie/p4pc_sfdview.c")) catch @panic("OOM");
     for (png_sources) |s| sfd_srcs.append(c.a, c.src(s)) catch @panic("OOM");
     sfd_srcs.appendSlice(c.a, &.{ c.src("src/platform/files/vfs.c"), c.src("src/platform/files/iso9660.c"), c.os_src }) catch @panic("OOM");
     for (sfd_srcs.items) |s| sfd_objs.append(c.a, compile(c, sfd, s, .{
@@ -3451,7 +3466,7 @@ fn movieSpec(c: *Ctx) ObjectLibrarySpec {
     return .{
         .name = "p4movie",
         .dir = "",
-        .sources = c.strs(&.{ c.src("src/movie/sfd_demux.c"), c.src("src/movie/mpeg2_dec.c"), c.src("src/movie/adx_dec.c") }),
+        .sources = c.strs(&.{ c.src("engine/src/movie/sfd_demux.c"), c.src("engine/src/movie/mpeg2_dec.c"), c.src("src/movie/adx_dec.c") }),
         .defines = c.port_defines,
         .includes = c.strs(&.{ c.src("src/platform/files"), c.ffmpeg_inc }),
     };
@@ -3522,7 +3537,7 @@ fn addExecutableImpl(c: *Ctx, model: Model, spec: ExecutableSpec, extra: []const
     link_flags.appendSlice(c.a, mf) catch @panic("OOM");
     if (spec.ps2_exe and c.win32 and model == .i386) {
         // target_sources(${P4_PS2RAM_SRC}); CMake keeps a source once, so an inherited, already listed one stays in place
-        const ps2ram = c.src("src/platform/os/win32_ps2ram.S");
+        const ps2ram = c.src("engine/src/platform/os/win32_ps2ram.S");
         var listed = false;
         for (sources.items) |s| listed = listed or std.mem.eql(u8, s, ps2ram);
         if (!listed) {
@@ -3803,7 +3818,7 @@ fn overrideTestImpl(c: *Ctx, model: Model, spec: OverrideTestSpec) ?Artifact {
         if (!present) sources.append(c.a, ee_float_source) catch @panic("OOM");
     }
     // ${P4_GUEST_TEST_SRC} (os_win32.c for Windows x64)
-    sources.appendSlice(c.a, &.{ c.src("tests/guest_test.c"), c.src("src/platform/gport.c"), c.src("src/platform/guest.c"), modelOsSrc(c, model) }) catch @panic("OOM");
+    sources.appendSlice(c.a, &.{ c.src("tests/guest_test.c"), c.src("engine/src/platform/gport.c"), c.src("src/platform/guest.c"), modelOsSrc(c, model) }) catch @panic("OOM");
     const extra_libs: []const []const u8 = if (model == .m64w) &.{ "-lkernel32", "-luser32" } else &.{};
     return addExecutableImpl(c, model, .{
         .name = c.fmt("{s}{s}", .{ spec.exe, sfx }),
@@ -3858,7 +3873,7 @@ pub fn vars(g: *const Graph, model: Model) Vars {
         .tables_c = if (image) |img| img.tables_c else null,
         .png_sources = png.items,
         .ffmpeg_inc = c.ffmpeg_inc,
-        .ps2ram_src = if (c.win32 and model == .i386) c.src("src/platform/os/win32_ps2ram.S") else null,
+        .ps2ram_src = if (c.win32 and model == .i386) c.src("engine/src/platform/os/win32_ps2ram.S") else null,
         .ee_float_ops = if (c.o.ee_float) c.o.ee_float_ops else null,
         .pe_repro_link_flags = c.pe_repro,
         .mod_bridges = c.join(&.{ c.gen, "mod_bridges.c" }),
@@ -4131,7 +4146,7 @@ fn hostCompile(c: *Ctx, set: *Set, model: Model, spec: HostTargetSpec) []const O
 pub fn sfdviewSpec(g: *const Graph) ExecutableSpec {
     const c = g.ctx;
     var srcs: std.ArrayList([]const u8) = .empty;
-    srcs.append(c.a, c.src("src/movie/p4pc_sfdview.c")) catch @panic("OOM");
+    srcs.append(c.a, c.src("engine/src/movie/p4pc_sfdview.c")) catch @panic("OOM");
     for (png_sources) |s| srcs.append(c.a, c.src(s)) catch @panic("OOM");
     srcs.appendSlice(c.a, &.{ c.src("src/platform/files/vfs.c"), c.src("src/platform/files/iso9660.c"), c.os_src }) catch @panic("OOM");
     return .{
@@ -4194,13 +4209,13 @@ pub const ModLuauTests = struct {
 const mod_test_core_units = [_][]const u8{ "mods", "package_registry", "package_memory", "mod_setting_store", "lifecycle", "mod_artifacts", "compendium", "file_index" };
 const mod_test_tail = [_][]const u8{
     "third_party/yxml/yxml.c",                   "src/platform/mods/lua_battle_substitute.c", "src/platform/memcard/mod_save.c",
-    "src/platform/memcard/mod_save_hash.c",      "src/platform/memcard/mod_save_format.c",   "src/platform/memcard/save_image.c",
+    "engine/src/platform/memcard/mod_save_hash.c",      "engine/src/platform/memcard/mod_save_format.c",   "src/platform/memcard/save_image.c",
     "src/platform/files/vfs.c",                  "src/platform/files/iso9660.c",             "tests/guest_test.c",
-    "src/platform/gport.c",                      "src/platform/guest.c",
+    "engine/src/platform/gport.c",                      "src/platform/guest.c",
 };
 const mod_test_after_os = [_][]const u8{
-    "src/platform/ee_bytes.c",                "src/platform/content_digest.c",          "src/platform/kernel_thread.c",
-    "src/platform/state_dump.c",              "src/platform/ps2_kernel.c",              "tests/state_dump_test_stubs.c",
+    "engine/src/platform/ee_bytes.c",                "engine/src/platform/content_digest.c",          "src/platform/kernel_thread.c",
+    "src/platform/state_dump.c",              "engine/src/platform/ps2_kernel.c",              "tests/state_dump_test_stubs.c",
     "src/platform/mods/lua_stages.c",         "src/platform/mods/game_stage.c",         "src/platform/mods/game_damage_stage.c",
     "src/platform/mods/game_recovery_stage.c", "src/platform/mods/game_cost_stage.c",   "src/platform/mods/game_chance_stage.c",
     "src/platform/mods/game_wearoff_stage.c", "src/platform/mods/game_buff_stage.c",    "src/platform/mods/game_reward_stage.c",
@@ -4212,7 +4227,7 @@ const mod_recovery_sources = [_][]const u8{
     "src/platform/mods/failure_native.c", "src/platform/mods/failure_config.c", "src/platform/mods/mods_config.c",
     "src/platform/mods/packs.c",          "src/platform/mods/packs_config.c",   "src/platform/mods/boot_health.c",
     "src/platform/mods/package_boot.c",   "src/crt.c",                          "src/platform/config/p4cfg.c",
-    "src/platform/os/restart.c",
+    "engine/src/platform/os/restart.c",
 };
 
 fn modFixtureExe(c: *Ctx, model: Model, a: Adapters, name: []const u8, sources: []const []const u8, fixture: GeneratedFiles, recovery: bool) Artifact {
@@ -4240,7 +4255,7 @@ fn modFixtureExe(c: *Ctx, model: Model, a: Adapters, name: []const u8, sources: 
     if (c.apple) link_flags.appendSlice(c.a, c.target_link_flags) catch @panic("OOM"); // tools/mods keeps macOS's link requirement
     if (c.win32 and model == .i386) {
         // p4_ps2_exe(mod_luau_test)
-        srcs.append(c.a, c.src("src/platform/os/win32_ps2ram.S")) catch @panic("OOM");
+        srcs.append(c.a, c.src("engine/src/platform/os/win32_ps2ram.S")) catch @panic("OOM");
         link_flags.appendSlice(c.a, &.{ "-Wl,--image-base=0xF0000", "-Wl,--section-alignment=0x10000", "-Wl,--disable-dynamicbase", "-Wl,--disable-reloc-section", "-Wl,--stack=8388608", c.fmt("-Wl,--Xlink=/sectionlayout:{s}", .{c.join(&.{ c.bdir, "ps2ram_layout.txt" })}) }) catch @panic("OOM");
     }
     link_flags.appendSlice(c.a, flags) catch @panic("OOM");
@@ -4344,7 +4359,7 @@ pub fn modLuauTests(g: *const Graph, model: Model, native_recovery: bool) ?ModLu
         if (std.mem.eql(u8, s, c.src("tests/mod_luau_test.c")) or std.mem.eql(u8, s, c.src("src/platform/mods/lua_battle_substitute.c"))) continue;
         save_srcs.append(c.a, s) catch @panic("OOM");
     }
-    save_srcs.appendSlice(c.a, &.{ c.src("src/platform/memcard/save_transaction.c"), c.src("src/platform/memcard/mod_save_custody.c"), c.src("src/platform/memcard/mod_save_transport.c") }) catch @panic("OOM");
+    save_srcs.appendSlice(c.a, &.{ c.src("src/platform/memcard/save_transaction.c"), c.src("engine/src/platform/memcard/mod_save_custody.c"), c.src("src/platform/memcard/mod_save_transport.c") }) catch @panic("OOM");
     if (native_recovery) for (mod_recovery_sources) |s| luau_srcs.append(c.a, c.src(s)) catch @panic("OOM");
     const t: ModLuauTests = .{
         .luau_test = modFixtureExe(c, model, a, "mod_luau_test", luau_srcs.items, fixture, native_recovery),

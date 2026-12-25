@@ -27,6 +27,8 @@ import tempfile
 from pathlib import Path
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import engine  # noqa: E402
 
 INT_NAMES = {
     "int", "unsigned", "long", "s32", "u32", "RwInt32", "RwUInt32", "size_t", "uint32_t", "int32_t", "ssize_t",
@@ -142,7 +144,7 @@ def parse_knr_def(m):
 
 
 def definitions(path, knr=False):
-    text = strip_comments(open(path, encoding="utf-8", errors="replace").read())
+    text = strip_comments(engine.read(path, errors="replace"))      # an engine file: with Persona 4's addresses in place of its EN_ symbols
     found = []
     for m in DEF.finditer(text):
         if m.group(2) in ("if", "while", "for", "switch", "return", "sizeof"):
@@ -313,14 +315,11 @@ def main():
         if pick:
             rows[addr] = pick[0]
     pat = re.compile(r"^func_([0-9a-f]{8})$")
-    for dp, _, fs in os.walk(os.path.join(ROOT, "src")):
-        for f in fs:
-            if not f.endswith(".c"):
-                continue
-            for name, ret, args in definitions(os.path.join(dp, f)):
-                m = pat.match(name)
-                if m and m.group(1) not in rows:
-                    rows[m.group(1)] = (name, ret, args)
+    for path in engine.files(engine.source_roots(), "*.c"):
+        for name, ret, args in definitions(path):
+            m = pat.match(name)
+            if m and m.group(1) not in rows:
+                rows[m.group(1)] = (name, ret, args)
     # The RenderWare clean layer (src/rwclean, docs/rw_clean.md): each `// FUN_<ADDR>` marker binds the definition after it to
     # that address when its subsystem is compiled (P4_RW_CLEAN); the signature is the API's, the same in either build.
     clean_marker = re.compile(r"//[ \t]*FUN_([0-9A-Fa-f]{8})")
@@ -346,12 +345,10 @@ def main():
                 m = re.match(r"^(\w+)\s*=\s*0x([0-9A-Fa-f]{8})\b.*type:func", line) or re.match(r"^(\w+)\s+0x([0-9A-Fa-f]{8})\s+func\b", line)
                 if m:
                     named.setdefault(m.group(1), m.group(2).lower())
-    for dp, _, fs in os.walk(os.path.join(ROOT, "src", "cri")):
-        for f in fs:
-            if f.endswith(".c"):
-                for name, ret, args in definitions(os.path.join(dp, f)):
-                    if name in named and named[name] not in rows:
-                        rows[named[name]] = (name, ret, args)
+    for path in engine.files([r / "cri" for r in engine.source_roots()], "*.c"):
+        for name, ret, args in definitions(path):
+            if name in named and named[name] not in rows:
+                rows[named[name]] = (name, ret, args)
     # The decomp's own functions (marker `// FUN_<ADDR>` followed by the definition): kept only where the default
     # (all-integer arguments, an integer result) would be wrong, so ovdiff can call them as callees correctly. Rows
     # marked `d` are never tested themselves.

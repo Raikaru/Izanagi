@@ -10,7 +10,7 @@ Guest memory is a mapped block addressed by 32-bit guest values. Guest address
 zero represents a null pointer; reserved high values represent pointer sentinels.
 Game records and serialized data retain their 32-bit layouts. Host pointers are
 used for native access, and conversions occur at the boundary between guest
-storage and native code. See `include/p4pc/guest.h` for `P4_G2H` and `P4_H2G`.
+storage and native code. See `engine/include/p4pc/guest.h` for `P4_G2H` and `P4_H2G`.
 
 `P4_G2H` is an inline range check and an add of the block base. Its slow path (`p4_g2h_slow`: null, the executable image and hardware windows, sentinels)
 and `p4_h2g_slow` are cold but sit behind about 46,000 inline sites in the Android build, so they are declared with `P4_GUEST_SLOW_CC`

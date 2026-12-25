@@ -1,4 +1,4 @@
-/* The program binary cache's key and file container (src/render/p4gl_progcache.h): the key depends on every byte and on where the piece boundaries are, and a cache
+/* The program binary cache's key and file container (engine/src/render/p4gl_progcache.h): the key depends on every byte and on where the piece boundaries are, and a cache
  * file is accepted only whole and for its own key (a truncated, flipped, wrong-key or wrong-version file is refused before a driver sees it). */
 #include <stdio.h>
 #include <stdlib.h>

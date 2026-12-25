@@ -297,7 +297,7 @@ class DiscSample(unittest.TestCase):
                     self.assertEqual(pos, [tuple(p) for p in geo.morph_targets[0].positions])
 
     def test_texture_matches_port_decoder(self):
-        # The CRC-32s tests/native_tex_test.c expects from src/render/p4gl_nativetex.c for DOBJ044.RMD.
+        # The CRC-32s tests/native_tex_test.c expects from engine/src/render/p4gl_nativetex.c for DOBJ044.RMD.
         rmd = rwmodel.Rmd(self.disc.read("DATA/FIELD/GRMD/DOBJ044.RMD"))
         crcs = []
         for tex in rmd.texdictionary.textures:

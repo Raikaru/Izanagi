@@ -17,7 +17,7 @@ add_executable(golden_resources_test golden_resources_test.c
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_resource_routes.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_resource_selectors.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_formats.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/content_digest.c" "${P4_OS_SRC}")
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/content_digest.c" "${P4_OS_SRC}")
 target_include_directories(golden_resources_test PRIVATE "${CMAKE_SOURCE_DIR}/include")
 target_compile_definitions(golden_resources_test PRIVATE ${P4_PORT_DEFINES})
 target_link_libraries(golden_resources_test m)
@@ -42,7 +42,7 @@ add_executable(golden_no_retail_test golden_no_retail_test.c golden_no_retail_im
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_formats.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_source.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_mode_image.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/content_digest.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/content_digest.c"
   "${CMAKE_SOURCE_DIR}/src/platform/files/iso9660.c" ${P4_GUEST_TEST_SRC} ${_p4_image_config_sources})
 target_include_directories(golden_no_retail_test PRIVATE "${CMAKE_SOURCE_DIR}/include")
 target_compile_definitions(golden_no_retail_test PRIVATE ${P4_PORT_DEFINES})
@@ -79,7 +79,7 @@ add_executable(golden_image_spans_test golden_image_spans_test.c
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_cache.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_formats.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_composed.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/content_digest.c" "${P4_OS_SRC}")
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/content_digest.c" "${P4_OS_SRC}")
 target_include_directories(golden_image_spans_test PRIVATE "${CMAKE_SOURCE_DIR}/include")
 target_compile_definitions(golden_image_spans_test PRIVATE ${P4_PORT_DEFINES})
 target_link_libraries(golden_image_spans_test m)

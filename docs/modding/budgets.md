@@ -1,6 +1,6 @@
 # Native execution accounting
 
-`p4_os_thread_cpu_ns` in `include/p4pc/os.h` returns the calling OS thread's
+`p4_os_thread_cpu_ns` in `engine/include/p4pc/os.h` returns the calling OS thread's
 actual CPU consumption in nanoseconds. It is not the game's virtual clock and
 does not charge a sleeping or preempted thread as if it were interpreting a mod.
 The API returns 0 on success and -1 when the OS cannot provide the counter;

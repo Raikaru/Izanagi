@@ -29,7 +29,7 @@ Requirements: the Xcode command line tools (SDK, `ld`, `codesign`), CMake 3.20 o
 - **SDL3 3.4.22** and the **LGPL-only FFmpeg 7.1.1 subset**: the same tarballs, checksums and configure options as
   `ci/win32/build_deps.sh`, built as dylibs whose install names are `@rpath/...`, with the architecture's assembly like the other
   builds (on Intel through nasm 2.16.03, built from its pinned source): the renderer's movie colour model reproduces swscale's SIMD
-  YUV conversion (`src/render/p4gl_yuv_shader.h`), which `movie_colour_cpu64` checks exhaustively.
+  YUV conversion (`engine/src/render/p4gl_yuv_shader.h`), which `movie_colour_cpu64` checks exhaustively.
 - **ANGLE** (`libEGL.dylib`, `libGLESv2.dylib`): Chromium's build, unmodified, from Electron 43.8.6's macOS zip for the
   architecture (pinned version and SHA-256). See below for why. The zip's SwiftShader is not taken: its ICD manifest is not code, so
   a signed bundle cannot carry it in `Frameworks` (`codesign --verify --strict` rejects it), and every Mac that runs macOS 12 has Metal.
@@ -46,7 +46,7 @@ Requirements: the Xcode command line tools (SDK, `ld`, `codesign`), CMake 3.20 o
 - An asm label names a symbol exactly as written: `__asm__("func_0044b610")` is the symbol `func_0044b610`, while the C function
   is `_func_0044b610`. The mirror and the overrides spell labels for ELF, so the rewriter's Mach-O pass (`gptr_rewrite.macho_text`,
   on the preprocessed text before the AST is read) gives every declaration's label the prefix; port code that names a retail
-  function by label uses `P4_ASM_LABEL("func_0044b610")` (`include/p4pc/os.h`). The tables step fails on any object that still
+  function by label uses `P4_ASM_LABEL("func_0044b610")` (`engine/include/p4pc/os.h`). The tables step fails on any object that still
   references an unprefixed symbol. The same pass drops ELF section attributes (the decomp's one `.sdata` hint on an extern
   declaration), which a Mach-O target rejects.
 - Clang's AST gives an ordinary declaration's symbol with the underscore (`mangledName` `_RwMatrixCreate`); the rewriter

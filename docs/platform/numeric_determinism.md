@@ -17,15 +17,15 @@ explicitly uses nearest rounding separately from guest arithmetic.
 
 Game-facing libc/libm calls bind through `include/p4pc/libc_rename.h` and the
 canonical retail entries, including native CRI callers. Float and raw soft-double
-cores live in `src/platform/ee_libm.c` and `ee_dlibm.c`; host CRT is not a blanket
+cores live in `engine/src/platform/ee_libm.c` and `ee_dlibm.c`; host CRT is not a blanket
 permission for port code. The [CRT boundary](crt_boundary.md) documents every
 binding family, object/caller inventories, reviewed host-adapter pairs, the strict
 allowlist and the build guard. See also [renderer arithmetic](../renderer_port.md).
 `ee_libm` hashes fixed sweeps in EE mode against recorded values. Do not normalize
 RNG/matrices/battle words to make cross-target differences disappear.
 
-Decimal input uses `src/platform/ee_strtod.c` (`_strtod_r`, `00443068`) and
-`src/platform/ee_scanf.c` (`sscanf`, `_sscanf_r`, `__svfscanf_r`, `00442100`,
+Decimal input uses `engine/src/platform/ee_strtod.c` (`_strtod_r`, `00443068`) and
+`engine/src/platform/ee_scanf.c` (`sscanf`, `_sscanf_r`, `__svfscanf_r`, `00442100`,
 `00442188`, `00446108`). The source reference is newlib 1.10.0's Gay/BSD
 implementation, with the retail IEEE/Pack_32 layout, 64-bit `long`, and
 `FLT_ROUNDS=0` (no nearest-rounding shortcut; `+0.5` ulp-adjustment compensation).
@@ -87,7 +87,7 @@ for AArch64, x86-64 with FMA hardware and macOS arm64 to show that the flag chan
 
 ## fp-bit ABI
 
-`src/platform/ps2_fpbit.c` implements `__pack_f` (`0044db98`), `__unpack_f` (`0044dc50`),
+`engine/src/platform/ps2_fpbit.c` implements `__pack_f` (`0044db98`), `__unpack_f` (`0044dc50`),
 `__unpack_d` (`0044ddf0`) and `__fpcmp_parts_d` (`0044e508`). They take `P4FpF` / `P4FpD`
 struct pointers from `ps2_fpbit.h`, not 64-bit GPR pairs; `__pack_f` returns a float.
 The contract is retail, not generic IEEE soft-float:

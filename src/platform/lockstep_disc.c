@@ -38,7 +38,7 @@
 #include "p4pc/platform.h"
 #include "p4pc/vfs_origin.h"
 #include "files/adxf_host.h"
-#include "../movie/mwply.h"
+#include "mwply.h"
 #include "p4pc/lockstep_filer_replay.h"
 
 #define DISC_NAME 64

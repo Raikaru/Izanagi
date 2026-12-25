@@ -1,4 +1,4 @@
-/* x86_64 coroutines on guest stacks (include/p4pc/os.h, docs/port64.md 2.7): the context switch in os_posix.c runs each coroutine on
+/* x86_64 coroutines on guest stacks (engine/include/p4pc/os.h, docs/port64.md 2.7): the context switch in os_posix.c runs each coroutine on
  * memory from the guest block's stack arena, so the address of a local is a valid guest address. Checks that
  *  - a coroutine's locals are in the arena (P4_H2G of their address is inside the stack range),
  *  - a switch preserves the callee-saved registers (r12..r15, rbx; x19..x22 on AArch64) of both sides,

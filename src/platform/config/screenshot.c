@@ -16,7 +16,7 @@
 #include "p4pc/os.h"
 #include "p4pc/prefpath.h"
 #include "p4pc/ui_overlay.h"
-#include "../../viewer/p4png.h"
+#include "p4png.h"
 #include "../../render/p4gl.h"
 
 extern void (*p4dt_update_hook)(void); /* src/platform/dt.c */

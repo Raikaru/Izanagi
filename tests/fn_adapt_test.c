@@ -1,4 +1,4 @@
-/* Host checks for the indirect-call adapters of the 64-bit model (src/platform/guest.c, include/p4pc/guest.h): a function registered with its
+/* Host checks for the indirect-call adapters of the 64-bit model (src/platform/guest.c, engine/include/p4pc/guest.h): a function registered with its
  * own register signature, called through a call site that declares another one, with floats among the parameters and in the result. The
  * expected values are worked by hand. Nothing to check on a 32-bit host (every class is the same there): the test skips (exit 77). */
 #include <stdint.h>

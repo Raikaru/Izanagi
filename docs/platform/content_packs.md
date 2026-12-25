@@ -5,7 +5,7 @@ discovery, precedence and source provenance with the file-package loader.
 
 ## Stable texture keys
 
-`p4_texture_key` (`include/p4pc/texture_key.h`) returns the lowercase SHA-256
+`p4_texture_key` (`engine/include/p4pc/texture_key.h`) returns the lowercase SHA-256
 identifier for `p4tex-v1/<hash>`. The exact input bytes are:
 
 1. ASCII `P4TEX` followed by byte 1.
@@ -24,7 +24,7 @@ are not hashed. A pixel/palette decoding change requires a new key schema.
 The key routine allocates nothing and does not touch GL or caller memory.
 
 The same allocation-free SHA-256 implementation is public through
-`include/p4pc/content_digest.h`. Native consumers use `p4_content_digest` for
+`engine/include/p4pc/content_digest.h`. Native consumers use `p4_content_digest` for
 bounded immutable buffers, or caller-owned `P4ContentDigest` with
 `p4_content_digest_begin/update/end` for streaming inputs such as ISO fingerprints.
 Chunk boundaries do not affect the lowercase hexadecimal result. The public
@@ -93,7 +93,7 @@ slot reuse and service shutdown release all port-only source/key metadata.
 Palette-only uploads retain the asset origin but get their own content key.
 Neither guest raster dimensions/data nor sampling/render state is modified.
 
-The native service in `include/p4pc/texture_dump.h` is owned by the game/tool
+The native service in `engine/include/p4pc/texture_dump.h` is owned by the game/tool
 thread. Start with an explicit private output root, submit decoded images,
 then finish to drain/join and obtain the final success/incomplete result.
 An empty root is disabled and performs no filesystem access. It writes
@@ -191,7 +191,7 @@ payload has already been decoded.
 
 ## Replacement mip preparation
 
-`src/render/p4content_mips.c` provides allocation-free worker-side RGBA8 area
+`engine/src/render/p4content_mips.c` provides allocation-free worker-side RGBA8 area
 reduction. Independent horizontal/vertical ratios and odd dimensions integrate
 every source texel, rather than discarding an odd final row/column. Filtering
 averages premultiplied RGB/alpha and stores straight RGBA; transparent results

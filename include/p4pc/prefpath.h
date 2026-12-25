@@ -17,7 +17,7 @@
 
 #include <SDL3/SDL.h>
 
-#include "hostpath.h" /* the same folder: a file that has no -I include still finds it */
+#include "p4pc/hostpath.h"
 
 /* 1 when RecompLauncher started this process (RECOMPLAUNCHER is set to anything but empty or 0). */
 static inline int p4_launcher_managed(void)

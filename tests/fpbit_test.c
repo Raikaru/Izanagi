@@ -1,4 +1,4 @@
-/* Host checks for the retail fp-bit helpers (src/platform/ps2_fpbit.c).
+/* Host checks for the retail fp-bit helpers (engine/src/platform/ps2_fpbit.c).
  *
  * Expected values are worked by hand from the retail asm (0x0044DB98, 0x0044DC50,
  * 0x0044DDF0, 0x0044E508), not computed from the C under test. */

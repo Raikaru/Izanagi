@@ -348,10 +348,11 @@ pub fn build(b: *std.Build) void {
         }),
     });
     script_runner.root_module.addCSourceFiles(.{
-        .files = &.{ "../tests/luau_script_runner.c", "../src/platform/content_digest.c" },
+        .files = &.{ "../tests/luau_script_runner.c", "../engine/src/platform/content_digest.c" },
         .flags = &.{"-std=c11"},
     });
     script_runner.root_module.addIncludePath(b.path("../include"));
+    script_runner.root_module.addIncludePath(b.path("../engine/include"));
     script_runner.root_module.addIncludePath(b.path("../third_party/luau/VM/include"));
     script_runner.root_module.linkLibrary(host);
     const install_runner = b.addInstallArtifact(script_runner, .{});
@@ -371,6 +372,7 @@ pub fn build(b: *std.Build) void {
         .flags = &.{"-std=c11"},
     });
     sandbox_host.root_module.addIncludePath(b.path("../include"));
+    sandbox_host.root_module.addIncludePath(b.path("../engine/include"));
     sandbox_host.root_module.addIncludePath(b.path("../third_party/luau/VM/include"));
     sandbox_host.root_module.linkLibrary(host);
     const install_sandbox_host = b.addInstallArtifact(sandbox_host, .{});
@@ -401,6 +403,7 @@ pub fn build(b: *std.Build) void {
         });
         witness.root_module.addIncludePath(b.path("sandbox-witness"));
         witness.root_module.addIncludePath(b.path("../include"));
+        witness.root_module.addIncludePath(b.path("../engine/include"));
         witness.root_module.addIncludePath(b.path("../third_party/luau/VM/include"));
         witness.root_module.linkLibrary(host);
         if (target.result.os.tag == .linux) witness.root_module.linkSystemLibrary("m", .{});
@@ -495,13 +498,13 @@ fn addModLuauTests(
         "../src/platform/mods/lifecycle.c",            "../src/platform/mods/mod_artifacts.c",
         "../src/platform/mods/compendium.c",           "../src/platform/mods/file_index.c",
         "../third_party/yxml/yxml.c",                  "../src/platform/memcard/mod_save.c",
-        "../src/platform/memcard/mod_save_hash.c",     "../src/platform/memcard/mod_save_format.c",
+        "../engine/src/platform/memcard/mod_save_hash.c",     "../engine/src/platform/memcard/mod_save_format.c",
         "../src/platform/memcard/save_image.c",        "../src/platform/files/vfs.c",
         "../src/platform/files/iso9660.c",             "../tests/guest_test.c",
-        "../src/platform/gport.c",                     "../src/platform/guest.c",
-        "../src/platform/ee_bytes.c",                  "../src/platform/content_digest.c",
+        "../engine/src/platform/gport.c",                     "../src/platform/guest.c",
+        "../engine/src/platform/ee_bytes.c",                  "../engine/src/platform/content_digest.c",
         "../src/platform/kernel_thread.c",             "../src/platform/state_dump.c",
-        "../src/platform/ps2_kernel.c",                "../tests/state_dump_test_stubs.c",
+        "../engine/src/platform/ps2_kernel.c",                "../tests/state_dump_test_stubs.c",
         "../src/platform/mods/lua_stages.c",           "../src/platform/mods/game_stage.c",
         "../src/platform/mods/game_damage_stage.c",    "../src/platform/mods/game_recovery_stage.c",
         "../src/platform/mods/game_cost_stage.c",      "../src/platform/mods/game_chance_stage.c",
@@ -518,7 +521,7 @@ fn addModLuauTests(
         .{ .name = "mod_luau_test", .extra = &.{ "../tests/mod_luau_test.c", "../src/platform/mods/lua_battle_substitute.c" } },
         .{ .name = "mod_luau_save_test", .extra = &.{
             "../tests/mod_luau_save_test.c",               "../src/platform/memcard/save_transaction.c",
-            "../src/platform/memcard/mod_save_custody.c", "../src/platform/memcard/mod_save_transport.c",
+            "../engine/src/platform/memcard/mod_save_custody.c", "../src/platform/memcard/mod_save_transport.c",
         } },
     };
     for (variants) |variant| {
@@ -557,6 +560,7 @@ fn modLuauModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.
     module.addCMacro("P4_GUEST64", "1");
     module.addCMacro("P4_GUEST_CHECK", "1");
     module.addIncludePath(b.path("../include"));
+    module.addIncludePath(b.path("../engine/include"));
     if (luau) {
         module.addCMacro("P4_MOD_LUAU", "1");
         module.addIncludePath(b.path("../third_party/luau/VM/include"));

@@ -1,6 +1,6 @@
 /* Golden AWB voice adapter. ADX implementation remains src/movie/adx_dec.c. */
 #include "p4pc/golden_audio.h"
-#include "../../movie/adx_dec.h"
+#include "adx_dec.h"
 #include <limits.h>
 #include <stdlib.h>
 

@@ -46,7 +46,7 @@
 
 #include "p4snd.h"
 #include "p4pc/gmem.h"
-#include "../../cri/cri_mem.h"
+#include "cri_mem.h"
 
 #define AXRNA_MAX_OBJ 16
 #define AXRNA_RING_FRAMES 0x4000

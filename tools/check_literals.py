@@ -24,8 +24,11 @@ import struct
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import engine  # noqa: E402
+
 EXTS = (".c", ".h", ".inc", ".cpp")
-ROOTS = ("src", "include", "overrides")
+ROOTS = ("src", "include", "overrides", "engine/src", "engine/include")
 CLASSES = {"addr", "const", "port-owned", "pending"}
 EVIDENCE = ("own:", "asm:", "fn:", "symbol:", "gp:", "manual:")
 LIT = re.compile(r"(?<![A-Za-z0-9_])0[xX]([0-9a-fA-F]{6,16})[uUlL]*(?![0-9A-Fa-fxX_])")
@@ -166,7 +169,7 @@ def main():
             if path.suffix not in EXTS or not path.is_file():
                 continue
             rel = path.relative_to(root).as_posix()
-            text = path.read_text(encoding="utf-8", errors="replace")
+            text = engine.read(path, root, errors="replace")      # an engine file: with Persona 4's addresses in place of its EN_ symbols
             generated = GENERATED in text[:600]
             for ln, token, value, wrapper in scan(text, lo, hi, wrappers):
                 if wrapper:

@@ -6,7 +6,7 @@ add_executable(game_skills_test game_skills_test.c
   "${CMAKE_SOURCE_DIR}/src/platform/files/iso9660.c"
   "${CMAKE_SOURCE_DIR}/src/platform/mods/game_skills.c"
   "${CMAKE_SOURCE_DIR}/src/platform/mods/game_table_inputs.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/content_digest.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/content_digest.c"
   "${CMAKE_SOURCE_DIR}/src/platform/mods/game_tables.c"
   "${CMAKE_SOURCE_DIR}/src/platform/mods/game_text.c"
   "${CMAKE_SOURCE_DIR}/src/platform/mods/native_glyphs.c"

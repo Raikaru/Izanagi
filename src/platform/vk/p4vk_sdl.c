@@ -167,6 +167,11 @@ void *p4vk_sdl_current(void)
     return sActive ? &sToken : NULL;
 }
 
+void p4vk_sdl_emergency_idle(void)
+{
+    p4vk_emergency_idle();
+}
+
 int p4vk_sdl_swap(SDL_Window *window)
 {
     int w = 0, h = 0;

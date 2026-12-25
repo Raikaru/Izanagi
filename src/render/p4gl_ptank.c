@@ -37,8 +37,12 @@
  * the picture on the screen. The camera's +x is the screen's left (p4gl_camera_projection), so
  * the sprite's right and up are built with their x negated: the quad was the mirror image of the
  * picture (the notes and sweat drops over the characters' heads, public issue #11, had their stems
- * on the left and their drops leaning in rather than spreading out), and a positive rotation turned
- * it the other way round.
+ * on the left and their drops leaning in rather than spreading out). A positive rotation turns the
+ * sprite clockwise on the screen: the generator builds the sprite's right as cos * right - sin * up
+ * and its up as sin * right + cos * up, so the picture's right edge goes down, which is camera -y.
+ * That is read from the decompiled generators of Persona 3 FES (0x0047de30 and before it), the same
+ * library code; this game's (the call pair at 0x003abdac) are not decompiled. Matrix quads do not
+ * use this rotation.
  * A matrix supplies the quad's full right and up dimensions (the size cluster is dead then).
  * rpPTANKDFLAGUSECENTER (cCenter) is not applied; no tank on this disc sets it. The clone pipeline
  * is not drawn. Colour is material colour x texel x particle colour, where the particle colour is
@@ -399,11 +403,11 @@ static int ptank_draw_body(void *atomic)
                 sinR = func_0044b7b0(rot);
                 cosR = func_0044b610(rot);
             }
-            /* The screen's right and up, rotated by rot, scaled to half the size, in camera space (+x is the screen's left). */
+            /* The screen's right and up, rotated clockwise by rot, scaled to half the size, in camera space (+x is the screen's left, +y its up). */
             rightCam[0] = -cosR * sx * 0.5f;
-            rightCam[1] = sinR * sx * 0.5f;
+            rightCam[1] = -sinR * sx * 0.5f;
             rightCam[2] = 0.0f;
-            upCam[0] = sinR * sy * 0.5f;
+            upCam[0] = -sinR * sy * 0.5f;
             upCam[1] = cosR * sy * 0.5f;
             upCam[2] = 0.0f;
         }

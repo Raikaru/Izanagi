@@ -2272,7 +2272,7 @@ static const struct { uint32_t first, last; int kind; int layout; unsigned over;
     {0x0020b1a0u, 0x0020b5b0u, RULE_NOISE_TILE, P4GL_LAYOUT_TV, OVER_LEFT},
     /* The enemy analysis cut-in (callbacks 00219790, 0021a7b0) is a group of the layout table (p4gl_layout_table.h: the panel and the shade bar LEFT, the diamond RIGHT). */
     /* The Persona stat / level-up screen (callback 00119e10) and the party member's level-up page (callback 00222d20) are groups of the layout table (p4gl_layout_table.h: the Persona screen's
-     * red wedge FILL and LEVEL UP!! lettering centred unclipped, persona_lvup/*; the member's level-up page result/levelup_backdrop, logo, portrait and panel, named by the producer's own scopes
+     * red wedge FILL and LEVEL UP!! lettering centred unclipped, lower triangle LEFT; the member's level-up page result/levelup_backdrop, logo, portrait and panel, named by the producer's own scopes
      * in btlLogoDraw, mirror rows in config/mirror_fixes.txt). The battle Result page (callback 0021fea0) is a set of groups of the layout table too. */
     /* The battle encounter cut-in (callback 00212270, btlEncounterDrawTransition) and the shuffle card screen's black Decline/Start band (callback 0038cd70, btlShuffleDrawCardForeground) are
      * groups of the layout table (p4gl_layout_table.h: shuffle/cutin CENTER unclipped, shuffle/band RIGHT clipped to the 4:3 canvas). */

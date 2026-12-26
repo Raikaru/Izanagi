@@ -3543,7 +3543,7 @@ static void event_shot_frame(void)
 }
 
 /* Widescreen void fill (p4gl_gl_void_fill): in the margins outside the 4:3 picture the pixels no draw wrote (depth cleared, colour still the clear colour) take the colour of the
- * nearest written pixel towards the middle of the row when it lies inside the margin; every other pixel, the 4:3 picture's own area and a call with no margin stay as they are. */
+ * nearest written pixel towards the middle of the row when the surface reaches the inner margin edge; every other pixel, the 4:3 picture's own area and a call with no margin stay as they are. */
 static void void_fill_frame(void)
 {
     enum { W = 854, H = 448, MARGIN = 107 };
@@ -3576,6 +3576,9 @@ static void void_fill_frame(void)
     RpSkyRenderStateSet(3, 0x717FB);
     p4gl_layout_begin(0, 21); /* FILL: canvas x 0..640 is the whole target width */
     im2d_quad_za(60.0f, 100.0f, 640.0f, 300.0f, 65535.0f, 255.0f, 0.0f, 0.0f, 255.0f);   /* written: target x 80..853, y 100..299 */
+    /* A pole and a sign surrounded by clear sky in opposite margins. */
+    im2d_quad_za(40.0f, 330.0f, 44.0f, 400.0f, 65535.0f, 255.0f, 0.0f, 0.0f, 255.0f);
+    im2d_quad_za(570.0f, 330.0f, 610.0f, 400.0f, 65535.0f, 255.0f, 0.0f, 0.0f, 255.0f);
     p4gl_layout_end();
     RpSkyRenderStateSet(3, 0);
     if (p4gl_readback_rgba(W, H, before) != 0) fail("void fill: readback before");
@@ -3584,6 +3587,12 @@ static void void_fill_frame(void)
     if (!p4gl_gl_void_fill(p4gl_readback_framebuffer(), W, H, clear, MARGIN, MARGIN) || p4gl_readback_rgba(W, H, rgba) != 0) {
         fail("void fill: pass");
     } else {
+        for (int side = 0; side < 2; side++) {
+            const int x = side ? W - 21 : 20;
+            size_t offset = ((size_t)365 * W + x) * 4u;
+            if (memcmp(rgba + offset, before + offset, 4) != 0)
+                fail("void fill: isolated foreground objects must not streak into clear sky");
+        }
         const int rows[3] = {110, 200, 290};
 
         for (int k = 0; k < 3; k++) {
@@ -6374,9 +6383,7 @@ static unsigned group_shuffle_newpersona(float ratio, unsigned width)
  * (datScreenWipeDraw and the overlay shdDrawColourQuad: the 256 x 512 portrait reveal) and result/levelup_panel (sflDataDrawEntry: name plate, bars, numbers and text) both hang from
  * the left edge, clipped: Yu stands beside and overlaps the HP/SP panel at 4:3, so the portrait keeps that composition. The Persona stat / level-up screen (callback 00119e10,
  * shdPersonaDrawPanels of queue 00795f20): its red overhang wedge is persona_lvup/wedge FILL; its LEVEL UP!! lettering tiles, which run past the right edge, are persona_lvup/lettering
- * CENTRE unclipped; its left panel (arcana plate and name, the "Next LV" row, the affinity icons and stat bars, the skill list and the Next LV box), which hugs and is cut by the 4:3
- * screen's left edge, is persona_lvup/panel LEFT clipped; the Persona art and its glow silhouette, composed with that panel (she stands beside it and overlaps its right part), are
- * persona_lvup/art LEFT unclipped with it (entering from beyond the wide picture's right edge as at 4:3); the small corner triangles stay centred clipped. */
+ * CENTRE unclipped. The panel and artwork share the centre, while the lower triangle follows the left edge. */
 static uint8_t *sLevelWork;
 
 static void group_levelup_backdrop_draw(void)
@@ -6443,12 +6450,13 @@ static unsigned group_levelup_pages(float ratio, unsigned width)
     group_expect("level-up page", bad);
     group_fixture_end();
     group_covers_all("level-up backdrop", ratio, width, group_levelup_backdrop_draw);
-    /* the Persona stat / level-up screen: the wedge fills, the lettering is centred unclipped, the left panel and the Persona art+glow hang from the left edge clipped, the small corner
-     * triangle stays centred clipped */
+    /* The Persona panel and art stay together between the two corner pieces. */
     if (!group_fixture_begin(ratio, width)) return 1;
     p4gl_layout_queue_begin(0x00795f20u);
     group_node(0x00119e10u, P4_H2G(sLevelWork), 0);
-    im2d_box(-21, 337, 110, 460, 0.2f, 0.2f, 0.2f);   /* the small corner triangle (NONE: centred clipped) */
+    p4gl_group_begin(P4G_SCREEN_PERSONA_LVUP, P4G_COMP_PERSONA_LVUP_CORNER, P4G_RIGID, P4_H2G(sLevelWork), 0);
+    im2d_box(-21, 337, 110, 460, 0.2f, 0.2f, 0.2f);
+    p4gl_layout_end();
     p4gl_group_begin(P4G_SCREEN_PERSONA_LVUP, P4G_COMP_PERSONA_LVUP_PANEL, P4G_RIGID, P4_H2G(sLevelWork), 0);
     im2d_box(-18, 76, 103, 133, 0.9f, 0.2f, 0.2f);    /* the arcana plate and name */
     im2d_box(-55, 139, 305, 193, 0.9f, 0.2f, 0.2f);   /* the affinity icons row */
@@ -6473,9 +6481,9 @@ static unsigned group_levelup_pages(float ratio, unsigned width)
     p4gl_layout_end();
     if (group_layouts_are(P4G_SCREEN_PERSONA_LVUP, P4G_COMP_PERSONA_LVUP_WEDGE, P4GL_LAYOUT_FILL, "persona level-up wedge") != 1 ||
         group_layouts_are(P4G_SCREEN_PERSONA_LVUP, P4G_COMP_PERSONA_LVUP_LETTERING, P4GL_LAYOUT_CENTER, "persona level-up lettering") != 2 ||
-        group_layouts_are(P4G_SCREEN_PERSONA_LVUP, P4G_COMP_PERSONA_LVUP_PANEL, P4GL_LAYOUT_LEFT, "persona level-up panel") != 6 ||
-        group_layouts_are(P4G_SCREEN_PERSONA_LVUP, P4G_COMP_PERSONA_LVUP_ART, P4GL_LAYOUT_LEFT, "persona level-up art") != 3 ||
-        group_layouts_are(P4G_SCREEN_PERSONA_LVUP, P4G_COMP_NONE, P4GL_LAYOUT_CENTER, "persona level-up corner") != 1)
+        group_layouts_are(P4G_SCREEN_PERSONA_LVUP, P4G_COMP_PERSONA_LVUP_PANEL, P4GL_LAYOUT_CENTER, "persona level-up panel") != 6 ||
+        group_layouts_are(P4G_SCREEN_PERSONA_LVUP, P4G_COMP_PERSONA_LVUP_ART, P4GL_LAYOUT_CENTER, "persona level-up art") != 3 ||
+        group_layouts_are(P4G_SCREEN_PERSONA_LVUP, P4G_COMP_PERSONA_LVUP_CORNER, P4GL_LAYOUT_LEFT, "persona level-up corner") != 1)
         fail("the Persona level-up screen's wedge fills the target, its lettering is centred, its left panel and Persona art hang from the left edge and its corner triangle stays centred");
     for (i = 0; i < p4gl_group_trace_count(); i++) {
         const P4GroupDraw *d = &p4gl_group_trace_draws()[i];
@@ -6484,13 +6492,15 @@ static unsigned group_levelup_pages(float ratio, unsigned width)
         if (d->group.component == P4G_COMP_PERSONA_LVUP_WEDGE && d->clip != 0) fail("the Persona level-up wedge is unclipped (it fills the target)");
         if (d->group.component == P4G_COMP_PERSONA_LVUP_LETTERING && d->clip != 0) fail("the Persona level-up lettering is centred and unclipped (the tiles run past the 4:3 canvas)");
         if (d->group.component == P4G_COMP_PERSONA_LVUP_PANEL &&
-            (d->clip != 1 || fabsf(d->bounds[0] + 1.0f) > 1e-3f || fabsf(d->bounds[2] - (2.0f / ratio - 1.0f)) > 1e-3f ||
-             fabsf(d->canvas[0] - 1.0f / ratio) > 1e-4f || fabsf(d->canvas[2] - (1.0f / ratio - 1.0f)) > 1e-4f))
-            fail("the Persona level-up screen's left panel hangs from the left edge, clipped to the 4:3 canvas (its left edge is the picture's)");
+            (d->clip != 1 || fabsf(d->bounds[0] + 1.0f / ratio) > 1e-3f || fabsf(d->bounds[2] - 1.0f / ratio) > 1e-3f ||
+             fabsf(d->canvas[0] - 1.0f / ratio) > 1e-4f || fabsf(d->canvas[2]) > 1e-4f))
+            fail("the Persona panel is centred and clipped to its original width");
         if (d->group.component == P4G_COMP_PERSONA_LVUP_ART &&
-            (d->clip != 0 || fabsf(d->canvas[0] - 1.0f / ratio) > 1e-4f || fabsf(d->canvas[2] - (1.0f / ratio - 1.0f)) > 1e-4f))
-            fail("the Persona level-up screen's Persona art hangs from the left edge with the panel, unclipped (it enters from beyond the wide picture's right edge)");
-        if (d->group.component == P4G_COMP_NONE && (d->clip != 1 || fabsf(d->canvas[2]) > 1e-4f)) fail("the Persona level-up screen's corner triangles stay centred, clipped to the 4:3 canvas");
+            (d->clip != 0 || fabsf(d->canvas[0] - 1.0f / ratio) > 1e-4f || fabsf(d->canvas[2]) > 1e-4f))
+            fail("the Persona art stays centred with its panel");
+        if (d->group.component == P4G_COMP_PERSONA_LVUP_CORNER &&
+            (d->clip != 1 || fabsf(d->canvas[2] - (1.0f / ratio - 1.0f)) > 1e-4f))
+            fail("the lower Persona triangle follows the left edge");
     }
     bad = group_audit_now("persona level-up");
     group_expect("persona level-up", bad);

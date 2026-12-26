@@ -238,22 +238,34 @@ void p4_settings_native_draw_label(float x, float y, uint32_t color, int row)
 {
     drawBoundedText(x, y, color, row, 1);
 }
-void p4_settings_native_draw_info_bar(void *sprite, float x, float y, uint32_t color)
+/* sdkSpriteDraw scales the textured quad but leaves the border strips at
+ * their authored lengths. Extend one strip for this draw only. */
+static void drawExtendedSprite(void *sprite, float x, float y, uint32_t color,
+                               uint32_t borderOffset, uint32_t extra)
 {
-    /* The stock selected asset is a 7-pixel quad plus a 240-pixel rightBorder.
-     * sdkSpriteDraw/0046b380 scales the quad, not that asset-record strip.
-     * Widen 247 to 380, then restore the shared ISO record after drawing. */
     const uint32_t *sample = (const uint32_t *)sprite;
-    uint32_t pack = sample[0];
-    uint32_t record = P4_G32(pack + 0x204u) + sample[1] * 0x80u;
-    uint32_t border = record + 0x40u;
+    uint32_t record = P4_G32(sample[0] + 0x204u) + sample[1] * 0x80u;
+    uint32_t border = record + borderOffset;
     uint32_t saved = P4_G32(border);
-    P4_G32(border) = saved + 133u;
+    P4_G32(border) = saved + extra;
     sdkSpriteDrawAt(sprite, x, y,
         (uint8_t)(color >> 24), (uint8_t)(color >> 16),
         (uint8_t)(color >> 8), (uint8_t)color);
     P4_G32(border) = saved;
 }
+
+void p4_settings_native_draw_rail(void *sprite, float x, float y, uint8_t alpha)
+{
+    /* System's 10-unit cap and 155-unit bottom border must reach +227. */
+    drawExtendedSprite(sprite, x, y, 0xffffff00u | alpha, 0x38u, 227u - 165u);
+}
+
+void p4_settings_native_draw_info_bar(void *sprite, float x, float y, uint32_t color)
+{
+    /* Widen the selected row's 7-unit quad and 240-unit right border. */
+    drawExtendedSprite(sprite, x, y, color, 0x40u, 380u - 247u);
+}
+
 void p4_settings_native_draw_title(float x, float y, uint32_t color)
 {
     NativeStorage *s = storage();

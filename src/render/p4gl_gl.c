@@ -2528,7 +2528,7 @@ int p4gl_gl_present_decoded(unsigned texture, int fw, int fh, int dx, int dy, in
 
 /* Widescreen void fill (docs/platform/video_presentation.md "Void fill"): after the world pass of a widened camera, the pixels in the two margins that lie outside the
  * 4:3 picture and that no draw wrote (depth still cleared, colour still the camera's clear colour) take the colour of the nearest written pixel towards the middle of
- * the same row, blurred vertically, when that pixel lies inside the margin: the 4:3 game never showed what lies past the end of a level's geometry, the wide picture shows
+ * the same row, blurred vertically, when the surface reaches the inner margin edge: the 4:3 game never showed what lies past the end of a level's geometry, the wide picture shows
  * it as a block of the clear colour. Nothing else is written: the picture of a 4:3 target, and every pixel the world covers, are untouched. The target's colour and depth
  * are copied first (the pass reads them while it writes the target). */
 static const char kVoidFragment[] =
@@ -2562,6 +2562,10 @@ static const char kVoidFragment[] =
     "        int x = hit - dir * j;\n"
     "        if (written(ivec2(x, p.y)) && ((x - p.x) * dir > 0)) hit = x; else break;\n"
     "    }\n"
+    /* Extend surfaces reaching the inner edge of the margin. A lone lamp or
+     * sign against clear sky would otherwise smear across the whole row. */
+    "    int edge = left ? uSide.y - 1 : uSide.x - uSide.z;\n"
+    "    if (!written(ivec2(edge, p.y)) || !written(ivec2((hit + edge) / 2, p.y))) discard;\n"
     "    vec3 sum = vec3(0.0);\n"
     "    float n = 0.0;\n"
     "    for (int k = -8; k <= 8; k++) {\n"

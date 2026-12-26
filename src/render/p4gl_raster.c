@@ -475,6 +475,28 @@ int p4gl_raster_alpha_range(const P4RwRaster *r, unsigned *lo, unsigned *hi)
     return 1;
 }
 
+/* The USA camp atlas has dark, opaque specks in the white outline of the
+ * small S.Link label (#44). Match the decoded atlas including its palette,
+ * so other labels, custom textures and the original CPU pixels stay intact. */
+static void repairCampOutline(uint8_t *rgba)
+{
+    uint32_t hash = 2166136261u;
+    for (size_t i = 0; i < 128 * 128 * 4; ++i)
+        hash = (hash ^ rgba[i]) * 16777619u;
+    if (hash != 0x975f85feu) return;
+
+    for (int y = 86; y <= 102; ++y) {
+        for (int x = 3; x <= 87; ++x) {
+            uint8_t *p = rgba + 4 * (128 * y + x);
+            /* Only isolated dark texels adjoining the white border. */
+            if (p[0] != 81 || p[-4] != 255 || p[4] != 255 ||
+                p[-128 * 4] != 255 || p[128 * 4] != 255) continue;
+            p[0] = p[1] = p[2] = 255;
+            p[3] = 62;
+        }
+    }
+}
+
 /* Converts and uploads the whole level 0 shadow. Returns 0 on success. */
 static int uploadRaster(P4RwRaster *r, RasterSlot *s)
 {
@@ -493,6 +515,8 @@ static int uploadRaster(P4RwRaster *r, RasterSlot *s)
     }
     convertToRgba8(r, s->pixels, rgba, &alphaLo, &alphaHi);
     if (p4_texture_dump_active()) captureRaster(r,s,rgba);
+    if (r->width == 128 && r->height == 128 && formatBase(r) == 0x4000u)
+        repairCampOutline(rgba);
     uploadRgba8(s, r->width, r->height, rgba);
     noteAlphaRange(r, s, alphaLo, alphaHi);
     free(rgba);

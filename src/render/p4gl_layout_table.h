@@ -55,7 +55,7 @@ static const P4LayoutRow kP4LayoutRows[] = {
     {P4G_SCREEN_RESULT, P4G_COMP_RESULT_PORTRAIT, P4G_ANCHOR_RIGHT, 0, P4G_EDGE_NONE, "Golden 16:9 golden_result_169_owner.png: the dark art spans 63.7 % to 94.4 % (centre 79 %): 58 canvas units in from the right edge at 16:9 (the PS2 art then spans 64.7 % to 93.3 %, centred in that band)", -58, P4G_ENTER_NONE},
     {P4G_SCREEN_RESULT, P4G_COMP_RESULT_LINES, P4G_ANCHOR_RIGHT, 0, P4G_EDGE_NONE, "Golden 16:9 golden_result_169_owner.png: the lines rest beside the portrait (the same 58 units in from the right edge); enter from beyond the left edge", -58, P4G_ENTER_FROM_LEFT},
     {P4G_SCREEN_RESULT, P4G_COMP_RESULT_MASK, P4G_ANCHOR_FILL, 0, P4G_EDGE_BOTH, "a screen-wide depth mask: spans the target at every aspect, no capture to measure", 0, P4G_ENTER_NONE},
-    {P4G_SCREEN_RESULT, P4G_COMP_RESULT_BANNERS, P4G_ANCHOR_CENTER, 0, P4G_EDGE_NONE, "authored edge (the banners run past both edges of the 4:3 screen and keep the 4:3 place): no Golden capture", 0, P4G_ENTER_NONE},
+    {P4G_SCREEN_RESULT, P4G_COMP_RESULT_BANNERS, P4G_ANCHOR_FILL, 0, P4G_EDGE_NONE, "authored edges (Penalty ribbons and scrolling words cross both screen edges)", 0, P4G_ENTER_NONE},
     /* The enemy analysis cut-in (callbacks 00219790 and 0021a7b0): the panel and the shade bar hang from the left edge, the diamond with the enemy from the right edge, where the 4:3 game cuts them.
      * No Golden 16:9 capture of this screen exists: authored edge. */
     {P4G_SCREEN_ANALYSIS, P4G_COMP_ANALYSIS_INFO, P4G_ANCHOR_LEFT, 1, P4G_EDGE_NONE, "authored edge (the tab and the name plate start at x -10): no Golden capture", 0, P4G_ENTER_NONE},
@@ -96,16 +96,13 @@ static const P4LayoutRow kP4LayoutRows[] = {
     {P4G_SCREEN_RESULT, P4G_COMP_LEVELUP_LOGO, P4G_ANCHOR_RIGHT, 1, P4G_EDGE_NONE, "authored edge (the red wedge and the LEVEL UP!! lettering are cut by the 4:3 screen's right edge): no Golden capture", 0, P4G_ENTER_NONE},
     {P4G_SCREEN_RESULT, P4G_COMP_LEVELUP_PORTRAIT, P4G_ANCHOR_LEFT, 1, P4G_EDGE_NONE, "authored edge (the portrait reveal is composed with the HP/SP panel at the 4:3 screen's left edge: Yu stands beside it): no Golden capture", 0, P4G_ENTER_NONE},
     {P4G_SCREEN_RESULT, P4G_COMP_LEVELUP_PANEL, P4G_ANCHOR_LEFT, 1, P4G_EDGE_NONE, "authored edge (the name plate and the bars hug the 4:3 screen's left edge): no Golden capture", 0, P4G_ENTER_NONE},
-    /* The Persona stat / level-up screen (callback 00119e10, shdPersonaDrawPanels; the producer's own scopes in shdPersonaDrawSlidingPanels and shdPersonaDrawPanelsStep name the wedge, the
-     * LEVEL UP!! lettering and the left panel, mirror rows in config/mirror_fixes.txt). The red wedge overhangs the 4:3 screen's right edge and fills the wide target; the lettering tiles, which
-     * run past that edge, are centred and unclipped. The left panel (arcana plate and name, the "Next LV" row, the affinity icons and stat bars, the skill list and the Next LV box) hugs the
-     * 4:3 screen's left edge and is cut by it, so it hangs from the left edge clipped to the 4:3 canvas (centred, it stood 12.5 % in from the wide picture's edge with background beside it);
-     * the Persona art and its glow silhouette are composed with that panel (she stands beside it and overlaps its right part) and hang from the left edge with it, unclipped and
-     * entering from beyond the wide picture's right edge (the art's own slide-in tween is the group's phase), so the entrance stays at the right edge as at 4:3. */
+    /* Keep the stats and artwork together in the centre. Only the two decorative
+     * triangles follow the outer edges. The art can enter across the right margin. */
     {P4G_SCREEN_PERSONA_LVUP, P4G_COMP_PERSONA_LVUP_WEDGE, P4G_ANCHOR_FILL, 0, P4G_EDGE_NONE, "authored edge (the red wedge overhangs the 4:3 screen's right edge): no Golden capture", 0, P4G_ENTER_NONE},
     {P4G_SCREEN_PERSONA_LVUP, P4G_COMP_PERSONA_LVUP_LETTERING, P4G_ANCHOR_CENTER, 0, P4G_EDGE_NONE, "authored edge (the LEVEL UP!! lettering runs past the 4:3 canvas's right edge): no Golden capture", 0, P4G_ENTER_NONE},
-    {P4G_SCREEN_PERSONA_LVUP, P4G_COMP_PERSONA_LVUP_PANEL, P4G_ANCHOR_LEFT, 1, P4G_EDGE_NONE, "authored edge (the arcana plate, stats, skill list and Next LV box hug and are cut by the 4:3 screen's left edge): no Golden capture", 0, P4G_ENTER_NONE},
-    {P4G_SCREEN_PERSONA_LVUP, P4G_COMP_PERSONA_LVUP_ART, P4G_ANCHOR_LEFT, 0, P4G_EDGE_NONE, "authored edge (the Persona art is composed with the left panel at rest and slides in from the screen's right edge: hung from the left edge with the panel, entering from beyond the wide picture's right edge): no Golden capture", 0, P4G_ENTER_FROM_RIGHT},
+    {P4G_SCREEN_PERSONA_LVUP, P4G_COMP_PERSONA_LVUP_CORNER, P4G_ANCHOR_LEFT, 1, P4G_EDGE_NONE, "authored edge (lower red triangle meets the left edge)", 0, P4G_ENTER_NONE},
+    {P4G_SCREEN_PERSONA_LVUP, P4G_COMP_PERSONA_LVUP_PANEL, P4G_ANCHOR_CENTER, 1, P4G_EDGE_NONE, "authored composition (the stats share the artwork's 4:3 canvas)", 0, P4G_ENTER_NONE},
+    {P4G_SCREEN_PERSONA_LVUP, P4G_COMP_PERSONA_LVUP_ART, P4G_ANCHOR_CENTER, 0, P4G_EDGE_NONE, "authored composition (the art and glow slide in together)", 0, P4G_ENTER_FROM_RIGHT},
     /* The memory-card screen (callback 002a6650, mcDrawDispatch): its screen-wide solids (the 640 x 448 alpha clear and the 640-wide bands above and below the list) fill the wide target; the
      * circles, dials, card rows and text keep their centred 4:3 place, unclipped (they ran into the 4:3 clip before). Authored edge: no Golden 16:9 capture. */
     {P4G_SCREEN_CARD, P4G_COMP_NONE, P4G_ANCHOR_CENTER, 0, P4G_EDGE_NONE, "authored edge (the circles, dials, card rows and text keep their 4:3 place, unclipped): no Golden capture", 0, P4G_ENTER_NONE},
@@ -135,7 +132,7 @@ static inline void p4g_layout_resolve(P4LayoutGroup *group, float edgeExtend, fl
     group->xf.extHi = (row->extend & P4G_EDGE_RIGHT) ? edgeExtend : 0.0f;
     if (ratio > 1.0f) {
         /* ratio is p4gl_aspect_width(): 1 at 4:3. The extra canvas width of a picture `ratio` times as wide as 4:3 is 640 * (ratio - 1) units; 16:9 (ratio 4/3) has 213 and is where the rest offset is whole. */
-        const float extra = 640.0f * (ratio - 1.0f) + 40.0f; /* a piece that slides in from beyond the edge starts this much further out */
+        const float extra = (row->anchor == P4G_ANCHOR_CENTER ? 320.0f : 640.0f) * (ratio - 1.0f) + 40.0f; /* a piece that slides in from beyond the edge starts this much further out */
         const float t = (ratio - 1.0f) * 3.0f > 1.0f ? 1.0f : (ratio - 1.0f) * 3.0f;
         const float left = (float)(group->phase > P4G_PHASE_ONE ? P4G_PHASE_ONE : group->phase) * (1.0f / (float)P4G_PHASE_ONE); /* how much of the entrance is still to come: 1 at its start, 0 at rest */
 

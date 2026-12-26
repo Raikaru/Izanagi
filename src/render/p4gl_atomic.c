@@ -64,6 +64,10 @@ typedef struct P4AtomicVertex {
 } P4AtomicVertex;
 _Static_assert(sizeof(P4AtomicVertex) == 44, "P4AtomicVertex layout");
 
+/* The four-way All-Out Attack has a ten-vertex right panel for Yosuke.
+ * Use the same bounded capacity for cached edges and both sets of scratch coordinates. */
+enum { MODEL_MASK_CAPACITY = 16 };
+
 typedef struct P4AtomicCacheEntry {
     int valid;
     uint32_t locked;
@@ -87,7 +91,7 @@ typedef struct P4AtomicCacheEntry {
     float skinMin[3], skinMax[3]; /* the bounds of the last skinned upload's world-space positions, when skinBounds (made only for a draw with the destination alpha test) */
     uint8_t skinBounds;
     uint8_t modelEdgeCount, modelBasis[2]; /* 0: unprepared; 255: invalid mask */
-    uint8_t modelEdges[8][3]; /* vertex pair, crop kind */
+    uint8_t modelEdges[MODEL_MASK_CAPACITY][3]; /* vertex pair, crop kind */
     /* what a skinned upload does not recompute each frame: the vertices' texture coordinates and colours (pose-invariant) as uv (8 bytes) + rgba (4) + uv2 (8) per vertex, with the
      * source bytes they were made from (uv, uv2, then prelit) and the lit mode, so that a changed source (the game rewriting its prelit colours) is noticed and rebuilt */
     uint8_t *skinStatic, *skinSrc;
@@ -2262,11 +2266,11 @@ enum { MODEL_DIAGONAL, MODEL_VERTICAL_CROP, MODEL_HORIZONTAL_CROP };
  * animation frame. Prepare once, without heap allocation or guest mutation. */
 static int prepare_model_mask(P4AtomicCacheEntry *e)
 {
-    float p[8][2], tex[8][2], best = 0.0f;
+    float p[MODEL_MASK_CAPACITY][2], tex[MODEL_MASK_CAPACITY][2], best = 0.0f;
     const int n = e->numVertices;
     unsigned count = 0;
     e->modelEdgeCount = 255;
-    if (n < 3 || n > 8 || e->uv == NULL) return 0;
+    if (n < 3 || n > MODEL_MASK_CAPACITY || e->uv == NULL) return 0;
     for (int i = 0; i < n; i++) {
         memcpy(p[i], (const uint8_t *)e->verts + 12u * i, sizeof p[i]);
         memcpy(tex[i], (const uint8_t *)e->uv + 8u * i, sizeof tex[i]);
@@ -2291,7 +2295,7 @@ static int prepare_model_mask(P4AtomicCacheEntry *e)
             if (current != 0) side = current;
         }
         if (!boundary) continue;
-        if (count == 8) return 0;
+        if (count == MODEL_MASK_CAPACITY) return 0;
         e->modelEdges[count][0] = (uint8_t)a;
         e->modelEdges[count][1] = (uint8_t)b;
         e->modelEdges[count][2] =
@@ -2313,16 +2317,16 @@ static int prepare_model_mask(P4AtomicCacheEntry *e)
 static int model_portrait_uv(P4AtomicCacheEntry *e, const float xy[8],
                              const float mvp[16], int portrait, float uv[3])
 {
-    float p[8][2];
+    float p[MODEL_MASK_CAPACITY][2];
     const int n = e->numVertices;
     const float ratio = p4gl_aspect_width();
-    float uvT[8][2];
+    float uvT[MODEL_MASK_CAPACITY][2];
     if (e->modelEdgeCount == 0 && !prepare_model_mask(e)) return 0;
     if (e->modelEdgeCount == 255) return 0;
     /* The faces scroll in their panels by the material's UV transform (the matfx UV animation: rows 20 to 22 of sD, set by the caller); the shader applies it before the
      * widening, so the fit below must see the texture coordinates as it does. Without it the widened panel's faces stood still while the 4:3 faces drifted, and a glint
      * (a 3D mesh) left the lens it belongs to by the distance the face had drifted (public issue 44). */
-    for (int i = 0; i < n && i < 8; i++) {
+    for (int i = 0; i < n; i++) {
         const float u = f32_at(e->uv, 8u * i), v = f32_at(e->uv, 8u * i + 4u);
         uvT[i][0] = sD[20][0] * u + sD[21][0] * v + sD[22][0];
         uvT[i][1] = sD[20][1] * u + sD[21][1] * v + sD[22][1];

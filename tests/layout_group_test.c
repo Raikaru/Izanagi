@@ -366,16 +366,18 @@ static void test_table(void)
     g.component = P4G_COMP_PERSONA_LVUP_LETTERING;
     p4g_layout_resolve(&g, 0.0004f, 4.0f / 3.0f);
     CHECK(g.xf.valid && g.xf.anchor == P4G_ANCHOR_CENTER && g.xf.clip == 0 && g.xf.shift == 0.0f, "the Persona level-up screen's LEVEL UP!! lettering is centred and unclipped");
-    g.component = P4G_COMP_PERSONA_LVUP_PANEL;
+    g.screen = P4G_SCREEN_RESULT;
+    g.component = P4G_COMP_RESULT_BANNERS;
     p4g_layout_resolve(&g, 0.0004f, 4.0f / 3.0f);
-    CHECK(g.xf.valid && g.xf.anchor == P4G_ANCHOR_LEFT && g.xf.clip == 1 && g.xf.shift == 0.0f, "the Persona level-up screen's left panel (arcana plate, stats, skills and Next LV box) hangs from the left edge, clipped to the 4:3 canvas");
+    CHECK(g.xf.valid && g.xf.anchor == P4G_ANCHOR_FILL && !g.xf.clip, "Penalty text and ribbons span the full screen together");
+    g.screen = P4G_SCREEN_PERSONA_LVUP;
+    g.component = P4G_COMP_PERSONA_LVUP_CORNER;
+    p4g_layout_resolve(&g, 0.0004f, 4.0f / 3.0f);
+    CHECK(g.xf.valid && g.xf.anchor == P4G_ANCHOR_LEFT && g.xf.clip, "lower triangle touches the left edge");
     g.component = P4G_COMP_PERSONA_LVUP_ART;
-    g.phase = 0;
-    p4g_layout_resolve(&g, 0.0004f, 4.0f / 3.0f);
-    CHECK(g.xf.valid && g.xf.anchor == P4G_ANCHOR_LEFT && g.xf.clip == 0 && g.xf.shift == 0.0f, "the Persona level-up screen's Persona art and glow silhouette hang from the left edge with the panel, unclipped (the 4:3 composition is kept; its entrance needs the wide margins)");
     g.phase = P4G_PHASE_ONE;
     p4g_layout_resolve(&g, 0.0004f, 4.0f / 3.0f);
-    CHECK(fabsf(g.xf.shift - (640.0f * (4.0f / 3.0f - 1.0f) + 40.0f)) < 1e-2f, "the Persona level-up screen's Persona art enters from beyond the right edge of the wide picture (its slide tween's phase carries it out by the extra width)");
+    CHECK(fabsf(g.xf.shift - (320.0f / 3.0f + 40.0f)) < 1e-2f, "the centred art enters across the right margin");
     g.phase = 0;
     /* Issue 44. A wider canvas must not separate the resting artwork from the panel. */
     for (int aspect = 16; aspect <= 21; aspect += 5) {
@@ -384,7 +386,7 @@ static void test_table(void)
         p4g_layout_resolve(&g, 0.0004f, ratio);
         int anchor = g.xf.anchor;
         float shift = g.xf.shift;
-        CHECK(g.xf.valid && g.xf.clip, "the stat panel stays clipped");
+        CHECK(g.xf.valid && g.xf.clip && anchor == P4G_ANCHOR_CENTER && shift == 0.0f, "the stat panel stays centred and clipped");
         g.component = P4G_COMP_PERSONA_LVUP_ART;
         p4g_layout_resolve(&g, 0.0004f, ratio);
         CHECK(g.xf.valid && !g.xf.clip && g.xf.anchor == anchor && g.xf.shift == shift,

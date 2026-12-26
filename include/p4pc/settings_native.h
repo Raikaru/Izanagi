@@ -88,6 +88,7 @@ int p4_settings_native_row_position(int modelIndex, float *x, float *y);
 /* Bounded PC labels/values use the game's metrics, palette and scale path. */
 void p4_settings_native_draw_value(float x, float y, uint32_t color, int row);
 void p4_settings_native_draw_label(float x, float y, uint32_t color, int row);
+void p4_settings_native_draw_rail(void *sprite, float x, float y, uint8_t alpha);
 void p4_settings_native_draw_info_bar(void *sprite, float x, float y, uint32_t color);
 void p4_settings_native_value_changed(int modelIndex);
 void p4_settings_native_draw_title(float x, float y, uint32_t color);

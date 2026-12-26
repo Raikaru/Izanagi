@@ -244,9 +244,7 @@ void cmpConfigDraw(u8 *work) {
             f32 scrollX = 626.0f + (baseX + menu->motion[15].position.x);
             f32 scrollY = 102.0f + (baseY + menu->motion[15].position.y) + pc->scrollOffset;
             u8 scrollAlpha = (u8)((f32)menu->motion[15].opacity * fade);
-            /* System's 165-pixel rail spans this seven-row list's 227 pixels. */
-            sdkSpriteDrawSized((u8 *)pc->scrollbar[1], scrollX, scrollY, 0.0f,
-                0xFF, 0xFF, 0xFF, scrollAlpha, 0x1000, 0x1603, 0, 0.0f, 0);
+            p4_settings_native_draw_rail((u8 *)pc->scrollbar[1], scrollX, scrollY, scrollAlpha);
             sdkSpriteDrawAt((u8 *)pc->scrollbar[2], scrollX, scrollY + 227.0f,
                 0xFF, 0xFF, 0xFF, scrollAlpha);
             sdkSpriteDrawAt((u8 *)pc->scrollbar[0], scrollX,

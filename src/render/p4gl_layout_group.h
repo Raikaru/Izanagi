@@ -87,8 +87,9 @@ enum {
     P4G_COMP_PERSONA_LVUP_WEDGE, /* the Persona stat / level-up screen's red wedge (shdPersonaDrawSlidingPanels, callback 00119e10): fills the wide target */
     P4G_COMP_PERSONA_LVUP_LETTERING, /* its LEVEL UP!! lettering tiles (shdPersonaDrawPanelSprites): centred, unclipped */
     P4G_COMP_CARD_FILL,         /* the memory-card screen's screen-wide stencil clears, bands and dark header band (mcSetSkyRenderState, mcDrawFadedColor, mcAnimateTransition, the 0x22 header sprite): a full-picture fill */
-    P4G_COMP_PERSONA_LVUP_PANEL, /* the Persona stat / level-up screen's left panel: the arcana plate and name, the "Next LV" row, the affinity and stat panels, the skill list and the Next LV box (shdPersonaDrawPanelsStep, callback 00119e10): hung from the left edge */
-    P4G_COMP_PERSONA_LVUP_ART    /* the Persona stat / level-up screen's Persona art (the 256 x 512 strips of shdPersonaDrawSineQuad) and its glow silhouette (shdDrawColourQuad) and gauge bar (shdPersonaDrawSmoothBar): composed with the left panel, hung from the left edge with it */
+    P4G_COMP_PERSONA_LVUP_PANEL, /* the Persona stat / level-up screen's left panel: the arcana plate and name, the "Next LV" row, the affinity and stat panels, the skill list and the Next LV box (shdPersonaDrawPanelsStep, callback 00119e10): centred with the art */
+    P4G_COMP_PERSONA_LVUP_ART,   /* the Persona stat / level-up screen's Persona art (the 256 x 512 strips of shdPersonaDrawSineQuad) and its glow silhouette (shdDrawColourQuad) and gauge bar (shdPersonaDrawSmoothBar): centred with the panel */
+    P4G_COMP_PERSONA_LVUP_CORNER /* lower-left red triangle of shdPersonaDrawSlidingPanels */
 };
 
 /* How a row's phase is read from the game's own state (src/render/p4gl_im2d.c group_read). */
@@ -147,8 +148,8 @@ static const P4GroupRow kP4GroupRows[] = {
      * (the words Persona New) is named shuffle/newpersona by the producer's own scope (a mirror row of config/mirror_fixes.txt) */
     {0x003889b0u, 0x003889b0u, P4G_SCREEN_SHUFFLE, P4G_COMP_NONE, P4G_FREE, P4G_PH_NONE, 0},
     /* the Persona stat / level-up screen's foreground view (shdPersonaDrawPanels, callback 00119e10): the red wedge, the LEVEL UP!! lettering, the left panel (arcana plate, stats, skills,
-     * Next LV box) and the Persona art with its glow silhouette (composed with the panel) are named by the producer's own scopes (mirror rows in config/mirror_fixes.txt); the small
-     * corner triangles stay centred */
+     * Next LV box) and the Persona art with its glow silhouette (composed with the panel) are named by the producer's own scopes (mirror rows in config/mirror_fixes.txt); the lower
+     * red corner has its own left anchor */
     {0x00119e10u, 0x00119e10u, P4G_SCREEN_PERSONA_LVUP, P4G_COMP_NONE, P4G_FREE, P4G_PH_NONE, 0},
     /* the memory-card screen (mcDrawDispatch): the callback draws the whole screen centred and unclipped (card/-), its screen-wide clears and bands are named card/fill by the producer's own
      * scopes (mirror rows in config/mirror_fixes.txt) */
@@ -499,9 +500,9 @@ static inline const char *p4g_screen_name(int screen)
 
 static inline const char *p4g_component_name(int component)
 {
-    static const char *const names[] = {"-", "flat", "wipe", "radial", "info", "diamond", "pair", "cells", "shade", "panel", "backdrop", "portrait", "lines", "lettering", "column", "mask", "banners", "background", "cutin", "band", "shbackdrop", "tvtunnel", "newpersona", "lvbackdrop", "lvlogo", "lvportrait", "lvpanel", "pswedge", "pslettering", "cardfill", "pspanel", "psart"};
+    static const char *const names[] = {"-", "flat", "wipe", "radial", "info", "diamond", "pair", "cells", "shade", "panel", "backdrop", "portrait", "lines", "lettering", "column", "mask", "banners", "background", "cutin", "band", "shbackdrop", "tvtunnel", "newpersona", "lvbackdrop", "lvlogo", "lvportrait", "lvpanel", "pswedge", "pslettering", "cardfill", "pspanel", "psart", "pscorner"};
 
-    return component >= 0 && component <= P4G_COMP_PERSONA_LVUP_ART ? names[component] : "?";
+    return component >= 0 && component <= P4G_COMP_PERSONA_LVUP_CORNER ? names[component] : "?";
 }
 
 #endif

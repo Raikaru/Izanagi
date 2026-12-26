@@ -477,11 +477,12 @@ end
 -- element 1 Fire -> 0xBD, 2 Ice -> 0xBE, 4 Wind -> 0xBF, 3 Elec -> 0xC0 (Wind before Elec).
 local VOW_ELEMENTS = {[0xBD] = "Fire", [0xBE] = "Ice", [0xBF] = "Wind", [0xC0] = "Elec"}
 
-local function accessory_lines(id: number, style: string, reference: number): {string}?
+local function accessory_lines(id: number, _style: string, _reference: number): {string}?
     local r = item_record(id)
     if not r or u8(r, 0) ~= 2 then return nil end
     local granted, property, percent = u16(r, 0x24), u8(r, 0x28), u16(r, 0x2A)
-    if granted ~= 0 and property == 0 then return skill_lines(granted, style, reference) end
+    -- Power Tasuki has 3 at +0x24. Only known passives describe accessory effects.
+    if granted ~= 0 and property == 0 then return PASSIVES[granted] end
     local element = VOW_ELEMENTS[property]
     if element and granted == 0 and percent > 0 then
         return {string.format("%s dmg %s.", element, multiplier(100 + percent)), "Stacks with Boost/Amp.",

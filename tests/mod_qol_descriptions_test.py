@@ -158,7 +158,7 @@ def image(skills):
 def compose(source, driver):
     """The shared helpers, the N40 generator and valid_lines of main.luau in place of the driver's marker."""
     head = re.search(r"^local read = p4\.mem\.read\n.*?^local function u32[^\n]*\n", source, re.M | re.S)
-    body = re.search(r"^local HELP_HANDLES.*?(?=^local function item_record)", source, re.M | re.S)
+    body = re.search(r"^local HELP_HANDLES.*?(?=^type HelpTable)", source, re.M | re.S)
     valid = re.search(r"^local function valid_lines.*?^end\n", source, re.M | re.S)
     reference = re.search(r"^local function description_reference.*?^end\n", source, re.M | re.S)
     assert head and body and valid and reference, "the description generator moved: update the slices"

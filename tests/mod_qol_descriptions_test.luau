@@ -36,6 +36,7 @@ local sizes = {u8 = 1, i8 = 1, u16 = 2, i16 = 2, u32 = 4, i32 = 4}
 local reader = {u8 = buffer.readu8, i8 = buffer.readi8, u16 = buffer.readu16, i16 = buffer.readi16,
     u32 = buffer.readu32, i32 = buffer.readi32}
 p4 = {
+    call = function() return 0x00400000 end,
     mem = {
         read = function(kind: string, address: number): number
             local data, at = locate(address, sizes[kind])
@@ -59,6 +60,19 @@ end
 --@@SLICE@@
 local style = args[2] or "Simple"
 local reference = description_reference()
+-- Power Tasuki's +0x24 overlaps an active spell ID. Use the fixture's Fire spell
+-- to ensure this also fails when the synthetic table has no entry for spell 3.
+local accessory = buffer.create(0x44)
+table.insert(regions, {base = 0x00400000, data = accessory})
+buffer.writeu8(accessory, 0, 2)
+for _, value in {3, 2} do
+    buffer.writeu16(accessory, 0x24, value)
+    assert(accessory_lines(0x27C, style, reference) == nil, "stat accessory replaced retail text")
+end
+buffer.writeu16(accessory, 0x24, 0x1E7)
+local passive = accessory_lines(1, style, reference)
+assert(passive and passive[1] == "Fire dmg x1.25.", "missing accessory passive")
+
 local function show(id: number)
     local lines = skill_lines(id, style, reference)
     if lines ~= nil and not valid_lines(lines) then lines = nil end

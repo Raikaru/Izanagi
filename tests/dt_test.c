@@ -24,6 +24,44 @@ static int failures;
         }                                                   \
     } while (0)
 
+/* Exercise the actual scene manager override. The camera must see the interpolated
+ * position, then the next update must start from the last whole tick (#57). */
+typedef unsigned char u8;
+typedef int32_t s32;
+typedef struct { u8 *next; int cameraRes[1]; } ResrcHeader, ResrcRecord;
+static ResrcRecord sceneCamera = {NULL, {1}};
+static int sceneShakes, sceneMarks, sceneDraws;
+static float scenePosition, sceneSaved, sceneShown;
+int32_t p4_dt_ticks;
+float p4_dt_phase;
+
+void p4gl_scene_camera_tick(void) { ++sceneMarks; }
+static u8 *MT_Scene_GetResListHead(int type) { return type == 7 ? (u8 *)&sceneCamera : NULL; }
+static void MT_Scene_UpdateShake(void) { ++sceneShakes; }
+static void MT_Scene_UpdateResource(u8 *resource) { (void)resource; scenePosition += 5.0f; }
+static void MT_Scene_SubBegin(void) { sceneSaved = scenePosition; }
+static void MT_Scene_SubEval(u8 *resource, float phase) { (void)resource; scenePosition += 5.0f * phase; }
+static void MT_Scene_SubEnd(void) { scenePosition = sceneSaved; }
+static void MT_Scene_UpdateCameraResource(u8 *camera) { (void)camera; ++sceneDraws; sceneShown = scenePosition; }
+
+#include "../overrides/0026db60.c"
+
+static void test_scene_updates(void)
+{
+    for (int frame = 0; frame < 90; ++frame) {
+        p4_dt_ticks = frame % 3 == 0;
+        p4_dt_phase = (float)(frame % 3) / 3.0f;
+        MT_SceneManager_TaskUpdate(NULL);
+        float expected = 5.0f * (float)(frame / 3 + 1);
+        CHECK(scenePosition == expected, "scene state advanced between ticks at frame %d", frame);
+        CHECK(fabsf(sceneShown - (expected + 5.0f * p4_dt_phase)) < 1e-4f, "camera phase at frame %d", frame);
+    }
+    CHECK(sceneShakes == 30 && sceneMarks == 90 && sceneDraws == 90, "30 scene ticks and 90 camera passes");
+    sceneCamera.cameraRes[0] = 0;
+    MT_SceneManager_TaskUpdate(NULL);
+    CHECK(scenePosition == 150.0f && sceneDraws == 90, "restore state even without an enabled camera");
+}
+
 static void test_rate_limit(void)
 {
     CHECK(p4dt_limit_rate(120, 60.000004f) == 60, "120 on a 60 Hz display runs at 60");
@@ -631,6 +669,7 @@ int main(void)
     test_phase();
     test_roster_names();
     test_camera_fade();
+    test_scene_updates();
     test_layer_ticks_only();
     test_clock_replay();
     test_stash();

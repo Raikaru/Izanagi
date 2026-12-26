@@ -9,10 +9,19 @@ s32 MT_SceneManager_TaskUpdate(u8 *unusedTask)
     u8 *camera;
 
     p4gl_scene_camera_tick();
-    MT_Scene_UpdateShake();
+    /* A camera pass needs the current display pose, but scripts and movement advance at 30 Hz (#57). */
+    if (p4_dt_ticks != 0) {
+        MT_Scene_UpdateShake();
+    } else {
+        MT_Scene_SubBegin();
+    }
     for (resourceType = 1; resourceType < 0x16; resourceType++) {
         for (resource = MT_Scene_GetResListHead(resourceType); resource != NULL; resource = *(u8 **)&((ResrcHeader *)resource)->next) {
-            MT_Scene_UpdateResource(resource);
+            if (p4_dt_ticks != 0) {
+                MT_Scene_UpdateResource(resource);
+            } else {
+                MT_Scene_SubEval(resource, p4_dt_phase);
+            }
         }
     }
     for (camera = MT_Scene_GetResListHead(7); camera != NULL; camera = *(u8 **)&((ResrcHeader *)camera)->next) {
@@ -20,6 +29,9 @@ s32 MT_SceneManager_TaskUpdate(u8 *unusedTask)
             MT_Scene_UpdateCameraResource(camera);
             break;
         }
+    }
+    if (p4_dt_ticks == 0) {
+        MT_Scene_SubEnd();
     }
     return 0;
 }

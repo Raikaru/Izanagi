@@ -480,3 +480,9 @@ Rule (`p4dt_spec_active`, `include/p4pc/dt.h`): a speculative step does not star
 - The mode switches off, for as long as the state lasts, whenever a task that is not on the roster is alive (a cut-in, a result screen, an effect, a community, a calendar change, every other menu): the update is then the plain 30 Hz one.
 - The live pad of a sub-tick update is the physical pad, fenced as the tick's read is while a mod holds an exclusive camera; a mod's input sample (`p4_mod_input_sample`) and the lockstep tape act at the tick.
 - Audio, movies and the CRI server stay on the 60 Hz scheduler clock and the tick; the update no longer sleeps in `ADXM_WaitVsync` while the mode is on.
+
+## Scene movement regression (#57)
+
+The event camera override in `overrides/0026db60.c` replaced the scene manager after the mirror applied its timing edits. As a result, movement advanced once per display update. The override now owns the tick split. It marks the camera on every update, runs shake and resource steps on ticks, and restores temporary poses after the camera pass between ticks. The declarations stay in the mirror. The scene test in `tests/dt_test.c` exercises the override directly.
+
+To check the July 30 restaurant entrance, run the menu harness with `P4PC_START_MENU=7:2`, `P4PC_START_EVENT=580:20`, `P4PC_POKE=0x00797b7a:780003`, a virtual clock, and scripted dialogue advances. Align `P4PC_DT_BONELOG` positions with the event frames in `P4PC_DT_BFLOG`. Dialogue waits change the absolute flip numbers. The entering actor has 59 nodes and starts outside the door at Z above 300. Compare its first reported root position for each event frame from 54 through 200 with the 30 FPS run. On Linux x86_64 the actor first reached Z 132.31 at event frame 126 on the original 90 FPS build. With the fix it reached that point at frame 172 at 30, 60, 90, 120 and 144 FPS. All 147 positions agreed at the trace's two-decimal precision.

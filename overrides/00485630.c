@@ -39,10 +39,12 @@ void mdlEffectCommitTreeFrame(u8 *arg0)
 
     root = (SceneRoot *)(void *)arg0;
     {
-        /* The tree's time step: a sub-tick update (p4_dt_ticks == 0) draws what the last tick left (docs/platform/delta_time.md, scene effects). */
+        /* Skip the time step between ticks. Leave transform propagation to
+         * mdlEffectFlushTreeFrame: a camera-facing child needs its orientation
+         * again even when its frame is held (Bathhouse Hall 3 flying Shadow). */
         extern int32_t p4_dt_ticks;
         if (p4_dt_ticks == 0) {
-            root->state.fields.word68 |= 0x80000000;
+            root->state.fields.word68 &= 0x7fffffffU;
             return;
         }
     }

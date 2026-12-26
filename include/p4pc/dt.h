@@ -29,6 +29,12 @@ extern int32_t p4_dt_active;
  * counter shows its value at (counter + phase) on a sub-tick update, so it moves smoothly while the counter, and everything that reads it, stays on the tick. */
 extern float p4_dt_phase;
 
+/* CrossfadeAdvance draws before incrementing. Between ticks, interpolate from the frame just drawn. */
+static inline float p4dt_fade_elapsed(unsigned frame, int ticks, float phase)
+{
+    return ticks || !frame ? (float)frame : (float)(frame - 1) + phase;
+}
+
 #define P4DT_RATE_MIN 30
 #define P4DT_RATE_MAX 144
 #define P4DT_RATE_DEFAULT 60

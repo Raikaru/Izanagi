@@ -235,7 +235,7 @@ const char *const p4dt_cont_names[] = {
      * moves are speculative steps between the ticks (the marker and the path share a task name) */
     "L map", "panel pos", "symbol pos",
     /* the screen crossfade (the afterimage of a camera cut, a captured picture faded out over some ticks): the task queues the node of its draw callback on every update, the callback
-     * draws the picture and counts its frame (a speculative callback on a sub-tick update); the capture and the release are the tick's */
+     * interpolates opacity between ticks and counts frames only on ticks; the capture and the release are the tick's */
     "effect_crossfade",
     /* the effect player (FldRc_FileLoadStep: the field effects, the scene icons, the transitions): each update commits (a sub-tick update shows the last tick: the step returns early) and draws
      * its effects, the age of an effect and its end are the tick's */

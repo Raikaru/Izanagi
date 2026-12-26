@@ -409,6 +409,22 @@ static void test_look_keep(void)
     }
 }
 
+/* CrossfadeAdvance increments after drawing, including on the last tick before release. */
+static void test_camera_fade(void)
+{
+    CHECK(p4dt_fade_elapsed(0, 0, 0.5f) == 0.0f, "no frame drawn yet");
+    for (int samples = 1; samples <= 4; ++samples) {
+        for (unsigned tick = 0; tick < 5; ++tick) {
+            CHECK(p4dt_fade_elapsed(tick, 1, 0.0f) == (float)tick, "original tick opacity");
+            for (int sub = 1; sub < samples; ++sub) {
+                float phase = (float)sub / samples;
+                float frame = p4dt_fade_elapsed(tick + 1, 0, phase);
+                CHECK(fabsf(frame - (tick + phase)) < 1e-5f, "fade frame at %d fps", samples * 30);
+            }
+        }
+    }
+}
+
 /* The layers that run on the ticks only: a prop's (a scene object or a field resource model with a few nodes), never a character's. */
 static void test_layer_ticks_only(void)
 {
@@ -614,6 +630,7 @@ int main(void)
     test_animation_clocks();
     test_phase();
     test_roster_names();
+    test_camera_fade();
     test_layer_ticks_only();
     test_clock_replay();
     test_stash();

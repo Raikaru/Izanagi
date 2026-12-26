@@ -377,6 +377,19 @@ static void test_table(void)
     p4g_layout_resolve(&g, 0.0004f, 4.0f / 3.0f);
     CHECK(fabsf(g.xf.shift - (640.0f * (4.0f / 3.0f - 1.0f) + 40.0f)) < 1e-2f, "the Persona level-up screen's Persona art enters from beyond the right edge of the wide picture (its slide tween's phase carries it out by the extra width)");
     g.phase = 0;
+    /* Issue 44. A wider canvas must not separate the resting artwork from the panel. */
+    for (int aspect = 16; aspect <= 21; aspect += 5) {
+        float ratio = (float)aspect / 12.0f;
+        g.component = P4G_COMP_PERSONA_LVUP_PANEL;
+        p4g_layout_resolve(&g, 0.0004f, ratio);
+        int anchor = g.xf.anchor;
+        float shift = g.xf.shift;
+        CHECK(g.xf.valid && g.xf.clip, "the stat panel stays clipped");
+        g.component = P4G_COMP_PERSONA_LVUP_ART;
+        p4g_layout_resolve(&g, 0.0004f, ratio);
+        CHECK(g.xf.valid && !g.xf.clip && g.xf.anchor == anchor && g.xf.shift == shift,
+              "the art shares the panel's position without clipping at 16:9 and 21:9");
+    }
     /* the memory-card screen (callback 002a6650): the circles and list centred unclipped; the screen-wide clears and bands a fill */
     g.screen = P4G_SCREEN_CARD;
     g.component = P4G_COMP_NONE;

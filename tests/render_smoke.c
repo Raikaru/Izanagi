@@ -3874,6 +3874,19 @@ static void widescreen_effects_frame(void)
         p4gl_layout_end();
         p4gl_aspect_set(aspect);
     }
+    /* Issue 44. The Status backdrop is offset four units. Social Link art crosses the right edge. */
+    {
+        const float status[4] = {-4, 0, 636, 448}, portrait[4] = {440, 0, 696, 512};
+        const float flower[4] = {500, -40, 740, 200}, inset[4] = {300, 0, 556, 448};
+
+        if (p4gl_layout_element(0x0034b950u, P4GL_LAYOUT_CENTER, 0, 0, status, 4) != P4GL_LAYOUT_FILL)
+            fail("the Status backdrop covers the wide margins");
+        if (p4gl_layout_element(0x0012cd90u, P4GL_LAYOUT_CENTER, 256, 512, portrait, 4) != P4GL_LAYOUT_OPEN ||
+            p4gl_layout_element(0x0012cd90u, P4GL_LAYOUT_CENTER, 512, 256, flower, 4) != P4GL_LAYOUT_OPEN ||
+            p4gl_layout_element(0x0012cd90u, P4GL_LAYOUT_CENTER, 0, 0, portrait, 4) != P4GL_LAYOUT_OPEN ||
+            p4gl_layout_element(0x0012cd90u, P4GL_LAYOUT_CENTER, 256, 512, inset, 4) != P4GL_LAYOUT_CENTER)
+            fail("only the overhanging Social Link art and silhouettes escape the 4:3 clip");
+    }
     /* The title menu's photograph (a six-vertex polygon of the 512x512 raster over the whole screen) hangs from the right edge; the logo, the menu's text and the silhouettes
      * of the "Press any button" screen stay centred. */
     {

@@ -25,6 +25,7 @@
 #include "p4gl_profile.h"
 #include "p4gl_readback.h"
 #include "p4gl_rt.h"
+#include "p4gl_rt_exit.h"
 #include "p4gl_surface.h"
 #include "p4gl_comparison_evidence.h"
 #include "../viewer/p4png.h"
@@ -82,6 +83,10 @@ static float sAspectRatio; /* width / height of a P4CFG_ASPECT_FIXED aspect */
 /* P4PC_TEST_CONTEXT_LOSS=N: replace the GL context after the Nth presented frame, as if the system had taken it (p4gl_context_recover): the
  * test of everything that rebuilds after a loss. */
 static unsigned sTestLossFrame;
+/* P4PC_TEST_CRASH=segv:N or abort:N: at the Nth presented frame, jump to address 0 or call abort(): the test of the crash handlers and, on Windows, of their finish of
+ * the GPU work (contextCrashFinish). */
+static unsigned sTestCrashFrame;
+static int sTestCrashAbort;
 
 /* The display's refresh rate under the window in Hz, 0 when SDL does not know (no display: SDL's offscreen driver). */
 static float displayRefresh(SDL_Window *window)
@@ -99,6 +104,78 @@ static void publishSwapHz(void)
 {
     p4_dt_swap_hz = sSwapWaits ? p4pc_pad_sdl_display_refresh() : 0.0f;
 }
+
+#ifdef _WIN32
+/* A Windows process that dies with GPU work queued and its context alive (exit(), TerminateProcess, a crash) leaks about 8 KB of kernel memory per pending submission until
+ * the next reboot (dxgkrnl, pool tag DxPd), and WGL does not limit how much is queued. So every end of the process finishes the work first. The Vulkan backend has its own
+ * hooks for exit (p4vk_guard.c). */
+static void (P4GL_APIENTRY *sFinish)(void);
+
+/* exit(): registered when the context opens, so it runs after the render thread's own handler, which leaves the context unbound. */
+static void contextAtExit(void)
+{
+    SDL_Window *window = p4pc_pad_sdl_window();
+
+    if (sContext == NULL || window == NULL) {
+        return;
+    }
+    p4gl_rt_stop(1); /* a no-op when the thread is already stopped */
+    if (p4gl_win_current_context() != sContext && !p4gl_win_make_current(window, sContext)) {
+        return;
+    }
+    if (sFinish != NULL) {
+        sFinish();
+    }
+    p4gl_win_make_current(window, NULL);
+    p4gl_win_destroy_context(sContext);
+    sContext = NULL;
+}
+
+/* The crash and abort handlers' turn (os_win32.c; a watchdog ends the process after 5 s whatever happens here): the faulting thread finishes the work if it owns the
+ * context, or asks the render thread to. Nothing is destroyed: the report is written and the process is going. */
+static void contextCrashFinish(void)
+{
+    if (sContext == NULL) {
+        return;
+    }
+    fprintf(stderr, "p4gl: finishing the queued GPU work before the process ends\n");
+    fflush(stderr);
+#ifdef P4PC_VULKAN
+    if (p4vk_sdl_active()) {
+        p4vk_sdl_emergency_idle();
+        return;
+    }
+#endif
+    if (p4gl_win_current_context() == sContext) {
+        if (sFinish != NULL) {
+            sFinish();
+        }
+    } else if (p4gl_rt_active()) {
+        p4gl_rt_stop_nowait(3000);
+    }
+}
+
+extern void (*p4_os_crash_cleanup)(void); /* os_win32.c */
+
+/* The context is new and current on this thread. */
+static void installGpuFinish(void)
+{
+    static int hooked;
+
+    p4_os_crash_cleanup = contextCrashFinish;
+#ifdef P4PC_VULKAN
+    if (p4vk_sdl_active()) {
+        return;
+    }
+#endif
+    sFinish = (void (P4GL_APIENTRY *)(void))p4gl_win_proc("glFinish");
+    p4gl_rt_set_finish(sFinish);
+    if (!hooked) {
+        hooked = 1;
+        atexit(contextAtExit);
+    }
+}
+#endif
 
 static void setSwapInterval(void)
 {
@@ -437,6 +514,9 @@ int p4gl_context_open(void)
         return -1;
     }
     p4pc_fpu_check("the GL driver's first calls");
+#ifdef _WIN32
+    installGpuFinish();
+#endif
     setSwapInterval();
     p4cfg_first_launch(p4gl_gl_renderer()); /* once the renderer is known, before the video policy is read (a run in progress never changes resolution) */
     {
@@ -450,6 +530,14 @@ int p4gl_context_open(void)
         sAspectRatio = video->aspectRatio;
 
         sTestLossFrame = getenv("P4PC_TEST_CONTEXT_LOSS") != NULL ? (unsigned)atoi(getenv("P4PC_TEST_CONTEXT_LOSS")) : 0u;
+        {
+            const char *crash = getenv("P4PC_TEST_CRASH");
+
+            if (crash != NULL && (strncmp(crash, "segv:", 5) == 0 || strncmp(crash, "abort:", 6) == 0)) {
+                sTestCrashAbort = crash[0] == 'a';
+                sTestCrashFrame = (unsigned)atoi(strchr(crash, ':') + 1);
+            }
+        }
         updateAspect(window);
         if (((want != NULL && want[0] == '1') || sPresentBlit) && p4gl_readback_framebuffer() == 0) {
             if (!renderSize(window, p4cfg_video(), &w, &h) || p4gl_readback_target_create(w, h, 640, 448) != 0) return -1;
@@ -1419,6 +1507,14 @@ void p4gl_context_present(void)
         }
         if (sTestLossFrame != 0 && frame == sTestLossFrame) {
             context_recover(0);
+        }
+        if (sTestCrashFrame != 0 && frame == sTestCrashFrame) {
+            fprintf(stderr, "p4gl: P4PC_TEST_CRASH: %s at frame %u\n", sTestCrashAbort ? "abort()" : "a call to address 0", frame);
+            fflush(stderr);
+            if (sTestCrashAbort) {
+                abort();
+            }
+            ((void (*)(void))0)();
         }
         swapNs += p4_os_now_ns() - t1;
         p4_settings_native_frame_end();

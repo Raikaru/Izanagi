@@ -1,11 +1,11 @@
-/* The latency trace (src/platform/diag/p4latency.c): histograms, the blank grid, the stage bookkeeping with exact synthetic times, the two threads' ring over
+/* The latency trace (engine/src/platform/diag/p4latency.c): histograms, the blank grid, the stage bookkeeping with exact synthetic times, the two threads' ring over
  * a wrap, the render-thread-less path, the inferred and the reported blank, the CSV, and that an off trace records nothing. */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "../src/platform/diag/p4latency.h"
+#include "../engine/src/platform/diag/p4latency.h"
 
 static int failures;
 

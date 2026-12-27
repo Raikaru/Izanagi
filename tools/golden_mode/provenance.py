@@ -43,6 +43,8 @@ import warnings
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "tools"))
+import engine  # noqa: E402
 RANGES = (('data1', 0x0052DA00, 0x0070C850), ('data2', 0x0070E140, 0x00764280))
 GP = 0x007690F0  # decomp config/symbols_recovered.txt `_gp`
 CODE = ((0x00100000, 0x0052DA00), (0x0070C850, 0x0070E140))
@@ -175,7 +177,7 @@ def scan_references(roots, known_names):
             continue
         files = [root] if root.is_file() else [p for p in root.rglob('*') if p.suffix in SOURCE_SUFFIXES and p.is_file()]
         for path in files:
-            text = path.read_text(encoding='utf-8', errors='replace')
+            text = engine.read(path, REPO, errors='replace')
             seen = collections.Counter()
             for match in ADDRESS_NAME.finditer(text):
                 address = int(match[1], 16)
@@ -539,8 +541,8 @@ def main(argv=None):
     sections = sorted(parse_map(Path(args.map).read_text(encoding='utf-8', errors='replace').splitlines()))
     tables = catalog_extents(json.loads((port / 'config' / 'game_tables.json').read_text(encoding='utf-8')))
     refs, named = scan_references([('decomp_c', decomp / 'src'), ('decomp_include', decomp / 'include'),
-                                   ('port_src', port / 'src'), ('port_overrides', port / 'overrides'),
-                                   ('port_include', port / 'include')], symbols)
+                                   ('port_src', port / 'src'), ('port_src', port / 'engine' / 'src'), ('port_overrides', port / 'overrides'),
+                                   ('port_include', port / 'include'), ('port_include', port / 'engine' / 'include')], symbols)
     read = load_elf_image(args.elf)
     functions = parse_functions(decomp / 'config' / 'symbol_addrs.txt')
     surviving_aliases = []

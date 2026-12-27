@@ -19,7 +19,7 @@ set_tests_properties(mod_configured_catalog PROPERTIES LABELS "host" TIMEOUT 30
   ENVIRONMENT "P4PC_MODS=0;P4PC_PACKS=0;P4PC_INPUT=script")
 add_executable(mod_selector_test mod_selector_test.c ${_p4_catalog_core}
   "${CMAKE_SOURCE_DIR}/src/platform/mods/native_glyphs.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/os/restart.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/os/restart.c"
   "${CMAKE_SOURCE_DIR}/src/platform/mods/mods_config.c"
   "${CMAKE_SOURCE_DIR}/src/platform/mods/packs.c"
   "${CMAKE_SOURCE_DIR}/src/platform/mods/packs_config.c"

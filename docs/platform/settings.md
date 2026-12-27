@@ -60,7 +60,7 @@ mapping. Other player keys are:
   AAudio low-latency, on most phones an exclusive MMAP stream with a 1 ms burst; 16 ms of SDL buffer): the least delay, and the path that crackled on a Realme 9 Pro (Snapdragon 695)
   where an emulator on the same phone and speaker did not. `safe` (Android) is the OpenSL ES output with a fixed 40 ms buffer, a different driver stack again; where it does not open
   the default path is used and the boot log says so. Other platforms ignore the setting.
-  `normal` and `low` play through the port's own AAudio stream (`src/platform/sound/p4snd_aaudio.h`), not SDL's: the buffer is sized from what the phone says (its burst) and from the
+  `normal` and `low` play through the port's own AAudio stream (`engine/src/platform/sound/p4snd_aaudio.h`), not SDL's: the buffer is sized from what the phone says (its burst) and from the
   longest run of requests it makes back to back (a Realme 9 Pro asks for 2 x 962 frames every 40 ms; SDL's output kept 20 ms ready and ran dry on every request), never under 40 ms
   of device buffer and 30 ms of mixed sound ready in `normal`, and it grows by a burst for every underrun the device reports. Where AAudio is not there (below Android 8) or does not
   open, SDL's output is used. In the game's own Config the row **Audio latency** (Normal / Low / Safe) writes this setting; it applies at the next start.
@@ -105,7 +105,7 @@ is its stable milestone, independent of scripted input or elapsed time. Genuine
 normal game returns/code0 exits and explicit window-close intent also clear it.
 Engine automation completions (menu, battle and new-game gates, lockstep and
 battle-sim results) and restart requests leave through `p4pc_exit`
-(`include/p4pc/crt.h`), so their code 0 is that same normal exit and a
+(`engine/include/p4pc/crt.h`), so their code 0 is that same normal exit and a
 harness that bypasses the title is not counted as a crash.
 Fatal/nonzero exits and actual process death do not. Two consecutive unclean
 pre-stable startups offer the same safe mode before another optional preparation;

@@ -3,7 +3,7 @@
 #include "p4pc/texture_dump.h"
 #include "p4pc/hostpath.h"
 #include "p4pc/os.h"
-#include "../viewer/p4png.h"
+#include "p4png.h"
 #include <SDL3/SDL.h>
 #include <errno.h>
 #include <stdio.h>

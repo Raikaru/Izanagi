@@ -40,7 +40,7 @@
 
 #include "adxi_rpc.h"
 #include "cri_mem.h"
-#include "../platform/sound/sdr_mem.h"
+#include "sdr_mem.h"
 #include "p4pc/profile_trace.h"
 
 extern void *SJRBF_Create(void *buf, int32_t size, int32_t extra);

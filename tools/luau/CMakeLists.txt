@@ -87,7 +87,7 @@ function(p4_luau_profile suffix)
     "${P4_LUAU_ROOT}/tools/p4mod_package.c" "${P4_LUAU_ROOT}/tools/p4mod_tables.c" "${P4_LUAU_ROOT}/tools/p4mod_os.c"
     "${p4mod_mods}/game_data_edit_xml.c" "${p4mod_mods}/game_data_edit.c" "${p4mod_mods}/game_data.c"
     "${p4mod_mods}/game_table_manifest.c" "${p4mod_mods}/game_table_xml.c" "${p4mod_mods}/file_index.c"
-    "${p4mod_mods}/compendium.c" "${p4mod_mods}/package_memory.c" "${P4_LUAU_ROOT}/src/platform/content_digest.c"
+    "${p4mod_mods}/compendium.c" "${p4mod_mods}/package_memory.c" "${P4_LUAU_ROOT}/engine/src/platform/content_digest.c"
     "${p4mod_mods}/mod_setting_gate.c" "${p4mod_mods}/mod_setting_store.c" "${P4_LUAU_ROOT}/third_party/yxml/yxml.c")
   target_include_directories(p4mod_gamedata${suffix} PRIVATE "${P4_LUAU_ROOT}/include" "${p4mod_mods}"
     "${P4_LUAU_ROOT}/src/platform/files" PUBLIC "${P4_LUAU_ROOT}/third_party/yxml")
@@ -128,7 +128,7 @@ function(p4_luau_profile suffix)
   # Headless mod-only qualification: bundled mods' Luau in this pinned VM with
   # a synthetic p4 fixture (no game, no budget) and the shared native digest.
   add_executable(luau_script_runner${suffix} "${P4_LUAU_ROOT}/tests/luau_script_runner.c"
-    "${P4_LUAU_ROOT}/src/platform/content_digest.c")
+    "${P4_LUAU_ROOT}/engine/src/platform/content_digest.c")
   target_compile_options(luau_script_runner${suffix} PRIVATE ${flags} -O2 -g1)
   target_link_libraries(luau_script_runner${suffix} PRIVATE p4_luau${suffix})
   add_executable(fusion_arts_safety_test${suffix} "${P4_LUAU_ROOT}/tests/fusion_arts_safety_test.c"

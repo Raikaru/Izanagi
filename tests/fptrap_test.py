@@ -24,7 +24,7 @@ class FpTrap(unittest.TestCase):
         cls.dir = tempfile.mkdtemp(prefix='fptrap-test-')
         cls.exe = str(Path(cls.dir) / 'fptrap_main')
         cmd = [COMPILER, '-O1', '-g', '-fno-pie', '-no-pie', '-mfpmath=sse', '-msse2', '-ffp-contract=off', '-DP4_PC=1', '-w', '-include', 'p4pc/compat.h',   # (the build forces compat.h into every C unit before any feature macro)
-               '-I', str(ROOT / 'include'), str(ROOT / 'src/platform/ee_float.c'), str(ROOT / 'tests/fptrap_main.c'), '-o', cls.exe, '-lm', '-lpthread']
+               '-I', str(ROOT / 'include'), '-I', str(ROOT / 'engine/include'), '-I', str(ROOT / 'engine/games/p4'), str(ROOT / 'src/platform/ee_float.c'), str(ROOT / 'tests/fptrap_main.c'), '-o', cls.exe, '-lm', '-lpthread']
         proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         if proc.returncode != 0:
             raise RuntimeError('compile failed: %s\n%s' % (' '.join(cmd), proc.stderr[-2000:]))

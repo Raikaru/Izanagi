@@ -775,7 +775,7 @@ does not remove any package validation or change native Windows behavior.
 
 ## Native provider metadata
 
-`include/p4pc/vfs_origin.h` exposes `vfs_origin(fd, &origin)` for the already
+`engine/include/p4pc/vfs_origin.h` exposes `vfs_origin(fd, &origin)` for the already
 selected provider: kind, rank, provider id and canonical container-qualified
 key. Disc rank is 0; registered file layers are 1..N; the developer layer is
 N+1. Kind is explicit, never inferred from an id named `disc` or `developer`.

@@ -2,7 +2,7 @@
  * bcdec 0.985 (MIT). License/format record: docs/golden_mode/textures.md. */
 #include "p4pc/golden_texture.h"
 #include "p4pc/tmx.h"
-#include "../../render/p4content_image.h"
+#include "p4content_image.h"
 #define LODEPNG_NO_COMPILE_DISK
 #define LODEPNG_NO_COMPILE_ENCODER
 #define LODEPNG_NO_COMPILE_ANCILLARY_CHUNKS

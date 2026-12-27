@@ -62,7 +62,7 @@ pub fn register(b: *std.Build, graph: *const core.Graph, model: core.Model) Targ
             b.pathJoin(&.{ mods, "game_data.c" }),         b.pathJoin(&.{ mods, "game_table_manifest.c" }),
             b.pathJoin(&.{ mods, "game_table_xml.c" }),    b.pathJoin(&.{ mods, "file_index.c" }),
             b.pathJoin(&.{ mods, "compendium.c" }),        b.pathJoin(&.{ mods, "package_memory.c" }),
-            src(b, root, "src/platform/content_digest.c"), b.pathJoin(&.{ mods, "mod_setting_gate.c" }),
+            src(b, root, "engine/src/platform/content_digest.c"), b.pathJoin(&.{ mods, "mod_setting_gate.c" }),
             b.pathJoin(&.{ mods, "mod_setting_store.c" }), src(b, root, "third_party/yxml/yxml.c"),
         }),
         .defines = &.{ "P4_DATA_EDIT_CHECK=1", "P4_TABLE_XML_CHECK=1", "P4_MOD_SETTING_CHECK=1" },

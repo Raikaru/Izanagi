@@ -7,7 +7,7 @@
 #include "p4pc/game_mode.h"
 #include "p4pc/gmem.h"
 #include "golden_model_rw.h"
-#include "../files/vfs.h"
+#include "vfs.h"
 #include "../../render/p4gl.h"
 #include <math.h>
 #include <stdio.h>

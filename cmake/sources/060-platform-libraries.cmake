@@ -122,7 +122,7 @@ else()
   find_library(P4_LIBM_LIB NAMES libm.so.6 PATHS /usr/lib/i386-linux-gnu /usr/lib32 NO_DEFAULT_PATH REQUIRED)
 
   # libavcodec/libavutil/libswscale (FFmpeg, LGPL, linked dynamically; third_party/README.md) for the
-  # movie picture decode (src/movie/mpeg2_dec.c). i386 multiarch, like SDL3.
+  # movie picture decode (engine/src/movie/mpeg2_dec.c). i386 multiarch, like SDL3.
   find_library(P4_AVCODEC_LIB NAMES avcodec PATHS /usr/lib/i386-linux-gnu /usr/lib32 NO_DEFAULT_PATH REQUIRED)
   find_library(P4_AVUTIL_LIB NAMES avutil PATHS /usr/lib/i386-linux-gnu /usr/lib32 NO_DEFAULT_PATH REQUIRED)
   find_library(P4_SWSCALE_LIB NAMES swscale PATHS /usr/lib/i386-linux-gnu /usr/lib32 NO_DEFAULT_PATH REQUIRED)

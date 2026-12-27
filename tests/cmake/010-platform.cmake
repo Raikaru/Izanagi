@@ -1,5 +1,5 @@
 # The first-registered exit tail must replace/spawn the same image after cleanup.
-add_executable(restart_probe restart_probe.c "${CMAKE_SOURCE_DIR}/src/platform/os/restart.c" "${P4_OS_SRC}")
+add_executable(restart_probe restart_probe.c "${CMAKE_SOURCE_DIR}/engine/src/platform/os/restart.c" "${P4_OS_SRC}")
 target_include_directories(restart_probe PRIVATE "${CMAKE_SOURCE_DIR}/include")
 target_link_libraries(restart_probe m)
 # Python is CTest's outer command, so forward the target's emulator to its child.
@@ -14,7 +14,7 @@ set_tests_properties(process_restart PROPERTIES TIMEOUT 90)
 
 # The game calls the retail qsort through the same libc alias as this fixture.
 # Equal keys have a fixed retail permutation, independent of the host CRT.
-add_executable(qsort_test qsort_test.c "${CMAKE_SOURCE_DIR}/src/platform/ee_bytes.c" ${P4_GUEST_TEST_SRC})
+add_executable(qsort_test qsort_test.c "${CMAKE_SOURCE_DIR}/engine/src/platform/ee_bytes.c" ${P4_GUEST_TEST_SRC})
 target_include_directories(qsort_test PRIVATE "${CMAKE_SOURCE_DIR}/include")
 target_link_libraries(qsort_test m)
 add_test(NAME qsort_retail_order COMMAND qsort_test)
@@ -22,7 +22,7 @@ set_tests_properties(qsort_retail_order PROPERTIES SKIP_RETURN_CODE 77)
 
 # One shared allocation-free native SHA core; no disc, renderer or package runtime.
 add_executable(content_digest_test content_digest_test.c
-  "${CMAKE_SOURCE_DIR}/src/platform/content_digest.c")
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/content_digest.c")
 target_include_directories(content_digest_test PRIVATE "${CMAKE_SOURCE_DIR}/include")
 add_test(NAME content_digest COMMAND content_digest_test)
 set_tests_properties(content_digest PROPERTIES TIMEOUT 30)
@@ -185,16 +185,16 @@ add_test(NAME lockstep_battle_boundary COMMAND lockstep_battle_boundary_test)
 
 # Execute the actual card-restore override against a synthetic section image.
 add_executable(lockstep_restore_witness_test lockstep_restore_witness_test.c
-  lockstep_align_guest_header_test.c "${CMAKE_SOURCE_DIR}/src/platform/ee_bytes.c" ${P4_GUEST_TEST_SRC})
+  lockstep_align_guest_header_test.c "${CMAKE_SOURCE_DIR}/engine/src/platform/ee_bytes.c" ${P4_GUEST_TEST_SRC})
 target_include_directories(lockstep_restore_witness_test PRIVATE "${CMAKE_SOURCE_DIR}/include")
 target_link_libraries(lockstep_restore_witness_test m)
 add_test(NAME lockstep_restore_witness COMMAND lockstep_restore_witness_test)
 set_tests_properties(lockstep_restore_witness PROPERTIES SKIP_RETURN_CODE 77)
 
 set(P4_EE_DECIMAL_SOURCES
-  "${CMAKE_SOURCE_DIR}/src/platform/ee_decimal.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/ee_dtoa.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/ps2_fpbit.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/ee_decimal.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/ee_dtoa.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/ps2_fpbit.c"
   "${CMAKE_SOURCE_DIR}/src/platform/kernel_heap.c"
   "${CMAKE_SOURCE_DIR}/src/platform/ee_heap.c"
   "${CMAKE_CURRENT_SOURCE_DIR}/ee_heap_kernel.c")
@@ -202,12 +202,12 @@ set(P4_EE_DECIMAL_SOURCES
 set(P4_EE_STDIO_GUEST_SOURCES ${P4_GUEST_TEST_SRC})
 list(REMOVE_ITEM P4_EE_STDIO_GUEST_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/guest_test.c")
 set(P4_EE_CRT_SOURCES
-  "${CMAKE_SOURCE_DIR}/src/platform/ee_bytes.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/ee_bytes.c"
   "${CMAKE_SOURCE_DIR}/src/platform/ps2_libc.c"
   "${CMAKE_SOURCE_DIR}/src/platform/ee_printf.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/ee_scanf.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/ee_strtod.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/ee_libm.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/ee_scanf.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/ee_strtod.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/ee_libm.c"
   "${CMAKE_SOURCE_DIR}/src/platform/ee_float.c"
   "${CMAKE_SOURCE_DIR}/overrides/00440bb8.c"
   ${P4_EE_DECIMAL_SOURCES})
@@ -286,7 +286,7 @@ set_tests_properties(ee_scanf_retail_oracle PROPERTIES SKIP_RETURN_CODE 77 TIMEO
 # The retail libm cores (ee_libm.c, through the EE float launcher like the game) in the EE float mode: one hash per function over a fixed sweep, the same on
 # both targets (tests/ee_libm_test.c, hashes in ee_libm_expect.h, recorded from the Linux build).
 if(P4_EE_FLOAT)
-  add_library(ee_libm_obj OBJECT "${CMAKE_SOURCE_DIR}/src/platform/ee_libm.c" "${CMAKE_SOURCE_DIR}/tests/ee_add_inline_fn.c")
+  add_library(ee_libm_obj OBJECT "${CMAKE_SOURCE_DIR}/engine/src/platform/ee_libm.c" "${CMAKE_SOURCE_DIR}/tests/ee_add_inline_fn.c")
   set_target_properties(ee_libm_obj PROPERTIES C_COMPILER_LAUNCHER "${P4_PYTHON};${CMAKE_SOURCE_DIR}/tools/ee_float_cc.py;--modes=${P4_EE_FLOAT_OPS}")
   add_executable(ee_libm_test ee_libm_test.c "${CMAKE_SOURCE_DIR}/src/platform/ee_float.c" $<TARGET_OBJECTS:ee_libm_obj>)
   target_link_libraries(ee_libm_test m)
@@ -302,11 +302,11 @@ set_tests_properties(fpu_state PROPERTIES SKIP_RETURN_CODE 77)
 
 # The GL call filter tracks the driver's bindings through deletes (src/render/p4gl_gl.c; an offscreen context, skipped without one).
 add_executable(gl_cache_test gl_cache_test.c "${CMAKE_SOURCE_DIR}/src/render/p4gl_gl.c" "${CMAKE_SOURCE_DIR}/src/render/p4gl_rt.c" "${P4_OS_SRC}")
-target_sources(gl_cache_test PRIVATE "${CMAKE_SOURCE_DIR}/src/render/p4gl_profile.c")
+target_sources(gl_cache_test PRIVATE "${CMAKE_SOURCE_DIR}/engine/src/render/p4gl_profile.c")
 target_include_directories(gl_cache_test PRIVATE "${CMAKE_SOURCE_DIR}/src/render")
 target_link_libraries(gl_cache_test m ${P4_SDL3_LIB})
 
-add_executable(gpu_trace_test gpu_trace_test.c "${CMAKE_SOURCE_DIR}/src/render/p4gl_profile.c"
+add_executable(gpu_trace_test gpu_trace_test.c "${CMAKE_SOURCE_DIR}/engine/src/render/p4gl_profile.c"
   "${CMAKE_SOURCE_DIR}/src/render/p4gl_gl.c" "${CMAKE_SOURCE_DIR}/src/render/p4gl_rt.c" "${P4_OS_SRC}")
 target_include_directories(gpu_trace_test PRIVATE "${CMAKE_SOURCE_DIR}/src/render")
 target_compile_definitions(gpu_trace_test PRIVATE SDL_GL_GetProcAddress=p4gpu_test_proc SDL_STATIC_LIB)
@@ -318,7 +318,7 @@ set_tests_properties(gl_cache PROPERTIES SKIP_RETURN_CODE 77 LABELS "gl")
 add_test(NAME gl_cache_rt COMMAND "${CMAKE_COMMAND}" -E env P4PC_RENDER_THREAD=1 $<TARGET_FILE:gl_cache_test>)
 set_tests_properties(gl_cache_rt PROPERTIES SKIP_RETURN_CODE 77 LABELS "gl")
 add_executable(render_thread_test render_thread_test.c "${CMAKE_SOURCE_DIR}/src/render/p4gl_gl.c" "${CMAKE_SOURCE_DIR}/src/render/p4gl_rt.c"
-  "${CMAKE_SOURCE_DIR}/src/render/p4gl_profile.c" "${P4_OS_SRC}")
+  "${CMAKE_SOURCE_DIR}/engine/src/render/p4gl_profile.c" "${P4_OS_SRC}")
 target_include_directories(render_thread_test PRIVATE "${CMAKE_SOURCE_DIR}/src/render")
 target_link_libraries(render_thread_test m ${P4_SDL3_LIB})
 add_test(NAME render_thread COMMAND render_thread_test)
@@ -386,7 +386,7 @@ target_compile_definitions(utf8_path_test PRIVATE ${P4_PORT_DEFINES})
 add_test(NAME utf8_path COMMAND utf8_path_test "${CMAKE_BINARY_DIR}/utf8_path_scratch")
 
 # Positioned reads (p4_os_pread) and the disc I/O thread that sceCdRead's reads run on.
-add_executable(io_worker_test io_worker_test.c "${CMAKE_SOURCE_DIR}/src/platform/files/io_worker.c" "${P4_OS_SRC}")
+add_executable(io_worker_test io_worker_test.c "${CMAKE_SOURCE_DIR}/engine/src/platform/files/io_worker.c" "${P4_OS_SRC}")
 target_include_directories(io_worker_test PRIVATE "${CMAKE_SOURCE_DIR}/src/platform/files")
 target_link_libraries(io_worker_test m ${P4_SDL3_LIB})
 target_compile_definitions(io_worker_test PRIVATE ${P4_PORT_DEFINES})
@@ -399,13 +399,13 @@ target_link_libraries(p4iso_test m ${P4_SDL3_LIB})
 target_compile_definitions(p4iso_test PRIVATE ${P4_PORT_DEFINES})
 add_test(NAME p4iso COMMAND p4iso_test)
 # The player's diagnostics: frame statistics, the area tag, redaction, and the log a run writes (header, perf lines, summary, the clean-exit line).
-add_executable(p4diag_test p4diag_test.c "${CMAKE_SOURCE_DIR}/src/platform/diag/p4diag.c" "${CMAKE_SOURCE_DIR}/src/platform/diag/p4latency.c" "${CMAKE_SOURCE_DIR}/src/platform/config/p4cfg.c"
+add_executable(p4diag_test p4diag_test.c "${CMAKE_SOURCE_DIR}/src/platform/diag/p4diag.c" "${CMAKE_SOURCE_DIR}/engine/src/platform/diag/p4latency.c" "${CMAKE_SOURCE_DIR}/src/platform/config/p4cfg.c"
   "${CMAKE_SOURCE_DIR}/src/platform/guest.c" "${P4_OS_SRC}")
 target_link_libraries(p4diag_test m ${P4_SDL3_LIB})
 target_compile_definitions(p4diag_test PRIVATE ${P4_PORT_DEFINES})
 add_test(NAME p4diag COMMAND p4diag_test)
 # The latency trace behind P4PC_LATENCY_TRACE: stage bookkeeping, the ring, the blank grid, the CSV.
-add_executable(p4latency_test p4latency_test.c "${CMAKE_SOURCE_DIR}/src/platform/diag/p4latency.c" "${P4_OS_SRC}")
+add_executable(p4latency_test p4latency_test.c "${CMAKE_SOURCE_DIR}/engine/src/platform/diag/p4latency.c" "${P4_OS_SRC}")
 target_link_libraries(p4latency_test m ${P4_SDL3_LIB})
 target_compile_definitions(p4latency_test PRIVATE ${P4_PORT_DEFINES})
 add_test(NAME p4latency COMMAND p4latency_test "${CMAKE_BINARY_DIR}/p4latency_scratch.csv")
@@ -486,18 +486,18 @@ add_test(NAME files_disc COMMAND files_test)
 set_tests_properties(files_disc PROPERTIES SKIP_RETURN_CODE 77)
 target_compile_definitions(files_test PRIVATE ${P4_PORT_DEFINES})
 
-# Paletted native texture decode (src/render/p4gl_nativetex.c) on the textures of one disc model.
+# Paletted native texture decode (engine/src/render/p4gl_nativetex.c) on the textures of one disc model.
 # Skipped (exit 77) unless P4PC_ISO names the image.
-add_executable(native_tex_test native_tex_test.c "${CMAKE_SOURCE_DIR}/src/render/p4gl_nativetex.c"
+add_executable(native_tex_test native_tex_test.c "${CMAKE_SOURCE_DIR}/engine/src/render/p4gl_nativetex.c"
   "${CMAKE_SOURCE_DIR}/src/platform/files/vfs.c" "${CMAKE_SOURCE_DIR}/src/platform/files/iso9660.c" "${P4_OS_SRC}")
 target_include_directories(native_tex_test PRIVATE "${CMAKE_SOURCE_DIR}/src/render" "${CMAKE_SOURCE_DIR}/src/platform/files")
 add_test(NAME native_tex COMMAND native_tex_test)
 set_tests_properties(native_tex PROPERTIES SKIP_RETURN_CODE 77)
 target_compile_definitions(native_tex_test PRIVATE ${P4_PORT_DEFINES})
 
-# fp-bit helpers (src/platform/ps2_fpbit.c): retail __pack_f, __unpack_f, __unpack_d and
+# fp-bit helpers (engine/src/platform/ps2_fpbit.c): retail __pack_f, __unpack_f, __unpack_d and
 # __fpcmp_parts_d, checked against input/output pairs worked from the retail asm.
-add_executable(fpbit_test fpbit_test.c "${CMAKE_SOURCE_DIR}/src/platform/ps2_fpbit.c" "${CMAKE_SOURCE_DIR}/src/platform/guest.c" "${P4_OS_SRC}")
+add_executable(fpbit_test fpbit_test.c "${CMAKE_SOURCE_DIR}/engine/src/platform/ps2_fpbit.c" "${CMAKE_SOURCE_DIR}/src/platform/guest.c" "${P4_OS_SRC}")
 target_include_directories(fpbit_test PRIVATE "${CMAKE_SOURCE_DIR}/include" "${CMAKE_SOURCE_DIR}/src/platform")
 target_link_libraries(fpbit_test m)
 add_test(NAME fpbit COMMAND fpbit_test)

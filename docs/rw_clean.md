@@ -72,7 +72,7 @@ parameter (`RwStreamReadChunkHeader`: the override took the stream as an integer
 pointer: the read fails quietly (the stream is read through an unmapped address; P4PC_TRAP_CONTINUE turns the fault into a zero) and the first model load of every scene hands a NULL
 texture dictionary to `RwTexDictionaryForAllTextures`. The unit tests, the census and the ovdiff scenarios were green; every scenes64/logic64-init test died with SIGSEGV. The
 override and the sigs row now say pointer, and `tools/port64/seam_abi.py --check` (the `seam_abi` test) compares every clean function that has an override with that override
-(`clean_override_check`). A clean function that replaces a port native instead (`RwFreeListForAllUsed`, whose retail address is the guest-ABI thunk in `src/platform/rw_freelist_thunks.c`)
+(`clean_override_check`). A clean function that replaces a port native instead (`RwFreeListForAllUsed`, whose retail address is the guest-ABI thunk in `engine/src/platform/rw_freelist_thunks.c`)
 keeps the thunk's row on purpose. A subsystem that turns on by default needs a game boot in its receipts (the title load, `scenes64`), not the CPU scopes alone.
 
 ## Gates per subsystem (switch on)

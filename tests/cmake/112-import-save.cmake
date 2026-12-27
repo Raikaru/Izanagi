@@ -3,13 +3,13 @@ add_executable(save_import_test save_import_test.c
   "${CMAKE_SOURCE_DIR}/src/platform/memcard/save_import.c"
   "${CMAKE_SOURCE_DIR}/src/platform/memcard/save_image.c"
   "${CMAKE_SOURCE_DIR}/src/platform/memcard/save_transaction.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/memcard/mod_save_custody.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/memcard/mod_save_hash.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/memcard/mod_save_format.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/memcard/import_parse.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/memcard/mod_save_custody.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/memcard/mod_save_hash.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/memcard/mod_save_format.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/memcard/import_parse.c"
   "${CMAKE_SOURCE_DIR}/src/platform/memcard/import_card.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/memcard/import_max.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/memcard/import_cbs.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/memcard/import_max.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/memcard/import_cbs.c"
   "${CMAKE_SOURCE_DIR}/third_party/miniz/miniz_tinfl.c" "${P4_OS_SRC}")
 target_link_libraries(save_import_test m)
 add_dependencies(mod_save_transport_test save_import_test)
@@ -19,7 +19,7 @@ target_link_libraries(save_cards_test m ${P4_SDL3_LIB})
 target_compile_definitions(save_cards_test PRIVATE ${P4_PORT_DEFINES})
 add_test(NAME save_cards COMMAND save_cards_test)
 add_executable(import_cbs_test import_cbs_test.c
-  "${CMAKE_SOURCE_DIR}/src/platform/memcard/import_cbs.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/memcard/import_cbs.c"
   "${CMAKE_SOURCE_DIR}/third_party/miniz/miniz_tinfl.c")
 add_test(NAME import_cbs COMMAND import_cbs_test)
 if(P4_PYTHON AND NOT P4_WIN32)

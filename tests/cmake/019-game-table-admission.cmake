@@ -7,7 +7,7 @@ add_executable(game_table_admission_test game_table_admission_test.c vfs_source_
   "${CMAKE_SOURCE_DIR}/src/platform/mods/game_table_golden_item.c"
   "${CMAKE_SOURCE_DIR}/src/platform/mods/game_table_derived.c"
   "${CMAKE_SOURCE_DIR}/src/platform/mods/game_tables_prepare.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/content_digest.c" ${_p4_admission_sources})
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/content_digest.c" ${_p4_admission_sources})
 target_include_directories(game_table_admission_test PRIVATE "${CMAKE_SOURCE_DIR}/src/platform/files"
   "${CMAKE_SOURCE_DIR}/src/platform/mods")
 target_compile_definitions(game_table_admission_test PRIVATE ${P4_PORT_DEFINES})

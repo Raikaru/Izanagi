@@ -107,7 +107,7 @@ endfunction()
 # Host tests. The compile and link flags of the target (Linux i386 or 32-bit Windows) come from the
 # root CMakeLists.txt (add_compile_options / add_link_options), so the targets below do not repeat
 # them. Tests that map memory at PS2 addresses call p4_ps2_exe(): on Windows that links the exe's
-# `.ps2ram` section (src/platform/os/win32_ps2ram.S). Tests that use the OS shim (include/p4pc/os.h)
+# `.ps2ram` section (engine/src/platform/os/win32_ps2ram.S). Tests that use the OS shim (engine/include/p4pc/os.h)
 # list ${P4_OS_SRC}. Hook up from the root with:
 #   enable_testing()
 #   add_subdirectory(tests)
@@ -137,7 +137,7 @@ add_test(NAME live_argument_discovery COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SO
 add_test(NAME os_path_audit COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/os_path_audit_test.py" "${CMAKE_SOURCE_DIR}")
 # One SDL3 release in every pin (the CI recipes, the AppImage and Android source copies, the notices): a bump that misses one fails here.
 add_test(NAME sdl_pins COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/sdl_pins_test.py" "${CMAKE_SOURCE_DIR}")
-# The build id (tools/build_id.py, include/p4pc/build_id.h): its values against a real git tree, and the shape of the one compiled into this build.
+# The build id (tools/build_id.py, engine/include/p4pc/build_id.h): its values against a real git tree, and the shape of the one compiled into this build.
 add_test(NAME build_id COMMAND "${P4_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/build_id_test.py")
 add_executable(build_id_test build_id_test.c "${P4_GEN}/p4_build_id.c")
 add_test(NAME build_id_compiled COMMAND build_id_test)
@@ -150,6 +150,6 @@ endif()
 
 # Tests of port code that reads and writes guest memory (docs/port64.md M3): the guest fixtures, the port storage
 # arena, the guest block and the OS shim. Such a test also calls p4_ps2_exe() (it maps retail addresses on i386).
-set(P4_GUEST_TEST_SRC "${CMAKE_CURRENT_SOURCE_DIR}/guest_test.c" "${CMAKE_SOURCE_DIR}/src/platform/gport.c"
+set(P4_GUEST_TEST_SRC "${CMAKE_CURRENT_SOURCE_DIR}/guest_test.c" "${CMAKE_SOURCE_DIR}/engine/src/platform/gport.c"
   "${CMAKE_SOURCE_DIR}/src/platform/guest.c" "${P4_OS_SRC}")
 

@@ -114,8 +114,8 @@ int main(void) {
         binary = self.root / "sfd_mod"
         source.write_text(game, encoding="utf-8")
         subprocess.run([os.environ.get("CC", "cc"), "-std=c11", "-O2", "-I",
-                        str(ROOT / "include"), str(source),
-                        str(ROOT / "src/platform/sfd_condition_guard.c"), "-o", str(binary)], check=True)
+                        str(ROOT / "include"), "-I", str(ROOT / "engine/include"), str(source),
+                        str(ROOT / "engine/src/platform/sfd_condition_guard.c"), "-o", str(binary)], check=True)
         result = subprocess.run([str(binary)], check=True, text=True, capture_output=True)
         self.assertEqual(result.stderr.count("refusing out-of-range SFD condition key"), 1)
 
@@ -161,7 +161,7 @@ int main(void)
 }
 """, encoding="utf-8")
         subprocess.run([os.environ.get("CC", "cc"), "-std=c11", "-O2", "-I",
-                        str(ROOT / "include"), str(source),
+                        str(ROOT / "include"), "-I", str(ROOT / "engine/include"), str(source),
                         str(ROOT / "src/platform/guest.c"),
                         str(ROOT / "src/platform/os/os_posix.c"), "-o", str(binary)], check=True)
         subprocess.run([str(binary)], check=True)

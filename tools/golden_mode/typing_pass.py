@@ -458,7 +458,8 @@ def main(argv=None):
     read = provenance.load_elf_image(args.elf)
     functions = provenance.parse_functions(Path(args.decomp) / 'config' / 'symbol_addrs.txt')
     decls = parse_declarations([Path(args.decomp) / 'src', Path(args.decomp) / 'include',
-                                Path(args.port) / 'src', Path(args.port) / 'overrides', Path(args.port) / 'include'])
+                                Path(args.port) / 'src', Path(args.port) / 'overrides', Path(args.port) / 'include',
+                                Path(args.port) / 'engine' / 'src', Path(args.port) / 'engine' / 'include'])
     haystacks = []
     if args.golden_exe:
         haystacks += pe_data_sections(args.golden_exe)

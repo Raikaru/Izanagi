@@ -1,7 +1,7 @@
 #ifndef P4PC_PACKAGE_FILE_INDEX_H
 #define P4PC_PACKAGE_FILE_INDEX_H
 #include <stddef.h>
-#include "../files/vfs.h"
+#include "vfs.h"
 
 typedef struct P4PackageFiles P4PackageFiles;
 enum P4PackageFileFlags {

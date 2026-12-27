@@ -17,7 +17,7 @@
       "default": "player run: native:3 (computer) / native:2 (phone; 960x672 written once on a low-tier GPU's first launch); gates: scale:1",
       "game_state": false,
       "shows": "Sharper 3D and UI edges; sampler rules are kept, so textures stay as the game filters them.",
-      "code": ["src/platform/config/p4cfg.c", "src/render/p4gl_context.c", "src/render/p4gl_readback.h"],
+      "code": ["src/platform/config/p4cfg.c", "src/render/p4gl_context.c", "engine/src/render/p4gl_readback.h"],
       "docs": ["docs/platform/video_presentation.md"],
       "status": "accepted"
     },
@@ -234,7 +234,7 @@
       "default": "player run: carry; test/harness: legacy",
       "game_state": false,
       "shows": "A frame that would drop a retail console to 15-20 fps on a slow host stays at 30 fps; audio and movie clocks stay real.",
-      "code": ["src/platform/kernel_thread.c", "include/p4pc/pace.h"],
+      "code": ["src/platform/kernel_thread.c", "engine/include/p4pc/pace.h"],
       "docs": ["docs/platform/video_presentation.md#p4pc_pacing"],
       "status": "accepted"
     },
@@ -248,7 +248,7 @@
       "default": "4 (normal); only the practice mod requests another rate",
       "game_state": true,
       "shows": "The game runs faster or slower than normal.",
-      "code": ["include/p4pc/pace.h", "src/platform/mods/lua_services.c"],
+      "code": ["engine/include/p4pc/pace.h", "src/platform/mods/lua_services.c"],
       "docs": ["docs/modding/lua.md"],
       "status": "accepted"
     },
@@ -262,7 +262,7 @@
       "default": "always",
       "game_state": false,
       "shows": "Slightly different high-frequency content on pitched samples.",
-      "code": ["src/platform/sound/p4snd_mixer.c", "src/platform/sound/p4snd_reverb.c"],
+      "code": ["src/platform/sound/p4snd_mixer.c", "engine/src/platform/sound/p4snd_reverb.c"],
       "docs": ["docs/audio.md"],
       "status": "to-check",
       "open": "Linear sample resampling against the SPU's 4-point Gaussian (PS2PortAudit R2): small and low risk, not yet decided."
@@ -361,7 +361,7 @@
       "default": "always",
       "game_state": false,
       "shows": "Decoder-specific pixel and timing differences; the game sees the same MWPLY results.",
-      "code": ["src/movie/mwply.c", "src/movie/mpeg2_dec.c", "src/movie/sfd_demux.c"],
+      "code": ["src/movie/mwply.c", "engine/src/movie/mpeg2_dec.c", "engine/src/movie/sfd_demux.c"],
       "docs": ["docs/platform/movies.md", "docs/audio.md"],
       "status": "accepted"
     },
@@ -417,7 +417,7 @@
       "default": "none enabled",
       "game_state": false,
       "shows": "Replacement artwork.",
-      "code": ["src/platform/p4content.c"],
+      "code": ["engine/src/platform/p4content.c"],
       "docs": ["docs/platform/content_packs.md"],
       "status": "accepted"
     },
@@ -595,7 +595,7 @@
       "default": "always",
       "game_state": false,
       "shows": "Only for undefined inputs the retail game never produces; the first refusal is logged.",
-      "code": ["src/platform/sfd_condition_guard.c"],
+      "code": ["engine/src/platform/sfd_condition_guard.c"],
       "docs": ["docs/porting.md"],
       "status": "accepted"
     },
@@ -609,7 +609,7 @@
       "default": "unset",
       "game_state": true,
       "shows": "Different arithmetic, layout or timing from a normal run.",
-      "code": ["include/p4pc/hostmath.h", "src/platform/config/p4cfg.c"],
+      "code": ["engine/include/p4pc/hostmath.h", "src/platform/config/p4cfg.c"],
       "docs": ["docs/platform/numeric_determinism.md", "docs/platform/threads_kernel.md"],
       "status": "diagnostic"
     },

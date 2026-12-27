@@ -15,9 +15,9 @@ Some source files are shared by multiple overrides:
 0043ed08  port  free entry, native pointer bridge to literal retail EE newlib in src/platform/kernel_heap.c + ee_heap.c
 0043ef80  port  _malloc_r (newlib), explicit guest reent and original chunk/bin/reuse implementation in src/platform/ee_heap.c
 0043e170  port  _free_r (newlib), explicit guest reent and immediate original coalescing/bin implementation in src/platform/ee_heap.c
-0042ba20  port  DIntr (libkernl), port-owned definition in src/platform/ps2_kernel.c
-0042ba70  port  EIntr (libkernl), port-owned definition in src/platform/ps2_kernel.c
-0043f9c8  port  memset (libc): explicit EE-u32 count boundary over reviewed host byte semantics in src/platform/ee_bytes.c
+0042ba20  port  DIntr (libkernl), port-owned definition in engine/src/platform/ps2_kernel.c
+0042ba70  port  EIntr (libkernl), port-owned definition in engine/src/platform/ps2_kernel.c
+0043f9c8  port  memset (libc): explicit EE-u32 count boundary over reviewed host byte semantics in engine/src/platform/ee_bytes.c
 00100e30  port  kwlnEnableInterrupts, sync/ei dropped
 00101350  port  kwlnMainLoop: unchanged native boot/seed/update loop plus inactive-by-default battle-tool update boundary (and the delta-time update hooks p4dt_begin_update/p4dt_end_update, port)
 00174680  port  native scripted-field encounter request plus opt-in first-request observation before field mutation and enemy creation
@@ -47,11 +47,11 @@ Some source files are shared by multiple overrides:
 00428780  port  sceDread (libkernl filestub): next entry as a 0x148-byte sceIoDirent
 004288d8  port  sceGetstat (libkernl filestub): stat over the VFS tree, 64-byte sceIoStat
 00446ed8  port  vsprintf: shared retail conversion engine in ee_printf.c, native va_list pass-through
-0044db98  port  __pack_f (fp-bit): port-owned definition in src/platform/ps2_fpbit.c
-0044dc50  port  __unpack_f (fp-bit): port-owned definition in src/platform/ps2_fpbit.c
-0044ddf0  port  __unpack_d (fp-bit): port-owned definition in src/platform/ps2_fpbit.c
-0044e508  port  __fpcmp_parts_d (fp-bit): port-owned definition in src/platform/ps2_fpbit.c
-004010c0  port  fpSystem RenderWare device dispatcher, port-owned definition in src/render/p4gl_device.c (OpenGL 3.3 core)
+0044db98  port  __pack_f (fp-bit): port-owned definition in engine/src/platform/ps2_fpbit.c
+0044dc50  port  __unpack_f (fp-bit): port-owned definition in engine/src/platform/ps2_fpbit.c
+0044ddf0  port  __unpack_d (fp-bit): port-owned definition in engine/src/platform/ps2_fpbit.c
+0044e508  port  __fpcmp_parts_d (fp-bit): port-owned definition in engine/src/platform/ps2_fpbit.c
+004010c0  port  fpSystem RenderWare device dispatcher, port-owned definition in engine/src/render/p4gl_device.c (OpenGL 3.3 core)
 003f5070  port  fpRenderStateSet (device block +0x10): port-owned definition in src/render/p4gl_state.c
 003f5d90  port  fpRenderStateGet (device block +0x14): port-owned definition in src/render/p4gl_state.c
 003f6780  port  RpSkySelectDeepZBuffer (basky.c, sky2 driver, excluded): port-owned definition in src/render/p4gl_state.c
@@ -71,13 +71,13 @@ Some source files are shared by multiple overrides:
 0040b230  port  Im2D RenderTriangle (device +0x1c): port-owned definition in src/render/p4gl_im2d.c
 0040c0f0  port  Im2D RenderPrimitive (device +0x20): port-owned definition in src/render/p4gl_im2d.c
 0040d0a0  port  Im2D RenderIndexedPrimitive (device +0x24): port-owned definition in src/render/p4gl_im2d.c
-00401450  port  _rwDeviceGetHandle (func_00401450, sky2 basky.c excluded): port-owned definition in src/platform/rw_device_handle.c, returns D_0070C220
+00401450  port  _rwDeviceGetHandle (func_00401450, sky2 basky.c excluded): port-owned definition in engine/src/platform/rw_device_handle.c, returns D_0070C220
 003e22c0  port  RwResourcesSetArenaSize (decomp C in renderware/plcore/baresour.c; promoted marker was INCLUDE_ASM, so the address is forwarded to it)
-003e9eb0  port  RwFrameRegisterPlugin (retail tail-call into the registry add with frameTKList 0x0070B7A0; port-owned forwarder in src/platform/rw_frame_register.c, since the baraster.c marker is in unbuilt src/rw)
+003e9eb0  port  RwFrameRegisterPlugin (retail tail-call into the registry add with frameTKList 0x0070B7A0; port-owned forwarder in engine/src/platform/rw_frame_register.c, since the baraster.c marker is in unbuilt src/rw)
 001026b0  port  FldShadow_PollIntcBit13 (k_shadow.c): reads modeled GS CSR.FIELD at 0x12001000; original negative field gate retained
-004214c0  port  AddIntcHandler (syscall 0x10): port-owned definition func_004214c0 in src/platform/ps2_kernel.c
-004214e0  port  RemoveIntcHandler (syscall 0x11): port-owned definition in src/platform/ps2_kernel.c
-00422328  port  EnableIntc wrapper (DIntr/_EnableIntc 0x421520/EIntr): port-owned definition func_00422328 in src/platform/ps2_kernel.c
+004214c0  port  AddIntcHandler (syscall 0x10): port-owned definition func_004214c0 in engine/src/platform/ps2_kernel.c
+004214e0  port  RemoveIntcHandler (syscall 0x11): port-owned definition in engine/src/platform/ps2_kernel.c
+00422328  port  EnableIntc wrapper (DIntr/_EnableIntc 0x421520/EIntr): port-owned definition func_00422328 in engine/src/platform/ps2_kernel.c
 003d5000  port  func_003d5000 (promoted code1_003d): RW-style 4x4 matrix slot table update, error path via _rwerror/RwErrorSet
 003c9eb0  port  func_003c9eb0 (promoted code1_003c, 948 bytes): called from kwlnInitSceneRig
 0039b8d0  port  func_0039b8d0 (promoted code1_0039, 420 bytes)
@@ -93,11 +93,11 @@ Some source files are shared by multiple overrides:
 003fdd10  port  stdFunc NATIVETEXTUREGETSIZE (25): port-owned definition in src/render/p4gl_native.c
 003fdf20  port  stdFunc NATIVETEXTUREREAD (26): port-owned definition in src/render/p4gl_native.c
 003fddc0  port  stdFunc NATIVETEXTUREWRITE (27): port-owned definition in src/render/p4gl_native.c
-003fe1f0  port  stdFunc HINTRENDERF2B (22): port-owned definition in src/render/p4gl_device.c (returns 1)
+003fe1f0  port  stdFunc HINTRENDERF2B (22): port-owned definition in engine/src/render/p4gl_device.c (returns 1)
 003c5510  port  func_003c5510 (promoted code1_003c, asm-only): RW plugin 0x502 constructor; trapped and failed _rwPluginRegistryInitObject
 003bfd00  port  func_003bfd00 (promoted code1_003b, asm-only): RW plugin 0x504 constructor; trapped and returned 0 from _rwPluginRegistryInitObject
 003c95a0  port  func_003c95a0 (port-owned src/platform/rw_plugin_constructors.c; no FUN_ marker in a built unit): RW plugin 0x507 constructor; trap returned 0
-003e18c0  port  func_003e18c0 (port-owned src/platform/rw_freelist_thunks.c; no FUN_ marker in a built unit): forwards to RwFreeListForAllUsed (native, bamemory.c); trap was hit from the 0x505 destroy callback
+003e18c0  port  func_003e18c0 (port-owned engine/src/platform/rw_freelist_thunks.c; no FUN_ marker in a built unit): forwards to RwFreeListForAllUsed (native, bamemory.c); trap was hit from the 0x505 destroy callback
 004215e0  port  CreateThread (syscall 0x20): port-owned definition in src/platform/kernel_thread.c
 00421600  port  StartThread (syscall 0x22): port-owned definition in src/platform/kernel_thread.c
 00421610  port  ExitThread (syscall 0x23): port-owned definition in src/platform/kernel_thread.c
@@ -141,9 +141,9 @@ Some source files are shared by multiple overrides:
 003d6d50  port  func_003d6d50 (rpuvanim.c, 292 bytes)
 003d6e80  port  func_003d6e80 (rpuvanim.c, 268 bytes)
 003b8050  port  func_003b8050 (rpskin.c, 596 bytes)
-003b7510  port  SkinFindMaxWeights (rpskin.c, 128 bytes): port-owned definition in src/platform/rw_skin_callees.c
-003b7590  port  SkinFindNumUsedBones (rpskin.c, 236 bytes): port-owned definition in src/platform/rw_skin_callees.c
-003b7680  port  func_003b7680 (rpskin.c, 480 bytes): port-owned definition in src/platform/rw_skin_callees.c
+003b7510  port  SkinFindMaxWeights (rpskin.c, 128 bytes): port-owned definition in engine/src/platform/rw_skin_callees.c
+003b7590  port  SkinFindNumUsedBones (rpskin.c, 236 bytes): port-owned definition in engine/src/platform/rw_skin_callees.c
+003b7680  port  func_003b7680 (rpskin.c, 480 bytes): port-owned definition in engine/src/platform/rw_skin_callees.c
 003d6350  port  func_003d6350 (rtanim.c, 644 bytes)
 0040fcd0  port  func_0040fcd0 (RpSkyTexCacheRasterLock): port changed it to return 1: the port has no GS texture ring and its rasters lack the sky2 private layout
 003f07d0  port  func_003f07d0 (palquant.c, 1084 bytes): palette quantizer, 16/256-colour path
@@ -165,10 +165,10 @@ Some source files are shared by multiple overrides:
 003f03f0  port  func_003f03f0 (palquant.c, 544 bytes): palquant callee
 003cf140  port  func_003cf140 (PS2All nodeBody, DMA producer via func_0040a800): replaced by the GL atomic node
 003cf610  port  func_003cf610 (PS2AllNodeBody, 924 bytes): replaced by the GL atomic node
-0043f810  port  memcpy (libc): explicit EE-u32 count boundary over reviewed nonoverlapping host byte copies in src/platform/ee_bytes.c
-0043f8c0  port  memmove (libc): explicit EE-u32 count boundary over reviewed host overlap-preserving byte copies in src/platform/ee_bytes.c
+0043f810  port  memcpy (libc): explicit EE-u32 count boundary over reviewed nonoverlapping host byte copies in engine/src/platform/ee_bytes.c
+0043f8c0  port  memmove (libc): explicit EE-u32 count boundary over reviewed host overlap-preserving byte copies in engine/src/platform/ee_bytes.c
 0044b310  port  fabs on a double (func_0044b310, middleware_inferred_00446108): overrides/0044b310.c
-00443010  port  strstr (libc, decomp rename `strstr` -> func_00443010): reviewed host substring semantics in src/platform/ee_bytes.c
+00443010  port  strstr (libc, decomp rename `strstr` -> func_00443010): reviewed host substring semantics in engine/src/platform/ee_bytes.c
 003f6440  port  RpSkyRenderStateSet (basky.c, GIF packet writer): port-owned state record in src/render/p4gl_state.c
 003f6690  port  RpSkyRenderStateGet (basky.c): reads the port-owned state record in src/render/p4gl_state.c
 003fe630  port  _rwDeviceRegisterPlugin (RwEngineInit driver hook; retail pool/registry setup; marker in excluded src/rw/basky.c, so port-owned definition in src/platform/rw_device_register.c)
@@ -200,20 +200,20 @@ Some source files are shared by multiple overrides:
 003cc370  port  func_003cc370 (Im3D platform pipeline setup, promoted code1_003c_cw119 copy excluded): port-owned success stub in src/render/p4gl_im3d.c, the GL Im3D path reads no pipes
 0043c710  port  calloc entry: literal retail EE low-word multiply and usable-chunk clearing (0043c738), src/platform/kernel_heap.c + ee_heap.c
 00441558  port  realloc entry: native pointer / EE u32 size bridge to literal retail 00441580 (null/zero, split/merge/copy branches), src/platform/ee_heap.c
-0044dca8  port  __make_fp pack_f wrapper (fp-bit): src/platform/ps2_fpbit.c
-0044dcd8  port  fptodp (fp-bit): src/platform/ps2_fpbit.c
-0044dd18  port  __pack_d (fp-bit): src/platform/ps2_fpbit.c
-0044de80  port  __add_core (fp-bit): src/platform/ps2_fpbit.c
-0044e0a8  port  raw-bit double add wrapper: unpack -> retail __add_core -> pack in src/platform/ps2_fpbit.c
-0044e100  port  dpsub (fp-bit): src/platform/ps2_fpbit.c
-0044e168  port  double multiply wrapper (fp-bit): src/platform/ps2_fpbit.c
-0044e1c0  port  __mul_core (fp-bit): src/platform/ps2_fpbit.c
-0044e3b8  port  raw-bit double divide wrapper: unpack -> retail __div_core -> pack in src/platform/ps2_fpbit.c
-0044e608  port  raw-bit double compare wrapper: unpack -> retail __fpcmp_parts_d in src/platform/ps2_fpbit.c
-0044e658  port  litodp signed-word normalization and pack in src/platform/ps2_fpbit.c
-0044e708  port  dptoli NaN/zero handling, exponent saturation and fraction truncation in src/platform/ps2_fpbit.c
-0044e7a8  port  __make_dp pack_d wrapper (fp-bit): src/platform/ps2_fpbit.c
-0044e7d8  port  dptofp (fp-bit): src/platform/ps2_fpbit.c
+0044dca8  port  __make_fp pack_f wrapper (fp-bit): engine/src/platform/ps2_fpbit.c
+0044dcd8  port  fptodp (fp-bit): engine/src/platform/ps2_fpbit.c
+0044dd18  port  __pack_d (fp-bit): engine/src/platform/ps2_fpbit.c
+0044de80  port  __add_core (fp-bit): engine/src/platform/ps2_fpbit.c
+0044e0a8  port  raw-bit double add wrapper: unpack -> retail __add_core -> pack in engine/src/platform/ps2_fpbit.c
+0044e100  port  dpsub (fp-bit): engine/src/platform/ps2_fpbit.c
+0044e168  port  double multiply wrapper (fp-bit): engine/src/platform/ps2_fpbit.c
+0044e1c0  port  __mul_core (fp-bit): engine/src/platform/ps2_fpbit.c
+0044e3b8  port  raw-bit double divide wrapper: unpack -> retail __div_core -> pack in engine/src/platform/ps2_fpbit.c
+0044e608  port  raw-bit double compare wrapper: unpack -> retail __fpcmp_parts_d in engine/src/platform/ps2_fpbit.c
+0044e658  port  litodp signed-word normalization and pack in engine/src/platform/ps2_fpbit.c
+0044e708  port  dptoli NaN/zero handling, exponent saturation and fraction truncation in engine/src/platform/ps2_fpbit.c
+0044e7a8  port  __make_dp pack_d wrapper (fp-bit): engine/src/platform/ps2_fpbit.c
+0044e7d8  port  dptofp (fp-bit): engine/src/platform/ps2_fpbit.c
 003df9f0  port  RwMatrixOrthoNormalize: overrides/003df9f0.c
 003e0680  port  RwMatrixRotate with precomputed (1 - cos, sin): overrides/003e0680.c
 003e0e20  port  RwMatrixTransform (combine modes 0/1/2): overrides/003e0e20.c
@@ -221,21 +221,21 @@ Some source files are shared by multiple overrides:
 00412e90  port  plugin registry find by name: overrides/00412e90.c
 00412fb0  port  plugin registry add entries (variadic ids): overrides/00412fb0.c
 004125e0  port  plugin registry close: overrides/004125e0.c
-00442a80  port  strncat (libc): explicit EE-u32 callback count over reviewed bounded host append semantics in src/platform/ee_bytes.c
+00442a80  port  strncat (libc): explicit EE-u32 callback count over reviewed bounded host append semantics in engine/src/platform/ee_bytes.c
 00443f18  port  strtok: retail byte tokenizer with active guest reent +0x5c save slot in src/platform/ps2_libc.c
 00443f38  port  strtok_r: retail byte tokenizer with four-byte guest save slot in src/platform/ps2_libc.c
 00446e88  port  vprintf: shared retail conversion engine with host stdout byte transport
-004470f0  port  __ieee754_acos (double bits): literal retail soft-double core in src/platform/ee_dlibm.c
-004476b0  port  __ieee754_log (double bits): literal retail soft-double core in src/platform/ee_dlibm.c
-00447b88  port  __ieee754_log10 (double bits): literal retail soft-double core in src/platform/ee_dlibm.c
-00447d00  port  __ieee754_pow (double bits): literal retail soft-double core in src/platform/ee_dlibm.c
-00448a00  port  __ieee754_sqrt (double bits): literal retail integer/soft-double core in src/platform/ee_dlibm.c
-00448d10  port  __ieee754_acosf: literal retail core in src/platform/ee_libm.c
-00449120  port  __ieee754_asinf: literal retail core in src/platform/ee_libm.c
-004494b8  port  __ieee754_atan2f: literal retail core in src/platform/ee_libm.c
-0044b340  port  atanf: literal retail core in src/platform/ee_libm.c
-004222c0  port  DisableIntc wrapper (code1_0042, excluded unit): src/platform/ps2_kernel.c
-00422390  port  DisableDmac wrapper (code1_0042, excluded unit): src/platform/ps2_kernel.c
+004470f0  port  __ieee754_acos (double bits): literal retail soft-double core in engine/src/platform/ee_dlibm.c
+004476b0  port  __ieee754_log (double bits): literal retail soft-double core in engine/src/platform/ee_dlibm.c
+00447b88  port  __ieee754_log10 (double bits): literal retail soft-double core in engine/src/platform/ee_dlibm.c
+00447d00  port  __ieee754_pow (double bits): literal retail soft-double core in engine/src/platform/ee_dlibm.c
+00448a00  port  __ieee754_sqrt (double bits): literal retail integer/soft-double core in engine/src/platform/ee_dlibm.c
+00448d10  port  __ieee754_acosf: literal retail core in engine/src/platform/ee_libm.c
+00449120  port  __ieee754_asinf: literal retail core in engine/src/platform/ee_libm.c
+004494b8  port  __ieee754_atan2f: literal retail core in engine/src/platform/ee_libm.c
+0044b340  port  atanf: literal retail core in engine/src/platform/ee_libm.c
+004222c0  port  DisableIntc wrapper (code1_0042, excluded unit): engine/src/platform/ps2_kernel.c
+00422390  port  DisableDmac wrapper (code1_0042, excluded unit): engine/src/platform/ps2_kernel.c
 00422920  port  start a dormant thread with an argument (code1_0042, excluded unit): src/platform/kernel_thread.c
 004244c8  port  scePrintf: shared retail conversion engine with host stdout byte transport
 0042e7c8  port  sceCdSync on shared logical DVD device; reviewed timing seam, sce_cdvd.c
@@ -309,7 +309,7 @@ Some source files are shared by multiple overrides:
 004222b0  port  QueryIntrContext (CP0 SR read): always 0, no interrupt dispatch in the port
 0043c6a0  port  func_0043c6a0 (libmc2): integer absolute value
 0043dc50  port  func_0043dc50 (libmc2): returns the word at 0x00710070
-0044e410  port  __div_core (fp-bit): port-owned definition in src/platform/ps2_fpbit.c, with the other fp-bit cores
+0044e410  port  __div_core (fp-bit): port-owned definition in engine/src/platform/ps2_fpbit.c, with the other fp-bit cores
 00414c10  port  func_00414c10 (RxHeapFree, promoted code1_0041): free a block and merge free neighbours
 00414e10  port  func_00414e10 (RxHeapAlloc, promoted code1_0041): allocate from the free entries, growing the heap
 00414a30  port  func_00414a30 (RxHeap grow, callee of RxHeapAlloc): new superblock carved into the block list
@@ -344,17 +344,17 @@ Some source files are shared by multiple overrides:
 005277e0  port  sftrn_ConnBufTrn (cri/sfd_trn.c asm)
 00450dd0  port  sdkDbprtPrint (sdkDbprt debug text, variadic): va_list instead of MWCC builtins
 00450e80  port  sdkDbprtPrintColor (sdkDbprt debug text with colour, variadic): va_list instead of MWCC builtins
-00426670  port  fileio lock semaphore creation (no-op on the host): src/platform/files/sce_file.c
-00426cf0  port  sceOpen under its m2c name: src/platform/files/sce_file.c
-00426f80  port  sceClose under its m2c name: src/platform/files/sce_file.c
-004270f8  port  sceLseek under its m2c name: src/platform/files/sce_file.c
-00427338  port  sceRead under its m2c name: src/platform/files/sce_file.c
-004275a8  port  sceWrite under its m2c name: src/platform/files/sce_file.c
-00427868  port  fio status call (commands 1-3 answered locally): src/platform/files/sce_file.c
-00427dd8  port  path command call (remove, rmdir, deldrv, chdir): src/platform/files/sce_file.c
-00428f08  port  sceSync under its m2c name: src/platform/files/sce_file.c
-00429d10  port  IOP heap alloc for the sound driver: src/platform/sound/ps2_sndcom.c
-00429d90  port  IOP heap free for the sound driver: src/platform/sound/ps2_sndcom.c
+00426670  port  fileio lock semaphore creation (no-op on the host): engine/src/platform/files/sce_file.c
+00426cf0  port  sceOpen under its m2c name: engine/src/platform/files/sce_file.c
+00426f80  port  sceClose under its m2c name: engine/src/platform/files/sce_file.c
+004270f8  port  sceLseek under its m2c name: engine/src/platform/files/sce_file.c
+00427338  port  sceRead under its m2c name: engine/src/platform/files/sce_file.c
+004275a8  port  sceWrite under its m2c name: engine/src/platform/files/sce_file.c
+00427868  port  fio status call (commands 1-3 answered locally): engine/src/platform/files/sce_file.c
+00427dd8  port  path command call (remove, rmdir, deldrv, chdir): engine/src/platform/files/sce_file.c
+00428f08  port  sceSync under its m2c name: engine/src/platform/files/sce_file.c
+00429d10  port  IOP heap alloc for the sound driver: engine/src/platform/sound/ps2_sndcom.c
+00429d90  port  IOP heap free for the sound driver: engine/src/platform/sound/ps2_sndcom.c
 00414fd0  port  func_00414fd0 (RxHeapDestroy, promoted code1_0041)
 0039b720  port  func_0039b720 (PDS registry: build type-2 derived pipe)
 0039b830  port  func_0039b830 (PDS registry destroy)
@@ -365,7 +365,7 @@ Some source files are shared by multiple overrides:
 003d39a0  port  func_003d39a0 (PS2AllMat callback slot setter)
 003d30b0  port  func_003d30b0 (PS2AllMat pipelineNodeInit; VU1 layout func_003d2c40/func_003cc720 deliberately not run, see the file)
 004125d0  port  RxPipelineNodeGetInitData: p2define.c (now a unit) is the retail code; config/native_names.txt maps the address
-00411740  port  StalacTiteAlloc (func_00411740) and 004117b0 StalacMiteAlloc: port-owned definitions in src/platform/rw_p2_stalac.c on the retail words gp-17976/-17972
+00411740  port  StalacTiteAlloc (func_00411740) and 004117b0 StalacMiteAlloc: port-owned definitions in engine/src/platform/rw_p2_stalac.c on the retail words gp-17976/-17972
 003cf070  port  func_003cf070 (PS2AllPipelineNodeInit)
 003ca5a0  port  func_003ca5a0 (module 0x509 engine-open callback registered by func_003cb900)
 003b8e50  port  func_003b8e50 (spline plugin: basis tables)
@@ -402,8 +402,8 @@ Some source files are shared by multiple overrides:
 003b53b0  port  func_003b53b0 (code1_003b, 660 bytes)
 003b5820  port  func_003b5820 (code1_003b, 672 bytes)
 003b5d20  port  func_003b5d20 (code1_003b, 644 bytes)
-0044b7b0  port  sinf (func_0044b7b0): retail float kernel in src/platform/ee_libm.c
-0044b610  port  cosf (func_0044b610): retail float kernel in src/platform/ee_libm.c
+0044b7b0  port  sinf (func_0044b7b0): retail float kernel in engine/src/platform/ee_libm.c
+0044b610  port  cosf (func_0044b610): retail float kernel in engine/src/platform/ee_libm.c
 004f2798  port  ROFS_SetDir (rofs_if.c, no per-volume list on the host VFS): src/platform/files/sce_cdvd.c
 00396890  port  HAnimDestructor (code1_0039, 164 bytes)
 00396fb0  port  func_00396fb0 (code1_0039, HAnim hierarchy record create, 368 bytes)
@@ -437,7 +437,7 @@ Some source files are shared by multiple overrides:
 004c9820  port  pure ADXF status wrapper, sce_adxf.c
 00455230  port  H_Cdvd_SelectDirectory: remembers the normalized directory for the ADXF open instead of installing a ROFS dir list (overrides/00455230.c)
 00401b80  port  func_00401b80 (RpSkyGetDisplayBufferRaster) (basky.c excluded): returns the framebuffer-backed display raster (src/render/p4gl_raster.c); no retail draw-raster getter exists (gp-18172 is read only by sky internals)
-00442de8  port  strncpy: explicit EE-u32 callback count over reviewed bounded copy/zero-padding semantics in src/platform/ee_bytes.c
+00442de8  port  strncpy: explicit EE-u32 callback count over reviewed bounded copy/zero-padding semantics in engine/src/platform/ee_bytes.c
 003ce170  port  func_003ce170 (code1_003c, DMA chain pointer->index, 136 bytes)
 003ce230  port  func_003ce230 (code1_003c, DMA chain index->pointer, 116 bytes)
 003d3ae0  port  func_003d3ae0 (code1_003d, box vs 6 planes, 264 bytes)
@@ -515,31 +515,31 @@ Some source files are shared by multiple overrides:
 003bc880  port  func_003bc880 (code1_003b, 312 bytes)
 003c9d40  port  func_003c9d40 (code1_003c, 320 bytes)
 003c0f20  port  func_003c0f20 (code1_003c, clump stream read, 2948 bytes)
-0051fdc0  port  viBufCreate (Sofdec IPU ring), native in src/movie/sfmpvp.c; 0051fe38 viBufReset folded in
-0051ff78  port  viBufBeginPut, native in src/movie/sfmpvp.c
-00520068  port  viBufEndPut, native in src/movie/sfmpvp.c
-005200b8  port  viBufUnput, native in src/movie/sfmpvp.c
-00520138  port  viBufAddDMA (the IPU DMA is a model: decoder consumption plus an 8-quadword FIFO), native in src/movie/sfmpvp.c
-00520338  port  viBufStopDMA, native in src/movie/sfmpvp.c
-00520438  port  viBufRestartDMA, native in src/movie/sfmpvp.c
-00520750  port  viBufDelete, native in src/movie/sfmpvp.c
-005207a8  port  viBufFlush, native in src/movie/sfmpvp.c
-00520808  port  SFMPVP_IsSceMpegUsed, native in src/movie/sfmpvp.c
-00520818  port  func_00520818 (SFMPVP init), native in src/movie/sfmpvp.c
-00520860  port  SFMPVP_GetViBufInf, native in src/movie/sfmpvp.c
-005208c8  port  func_005208c8 (SFMPVP_Create), native in src/movie/sfmpvp.c
-00520ae0  port  SFD_GetSceErrMessage, native in src/movie/sfmpvp.c
-00520b58  port  sfmpvp_PutVibuf, native in src/movie/sfmpvp.c
-00520cf0  port  SFMPVP_Destroy, native in src/movie/sfmpvp.c
-00520dc8  port  SFMPVP_Put, native in src/movie/sfmpvp.c
-00520e38  port  SFMPVP_Unput, native in src/movie/sfmpvp.c
-00520e98  port  SFMPVP_Flush, native in src/movie/sfmpvp.c
-00520ef0  port  copy2area, native in src/movie/sfmpvp.c
-00521020  port  SFMPVP_DecodeFrmSj: libmpeg's sceMpegGetPicture/RAW8 replaced by libavcodec (src/movie/sfmpvp.c)
-00521168  port  SFMPVP_GetFrameCount, native in src/movie/sfmpvp.c
-00521178  port  SFMPVP_SearchPsc, native in src/movie/sfmpvp.c
-00521390  port  sfmpvp_ConsumePsc, native in src/movie/sfmpvp.c
-005213a8  port  func_005213a8 (three pictures buffered or flushed), native in src/movie/sfmpvp.c
+0051fdc0  port  viBufCreate (Sofdec IPU ring), native in engine/src/movie/sfmpvp.c; 0051fe38 viBufReset folded in
+0051ff78  port  viBufBeginPut, native in engine/src/movie/sfmpvp.c
+00520068  port  viBufEndPut, native in engine/src/movie/sfmpvp.c
+005200b8  port  viBufUnput, native in engine/src/movie/sfmpvp.c
+00520138  port  viBufAddDMA (the IPU DMA is a model: decoder consumption plus an 8-quadword FIFO), native in engine/src/movie/sfmpvp.c
+00520338  port  viBufStopDMA, native in engine/src/movie/sfmpvp.c
+00520438  port  viBufRestartDMA, native in engine/src/movie/sfmpvp.c
+00520750  port  viBufDelete, native in engine/src/movie/sfmpvp.c
+005207a8  port  viBufFlush, native in engine/src/movie/sfmpvp.c
+00520808  port  SFMPVP_IsSceMpegUsed, native in engine/src/movie/sfmpvp.c
+00520818  port  func_00520818 (SFMPVP init), native in engine/src/movie/sfmpvp.c
+00520860  port  SFMPVP_GetViBufInf, native in engine/src/movie/sfmpvp.c
+005208c8  port  func_005208c8 (SFMPVP_Create), native in engine/src/movie/sfmpvp.c
+00520ae0  port  SFD_GetSceErrMessage, native in engine/src/movie/sfmpvp.c
+00520b58  port  sfmpvp_PutVibuf, native in engine/src/movie/sfmpvp.c
+00520cf0  port  SFMPVP_Destroy, native in engine/src/movie/sfmpvp.c
+00520dc8  port  SFMPVP_Put, native in engine/src/movie/sfmpvp.c
+00520e38  port  SFMPVP_Unput, native in engine/src/movie/sfmpvp.c
+00520e98  port  SFMPVP_Flush, native in engine/src/movie/sfmpvp.c
+00520ef0  port  copy2area, native in engine/src/movie/sfmpvp.c
+00521020  port  SFMPVP_DecodeFrmSj: libmpeg's sceMpegGetPicture/RAW8 replaced by libavcodec (engine/src/movie/sfmpvp.c)
+00521168  port  SFMPVP_GetFrameCount, native in engine/src/movie/sfmpvp.c
+00521178  port  SFMPVP_SearchPsc, native in engine/src/movie/sfmpvp.c
+00521390  port  sfmpvp_ConsumePsc, native in engine/src/movie/sfmpvp.c
+005213a8  port  func_005213a8 (three pictures buffered or flushed), native in engine/src/movie/sfmpvp.c
 0041e4d8  port  libmpeg sceMpegCreate and the rest of libmpeg (0x0041b9d0..0x00421088, sceMpeg*, _sequence*, _picture*): not called once SFMPVP is native, leave untranslated
 00143ba0  port  gsUploadRasterTiles: movie frame written into the raster shadow (overrides/00143ba0.c, src/movie/movie_upload.c)
 003bee80  port  func_003bee80 (code1_003b, material block read, 796 bytes)
@@ -586,7 +586,7 @@ Some source files are shared by multiple overrides:
 003ed850  port  func_003ed850 (basync.c): frame hierarchy world-matrix sync
 003f25c0  port  func_003f25c0 (palquant.c): free a colour-trie subtree
 003d6170  port  func_003d6170 (rtanim.c): find a track entry by name
-003d5790  port  func_003d5790 (RtAnimInterpolatorCreate): port-owned in src/platform/rw_rtanim.c (the decomp holds it only in the excluded code1_003d_cw119.c)
+003d5790  port  func_003d5790 (RtAnimInterpolatorCreate): port-owned in engine/src/platform/rw_rtanim.c (the decomp holds it only in the excluded code1_003d_cw119.c)
 00397c40  port  func_00397c40 (code1_0039, RpHAnimHierarchyUpdateMatrices, 1696 bytes)
 003dc490  port  func_003dc490 (code1_003d, 128 bytes)
 003dc510  port  func_003dc510 (code1_003d, 128 bytes)
@@ -615,9 +615,9 @@ Some source files are shared by multiple overrides:
 003a9f40  port  func_003a9f40 (code1_003a, 368 bytes)
 003bc150  port  func_003bc150 (code1_003b, name list reader, 688 bytes)
 003d72a0  port  func_003d72a0 (rpuvanim.c, animation slot release, 160 bytes)
-00418f50  port  func_00418f50 (sceDmaGetChan): channel register block from the 0x0070c410 table, native in src/platform/ps2_dma.c
-00418df8  port  func_00418df8 (sceDmaSync wait loop): channels are always idle, native in src/platform/ps2_dma.c
-00449680  port  __ieee754_logf (func_00449680): literal retail core in src/platform/ee_libm.c
+00418f50  port  func_00418f50 (sceDmaGetChan): channel register block from the 0x0070c410 table, native in engine/src/platform/ps2_dma.c
+00418df8  port  func_00418df8 (sceDmaSync wait loop): channels are always idle, native in engine/src/platform/ps2_dma.c
+00449680  port  __ieee754_logf (func_00449680): literal retail core in engine/src/platform/ee_libm.c
 00431b58  port  func_00431b58 (libmc2 op 3, format): empties the host card folder; src/platform/memcard/ps2_memcard.c
 003fd940  port  func_003fd940 (readTEXFromStream, sky native texture raster read): port-owned in src/render/p4gl_native.c, undoes the PSMT8/PSMT4 pre-swizzle and the CLUT
 003f6910  port  func_003f6910 (skyReadTexCB, texture plugin 0x110 read): port-owned in src/render/p4gl_native.c
@@ -649,20 +649,20 @@ Some source files are shared by multiple overrides:
 003c0960  port  func_003c0960 (code1_003c, extension chunk writer)
 003d8c00  port  func_003d8c00 (code1_003d, BMP file reader)
 003e9d50  port  func_003e9d50 (RwFrameRotate: the decomp built it as a 3-argument RwFrameTranslate, dropping the float angle on x86; overrides/003e9d50.c)
-00424708  port  SifSetDma (libkernl): EE to IOP RAM copy, src/platform/sound/sdr_mem.c
-00430e28  port  sceSdInit (libsd client): resets the sound driver state, src/platform/sound/ps2_sndcom.c
-00430f80  port  sceSdRemote (libsd client): 0x8010 accepted, 0x90f0 goes through the wrappers, src/platform/sound/ps2_sndcom.c
-0043bb70  port  SPU heap init (sdkSnd driver), src/platform/sound/ps2_sndcom.c
-0043bcb8  port  SPU heap alloc (sdkSnd driver), src/platform/sound/ps2_sndcom.c
-0043c010  port  sdr client start (sdkSnd driver), src/platform/sound/ps2_sndcom.c
-0043c0c0  port  sksound control command wrapper, src/platform/sound/ps2_sndcom.c
-0043c180  port  sksound voice transfer wrapper, src/platform/sound/ps2_sndcom.c
-0043c230  port  skhsynth create wrapper, src/platform/sound/ps2_sndcom.c
-0043c308  port  skhsynth free wrapper, src/platform/sound/ps2_sndcom.c
-0043c3b0  port  sksesq create wrapper, src/platform/sound/ps2_sndcom.c
-0043c470  port  sksesq free wrapper, src/platform/sound/ps2_sndcom.c
-0043c518  port  sksesq play/release wrapper, src/platform/sound/ps2_sndcom.c
-0043c5e8  port  sksesq stop wrapper, src/platform/sound/ps2_sndcom.c
+00424708  port  SifSetDma (libkernl): EE to IOP RAM copy, engine/src/platform/sound/sdr_mem.c
+00430e28  port  sceSdInit (libsd client): resets the sound driver state, engine/src/platform/sound/ps2_sndcom.c
+00430f80  port  sceSdRemote (libsd client): 0x8010 accepted, 0x90f0 goes through the wrappers, engine/src/platform/sound/ps2_sndcom.c
+0043bb70  port  SPU heap init (sdkSnd driver), engine/src/platform/sound/ps2_sndcom.c
+0043bcb8  port  SPU heap alloc (sdkSnd driver), engine/src/platform/sound/ps2_sndcom.c
+0043c010  port  sdr client start (sdkSnd driver), engine/src/platform/sound/ps2_sndcom.c
+0043c0c0  port  sksound control command wrapper, engine/src/platform/sound/ps2_sndcom.c
+0043c180  port  sksound voice transfer wrapper, engine/src/platform/sound/ps2_sndcom.c
+0043c230  port  skhsynth create wrapper, engine/src/platform/sound/ps2_sndcom.c
+0043c308  port  skhsynth free wrapper, engine/src/platform/sound/ps2_sndcom.c
+0043c3b0  port  sksesq create wrapper, engine/src/platform/sound/ps2_sndcom.c
+0043c470  port  sksesq free wrapper, engine/src/platform/sound/ps2_sndcom.c
+0043c518  port  sksesq play/release wrapper, engine/src/platform/sound/ps2_sndcom.c
+0043c5e8  port  sksesq stop wrapper, engine/src/platform/sound/ps2_sndcom.c
 004ec788  port  AXRNA_* (the renderer under ADXRNA, replaces PS2RNA), src/platform/sound/axrna.c
 00407bd0  port  func_00407bd0 (stdFunc 11 SETRASTERCONTEXT): port-owned in src/render/p4gl_image.c
 00407c10  port  func_00407c10 (stdFunc 2 RGBTOPIXEL): port-owned in src/render/p4gl_image.c
@@ -672,14 +672,14 @@ Some source files are shared by multiple overrides:
 0040a500  port  _rwSkyRasterSetImage (stdFunc 7): port-owned in src/render/p4gl_image.c
 003f67e0  port  RpSkySelectTrueTSClipper: port-owned in src/render/p4gl_image.c
 003f67f0  port  RpSkySelectTrueTLClipper: port-owned in src/render/p4gl_image.c
-00442948  port  strlen: explicit EE-u32 length result for valid bounded byte strings in src/platform/ee_bytes.c
+00442948  port  strlen: explicit EE-u32 length result for valid bounded byte strings in engine/src/platform/ee_bytes.c
 003db630  port  func_003db630 (code1_003d, texture stream read, level images)
 003dbe40  port  func_003dbe40 (code1_003d, texture stream read, native texture form)
 003de740  port  func_003de740 (code1_003d, buffered stream seek)
 003c8200  port  func_003c8200 (code1_003c, mesh strip header builder)
 003b9a40  port  func_003b9a40 (code1_003b, cubic spline control-point fit, retail zero-size recurrence allocation; transferred from port)
-003b85e0  port  func_003b85e0 (skin sky weight batch preparation; port-owned src/platform/rw_skin_callees.c)
-003b88c0  port  func_003b88c0 (empty: jr ra; port-owned src/platform/rw_skin_callees.c)
+003b85e0  port  func_003b85e0 (skin sky weight batch preparation; port-owned engine/src/platform/rw_skin_callees.c)
+003b88c0  port  func_003b88c0 (empty: jr ra; port-owned engine/src/platform/rw_skin_callees.c)
 003b8ad0  port  func_003b8ad0 (code1_003b, 592 bytes)
 003bc9c0  port  func_003bc9c0 (code1_003b, 512 bytes)
 003d0540  port  func_003d0540 (code1_003d, 592 bytes)
@@ -698,7 +698,7 @@ Some source files are shared by multiple overrides:
 003dc740  port  func_003dc740 (code1_003d, quaternion rotate, 1024 bytes)
 003c2630  port  func_003c2630 (code1_003c, 1072 bytes)
 003c4390  port  func_003c4390 (code1_003c, 1072 bytes)
-004f34b0  port  func_004f34b0 (ROFS_Init) and 004f5bf0 (ROFS_SetOption): host-VFS models in src/platform/files/sce_rofs.c
+004f34b0  port  func_004f34b0 (ROFS_Init) and 004f5bf0 (ROFS_SetOption): host-VFS models in engine/src/platform/files/sce_rofs.c
 003c7d90  port  func_003c7d90 (code1_003c, 1136 bytes)
 003cfa80  port  func_003cfa80 (code1_003c, 1312 bytes)
 003bb5b0  port  func_003bb5b0 (code1_003b, 1248 bytes)
@@ -753,8 +753,8 @@ Some source files are shared by multiple overrides:
 003a1730  port  func_003a1730 (code1_003a, 1296 bytes)
 003a1c40  port  func_003a1c40 (code1_003a, 1176 bytes)
 00399530  port  func_00399530 (code1_0039, 1128 bytes)
-003d59a0  port  func_003d59a0 (RtAnim record keyframe copy): port-owned in src/platform/rw_rtanim_record.c (the marker is only in the excluded code1_003d_cw119.c, so the override never applied; moved from overrides/)
-003d5e90  port  func_003d5e90 (RtAnim record node blend): port-owned in src/platform/rw_rtanim_record.c (as 003d59a0)
+003d59a0  port  func_003d59a0 (RtAnim record keyframe copy): port-owned in engine/src/platform/rw_rtanim_record.c (the marker is only in the excluded code1_003d_cw119.c, so the override never applied; moved from overrides/)
+003d5e90  port  func_003d5e90 (RtAnim record node blend): port-owned in engine/src/platform/rw_rtanim_record.c (as 003d59a0)
 00390680  port  func_00390680 (code1_0039, segment vs collision BSP, 3448 bytes)
 00391400  port  func_00391400 (code1_0039, box vs collision BSP, 2052 bytes)
 00391c10  port  func_00391c10 (code1_0039, sphere vs collision BSP, 2616 bytes)
@@ -924,7 +924,7 @@ Some source files are shared by multiple overrides:
 004d2c30  port  CRI alias to the re4 native (config/native_names.txt)
 004c8b48  port  CRI alias to the re4 native (config/native_names.txt)
 004c9d48  port  CRI alias to the re4 native (config/native_names.txt)
-004e1a00  port  cvFsDelDev (src/cri/cvfs_port.c)
+004e1a00  port  cvFsDelDev (engine/src/cri/cvfs_port.c)
 004e2240  port  CRI alias to the re4 native (config/native_names.txt)
 004e2690  port  CRI alias to the re4 native (config/native_names.txt)
 004e2750  port  CRI alias to the re4 native (config/native_names.txt)
@@ -1025,9 +1025,9 @@ Some source files are shared by multiple overrides:
 004ed240  port  func_004ed240 (src/cri/ci_pl.c, 72 bytes)
 00418b18  port  func_00418b18: register or remove the VBLANK_START (INTC 2) handler
 004226a8  port  func_004226a8 (interrupt-safe WakeupThread, called by the ADXM vsync pass): iWakeupThread in src/platform/kernel_thread.c
-004bd9d0  port  ACSFDR fade curve setter (src/cri/acsfdr_hooks.c)
-004bd9d8  port  ACSFDR fade-start hook setter (src/cri/acsfdr_hooks.c)
-004bd9e8  port  ACSFDR fade-end hook setter (src/cri/acsfdr_hooks.c)
+004bd9d0  port  ACSFDR fade curve setter (engine/src/cri/acsfdr_hooks.c)
+004bd9d8  port  ACSFDR fade-start hook setter (engine/src/cri/acsfdr_hooks.c)
+004bd9e8  port  ACSFDR fade-end hook setter (engine/src/cri/acsfdr_hooks.c)
 004d4308  port  CRI alias to the re4 native (config/native_names.txt)
 004d43f8  port  CRI alias to the re4 native (config/native_names.txt)
 004d4b48  port  CRI alias to the re4 native (config/native_names.txt)
@@ -1124,8 +1124,8 @@ Some source files are shared by multiple overrides:
 00444458  port  unsigned-64 retail integer conversion, guest end pointer (src/platform/ps2_libc.c)
 00444210  port  signed-64 retail integer conversion (src/platform/ps2_libc.c)
 0043c6b0  port  atoi: signed-64 conversion followed by explicit low-32 result (src/platform/ps2_libc.c)
-004426e8  port  strcmp: first differing unsigned-byte difference (src/platform/ee_bytes.c)
-00442c30  port  strncmp: bounded first differing unsigned-byte difference (src/platform/ee_bytes.c)
+004426e8  port  strcmp: first differing unsigned-byte difference (engine/src/platform/ee_bytes.c)
+00442c30  port  strncmp: bounded first differing unsigned-byte difference (engine/src/platform/ee_bytes.c)
 003f6800  port  RpSkyTextureSetMipmapK: port-owned in src/render/p4gl_raster.c (stores TEX1.K in the raster slot)
 003f68a0  port  func_003f68a0 (RpSkyTextureSetMipmapL): port-owned in src/render/p4gl_raster.c (stores TEX1.L in the raster slot)
 004e66e8  port  func_004e66e8 (src/cri/ci_dv.c, 56 bytes)
@@ -1212,10 +1212,10 @@ Some source files are shared by multiple overrides:
 004de160  port  func_004de160, src/cri/ahx.c (AHX decoder translated from the asm)
 004de290  port  func_004de290, src/cri/ahx.c (AHX decoder translated from the asm)
 004c3178  port  ADX key table use count (src/cri/adxt_start.c)
-00422218  port  func_00422218 (SyncDCache): no-op, host cache is coherent; src/platform/ps2_kernel.c
+00422218  port  func_00422218 (SyncDCache): no-op, host cache is coherent; engine/src/platform/ps2_kernel.c
 0042f3e0  port  func_0042f3e0 (sceCdSeek): always succeeds; src/platform/files/sce_cdvd.c
 0042f4b0  port  func_0042f4b0 (sceCdGetError): 0; src/platform/files/sce_cdvd.c
-00429358  port  func_00429358 (sceLseek64): full signed 64-bit offset/result on the host VFS; src/platform/files/sce_file.c
+00429358  port  func_00429358 (sceLseek64): full signed 64-bit offset/result on the host VFS; engine/src/platform/files/sce_file.c
 003db490  port  func_003db490 (render job callback, mean mipmap K of a texture chain; src overrides/003db490.c, 192 bytes)
 004c9b80  port  func_004c9b80, src/cri/aixp.c (AIX player translated from the asm)
 004d3bc0  port  func_004d3bc0, src/cri/aixp.c (AIX player translated from the asm)
@@ -1307,28 +1307,28 @@ Some source files are shared by multiple overrides:
 004d1c58  port  CRI alias to the re4 native ADXSTM_Create (config/native_names.txt)
 004d1ff8  port  CRI alias to the re4 native ADXSTM_GetStat (config/native_names.txt)
 004d2348  port  CRI alias to the re4 native ADXSTM_EntryEosFunc (config/native_names.txt)
-0043f778  port  memcmp: literal retail first differing unsigned-byte difference, with EE-u32 count, in src/platform/ee_bytes.c
+0043f778  port  memcmp: literal retail first differing unsigned-byte difference, with EE-u32 count, in engine/src/platform/ee_bytes.c
 003cebb0  port  _rpWorldSectorNativeRead (overrides/003cebb0.c, 768 bytes)
 003c9940  port  func_003c9940 (code1_003c asm fallback; C only in the excluded _cw119 copy): registers a geometry block and its size in the RenderWare freelist's list
 00276420  port  frFontRasterUploadGlyph: glyph pixels written linear (the retail PSMT4 block swizzle read as streaks), palette copy as retail
 00440bb8  port  func_00440bb8 (retail qsort ordering and game libc binding, overrides/00440bb8.c, 2368 bytes)
 004258b0 port func_004258b0 (sceSifCallRpc): host model of the CRI_ADXI.IRX server for client 0x00732D30 (ids 0..3, 8..18, 32..42); src/cri/adxi_rpc.c
-003e4030  port  func_003e4030 (RwV3dNormalize; plain port C because its C is only in the unbuilt code1_003e_cw119.c: src/platform/rw_normalize3.c, 128 bytes)
-003e41e0  port  func_003e41e0 (2D normalize with error report; plain port C, see 003e4030: src/platform/rw_normalize2.c, 192 bytes)
-004220d8  port  func_004220d8 (FlushCache range, no-op: host cache is coherent; src/platform/ps2_kernel.c)
+003e4030  port  func_003e4030 (RwV3dNormalize; plain port C because its C is only in the unbuilt code1_003e_cw119.c: engine/src/platform/rw_normalize3.c, 128 bytes)
+003e41e0  port  func_003e41e0 (2D normalize with error report; plain port C, see 003e4030: engine/src/platform/rw_normalize2.c, 192 bytes)
+004220d8  port  func_004220d8 (FlushCache range, no-op: host cache is coherent; engine/src/platform/ps2_kernel.c)
 00399320  port  func_00399320 (gp plugin word flag, overrides/00399320.c, 32 bytes)
 00399450  port  func_00399450 (gp plugin word flag, overrides/00399450.c, 32 bytes)
 0039a8a0  port  func_0039a8a0 (pipeline DMA tag word set, overrides/0039a8a0.c, 112 bytes)
 0039f050  port  func_0039f050 (pipeline handler dispatch, overrides/0039f050.c, 144 bytes)
 003d0850  port  func_003d0850 (texture block alloc/dispatch, overrides/003d0850.c, 224 bytes)
 003d86a0  port  func_003d86a0 (scratch walk and sum, overrides/003d86a0.c, 192 bytes)
-003ebbf0  port  func_003ebbf0 (RwImageStreamRead at the retail address; plain port C because its marker is in the unbuilt src/rw/baimage.c: src/platform/rw_image_stream.c, 496 bytes)
+003ebbf0  port  func_003ebbf0 (RwImageStreamRead at the retail address; plain port C because its marker is in the unbuilt src/rw/baimage.c: engine/src/platform/rw_image_stream.c, 496 bytes)
 003d0460  port  func_003d0460 (texture block alloc / dispatch, overrides/003d0460.c, 224 bytes)
 003e1ff0  port  func_003e1ff0 (RwResourcesAllocateResEntry: alias of the decomp native in config/native_names.txt)
-00449938  port  func_00449938 (__ieee754_powf: literal retail core in src/platform/ee_libm.c)
-004c1a68  port  func_004c1a68 (ADXB AC3 set-sji dispatcher; src/cri/adx_ac3_retail.c, 48 bytes)
-004c1a98  port  ADXB_SetAc3DecSmpl (asm block in the decomp; src/cri/adx_ac3_retail.c, 32 bytes)
-004c1ab8  port  func_004c1ab8 (ADXB AC3 term-supply dispatcher; src/cri/adx_ac3_retail.c, 48 bytes)
+00449938  port  func_00449938 (__ieee754_powf: literal retail core in engine/src/platform/ee_libm.c)
+004c1a68  port  func_004c1a68 (ADXB AC3 set-sji dispatcher; engine/src/cri/adx_ac3_retail.c, 48 bytes)
+004c1a98  port  ADXB_SetAc3DecSmpl (asm block in the decomp; engine/src/cri/adx_ac3_retail.c, 32 bytes)
+004c1ab8  port  func_004c1ab8 (ADXB AC3 term-supply dispatcher; engine/src/cri/adx_ac3_retail.c, 48 bytes)
 0048abd0  port  mdlEffectSamplePackedColor (effect module, VU0 colour ramp)
 0048c4e0  port  EffMotionEmitterUpdate (effect module, particle emitter)
 0048cdf0  port  mdlEffectUpdateHelixEmitter (effect module, particle emitter)
@@ -1386,7 +1386,7 @@ Some source files are shared by multiple overrides:
 004f9a70  port  SRD request-pump tail, native_names alias to the existing func_004e4190 implementation
 004f53c0  port  RFTGT error-report dependency of the SRD seek adapter
 00513380  port  SFD ADXT decode-information readiness predicate
-004e3448  port  CVFS extended-transfer query, option 200 high word plus option 201 low word; src/cri/cvfs_port.c
+004e3448  port  CVFS extended-transfer query, option 200 high word plus option 201 low word; engine/src/cri/cvfs_port.c
 004f14c8  port  CVFS legacy-transfer delegate, preserve its live handle and signed return in mirror_fixes
 00512d90  port  retail SFD silence callback, strict 18-byte scan boundary and 64-bit a_byte at +0x9c8; src/cri/sfd_port.c
 00512ea8  port  raw-layout SFD audio-info lookup with untouched failure outputs; src/cri/sfd_port.c
@@ -1412,7 +1412,7 @@ Some source files are shared by multiple overrides:
 0035e820  port  cmpConfigDestroy: native Config sidecar cleanup
 0035f0c0  port  cmpConfigStepInput: native Config input/state machine with registered rows, scrolling, Controls and bounded native pages
 003627b0  port  cmpSystemMenuUpdate: route an accepted Camp settings request into the original Config child lifecycle
-0043ca70  port  raw-bit retail dtoa and its guest-layout bigint closure; src/platform/ee_dtoa.c and ee_decimal.c
+0043ca70  port  raw-bit retail dtoa and its guest-layout bigint closure; engine/src/platform/ee_dtoa.c and ee_decimal.c
 00442088  port  sprintf: shared retail conversion engine in ee_printf.c
 00440b68  port  printf: shared retail conversion engine with host stdout byte transport
 0044ba00  port  raw signed-64 to soft-double conversion required by retail strtod; ps2_fpbit.c

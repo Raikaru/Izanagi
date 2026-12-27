@@ -1,5 +1,5 @@
-fdlibm (as shipped in newlib's libm), whose retail EE-GCC builds src/platform/ee_libm.c and
-src/platform/ee_dlibm.c translate:
+fdlibm (as shipped in newlib's libm), whose retail EE-GCC builds engine/src/platform/ee_libm.c and
+engine/src/platform/ee_dlibm.c translate:
 
 ====================================================
 Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.

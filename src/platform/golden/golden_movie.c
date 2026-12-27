@@ -4,7 +4,7 @@
 #include "p4pc/game_mode.h"
 #include "p4pc/golden_hwvideo.h"
 #include "../config/p4cfg.h"
-#include "../../movie/mpeg2_dec.h"
+#include "mpeg2_dec.h"
 #include <libavcodec/avcodec.h>
 #include <libavutil/buffer.h>
 #include <libavutil/pixfmt.h>

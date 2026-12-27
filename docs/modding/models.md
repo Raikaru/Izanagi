@@ -176,7 +176,7 @@ texture cache replays. PSMT8 and PSMT4 pixels are uploaded through PSMCT32
 and PSMCT16 (pre-swizzled), and the CLUT is the last upload (CSM1, with bits
 3 and 4 of the 8-bit index swapped). PS2 alpha runs from 0 to 0x80. The port
 decodes this in `readTEXFromStream` (`src/render/p4gl_native.c`, retail
-0x003FD940) and `src/render/p4gl_nativetex.c`, whose header gives the
+0x003FD940) and `engine/src/render/p4gl_nativetex.c`, whose header gives the
 formulas. `tools/models/ps2tex.py` is the same decoder in Python: on
 DOBJ044.RMD it reproduces the index CRCs that `tests/native_tex_test.c`
 expects from the C decoder. Retail model textures are 8-bit (most) or 4-bit,

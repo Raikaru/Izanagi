@@ -37,7 +37,7 @@ add_test(NAME promoted_leaf COMMAND promoted_leaf_test)
 # table sits at its retail address (p4_os_map_fixed), so the table slots are linker symbols too
 # (P4_ABSOLUTE_SYMBOL in the test).
 set(RXHEAP_OVERRIDES 00415070 00414ef0 00414930 00414820 00414e10 00414a30 00414b50 00414c10)
-set(RXHEAP_SRCS rxheap_test.c "${CMAKE_SOURCE_DIR}/src/platform/rx_heap_realloc.c" "${P4_OS_SRC}")
+set(RXHEAP_SRCS rxheap_test.c "${CMAKE_SOURCE_DIR}/engine/src/platform/rx_heap_realloc.c" "${P4_OS_SRC}")
 foreach(addr IN LISTS RXHEAP_OVERRIDES)
   list(APPEND RXHEAP_SRCS "${CMAKE_SOURCE_DIR}/overrides/${addr}.c")
 endforeach()

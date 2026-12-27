@@ -37,18 +37,18 @@ const Target = struct {
 };
 
 const targets = [_]Target{
-    .{ .name = "kernel_threads_test", .sources = &.{ "tests/kernel_threads_test.c", "tests/state_dump_test_stubs.c", "src/platform/kernel_thread.c", "src/platform/state_dump.c", "src/platform/ps2_kernel.c", "src/platform/guest.c" }, .os = true, .includes = .include_tests },
+    .{ .name = "kernel_threads_test", .sources = &.{ "tests/kernel_threads_test.c", "tests/state_dump_test_stubs.c", "src/platform/kernel_thread.c", "src/platform/state_dump.c", "engine/src/platform/ps2_kernel.c", "src/platform/guest.c" }, .os = true, .includes = .include_tests },
     .{ .name = "capture_state_test", .sources = &.{"tests/capture_state_test.c"}, .guest_fixture = true, .includes = .include_tests, .ps2 = true },
     .{ .name = "walk_tasks_test", .sources = &.{ "tests/walk_tasks_test.c", "src/platform/pad/walk_script.c" } },
     .{ .name = "ee_float_test", .sources = &.{"tests/ee_float_test.c"} },
-    .{ .name = "fn_adapt_test", .sources = &.{ "tests/fn_adapt_test.c", "tests/guest_test.c", "src/platform/gport.c", "src/platform/guest.c" }, .os = true, .includes = .include_tests, .ps2 = true },
+    .{ .name = "fn_adapt_test", .sources = &.{ "tests/fn_adapt_test.c", "tests/guest_test.c", "engine/src/platform/gport.c", "src/platform/guest.c" }, .os = true, .includes = .include_tests, .ps2 = true },
     .{ .name = "palquant_test", .sources = &.{"tests/palquant_test.c"}, .overrides = &palquant, .os = true, .includes = .tests_mirror, .forced = .palquant, .ps2 = true, .mirror_dependency = true },
     .{ .name = "promoted_leaf_test", .sources = &.{"tests/promoted_leaf_test.c"}, .overrides = &promoted, .os = true, .includes = .mirror, .libs = .none, .forced = .type_h, .ps2 = true, .mirror_dependency = true },
-    .{ .name = "rxheap_test", .sources = &.{ "tests/rxheap_test.c", "src/platform/rx_heap_realloc.c" }, .overrides = &rxheap, .os = true, .includes = .mirror, .forced = .rxheap, .ps2 = true, .mirror_dependency = true },
+    .{ .name = "rxheap_test", .sources = &.{ "tests/rxheap_test.c", "engine/src/platform/rx_heap_realloc.c" }, .overrides = &rxheap, .os = true, .includes = .mirror, .forced = .rxheap, .ps2 = true, .mirror_dependency = true },
     .{ .name = "sfd_decode_test", .sources = &.{ "tests/sfd_decode_test.c", "src/platform/files/vfs.c", "src/platform/files/iso9660.c" }, .os = true, .includes = .movie_files, .libs = .movie, .objects = .movie, .port_defines = true },
-    .{ .name = "movie_colour_test", .sources = &.{ "tests/movie_colour_test.c", "src/movie/mpeg2_dec.c", "src/render/p4gl_gl.c", "src/render/p4gl_rt.c", "src/render/p4gl_profile.c" }, .includes = .movie_render, .libs = .colour },
-    .{ .name = "movie_colour_generic_test", .sources = &.{ "tests/movie_colour_test.c", "src/movie/mpeg2_dec.c", "src/render/p4gl_gl.c", "src/render/p4gl_rt.c", "src/render/p4gl_profile.c" }, .includes = .movie_render, .libs = .colour, .generic_colour = true },
-    .{ .name = "rtanim_test", .sources = &.{ "tests/rtanim_test.c", "src/platform/rw_rtanim_record.c", "src/platform/ee_bytes.c", "src/platform/ee_libm.c", "src/platform/ee_float.c" }, .overrides = &rtanim },
+    .{ .name = "movie_colour_test", .sources = &.{ "tests/movie_colour_test.c", "engine/src/movie/mpeg2_dec.c", "src/render/p4gl_gl.c", "src/render/p4gl_rt.c", "engine/src/render/p4gl_profile.c" }, .includes = .movie_render, .libs = .colour },
+    .{ .name = "movie_colour_generic_test", .sources = &.{ "tests/movie_colour_test.c", "engine/src/movie/mpeg2_dec.c", "src/render/p4gl_gl.c", "src/render/p4gl_rt.c", "engine/src/render/p4gl_profile.c" }, .includes = .movie_render, .libs = .colour, .generic_colour = true },
+    .{ .name = "rtanim_test", .sources = &.{ "tests/rtanim_test.c", "engine/src/platform/rw_rtanim_record.c", "engine/src/platform/ee_bytes.c", "engine/src/platform/ee_libm.c", "src/platform/ee_float.c" }, .overrides = &rtanim },
     .{ .name = "battle_camera_curve_test", .sources = &.{"tests/battle_camera_curve_test.c"}, .libs = .game, .objects = .game, .ps2 = true, .port_defines = true, .no_builtin = true },
     .{ .name = "anim_accumulator_order_test", .sources = &.{ "tests/anim_accumulator_order_test.c", "tools/mipsdiff/r5900.c" }, .includes = .include_mipsdiff, .libs = .game, .objects = .game, .ps2 = true, .port_defines = true, .no_builtin = true },
     .{ .name = "bmp_test", .sources = &.{ "tests/bmp_test.c", "overrides/003d8c00.c" }, .guest_fixture = true },
@@ -215,7 +215,7 @@ fn targetSpec(b: *std.Build, graph: *const core.Graph, t: Target) core.Executabl
     sources.append(a, t.sources[0]) catch @panic("OOM");
     for (t.overrides) |addr| sources.append(a, b.fmt("overrides/{s}.c", .{addr})) catch @panic("OOM");
     sources.appendSlice(a, t.sources[1..]) catch @panic("OOM");
-    if (t.guest_fixture) sources.appendSlice(a, &.{ "tests/guest_test.c", "src/platform/gport.c", "src/platform/guest.c", v.os_src }) catch @panic("OOM")
+    if (t.guest_fixture) sources.appendSlice(a, &.{ "tests/guest_test.c", "engine/src/platform/gport.c", "src/platform/guest.c", v.os_src }) catch @panic("OOM")
     else if (t.os) sources.append(a, v.os_src) catch @panic("OOM");
     const includes: []const []const u8 = switch (t.includes) {
         .include => a.dupe([]const u8, &.{b.pathJoin(&.{ v.root, "include" })}) catch @panic("OOM"),

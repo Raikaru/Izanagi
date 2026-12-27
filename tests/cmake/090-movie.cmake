@@ -10,9 +10,9 @@ set(P4_GOLDEN_MOVIE_TEST_SOURCES
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_adx.c"
   "${CMAKE_SOURCE_DIR}/src/platform/config/p4cfg.c"
   "${CMAKE_SOURCE_DIR}/src/platform/config/game_mode.c")
-# The Sofdec IPU seam (src/movie/sfmpvp.c, movie_upload.c) driven like retail Sofdec drives it, on P4CT019.
+# The Sofdec IPU seam (engine/src/movie/sfmpvp.c, movie_upload.c) driven like retail Sofdec drives it, on P4CT019.
 # Skips (exit 77) unless P4PC_ISO names the image.
-add_executable(sfmpvp_test sfmpvp_test.c guest_test.c "${CMAKE_SOURCE_DIR}/src/platform/gport.c" "${CMAKE_SOURCE_DIR}/src/platform/guest.c" "${CMAKE_SOURCE_DIR}/src/movie/sfmpvp.c" "${CMAKE_SOURCE_DIR}/src/movie/movie_upload.c"
+add_executable(sfmpvp_test sfmpvp_test.c guest_test.c "${CMAKE_SOURCE_DIR}/engine/src/platform/gport.c" "${CMAKE_SOURCE_DIR}/src/platform/guest.c" "${CMAKE_SOURCE_DIR}/engine/src/movie/sfmpvp.c" "${CMAKE_SOURCE_DIR}/src/movie/movie_upload.c"
   ${P4_PNG_SOURCES} "${CMAKE_SOURCE_DIR}/src/platform/files/vfs.c"
   "${CMAKE_SOURCE_DIR}/src/platform/files/iso9660.c" "${P4_OS_SRC}" $<TARGET_OBJECTS:p4movie>)
 target_include_directories(sfmpvp_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src/movie" "${CMAKE_SOURCE_DIR}/src/viewer"
@@ -31,7 +31,7 @@ set_tests_properties(sfmpvp PROPERTIES SKIP_RETURN_CODE 77)
 
 # The movie player (src/movie/mwply.c) through the calls movieNativeTaskUpdate makes, on P4CT019 with a
 # deterministic 1/60 s tick clock. Skips (exit 77) unless P4PC_ISO names the image.
-add_executable(mwply_test mwply_test.c guest_test.c "${CMAKE_SOURCE_DIR}/src/platform/gport.c" "${CMAKE_SOURCE_DIR}/src/platform/guest.c" "${CMAKE_SOURCE_DIR}/src/movie/mwply.c" ${P4_PNG_SOURCES}
+add_executable(mwply_test mwply_test.c guest_test.c "${CMAKE_SOURCE_DIR}/engine/src/platform/gport.c" "${CMAKE_SOURCE_DIR}/src/platform/guest.c" "${CMAKE_SOURCE_DIR}/src/movie/mwply.c" ${P4_PNG_SOURCES}
   "${CMAKE_SOURCE_DIR}/src/platform/files/vfs.c" "${CMAKE_SOURCE_DIR}/src/platform/files/iso9660.c" "${P4_OS_SRC}"
   $<TARGET_OBJECTS:p4movie>)
 target_include_directories(mwply_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src/movie" "${CMAKE_SOURCE_DIR}/src/viewer"

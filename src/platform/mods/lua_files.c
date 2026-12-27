@@ -1,5 +1,5 @@
 #include "lua_runtime.h"
-#include "../files/vfs.h"
+#include "vfs.h"
 #include <string.h>
 
 typedef struct FileRead { int fd; size_t size; } FileRead;

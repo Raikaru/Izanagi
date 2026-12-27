@@ -15,7 +15,7 @@
 #include <unistd.h>
 #endif
 
-#include "../files/iso9660.h"
+#include "iso9660.h"
 #include "p4cfg.h"
 #include "p4pc/hostpath.h"
 #include "p4pc/prefpath.h"

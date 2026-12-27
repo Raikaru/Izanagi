@@ -1,4 +1,4 @@
-/* vag_test: the SPU ADPCM decoder (src/platform/sound/vag.c) against vectors worked by hand
+/* vag_test: the SPU ADPCM decoder (engine/src/platform/sound/vag.c) against vectors worked by hand
  * from the format: sample = (signed nibble << 12 >> shift) + (h1 * f0 + h2 * f1 + 32) >> 6 with
  * the filter pairs (0,0), (60,0), (115,-52), (98,-55), (122,-60). Needs no disc. */
 #include <stdint.h>

@@ -11,7 +11,7 @@
 #include "p4pc/platform.h"
 #include "p4pc/tables.h"
 #include "../src/platform/memcard/mod_save_internal.h"
-#include "../src/platform/memcard/mod_save_hash.h"
+#include "../engine/src/platform/memcard/mod_save_hash.h"
 #include "../src/platform/memcard/mod_save_transport.h"
 #include <stdint.h>
 #include <stdio.h>

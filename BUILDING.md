@@ -35,7 +35,7 @@ the file if `DATA_RANGES` or `CODE_RANGES` in `tools/gen_port.py` change.
 ```sh
 git clone --recurse-submodules https://github.com/Raikaru/Izanagi.git
 cd Izanagi
-# an existing clone: git submodule update --init decomp
+# an existing clone: git submodule update --init
 ```
 
 ## 2. Build the container image

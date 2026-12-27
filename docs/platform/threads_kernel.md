@@ -74,7 +74,7 @@ the host-twin factory independently supplies the Windows x64 runner.
 creation/start/exit, dispatch control, priority and ready queues, release-wait, status,
 sleep/wakeup, suspension/resumption and semaphore signal/wait/poll.
 
-Coroutines run on one host thread through `p4_coro_*` (`include/p4pc/os.h`): ucontext on
+Coroutines run on one host thread through `p4_coro_*` (`engine/include/p4pc/os.h`): ucontext on
 Linux and fibers on Windows for the reference ABI, with the 64-bit context implementation
 specified in [port64](../port64.md). Scheduling is cooperative, with priority preemption at
 kernel calls. Timers run on kernel entry and while idle. An idle wait sleeps; a blocked

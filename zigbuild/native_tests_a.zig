@@ -94,7 +94,7 @@ pub fn register(b: *std.Build, graph: *core.Graph, nonserial: *std.Build.Step, o
         run.addFileArg2(b.path(test_case.script), .{ .make_absolute = true });
         run.addArgs(test_case.args);
         if (std.mem.eql(u8, test_case.name, "spu_pitch_coefficients")) {
-            run.addArgs(&.{ "--out", b.pathJoin(&.{ graph.root, "src/platform/sound/spu_pitch_table.h" }), "--check" });
+            run.addArgs(&.{ "--out", b.pathJoin(&.{ graph.root, "engine/src/platform/sound/spu_pitch_table.h" }), "--check" });
         }
         run.addFileInput(b.path("zigbuild/native_tests_a/prepare.py"));
         run.addFileInput(b.path("tools/zig_runtime_gates.py"));

@@ -34,7 +34,7 @@
 #endif
 #include "config/p4cfg.h"
 #include "pad/pad_sdl.h"
-#include "../render/p4gl_readback.h"
+#include "p4gl_readback.h"
 #include "../render/p4gl.h"
 #include "../render/p4gl_gl.h"
 #include "../../tests/settings_pages_fixture.h"

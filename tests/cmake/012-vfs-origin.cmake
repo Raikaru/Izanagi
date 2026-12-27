@@ -16,7 +16,7 @@ unset(_p4_vfs_origin_runner)
 
 add_executable(vfs_source_test vfs_source_test.c vfs_source_iso.c
   "${CMAKE_SOURCE_DIR}/src/platform/files/vfs.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/content_digest.c" "${P4_OS_SRC}")
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/content_digest.c" "${P4_OS_SRC}")
 target_include_directories(vfs_source_test PRIVATE "${CMAKE_SOURCE_DIR}/src/platform/files")
 target_compile_definitions(vfs_source_test PRIVATE ${P4_PORT_DEFINES})
 target_link_libraries(vfs_source_test m)

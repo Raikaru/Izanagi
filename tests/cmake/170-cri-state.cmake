@@ -30,7 +30,7 @@ p4_ps2_exe(cri_stm_test)
 add_test(NAME cri_stm COMMAND cri_stm_test)
 set_tests_properties(cri_stm PROPERTIES SKIP_RETURN_CODE 77)
 
-# CVFS device table scan (src/cri/cvfs_port.c), over memory mapped at the retail table.
+# CVFS device table scan (engine/src/cri/cvfs_port.c), over memory mapped at the retail table.
 add_executable(cri_cvfs_test cri_cvfs_test.c ${P4_EE_CRT_SOURCES} ${P4_EE_STDIO_GUEST_SOURCES})
 target_include_directories(cri_cvfs_test PRIVATE "${CMAKE_SOURCE_DIR}/include"
   "${CMAKE_SOURCE_DIR}/src/platform" "${CMAKE_SOURCE_DIR}/third_party")

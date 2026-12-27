@@ -5,7 +5,7 @@ target_sources(p4port PRIVATE
   src/platform/dt.c
   src/platform/dt_core.c
   src/platform/diag/p4diag.c
-  src/platform/diag/p4latency.c
+  engine/src/platform/diag/p4latency.c
   src/platform/diag/p4latency_install.c
   src/platform/diag/p4report.c
   src/platform/diag/p4f12_glue.c
@@ -15,5 +15,5 @@ target_sources(p4port PRIVATE
   src/platform/pad/pad_sdl.c
   src/platform/pad/walk_script.c
   src/platform/nav_probe.c
-  src/platform/gport.c
+  engine/src/platform/gport.c
 )

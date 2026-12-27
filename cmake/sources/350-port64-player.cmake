@@ -134,7 +134,7 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
     if(P4_ANDROID_PHONE_TESTS)
       set(P4_ANDROID_ARM64 TRUE)   # (P4_PORT64_ARCH stays the desktop cache's x86_64 here: the test fragments take the arm64 decisions from this)
       # (380-movie-player.cmake's object library, which the movie tests link; its viewer executable needs the desktop FFmpeg names)
-      add_library(p4movie OBJECT src/movie/sfd_demux.c src/movie/mpeg2_dec.c src/movie/adx_dec.c src/movie/movie_content.c)
+      add_library(p4movie OBJECT engine/src/movie/sfd_demux.c engine/src/movie/mpeg2_dec.c src/movie/adx_dec.c src/movie/movie_content.c)
       target_include_directories(p4movie PRIVATE src/platform/files "${P4_FFMPEG_INC}")
       target_compile_definitions(p4movie PRIVATE ${P4_PORT_DEFINES})
       # The game gates name the desktop executables in their commands; on the phone they are never built or run (EXCLUDE_FROM_ALL), the names only have to resolve.

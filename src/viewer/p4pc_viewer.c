@@ -32,7 +32,7 @@
 #include "../platform/golden/golden_cpk_vfs.h"
 #include "../render/p4gl.h"
 #include "../render/p4gl_gl.h"
-#include "../render/p4gl_readback.h"
+#include "p4gl_readback.h"
 #include "../render/p4gl_comparison_evidence.h"
 #include "p4png.h"
 #include "vfs.h"

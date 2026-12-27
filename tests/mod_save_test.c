@@ -4,8 +4,8 @@
 #include "p4pc/mods.h"
 #include "p4pc/packages.h"
 #include "../src/platform/memcard/mod_save_internal.h"
-#include "../src/platform/memcard/mod_save_hash.h"
-#include "../src/platform/memcard/save_image.h"
+#include "../engine/src/platform/memcard/mod_save_hash.h"
+#include "../engine/src/platform/memcard/save_image.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

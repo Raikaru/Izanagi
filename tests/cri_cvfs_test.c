@@ -1,10 +1,10 @@
-/* cvFsDelDev (src/cri/cvfs_port.c, retail 0x004e1a00): the table scan over memory mapped at the device
+/* cvFsDelDev (engine/src/cri/cvfs_port.c, retail 0x004e1a00): the table scan over memory mapped at the device
  * table 0x00923440. */
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
-#include "../src/cri/cvfs_port.c"
+#include "../engine/src/cri/cvfs_port.c"
 #include "guest_test.h"
 
 static int failures;

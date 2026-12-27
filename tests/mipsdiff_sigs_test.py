@@ -24,8 +24,8 @@ class SkyNativeTests(unittest.TestCase):
         self.assertIsNone(sigs.parse_def(matches[0]))
 
     def test_sky_multiplies_are_address_named_natives(self):
-        # The engine-slot multiplies the GL device installs (src/platform/rw_skytran.c) keep the register ABI of the retail calls.
-        found = {name: (ret, args) for name, ret, args in sigs.definitions(str(ROOT / "src/platform/rw_skytran.c"))}
+        # The engine-slot multiplies the GL device installs (engine/src/platform/rw_skytran.c) keep the register ABI of the retail calls.
+        found = {name: (ret, args) for name, ret, args in sigs.definitions(str(ROOT / "engine/src/platform/rw_skytran.c"))}
         self.assertEqual(found, {
             "func_00402390": ("v", "ppp"),
             "func_00402410": ("p", "ppp"),

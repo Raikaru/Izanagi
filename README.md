@@ -79,7 +79,7 @@ Do not attach your ISO, the game executable, extracted game files or memory card
 
 ## Building
 
-See [BUILDING.md](BUILDING.md). In short: clone with the `decomp` submodule, build the
+See [BUILDING.md](BUILDING.md). In short: clone with the submodules, build the
 `p4pc-ci` container from `ci/`, and configure CMake inside it. The build needs no game
 files.
 
@@ -88,6 +88,7 @@ files.
 | Path | What |
 |---|---|
 | `decomp/` | The decompilation (git submodule, never edited here) |
+| `engine/` | The platform code shared with Orpheus, the Persona 3 port (git submodule; [docs/engine.md](docs/engine.md)) |
 | `overrides/` | PC replacements for decomp functions, one file per retail address |
 | `src/` | Port code: loader, platform layer, OpenGL renderer, audio, movies, mods |
 | `include/p4pc/` | Port headers |

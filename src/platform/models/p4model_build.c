@@ -18,7 +18,7 @@
 #include "p4pc/guest.h"
 #include "p4pc/mod_models.h"
 #include "p4pc/mod_effects.h"
-#include "../files/vfs.h"
+#include "vfs.h"
 #include "p4model.h"
 
 /* Retail layouts (decomp/include/rw/sky2/rwcore.h, rpworld.h; the same offsets src/render/p4gl_atomic.c reads). */

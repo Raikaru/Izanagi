@@ -1,5 +1,5 @@
-/* movie_audio_test: the movie audio hook (src/platform/sound/movie_audio.c) against a stand-in
- * for the movie player's audio lane interface (src/movie/mwply.h): a stereo 32 kHz track, left a
+/* movie_audio_test: the movie audio hook (engine/src/platform/sound/movie_audio.c) against a stand-in
+ * for the movie player's audio lane interface (engine/src/movie/mwply.h): a stereo 32 kHz track, left a
  * 440 Hz sine, right an 880 Hz sine, pulled in uneven pieces.
  *
  * The hook runs inside p4snd_render. Checks: nothing is pulled before the format is known (but

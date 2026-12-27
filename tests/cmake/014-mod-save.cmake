@@ -3,8 +3,8 @@ get_target_property(_p4_save_core mod_files_test SOURCES)
 list(REMOVE_ITEM _p4_save_core mod_files_test.c "${CMAKE_CURRENT_SOURCE_DIR}/mod_files_test.c")
 add_executable(mod_save_test mod_save_test.c ${_p4_save_core}
   "${CMAKE_SOURCE_DIR}/src/platform/memcard/mod_save.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/memcard/mod_save_hash.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/memcard/mod_save_format.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/memcard/mod_save_hash.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/memcard/mod_save_format.c"
   "${CMAKE_SOURCE_DIR}/src/platform/memcard/save_image.c")
 target_include_directories(mod_save_test PRIVATE "${CMAKE_SOURCE_DIR}/src/platform/files")
 target_compile_definitions(mod_save_test PRIVATE ${P4_PORT_DEFINES})
@@ -15,11 +15,11 @@ set(_p4_mc_core ${_p4_save_core})
 list(REMOVE_ITEM _p4_mc_core ${P4_OS_SRC})
 set(_p4_save_transport
   "${CMAKE_SOURCE_DIR}/src/platform/memcard/mod_save.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/memcard/mod_save_hash.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/memcard/mod_save_format.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/memcard/mod_save_hash.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/memcard/mod_save_format.c"
   "${CMAKE_SOURCE_DIR}/src/platform/memcard/save_image.c"
   "${CMAKE_SOURCE_DIR}/src/platform/memcard/save_transaction.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/memcard/mod_save_custody.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/memcard/mod_save_custody.c"
   "${CMAKE_SOURCE_DIR}/src/platform/memcard/mod_save_transport.c")
 target_sources(memcard_test PRIVATE ${_p4_mc_core} ${_p4_save_transport})
 target_include_directories(memcard_test PRIVATE "${CMAKE_SOURCE_DIR}/src/platform/files")

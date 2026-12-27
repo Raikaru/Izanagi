@@ -2,7 +2,7 @@
 add_executable(golden_source_test golden_source_test.c
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_formats.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_source.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/content_digest.c")
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/content_digest.c")
 target_include_directories(golden_source_test PRIVATE "${CMAKE_SOURCE_DIR}/include")
 target_compile_definitions(golden_source_test PRIVATE ${P4_PORT_DEFINES})
 add_test(NAME golden_source COMMAND golden_source_test)
@@ -73,7 +73,7 @@ add_executable(golden_battle_text_test golden_battle_text_test.c
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_battle_text.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_difficulty_text.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_message.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/content_digest.c")
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/content_digest.c")
 target_compile_definitions(golden_battle_text_test PRIVATE ${P4_PORT_DEFINES})
 target_include_directories(golden_battle_text_test PRIVATE "${CMAKE_SOURCE_DIR}/src/platform")
 add_test(NAME golden_battle_text COMMAND golden_battle_text_test)
@@ -135,7 +135,7 @@ add_executable(golden_cpk_vfs_test golden_cpk_vfs_test.c
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_awb.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_formats.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_source.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/content_digest.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/content_digest.c"
   "${CMAKE_SOURCE_DIR}/src/platform/files/vfs.c"
   "${CMAKE_SOURCE_DIR}/src/platform/files/iso9660.c" "${P4_OS_SRC}")
 target_include_directories(golden_cpk_vfs_test PRIVATE "${CMAKE_SOURCE_DIR}/include" "${CMAKE_SOURCE_DIR}/src/platform/files")
@@ -208,7 +208,7 @@ add_executable(golden_expanded_steam_test golden_expanded_steam_test.c
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_source.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_formats.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_extra_source.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/content_digest.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/content_digest.c"
   "${CMAKE_SOURCE_DIR}/src/platform/mods/game_text.c"
   "${CMAKE_SOURCE_DIR}/src/platform/mods/native_glyphs.c")
 target_include_directories(golden_expanded_steam_test PRIVATE "${CMAKE_SOURCE_DIR}/include")
@@ -274,7 +274,7 @@ set_tests_properties(golden_diag_ps2 PROPERTIES TIMEOUT 30)
 add_executable(golden_mode_outputs_test golden_mode_outputs_test.c
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_mode_outputs.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_mode_image.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/content_digest.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/content_digest.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_vm_program.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_domains.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_skill_convert.c"
@@ -299,7 +299,7 @@ set_tests_properties(golden_cache_attest PROPERTIES TIMEOUT 30)
 
 add_executable(golden_cache_test golden_cache_test.c
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_cache.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/content_digest.c" "${P4_OS_SRC}")
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/content_digest.c" "${P4_OS_SRC}")
 target_include_directories(golden_cache_test PRIVATE "${CMAKE_SOURCE_DIR}/include")
 target_compile_definitions(golden_cache_test PRIVATE ${P4_PORT_DEFINES})
 target_link_libraries(golden_cache_test m)
@@ -321,7 +321,7 @@ add_executable(golden_mode_pipeline_test golden_mode_pipeline_test.c
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_table_cache.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_cache.c"
   "${CMAKE_SOURCE_DIR}/src/platform/mods/game_table_inputs.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/content_digest.c" "${P4_OS_SRC}")
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/content_digest.c" "${P4_OS_SRC}")
 target_include_directories(golden_mode_pipeline_test PRIVATE
   "${CMAKE_SOURCE_DIR}/include" "${CMAKE_SOURCE_DIR}/src/platform/files")
 target_compile_definitions(golden_mode_pipeline_test PRIVATE ${P4_PORT_DEFINES} P4_GOLDEN_STANDALONE_FIXTURE P4_GOLDEN_EXP_TEST)
@@ -343,7 +343,7 @@ set_tests_properties(golden_cache_package_guard PROPERTIES LABELS "tools;port64"
 add_executable(golden_exp_test golden_exp_test.c
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_exp.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_pe_data.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/content_digest.c")
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/content_digest.c")
 target_include_directories(golden_exp_test PRIVATE "${CMAKE_SOURCE_DIR}/include")
 target_compile_definitions(golden_exp_test PRIVATE ${P4_PORT_DEFINES} P4_GOLDEN_EXP_TEST)
 add_test(NAME golden_exp COMMAND golden_exp_test)
@@ -409,7 +409,7 @@ set_tests_properties(golden_skill_convert PROPERTIES TIMEOUT 30)
 add_executable(golden_battle_rows_test golden_battle_rows_test.c
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_battle_rows.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_battle_rows_native.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/gport.c")
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/gport.c")
 target_include_directories(golden_battle_rows_test PRIVATE "${CMAKE_SOURCE_DIR}/include")
 target_compile_definitions(golden_battle_rows_test PRIVATE ${P4_PORT_DEFINES})
 p4_ps2_exe(golden_battle_rows_test)
@@ -557,7 +557,7 @@ add_executable(golden_mode_steam_test golden_mode_steam_test.c
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_cmm_source.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_recipe.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_inheritance_source.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/content_digest.c")
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/content_digest.c")
 target_include_directories(golden_mode_steam_test PRIVATE "${CMAKE_SOURCE_DIR}/include")
 target_compile_definitions(golden_mode_steam_test PRIVATE ${P4_PORT_DEFINES})
 add_test(NAME golden_mode_steam COMMAND golden_mode_steam_test)
@@ -659,7 +659,7 @@ set_tests_properties(golden_ai_item PROPERTIES TIMEOUT 30)
 add_executable(golden_levels_test golden_levels_test.c
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_levels.c"
   "${CMAKE_SOURCE_DIR}/src/platform/golden/golden_pe_data.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/content_digest.c")
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/content_digest.c")
 target_include_directories(golden_levels_test PRIVATE "${CMAKE_SOURCE_DIR}/include")
 target_compile_definitions(golden_levels_test PRIVATE ${P4_PORT_DEFINES} P4_GOLDEN_LEVELS_TEST)
 add_test(NAME golden_levels COMMAND golden_levels_test)

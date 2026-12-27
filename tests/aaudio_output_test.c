@@ -1,4 +1,4 @@
-/* aaudio_output_test: the Android AAudio output's buffer sizing and ring (src/platform/sound/p4snd_aaudio.h) against a simulated device, no Android.
+/* aaudio_output_test: the Android AAudio output's buffer sizing and ring (engine/src/platform/sound/p4snd_aaudio.h) against a simulated device, no Android.
  *
  * The phone this was written for (a Realme 9 Pro, Adreno 619, Android 12) asks for sound in pairs of 962-frame callbacks every 40 ms; SDL's output kept 20 ms ready and
  * counted every pair as an underrun. The checks:
@@ -13,7 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../src/platform/sound/p4snd_aaudio.h"
+#include "../engine/src/platform/sound/p4snd_aaudio.h"
 
 #define P4SND_LATENCY_NORMAL_FOR_TEST 1
 

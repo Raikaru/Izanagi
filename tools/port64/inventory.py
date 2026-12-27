@@ -29,7 +29,7 @@ def cmd(root, mirror, path, flags, target, extra):
             "-DINCLUDE_ASM(FOLDER,NAME)=", "-DINCLUDE_RODATA(FOLDER,NAME)=",
             "-Wno-error=int-conversion", "-Wno-error=incompatible-pointer-types", "-Wno-error=incompatible-function-pointer-types",
             "-Wno-error=return-mismatch", "-Wno-error=implicit-function-declaration", "-Wno-error=implicit-int",
-            f"-I{root}/include", f"-I{mirror}", f"-I{mirror}/include", f"-I{mirror}/src"] + flags + extra + [path])
+            f"-I{root}/include", f"-I{root}/engine/include", f"-I{root}/engine/games/p4", f"-I{mirror}", f"-I{mirror}/include", f"-I{mirror}/src"] + flags + extra + [path])
 
 
 def run(a):
@@ -118,16 +118,18 @@ def main():
             w.write(f"{p}\t{e}\n")
 
     # port-owned code (src/): same flags as the port build, no -malign-double
-    psrc = sorted(os.path.join(dp, f) for dp, _d, fs in os.walk(os.path.join(a.root, "src")) for f in fs if f.endswith(".c"))
-    pinc = [f"-I{a.root}/include", f"-I{a.root}/src/movie", f"-I{a.root}/src/render", f"-I{a.root}/src/platform/files", f"-I{a.root}/src/cri",
+    psrc = sorted(os.path.join(dp, f) for top in ("engine/src", "src") for dp, _d, fs in os.walk(os.path.join(a.root, top)) for f in fs if f.endswith(".c"))
+    pinc = [f"-I{a.root}/include", f"-I{a.root}/engine/include", f"-I{a.root}/engine/games/p4", f"-I{a.root}/src/movie", f"-I{a.root}/src/render", f"-I{a.root}/src/platform/files", f"-I{a.root}/src/cri",
             f"-I{a.root}/src/viewer", "-I/usr/include/i386-linux-gnu"]
+    pinc += [f"-I{a.root}/{top}/{d}" for d in ("platform", "platform/files", "platform/memcard", "platform/os", "platform/sound", "platform/diag",
+                                               "movie", "render", "cri", "viewer") for top in ("engine/src", "src")]
     pbase = ["-DP4_PC=1", "-D_FILE_OFFSET_BITS=64", "-O0", "-fsyntax-only", "-Wno-everything", "-include", "p4pc/compat.h", "-std=gnu11"] + pinc
     psites, perr = {}, {}
     pjobs = [(["clang"] + T64 + pbase + WARN + [f],) for f in psrc]
     with cf.ThreadPoolExecutor(a.jobs) as ex:
         for f, (rc, _o, err) in zip(psrc, ex.map(run, pjobs)):
             for file, line, col, kind, cat, msg in parse_diags(err):
-                if file.startswith(a.root + "/src") or file.startswith(a.root + "/include"):
+                if file.startswith((a.root + "/src", a.root + "/include", a.root + "/engine/")):
                     psites[(file, line, col, cat if kind == "warning" else "error")] = msg
             if rc:
                 perr[f] = err.strip().splitlines()[0] if err.strip() else "?"

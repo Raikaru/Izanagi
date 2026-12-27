@@ -22,7 +22,7 @@ def main():
     components = ("Common", "Ast", "Bytecode", "Compiler", "VM", "Config", "Analysis")
     includes = ["-isystem", str(args.gcc_root), "-isystem", str(args.gcc_root / "aarch64-linux-gnu"),
                 "-isystem", str(args.gcc_root / "backward"), "-isystem", "/usr/aarch64-linux-gnu/include",
-                "-isystem", "/usr/include/aarch64-linux-gnu", "-I", str(root / "include")]
+                "-isystem", "/usr/include/aarch64-linux-gnu", "-I", str(root / "include"), "-I", str(root / "engine/include"), "-I", str(root / "engine/games/p4")]
     for component in components:
         includes += ["-I", str(vendor / component / "include")]
     with tempfile.TemporaryDirectory(prefix="p4-luau-ios-") as temporary:
@@ -55,7 +55,7 @@ def main():
                         "-I", str(stubs), *includes, str(root / "src/platform/mods/luau_c.cpp")], check=True)
     subprocess.run([args.clang_c, "--target=arm64-apple-ios13.0", "-fsyntax-only", "-nostdlibinc",
                     "-Wall", "-Wextra", "-Werror", "-isystem", str(root / "ci/ios/stubs"),
-                    "-I", str(root / "include"), "-I", str(vendor / "VM/include"),
+                    "-I", str(root / "include"), "-I", str(root / "engine/include"), "-I", str(root / "engine/games/p4"), "-I", str(vendor / "VM/include"),
                     str(root / "tests/luau_sandbox_test.c")], check=True)
     print(f"luau iOS: {count} vendor units + C++ boundary + C test passed arm64-apple-ios13.0 syntax only; "
           "GNU surrogate headers, no SDK/link/runtime/size claim")

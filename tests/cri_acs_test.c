@@ -11,7 +11,7 @@
 #include <string.h>
 
 #include "../src/cri/acs.c"
-#include "../src/cri/acsfdr_hooks.c"
+#include "../engine/src/cri/acsfdr_hooks.c"
 #include "guest_test.h"
 
 static int failures;

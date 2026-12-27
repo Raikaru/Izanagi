@@ -11,7 +11,7 @@
  * hierarchy, and looks tasks up by name. Retail data is optional: with an ELF path in argv[1] the image is
  * loaded into guest memory first (the assert strings and the allocator slots then hold retail words, which
  * the test overwrites where it provides the function). Nothing here assumes sizeof(void *) == 4: guest
- * memory is reached through P4_G2H / P4_H2G (include/p4pc/guest.h). */
+ * memory is reached through P4_G2H / P4_H2G (engine/include/p4pc/guest.h). */
 #include <elf.h>
 #include <stdarg.h>
 #include <stdint.h>

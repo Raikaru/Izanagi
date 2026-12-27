@@ -32,7 +32,7 @@ on (`P4PC_DIAG`, the default for a player) puts the same lines in the log with e
 window and in the exit summary (`p4diag: latency ...`). Off, every hook is a null pointer: no clock
 is read and nothing is recorded.
 
-- The stamps come from `src/platform/diag/p4latency.c`. The pad hook is in `pad_sdl.c`
+- The stamps come from `engine/src/platform/diag/p4latency.c`. The pad hook is in `pad_sdl.c`
   (`p4pc_pad_read_hook`), the stage hook in `p4gl_rt.c` (`p4gl_rt_stage_hook`), both installed by
   `p4lat_install` at start-up only when the trace is asked for. Frames are matched between the game
   thread and the render thread by their order; a render-thread restart (context replacement) resets

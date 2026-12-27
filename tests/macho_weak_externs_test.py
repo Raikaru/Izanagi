@@ -39,7 +39,7 @@ def weak_declarations(text):
 
 def source_weak_externs():
     found = {}
-    for sub in ('src', 'include'):
+    for sub in ('src', 'include', 'engine/src', 'engine/include'):
         for path in sorted((ROOT / sub).rglob('*')):
             if path.suffix in ('.c', '.h') and path.is_file():
                 for name in weak_declarations(path.read_text(encoding='utf-8', errors='replace')):

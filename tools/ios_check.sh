@@ -1,7 +1,7 @@
 #!/bin/sh
 # Compile check of the iOS-only renderer files for a real Apple target, with no Apple SDK: clang's own builtin headers, the SDL3 headers of an Android build
 # (SDL's public headers are the same on every platform; they read __APPLE__ and TargetConditionals.h), and the libc declarations in ci/ios/stubs written from
-# Darwin's documented signatures. Compiles src/render/p4gl_egl.c as arm64-apple-ios (the 64-bit pointer model included) and a unit that uses
+# Darwin's documented signatures. Compiles engine/src/render/p4gl_egl.c as arm64-apple-ios (the 64-bit pointer model included) and a unit that uses
 # src/render/p4gl_win.h's EGL mapping. It checks syntax, types and the 64-bit cleanliness of the plumbing; it does not link, and says nothing about ANGLE's
 # frameworks, the Metal back end or code signing (Apple hardware).
 #   sh tools/ios_check.sh <clang> <SDL3 include dir> <include dir with the Khronos EGL/ and KHR/ headers> [source dir]
@@ -33,14 +33,14 @@ int p4gl_win_probe(SDL_Window *w)
     return (int)(P4GL_WIN_FLAG & 0);
 }
 EOT
-for f in "$src/src/render/p4gl_egl.c" "$tmp/win_use.c"; do
+for f in "$src/engine/src/render/p4gl_egl.c" "$tmp/win_use.c"; do
   "$cc" -target arm64-apple-ios13.0 -fsyntax-only -nostdlibinc -Wall -Wextra -Werror -Wno-unused-parameter -DP4PC_GL_VIA_EGL=1 \
-    -isystem "$src/ci/ios/stubs" -isystem "$sdl" -isystem "$tmp/khr" -I"$src/src/render" "$f"
+    -isystem "$src/ci/ios/stubs" -isystem "$sdl" -isystem "$tmp/khr" -I"$src/engine/src/render" -I"$src/src/render" "$f"
 done
 # Luau's C boundary/test must remain valid for Apple's arm64 pointer model too.
 if [ -f "$src/include/p4pc/luau_c.h" ]; then
   "$cc" -target arm64-apple-ios13.0 -fsyntax-only -nostdlibinc -Wall -Wextra -Werror \
-    -isystem "$src/ci/ios/stubs" -I"$src/include" -I"$src/third_party/luau/VM/include" \
+    -isystem "$src/ci/ios/stubs" -I"$src/include" -I"$src/engine/include" -I"$src/engine/games/p4" -I"$src/third_party/luau/VM/include" \
     "$src/tests/luau_sandbox_test.c"
 fi
 echo "ios_check: arm64-apple-ios13.0 syntax check passed (no SDK; not a link or a run)"

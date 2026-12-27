@@ -367,7 +367,7 @@ Golden's enemy model pack `model/pack/emNNN.pac` holds `emNNN.se`, a cue sheet w
 `<x>magic`, `slimemove`, `rock_drop`, ...). The PS2 battle code, which the port runs, decides when a model sound plays: it starts one of the two sequences of the
 model's sound bank (every one of the disc's 295 enemy banks has exactly two). The port fills the bank instead of replacing that code: each memory HCA wave of a
 bound cue is decoded, encoded as SPU ADPCM (`.bd`), and the `.hd` (vag table and one tone per note) and `.sq` (two sequences, tick = 1 ms) are written in the Sony
-SCEI shapes `src/platform/sound/hd_bank.h` documents. A sequence plays the notes of its Golden cue at the cue's own start times (the track delays of the cue's event
+SCEI shapes `engine/src/platform/sound/hd_bank.h` documents. A sequence plays the notes of its Golden cue at the cue's own start times (the track delays of the cue's event
 programs); a cue sheet whose cues the rules do not bind, the `dummy` cue, a missing HCA key or any refusal leaves the model on the silent bank.
 
 Binding: slot 0 is the attack voice and slot 1 the magic voice. Measured against the disc banks (the same sounds: the wave lengths agree to a few hundred samples),

@@ -103,7 +103,7 @@ waits for it less than 0.01 ms per frame. A forced context loss and a real pause
 
 The window's surface is not made again at the moment the app resumes: the resume event and the system's new surface arrive on different threads, in either order. A context
 bound at the event, before the new surface existed, was bound to nothing, and every swap after it failed quietly under a running game (a black picture after a phone call).
-The render thread therefore keeps a bind wanted from a failed swap or the resume event until a make-current has left a drawable bound (`src/render/p4gl_surface.h`,
+The render thread therefore keeps a bind wanted from a failed swap or the resume event until a make-current has left a drawable bound (`engine/src/render/p4gl_surface.h`,
 `tests/surface_rebind_test.c`), and the log says when it waited (`the window has no surface yet`) and when it bound (`the context is bound to the window's new surface`).
 
 A bind is a release followed by a make-current. SDL's `SDL_GL_MakeCurrent` returns at once, touching nothing, when the calling thread already has that window and context

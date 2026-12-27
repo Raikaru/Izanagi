@@ -25,7 +25,7 @@ versions, pins and local changes.
 | cJSON 1.7.19 (inside the Recomp Achievements library) | `third_party/rl_achievements/cjson/` | MIT | [cJSON-MIT.txt](third_party/licenses/cJSON-MIT.txt) |
 | yxml | `third_party/yxml/` | MIT | [yxml-MIT.txt](third_party/licenses/yxml-MIT.txt) |
 | cgltf 1.15 | `third_party/cgltf/cgltf.h` | MIT (the header also bundles jsmn, whose MIT notice is inside the same file) | [cgltf-MIT.txt](third_party/licenses/cgltf-MIT.txt) |
-| fdlibm (Sun Microsystems), via the retail newlib libm | translated in `src/platform/ee_libm.c` and `src/platform/ee_dlibm.c` | fdlibm notice (permission to use, copy, modify and distribute, provided the notice is kept) | [fdlibm-Sun.txt](third_party/licenses/fdlibm-Sun.txt) |
+| fdlibm (Sun Microsystems), via the retail newlib libm | translated in `engine/src/platform/ee_libm.c` and `engine/src/platform/ee_dlibm.c` | fdlibm notice (permission to use, copy, modify and distribute, provided the notice is kept) | [fdlibm-Sun.txt](third_party/licenses/fdlibm-Sun.txt) |
 | newlib stdio/stdlib (UC Berkeley, AT&T), via the retail executable | translated in `src/platform/ee_printf.c`, `ee_scanf.c`, `ee_strtod.c`, `ee_dtoa.c`, `ee_decimal.c` | BSD (advertising clause rescinded) and the AT&T dtoa notice | [newlib-BSD.txt](third_party/licenses/newlib-BSD.txt) (verbatim from those file headers) |
 | dlmalloc (Doug Lea), via the retail newlib allocator | translated in `src/platform/ee_heap.c` | public domain | none required |
 | recvx-decomp CRI headers (AshfordFamily) | in the decomp submodule, `include/cri/recvx-decomp-cri/` | MIT | [recvx-decomp-MIT.txt](third_party/licenses/recvx-decomp-MIT.txt) |
@@ -35,10 +35,10 @@ versions, pins and local changes.
 | AppImage type2 runtime, libfuse, squashfuse, musl, zstd, zlib | embedded in the Linux AppImage by `tools/appimage_build.sh` | MIT; LGPL-2.1; BSD; MIT; BSD; Zlib | fetched and shipped inside the AppImage |
 | ANGLE (Chromium) via Electron 43.8.6 | not vendored; `libEGL.dylib`/`libGLESv2.dylib` taken from the SHA-pinned Electron macOS zip by `ci/macos/build_deps.sh` and shipped in Contents/Frameworks | BSD 3-clause (ANGLE and the code it contains); Electron's own licence likewise | not in this repository: fetched with the zip at build time, shipped as `licenses/LICENSES.chromium.html` and `licenses/Electron-LICENSE.txt` in the macOS package |
 | Android NDK r27 runtime (libc++, libc++abi, libunwind, compiler-rt) | not vendored; static from the NDK (`c++_static`) selected by `ci/android/Dockerfile` | Apache-2.0 WITH LLVM exceptions, plus Google's NDK notices | [LLVM-libcxx.txt](third_party/licenses/LLVM-libcxx.txt); the NDK `NOTICE` and `NOTICE.toolchain` are copied from the NDK install and shipped in the APK/AAB assets |
-| Okumura LZARI + Ross Ridge mymc | adapted in `src/platform/memcard/import_max.c` (attributed in that file's header) | public domain | none required |
+| Okumura LZARI + Ross Ridge mymc | adapted in `engine/src/platform/memcard/import_max.c` (attributed in that file's header) | public domain | none required |
 | NASM 2.16.03 | not vendored; built by `ci/macos/build_deps.sh` as the assembler for FFmpeg's x86 assembly | BSD 2-clause | build tool only: not linked into or shipped with any package |
 
-The clean-room reverb implementation in `src/platform/sound/p4snd_reverb.c`
+The clean-room reverb implementation in `engine/src/platform/sound/p4snd_reverb.c`
 uses the hardware descriptions in [psx-spx, Sound Processing Unit: SPU Reverb
 Registers, SPU Reverb Formula and Reverb Buffer Resampling](https://psx-spx.consoledev.net/soundprocessingunitspu/).
 

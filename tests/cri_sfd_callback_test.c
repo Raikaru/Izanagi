@@ -14,7 +14,7 @@
 #include "p4pc/tables.h"
 #include "r5900.h"
 #include "guest_test.h"
-#include "../src/cri/cri_mem.h"
+#include "../engine/src/cri/cri_mem.h"
 
 typedef uint32_t u32;
 typedef int32_t s32;

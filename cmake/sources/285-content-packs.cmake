@@ -1,7 +1,7 @@
 # Native content metadata and capture I/O belong to the platform service;
 # renderer identity calculation remains alongside the raster implementation.
-target_sources(p4port PRIVATE src/render/p4texture_key.c src/platform/p4texture_dump.c)
-target_sources(p4port PRIVATE src/platform/p4content_source.c src/platform/p4content.c)
+target_sources(p4port PRIVATE engine/src/render/p4texture_key.c src/platform/p4texture_dump.c)
+target_sources(p4port PRIVATE engine/src/platform/p4content_source.c engine/src/platform/p4content.c)
 target_sources(p4port PRIVATE
     src/platform/mods/p4content_image.c
     src/platform/mods/resource_png.c

@@ -41,7 +41,7 @@ of a movie before the initial anchor with the live retail run's own (`docs/locks
 
 ## 3. Audio clock
 
-`src/movie/mwply.h`. The audio subsystem gets the movie's handle from `p4pc_movie_audio_current()`, the format from
+`engine/src/movie/mwply.h`. The audio subsystem gets the movie's handle from `p4pc_movie_audio_current()`, the format from
 `p4pc_movie_audio_format`, PCM from `p4pc_movie_audio_pull` (thread-safe), and reports the sample frames the
 device has played with `p4pc_movie_audio_played(h, total)`. After the first report the movie clock is
 `played / rate`: frame k is shown when its time has come, so the video waits for the audio and never runs
@@ -68,7 +68,7 @@ into a linear image (a detiling copy) for OpenGL; with decoding that was about 5
   for the tests and for A/B runs); `P4PC_MOVIE_LOG=<file>` writes one line per `mwPlyGetCurFrm` answer to compare two runs.
 - **Lazy conversion.** The picture is converted when the upload draws it, so a frame whose draws are dropped (`P4PC_TURBO=2` outside the
   draw windows) costs the decode (every frame is decoded: references, clock and state advance exactly as before) and nothing else.
-- **GPU conversion** (`src/render/p4gl_yuv.c`). The Y, Cb and Cr planes (a third of the RGBA bytes) are uploaded as R8 textures and a
+- **GPU conversion** (`engine/src/render/p4gl_yuv.c`). The Y, Cb and Cr planes (a third of the RGBA bytes) are uploaded as R8 textures and a
   fragment shader writes the raster's texture. Integer products, shifts and clamping reproduce the pinned FFmpeg7.1.1
   limited-range BT.601 converter: x86 truncates each signed-high16 product; native AArch64 SIMD uses signed-high15 products and a rounded
   final shift. Android's dependency build (`ci/android/build_deps.sh`) enables FFmpeg's assembler on arm64-v8a (NEON, the AArch64 model above, as on

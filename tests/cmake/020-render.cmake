@@ -1,18 +1,18 @@
 # Stable content identity and asynchronous original-only dumps use synthetic bytes.
 add_executable(texture_key_test texture_key_test.c
-  "${CMAKE_SOURCE_DIR}/src/render/p4texture_key.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/content_digest.c")
+  "${CMAKE_SOURCE_DIR}/engine/src/render/p4texture_key.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/content_digest.c")
 target_include_directories(texture_key_test PRIVATE "${CMAKE_SOURCE_DIR}/include")
 add_test(NAME texture_key COMMAND texture_key_test)
 add_executable(content_source_test content_source_test.c
-  "${CMAKE_SOURCE_DIR}/src/platform/p4content_source.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/content_digest.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/ee_bytes.c")
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/p4content_source.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/content_digest.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/ee_bytes.c")
 target_include_directories(content_source_test PRIVATE "${CMAKE_SOURCE_DIR}/include"
   "${CMAKE_SOURCE_DIR}/src/render")
 add_test(NAME content_source COMMAND content_source_test)
 add_executable(content_mips_test content_mips_test.c
-  "${CMAKE_SOURCE_DIR}/src/render/p4content_mips.c")
+  "${CMAKE_SOURCE_DIR}/engine/src/render/p4content_mips.c")
 target_include_directories(content_mips_test PRIVATE "${CMAKE_SOURCE_DIR}/src/render")
 add_test(NAME content_mips COMMAND content_mips_test)
 add_executable(alpha_pass_cull_test alpha_pass_cull_test.c)
@@ -51,8 +51,8 @@ add_executable(content_image_test content_image_test.c
 target_include_directories(content_image_test PRIVATE "${CMAKE_SOURCE_DIR}/src/render")
 add_test(NAME content_image COMMAND content_image_test)
 add_executable(texture_dump_test texture_dump_test.c
-  "${CMAKE_SOURCE_DIR}/src/render/p4texture_key.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/content_digest.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/render/p4texture_key.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/content_digest.c"
   "${CMAKE_SOURCE_DIR}/src/platform/p4texture_dump.c" ${P4_PNG_SOURCES} "${P4_OS_SRC}")
 target_include_directories(texture_dump_test PRIVATE "${CMAKE_SOURCE_DIR}/include"
   "${CMAKE_SOURCE_DIR}/src/viewer")
@@ -88,7 +88,7 @@ add_test(NAME png_writer COMMAND png_writer_test)
 # header, one triangle read back from an RGBA8 framebuffer object, and the picture as a PNG in the build directory. Skipped (exit 77) where
 # the machine gives no context; the macOS CI requires the ES path on ANGLE (P4PC_REQUIRE_GLES=1, docs/platform/macos.md).
 add_executable(gles_context_smoke gles_context_smoke.c ${P4_PNG_SOURCES} "${P4_OS_SRC}"
-  "${CMAKE_SOURCE_DIR}/src/render/p4gl_gl.c" "${CMAKE_SOURCE_DIR}/src/render/p4gl_rt.c" "${CMAKE_SOURCE_DIR}/src/render/p4gl_profile.c")
+  "${CMAKE_SOURCE_DIR}/src/render/p4gl_gl.c" "${CMAKE_SOURCE_DIR}/src/render/p4gl_rt.c" "${CMAKE_SOURCE_DIR}/engine/src/render/p4gl_profile.c")
 target_include_directories(gles_context_smoke PRIVATE "${CMAKE_SOURCE_DIR}/src/render" "${CMAKE_SOURCE_DIR}/src/viewer")
 target_compile_definitions(gles_context_smoke PRIVATE ${P4_PORT_DEFINES})
 target_link_libraries(gles_context_smoke m ${P4_SDL3_LIB})
@@ -161,7 +161,7 @@ add_test(NAME settings_render COMMAND settings_render "${CMAKE_BINARY_DIR}/setti
 set_tests_properties(settings_render PROPERTIES SKIP_RETURN_CODE 77 LABELS gl TIMEOUT 120)
 
 # The sky driver's VU0 matrix and vector multiplies the GL device installs into RenderWare's engine slots (src/rwclean/rwc_vu0.c by default,
-# src/platform/rw_skytran.c with P4_RW_CLEAN=none), production objects against the unchanged retail instructions in the R5900 interpreter,
+# engine/src/platform/rw_skytran.c with P4_RW_CLEAN=none), production objects against the unchanged retail instructions in the R5900 interpreter,
 # 2000 deterministic cases each: every guest byte and every VU0 register the routine leaves equal (tests/sky_vector_vu0_test.c).
 add_executable(sky_vector_vu0_test sky_vector_vu0_test.c "${P4_TABLES}"
   "${CMAKE_SOURCE_DIR}/tools/mipsdiff/r5900.c"

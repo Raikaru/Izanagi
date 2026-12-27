@@ -629,14 +629,14 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
     endforeach()
   endfunction()
   p4_ovr_test64(qsort_test qsort_test.c OVERRIDES 00440bb8
-    SOURCES "${CMAKE_SOURCE_DIR}/src/platform/ee_bytes.c")
+    SOURCES "${CMAKE_SOURCE_DIR}/engine/src/platform/ee_bytes.c")
   p4_ovr_test64(spline_test spline_test.c OVERRIDES 003b9a40)
   # Fusion Forecast text tags: <R1>/<P2>/<R2> each read their own replacement (overrides/002b32d0.c).
   p4_ovr_test64(fcl_expand_tags_test fcl_expand_tags_test.c OVERRIDES 002b32d0)
   p4_ovr_test64(lockstep_restore_witness_test lockstep_restore_witness_test.c OVERRIDES 0010e710
     FLAGS -include "${CMAKE_CURRENT_SOURCE_DIR}/lockstep_restore_witness_prelude.h"
     SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/lockstep_align_guest_header_test.c"
-      "${CMAKE_SOURCE_DIR}/src/platform/ee_bytes.c")
+      "${CMAKE_SOURCE_DIR}/engine/src/platform/ee_bytes.c")
   p4_ovr_test64(bmp_test bmp_test.c OVERRIDES 003d8c00)
   p4_ovr_test64(promoted_leaf_test promoted_leaf_test.c OVERRIDES 001f5680 00396e80 003cc250 003d5710 003b5fb0 003b6390 003b6420 003b64c0
     003b4230 003b65d0 003b6540 003d0790 003cbf30 003ce840 0039a910 003a2770 003a5180
@@ -645,13 +645,13 @@ if(P4_PORT64_LINK AND P4_PORT64_OBJS)
     003f02d0 003f03f0 003f1030 003f1240 003f13b0 003f1520 003f1600 003f1700 003f17e0 003f1ce0
     FLAGS -I "${CMAKE_SOURCE_DIR}/decomp/include" -I "${CMAKE_CURRENT_SOURCE_DIR}" -include "${CMAKE_CURRENT_SOURCE_DIR}/palquant_prelude.h")
   p4_ovr_test64(rtanim_test rtanim_test.c OVERRIDES 00415ad0 004165a0 00415bc0 00417310 00416e10 003d5840 003d59d0 003d5bc0 003dcc70
-    SOURCES "${CMAKE_SOURCE_DIR}/src/platform/rw_rtanim_record.c"
-      "${CMAKE_SOURCE_DIR}/src/platform/ee_bytes.c"
-      "${CMAKE_SOURCE_DIR}/src/platform/ee_libm.c" "${CMAKE_SOURCE_DIR}/src/platform/ee_float.c")
+    SOURCES "${CMAKE_SOURCE_DIR}/engine/src/platform/rw_rtanim_record.c"
+      "${CMAKE_SOURCE_DIR}/engine/src/platform/ee_bytes.c"
+      "${CMAKE_SOURCE_DIR}/engine/src/platform/ee_libm.c" "${CMAKE_SOURCE_DIR}/src/platform/ee_float.c")
   p4_ovr_test64(matrix_override_test matrix_override_test.c OVERRIDES 003df9f0 003e0e20 003e0680
     FLAGS -include "${CMAKE_CURRENT_SOURCE_DIR}/matrix_override_prelude.h")
   p4_ovr_test64(rxheap_test rxheap_test.c OVERRIDES 00415070 00414ef0 00414930 00414820 00414e10 00414a30 00414b50 00414c10
-    SOURCES "${CMAKE_SOURCE_DIR}/src/platform/rx_heap_realloc.c")
+    SOURCES "${CMAKE_SOURCE_DIR}/engine/src/platform/rx_heap_realloc.c")
 
   set(P4_HOST64_SKIP "")
   if(P4_PORT64_ARCH STREQUAL "aarch64" OR P4_ANDROID_ARM64)

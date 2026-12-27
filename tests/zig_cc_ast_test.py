@@ -124,7 +124,7 @@ class ZigCcAstTest(unittest.TestCase):
             source = root / "headers.c"
             source.write_text("#include <stdio.h>\n", encoding="utf-8")
             flags = ["--target=x86_64-w64-mingw32", "-std=gnu89", "-fno-builtin", "-fms-extensions",
-                     "-DP4_PC=1", "-DP4_DECOMP_UNIT=1", "-include", "p4pc/compat.h", "-I" + str(ROOT / "include")]
+                     "-DP4_PC=1", "-DP4_DECOMP_UNIT=1", "-include", "p4pc/compat.h", "-I" + str(ROOT / "include"), "-I" + str(ROOT / "engine/include"), "-I" + str(ROOT / "engine/games/p4")]
             counts = []
             for label, compiler in (("cmake", "/opt/llvm-mingw/bin/clang"), ("zig", self.compiler)):
                 with mock.patch.dict(os.environ, {"P4PC_BUILD_CACHE_DISABLE": "1",
@@ -363,7 +363,7 @@ class ZigCcAstTest(unittest.TestCase):
                             "--target=x86_64-linux-gnu", "-O2", "-MD", "-MF", str(dep),
                             "-c", str(source), "-o", str(obj)], check=True, capture_output=True, env=env)
             subprocess.run([self.compiler, "--target=x86_64-linux-gnu", str(driver), str(obj),
-                            str(ROOT / "src/platform/ee_float.c"), "-I" + str(ROOT / "include"), "-o", str(exe)],
+                            str(ROOT / "src/platform/ee_float.c"), "-I" + str(ROOT / "include"), "-I" + str(ROOT / "engine/include"), "-I" + str(ROOT / "engine/games/p4"), "-o", str(exe)],
                            check=True, capture_output=True, env=env)
             subprocess.run([str(exe)], check=True, capture_output=True)
             self.assertTrue(dep.is_file())

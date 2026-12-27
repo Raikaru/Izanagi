@@ -27,7 +27,7 @@
 #include "p4gl_rt.h"
 #include "p4gl_surface.h"
 #include "p4gl_comparison_evidence.h"
-#include "../viewer/p4png.h"
+#include "p4png.h"
 
 static P4GlContext sContext;
 /* Set once the battle simulator's no-device backend has replaced the GL entry points (p4gl_context_open). */

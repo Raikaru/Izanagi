@@ -3,7 +3,7 @@
 # and look at <dir>/<addr8>.c; nothing here is claimed in overrides/CLAIMS.md or compiled into the port.
 # (tests/mips2c_ee_test.py translates it, and compiles the result for x86_64 and i386, when P4PC_ELF names the retail executable.)
 
-gp 0x007690f0                      # the retail $gp (include/p4pc/gmem.h P4_GP_VALUE): written into every function as a constant
+gp 0x007690f0                      # the retail $gp (engine/include/p4pc/gmem.h P4_GP_VALUE): written into every function as a constant
 code 0x00100000 0x0052da00         # retail code: a constant in these ranges that is a function start is a function pointer, not a number
 code 0x0070c850 0x0070e140
 

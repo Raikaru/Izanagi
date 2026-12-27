@@ -1,4 +1,4 @@
-/* Native paletted texture decode (src/render/p4gl_nativetex.c) on the two textures of FIELD/GRMD/DOBJ044.RMD
+/* Native paletted texture decode (engine/src/render/p4gl_nativetex.c) on the two textures of FIELD/GRMD/DOBJ044.RMD
  * on the retail disc named by P4PC_ISO: a PAL8 256 x 256 and a PAL4 128 x 128 cloud sheet. Exits 77 (CTest
  * skip) when P4PC_ISO is unset. The expected CRC-32s are those of the decoded index and palette bytes; the
  * decode was checked by looking at the decoded images (clouds) before the values were taken. */

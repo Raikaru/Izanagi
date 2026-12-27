@@ -148,7 +148,7 @@ than decoded with a plausible-looking wrong palette.
 ### 2.3 Delta against the actual existing decoder: TMX, not TIM2
 
 **OBSERVED/C:** there is no TIM2 container decoder in M7c `ef7b5b7ed` or
-M8a `12fcaafe3`. The reusable code is `src/render/p4tmx.c`'s
+M8a `12fcaafe3`. The reusable code is `engine/src/render/p4tmx.c`'s
 `p4tmx_decode`, a **TMX0** reader. Its current interface consumes a complete
 TMX file; passing TIM2 bytes to it will correctly fail. Share or factor pixel
 primitives behind Golden-only container handling only after reviewing the

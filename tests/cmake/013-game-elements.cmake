@@ -12,7 +12,7 @@ add_executable(game_elements_affinity_test game_elements_affinity_test.c
   "${CMAKE_SOURCE_DIR}/src/platform/mods/game_elements_native.c"
   "${CMAKE_SOURCE_DIR}/src/platform/mods/game_skills.c"
   "${CMAKE_SOURCE_DIR}/src/platform/mods/game_table_inputs.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/content_digest.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/content_digest.c"
   "${CMAKE_SOURCE_DIR}/src/platform/mods/game_items.c"
   "${CMAKE_SOURCE_DIR}/src/platform/mods/game_text.c"
   "${CMAKE_SOURCE_DIR}/src/platform/mods/native_glyphs.c"
@@ -31,7 +31,7 @@ add_executable(game_elements_action_test game_elements_action_test.c
   "${CMAKE_SOURCE_DIR}/src/platform/mods/game_skills.c"
   "${CMAKE_SOURCE_DIR}/src/platform/mods/game_items.c"
   "${CMAKE_SOURCE_DIR}/src/platform/mods/game_table_inputs.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/content_digest.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/content_digest.c"
   "${CMAKE_SOURCE_DIR}/src/platform/mods/game_tables.c"
   "${CMAKE_SOURCE_DIR}/src/platform/mods/game_text.c"
   "${CMAKE_SOURCE_DIR}/src/platform/mods/native_glyphs.c" ${_p4_element_input_sources} ${P4_GUEST_TEST_SRC})

@@ -1,6 +1,6 @@
 /* Synthetic CBS fixture encoder: RFC 1950 zlib + RFC 1951 stored blocks,
  * followed by the format's published RC4 permutation. No retail fixture data. */
-#include "../src/platform/memcard/import_cbs.h"
+#include "../engine/src/platform/memcard/import_cbs.h"
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>

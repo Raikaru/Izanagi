@@ -2,7 +2,7 @@
  *
  * The cases share one process and check the native priority/order contract,
  * status output parameters, and zero-on-success thread wrappers. The VSync
- * case links the actual INTC table from src/platform/ps2_kernel.c. */
+ * case links the actual INTC table from engine/src/platform/ps2_kernel.c. */
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>

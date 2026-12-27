@@ -4,7 +4,7 @@
 # (350-port64-player.cmake, 360-port64-win.cmake) compile it for their own target. Each object is compiled for the target its C units
 # are (the last --target and -m32/-m64 of its compile options; otherwise the C compiler's own target), with the same definitions and
 # include directories, so `zig translate-c` of its binding header (src/platform/battle_sim/bindings/<root>.h, the root's c_bindings
-# module) sees the profile's headers and pointer width (include/p4pc/guest.h: P4_GUEST64 on 64-bit targets).
+# module) sees the profile's headers and pointer width (engine/include/p4pc/guest.h: P4_GUEST64 on 64-bit targets).
 # No Zig: configuring fails. There is no C fallback.
 include("${CMAKE_SOURCE_DIR}/cmake/zig/pin.cmake")
 set(P4_ZIG "" CACHE FILEPATH "Zig ${P4_ZIG_VERSION} executable (empty: \$ENV{P4_ZIG}, then zig on PATH; ci/zig/fetch_zig.sh installs it)")

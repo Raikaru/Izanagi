@@ -1,4 +1,4 @@
-/* The four include/p4pc/os.h calls the game's package file index and code-file
+/* The four engine/include/p4pc/os.h calls the game's package file index and code-file
  * check (src/platform/mods/file_index.c, compendium.c) make, for p4mod. They
  * are the game's own bodies from src/platform/os/os_win32.c and os_posix.c;
  * the rest of that layer (guest RAM, coroutines, threads) has no place in a

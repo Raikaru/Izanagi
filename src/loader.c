@@ -20,7 +20,7 @@
 #include "p4pc/game_table_boot.h"
 #include "platform/golden/golden_mode_sources.h"
 #include "platform/diag/p4diag.h"
-#include "platform/diag/p4latency.h"
+#include "p4latency.h"
 #include "platform/config/support_page.h"
 #include "platform/config/screenshot.h"
 #include "platform/diag/p4f12_glue.h"

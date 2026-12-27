@@ -7,7 +7,7 @@ set(_p4_table_sources_sources game_table_sources_test.c ${_p4_table_sources_core
   "${CMAKE_SOURCE_DIR}/src/platform/mods/game_tables.c"
   "${CMAKE_SOURCE_DIR}/src/platform/mods/game_tables_prepare.c"
   "${CMAKE_SOURCE_DIR}/src/platform/mods/game_table_inputs.c"
-  "${CMAKE_SOURCE_DIR}/src/platform/content_digest.c"
+  "${CMAKE_SOURCE_DIR}/engine/src/platform/content_digest.c"
   "${CMAKE_SOURCE_DIR}/src/platform/mods/game_skills.c"
   "${CMAKE_SOURCE_DIR}/src/platform/mods/game_enemies.c"
   "${CMAKE_SOURCE_DIR}/src/platform/mods/game_personas.c"

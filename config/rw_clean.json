@@ -11,9 +11,9 @@
     "src/renderware/core/babbox.c"
    ],
    "port_sources": [
-    "src/platform/rw_normalize2.c",
-    "src/platform/rw_normalize3.c",
-    "src/platform/rw_skytran.c"
+    "engine/src/platform/rw_normalize2.c",
+    "engine/src/platform/rw_normalize3.c",
+    "engine/src/platform/rw_skytran.c"
    ],
    "sources": [
     "src/rwclean/rwc_vector.c",
@@ -136,7 +136,7 @@
     "src/renderware/core/batypehf.c",
     "src/renderware/core/babinfrm.c"
    ],
-   "port_sources": ["src/platform/rw_frame_register.c"],
+   "port_sources": ["engine/src/platform/rw_frame_register.c"],
    "sources": [
     "src/rwclean/rwc_frame.c",
     "src/rwclean/rwc_framelist.c"
